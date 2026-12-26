@@ -14,11 +14,11 @@
 <title>إعمالي — قراءة العمل</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
 <script>(()=>{const r=typeof document!=="undefined"&&document.documentElement;if(!r)return;let o=null,g="light",l=17,q=2.15,h=false,e="",c=null;try{e=typeof location!=="undefined"&&location.pathname||""}catch{}const j=/\/aml(?:\.html|\/)?$/.test(e);const get=k=>o?.getItem(k);try{o=localStorage;if(get("mafatih_theme")==="dark")g="dark";c=get("mafatih_contrast")}catch{}if(c==="high"||c==="normal")r.setAttribute("data-contrast",c);else if(typeof window!=="undefined"&&window.matchMedia?.("(prefers-contrast: more)")?.matches)r.setAttribute("data-contrast","high");else r.removeAttribute("data-contrast");r.setAttribute("data-theme",g);const f=v=>{const n=Number(v);return Number.isFinite(n)?Math.max(14,Math.min(30,Math.round(n))):17};try{const c=get("mafatih_reader_prefs");const p=c?JSON.parse(c):null;if(p&&typeof p==="object"){if(p.fontSize!=null)l=f(p.fontSize);const n=Number(p.lineHeight);if(p.lineHeight!=null&&Number.isFinite(n))q=[1.8,2.15,2.5].reduce((a,b)=>Math.abs(b-n)<Math.abs(a-n)?b:a);if(p.sepia===true)h=true}else if(o){const a=get("mafatih_reader_font_size");if(a!==null&&a!=="")l=f(a)}}catch{}const d=j&&h;if(d)r.setAttribute("data-reader-surface","sepia");else r.removeAttribute("data-reader-surface");const m=document.getElementById("themeMeta");if(m)m.content=g==="dark"?(d?"#211B14":"#0F1512"):(d?"#F6EFE0":"#F5FBF8");const s=r.style;const i=Math.max(12,Math.min(16,Math.round((13+(l-17)*0.25)*10)/10));s.setProperty("--reader-font-size",`${l}px`);s.setProperty("--ui-font-scale",String(Math.round((i/13)*10000)/10000));s.setProperty("--reader-line-height",String(q));r.setAttribute("data-booting","");if(typeof setTimeout==="function")setTimeout(()=>r.removeAttribute("data-booting"),400)})();</script>
-<link rel="stylesheet" href="./assets/css/base.min.css?v=102">
-<link rel="stylesheet" href="./assets/css/aml.min.css?v=102">
-<script src="./assets/js/skeleton-boot.min.js?v=102" defer></script>
+<link rel="stylesheet" href="./assets/css/base.min.css?v=103">
+<link rel="stylesheet" href="./assets/css/aml.min.css?v=103">
+<script src="./assets/js/skeleton-boot.min.js?v=103" defer></script>
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/js/pages/aml.min.js?v=102">
+<link rel="modulepreload" href="./assets/js/pages/aml.min.js?v=103">
 <link rel="modulepreload" href="./assets/js/state.min.js">
 <link rel="modulepreload" href="./assets/js/tasbih-state.min.js">
 <link rel="modulepreload" href="./assets/js/core-app.min.js">
@@ -34,7 +34,7 @@
   <header class="reader-header" id="readerHeader">
     <div class="reader-head-main">
       <button type="button" class="icon-btn sl focus-inset" id="readerBackBtn" aria-label="رجوع" title="رجوع">
-        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-arrow_forward"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-arrow_forward"/></svg>
         <span class="icon-btn-label">رجوع</span>
       </button>
       <h1 class="reader-title" id="readerTitle">جارٍ تحميل العمل...</h1>
@@ -42,19 +42,19 @@
     </div>
     <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
       <button type="button" class="icon-btn sl focus-inset" id="readerSaveBtn" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
-        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-bookmark"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-bookmark"/></svg>
         <span class="icon-btn-label" id="readerSaveLabel">حفظ</span>
       </button>
       <button type="button" class="icon-btn sl focus-inset" id="readerShareBtn" aria-label="مشاركة رابط العمل" title="مشاركة الرابط">
-        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-share"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-share"/></svg>
         <span class="icon-btn-label">مشاركة</span>
       </button>
       <button type="button" class="icon-btn sl focus-inset" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="الإرشادات، التحضير والأداء" title="إرشادات التحضير والأداء" hidden>
-        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-menu_book"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-menu_book"/></svg>
         <span class="icon-btn-label">الإرشادات</span>
       </button>
       <button type="button" class="icon-btn sl focus-inset" id="readerAutoScrollBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="التمرير التلقائي">
-        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-play_arrow"/></svg>
+        <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-play_arrow"/></svg>
         <span class="icon-btn-label" id="readerAutoScrollLabel">تمرير</span>
       </button>
     </div>
@@ -67,16 +67,16 @@
     <div class="reader-canvas">
       <div class="reader-resume-chip" id="readerResumeChip" role="region" aria-label="متابعة القراءة" hidden>
         <button type="button" class="reader-resume-btn sl" id="readerResumeBtn">
-          <svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-history"/></svg>
+          <svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-history"/></svg>
           <span id="readerResumeLabel">متابعة القراءة من آخر موضع</span>
         </button>
         <button type="button" class="reader-resume-dismiss sl" id="readerResumeDismissBtn" aria-label="إخفاء إشعار المتابعة">
-          <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-close"/></svg>
+          <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-close"/></svg>
         </button>
       </div>
       <div id="readerBody" class="reader-body">
         <div class="dlg-state" role="status" aria-live="polite">
-          <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-hourglass_top"/></svg>
+          <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-hourglass_top"/></svg>
           <p class="dlg-state-text">جارٍ تحميل العمل...</p>
         </div>
       </div>
@@ -84,11 +84,11 @@
   </main>
 
   <button type="button" class="reader-scroll-top sl" id="readerScrollTopBtn" aria-label="العودة إلى أعلى النص" title="العودة إلى أعلى النص" hidden>
-    <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-arrow_upward"/></svg>
+    <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-arrow_upward"/></svg>
   </button>
 
   <button type="button" class="tasbih-fab reader-tasbih-fab sl" id="readerTasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog">
-    <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-tasbih"/></svg>
+    <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-tasbih"/></svg>
     <span class="tasbih-fab-label">مسبحة</span>
   </button>
 
@@ -96,8 +96,8 @@
     <div class="reader-sheet" id="readerGuideDialog" tabindex="-1">
       <div class="reader-sheet-handle" aria-hidden="true"></div>
       <div class="reader-sheet-head">
-        <h2 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-menu_book"/></svg>إرشادات التحضير والأداء</h2>
-        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير والأداء"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-close"/></svg></button>
+        <h2 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-menu_book"/></svg>إرشادات التحضير والأداء</h2>
+        <button type="button" class="icon-btn sl" id="readerGuideCloseBtn" aria-label="إغلاق إرشادات التحضير والأداء"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-close"/></svg></button>
       </div>
       <div class="reader-sheet-body" id="readerGuideBody"></div>
     </div>
@@ -107,8 +107,8 @@
     <div class="reader-sheet" id="readerCollectionDialog" tabindex="-1">
       <div class="reader-sheet-handle" aria-hidden="true"></div>
       <div class="reader-sheet-head">
-        <h2 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-collections_bookmark"/></svg>حفظ في مجموعة</h2>
-        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-close"/></svg></button>
+        <h2 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-collections_bookmark"/></svg>حفظ في مجموعة</h2>
+        <button type="button" class="icon-btn sl" id="readerCollectionCloseBtn" aria-label="إغلاق نافذة المجموعات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-close"/></svg></button>
       </div>
       <div class="reader-sheet-body">
         <div class="col-pick-list seg-list" id="readerCollectionList"></div>
@@ -126,13 +126,13 @@
 </div>
 
 <div class="snack" id="snack" popover="manual" hidden>
-  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=102#ic-check_circle"/></svg>
+  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=103#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
   <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/aml.min.js?v=102"></script>
+<script type="module" src="./assets/js/pages/aml.min.js?v=103"></script>
 </body>
 </html>

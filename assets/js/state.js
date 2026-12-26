@@ -835,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=102";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=103";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3097,19 +3097,202 @@ function resolveHijriCivilDate(gy, gm, gd) {
 
 const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true }),
-  Object.freeze({ id: "morning_deeds", prefKey: "extraStations", name: "أعمال الصباح", source: "pt", prop: "fajr", offsetMinutes: 0, isAdhan: false }),
   Object.freeze({ id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "pt", prop: "sunrise", isAdhan: false }),
   Object.freeze({ id: "dhuhr", prefKey: "dhuhr", name: "صلاة الظهر", source: "pt", prop: "dhuhr", isAdhan: true }),
   Object.freeze({ id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true }),
-  Object.freeze({ id: "ghuroob", prefKey: "extraStations", name: "أذكار الغروب", source: "pt", prop: "sunset", offsetMinutes: -15, isAdhan: false }),
-  Object.freeze({ id: "eve_deeds", prefKey: "extraStations", name: "أعمال الليلة", source: "pt", prop: "sunset", offsetMinutes: 0, isAdhan: false }),
   Object.freeze({ id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true }),
   Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true }),
   Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false }),
   Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false }),
-  Object.freeze({ id: "sahar", prefKey: "extraStations", name: "أعمال السحر", source: "pt", prop: "fajr", offsetMinutes: -45, isAdhan: false }),
+  Object.freeze({ id: "deeds", prefKey: "extraStations", name: "الأعمال المستحبة", source: "deeds", isAdhan: false }),
   Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false })
 ]);
+
+function getDeedSlotKey(fireDateOrMs) {
+  const ms = fireDateOrMs instanceof Date ? fireDateOrMs.getTime() : Number(fireDateOrMs);
+  if (!Number.isFinite(ms)) return "";
+  return String(Math.floor(Math.round(ms / 1000) / 60));
+}
+
+function matchesHijriDateSpec(spec, h, mLen, dow) {
+  if (!spec || !h) return false;
+  if (Number.isInteger(spec.hijri_month) && h.month !== spec.hijri_month) return false;
+  if (spec.all_month === true) return true;
+  if (Number.isInteger(spec.hijri_day) && h.day === spec.hijri_day) return true;
+  if (Array.isArray(spec.hijri_days) && spec.hijri_days.includes(h.day)) return true;
+  if (spec.hijri_day_range && typeof spec.hijri_day_range === "object") {
+    const start = Number(spec.hijri_day_range.start);
+    const end = Number(spec.hijri_day_range.end);
+    if (Number.isFinite(start) && Number.isFinite(end) && h.day >= start && h.day <= end) return true;
+  }
+  if (spec.hijri_last_day === true && Number.isInteger(mLen) && h.day === mLen) return true;
+  if (
+    Number.isInteger(spec.weekday_occurrence) &&
+    Array.isArray(spec.weekdays) &&
+    Number.isInteger(dow) &&
+    spec.weekdays.includes(dow) &&
+    Math.ceil(h.day / 7) === spec.weekday_occurrence
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function matchesHijriDateList(list, h, mLen, dow) {
+  if (!Array.isArray(list) || !list.length || !h) return false;
+  for (let i = 0; i < list.length; i++) {
+    if (matchesHijriDateSpec(list[i], h, mLen, dow)) return true;
+  }
+  return false;
+}
+
+function resolveDeedAnchorDate(anchor, pt, sunnah) {
+  if (!pt) return null;
+  switch (anchor) {
+    case "fajr": return isValidDateObj(pt.fajr) ? pt.fajr : null;
+    case "sunrise": return isValidDateObj(pt.sunrise) ? pt.sunrise : null;
+    case "dhuhr": return isValidDateObj(pt.dhuhr) ? pt.dhuhr : null;
+    case "asr": return isValidDateObj(pt.asr) ? pt.asr : null;
+    case "sunset": return isValidDateObj(pt.sunset) ? pt.sunset : null;
+    case "maghrib": return isValidDateObj(pt.maghrib) ? pt.maghrib : null;
+    case "isha": return isValidDateObj(pt.isha) ? pt.isha : null;
+    case "midnight": return isValidDateObj(sunnah?.middleOfTheNight) ? sunnah.middleOfTheNight : null;
+    case "last_third": return isValidDateObj(sunnah?.lastThirdOfTheNight) ? sunnah.lastThirdOfTheNight : null;
+    default: return null;
+  }
+}
+
+function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, matchNight = true, civilDow = null, nightDow = null } = {}) {
+  const ew = it?.execution_window;
+  if (!ew || !pt) return [];
+  const out = [];
+  const pushTime = (date, triggerKey, isNight) => {
+    if (!isValidDateObj(date)) return;
+    const slotKey = getDeedSlotKey(date);
+    if (!slotKey) return;
+    out.push({ time: date, slotKey, triggerKey: String(triggerKey || slotKey), isNight: Boolean(isNight) });
+  };
+
+  if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
+    if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
+      const daySpanMs = Math.max(3600000, pt.sunset.getTime() - pt.sunrise.getTime());
+      const hourStepMs = daySpanMs / 12;
+      const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
+      const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+      pushTime(new Date(pt.sunrise.getTime() + hrIdx * hourStepMs + off * 60000), `dh${ew.day_hour}`, false);
+    }
+    return out;
+  }
+
+  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
+    const rawOff = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+    const off = ew.trigger_position === "before" ? (rawOff < 0 ? rawOff : -5) : rawOff;
+    for (let i = 0; i < ew.prayer_triggers.length; i++) {
+      const trig = ew.prayer_triggers[i];
+      const isNightTrig = trig === "maghrib" || trig === "isha";
+      if (isNightTrig && !matchNight) continue;
+      if (!isNightTrig && !matchDay) continue;
+      const base = resolveDeedAnchorDate(trig, pt, sunnah);
+      if (base) pushTime(new Date(base.getTime() + off * 60000), trig, isNightTrig);
+    }
+    return out;
+  }
+
+  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
+    for (let i = 0; i < ew.windows.length; i++) {
+      const w = ew.windows[i];
+      if (!w || !w.start_anchor) continue;
+      if (w.phase === "night" && !matchNight) continue;
+      if (w.phase === "day" && !matchDay) continue;
+      const isNightWin = w.phase === "night" || w.start_anchor === "maghrib" || w.start_anchor === "isha" || w.start_anchor === "midnight" || w.start_anchor === "last_third" || (w.start_anchor === "sunset" && w.end_anchor === "next_fajr");
+      if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
+        const refDow = isNightWin ? nightDow : civilDow;
+        if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
+      }
+      const base = resolveDeedAnchorDate(w.start_anchor, pt, sunnah);
+      const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
+      if (base) pushTime(new Date(base.getTime() + off * 60000), `${w.start_anchor}_${i}`, isNightWin);
+    }
+    return out;
+  }
+
+  const isEveAnchor = ew.is_eve === true || ew.phase === "night";
+  const isNightDefault = isEveAnchor || ew.start_anchor === "maghrib" || ew.start_anchor === "isha" || ew.start_anchor === "midnight" || ew.start_anchor === "last_third" || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr");
+  if (isNightDefault && !matchNight) return out;
+  if (!isNightDefault && !matchDay) return out;
+  const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
+    ? "sunset"
+    : ew.start_anchor;
+  const base = resolveDeedAnchorDate(anchor, pt, sunnah);
+  const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+  if (base) pushTime(new Date(base.getTime() + off * 60000), anchor || "deed", isNightDefault);
+  return out;
+}
+
+function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen }) {
+  if (!Array.isArray(items) || !items.length || !schedule?.pt) return [];
+  const pt = schedule.pt;
+  const sunnah = schedule.sunnah || null;
+  const nightDow = Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null;
+  const out = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it || it.schedule_mode !== "timed" || !it.execution_window || !it.id || !it.title) continue;
+    const ew = it.execution_window;
+    const rec = ew.recurrence;
+    let matchDay = false;
+    let matchNight = false;
+
+    if (rec === "daily") {
+      matchDay = true;
+      matchNight = true;
+    } else if (rec === "weekly") {
+      const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
+      const dayByDow = Number.isInteger(civilDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(civilDow);
+      const nightByDow = Number.isInteger(nightDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(nightDow);
+      const dayByDate = matchesHijriDateList(ew.dates, dayHijri, dayMonthLen, civilDow);
+      const nightByDate = matchesHijriDateList(ew.dates, nextNightHijri, nightMonthLen, nightDow);
+      if (ewPhase === "day" || ewPhase === "both") matchDay = dayByDow || dayByDate;
+      if (ewPhase === "night" || ewPhase === "both" || ew.is_eve === true) matchNight = nightByDow || nightByDate;
+    } else if (rec === "monthly") {
+      if (ew.is_eve === true) {
+        matchNight = matchesHijriDateSpec(ew, nextNightHijri, nightMonthLen, nightDow);
+      } else {
+        matchDay = matchesHijriDateSpec(ew, dayHijri, dayMonthLen, civilDow);
+      }
+    } else if (rec === "annual") {
+      const isEveOnly = ew.is_eve === true || ew.phase === "night";
+      const includeEve = ew.include_eve === true || ew.phase === "both";
+      if (!isEveOnly) {
+        matchDay = matchesHijriDateSpec(ew, dayHijri, dayMonthLen, civilDow) || matchesHijriDateList(ew.dates, dayHijri, dayMonthLen, civilDow);
+      }
+      if (isEveOnly || includeEve) {
+        matchNight = matchesHijriDateSpec(ew, nextNightHijri, nightMonthLen, nightDow) || matchesHijriDateList(ew.dates, nextNightHijri, nightMonthLen, nightDow);
+      }
+      if (!matchNight && Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
+        matchNight = matchesHijriDateList(ew.eve_dates, nextNightHijri, nightMonthLen, nightDow);
+      }
+    }
+
+    if (!matchDay && !matchNight) continue;
+    const fireTimes = resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay, matchNight, civilDow, nightDow });
+    for (let j = 0; j < fireTimes.length; j++) {
+      const ft = fireTimes[j];
+      out.push({
+        id: it.id,
+        title: it.title,
+        time: ft.time,
+        slotKey: ft.slotKey,
+        triggerKey: ft.triggerKey,
+        isNight: ft.isNight,
+        multiTrigger: fireTimes.length > 1
+      });
+    }
+  }
+
+  return out;
+}
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 
@@ -3151,10 +3334,10 @@ function formatPreAlertBody(preAlertMinutes, stationName, formattedTime) {
   return `بعد ${formatArCount(preAlertMinutes, PRE_ALERT_MINUTE_FORMS)} يحين وقت ${stationName} (${formattedTime})`;
 }
 
-function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = false, fastingType = "", alertKind = "" } = {}) {
+function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = false, isDeedAlert = false, fastingType = "", alertKind = "" } = {}) {
   if (alertKind === "adhan" || alertKind === "prayer" || alertKind === "dua") return alertKind;
   const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
-  if (isHijriOccasion || rawId.startsWith("hijri_occ_") || DUA_ALERT_STATION_IDS.has(rawId)) return "dua";
+  if (isHijriOccasion || isDeedAlert || rawId.startsWith("hijri_occ_") || rawId.startsWith("deed_") || rawId.startsWith("deeds_slot_") || DUA_ALERT_STATION_IDS.has(rawId)) return "dua";
   if (isPreAlert) return "prayer";
   if (OBLIGATORY_CLICK_ADHAN_SET.has(rawId)) return "adhan";
   if (rawId === "imsak" && fastingType === "obligatory") return "adhan";
@@ -3626,8 +3809,12 @@ export {
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
+  tabularHijriMonthLen,
   resolveHijriCivilDate,
   PUSH_STATIONS,
+  getDeedSlotKey,
+  resolveTimedDeedFireTimesForItem,
+  resolveTimedDeedInstancesForDay,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
   DIRECT_ALERT_PREF_MAP,

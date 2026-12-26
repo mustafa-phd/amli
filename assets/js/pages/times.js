@@ -2132,6 +2132,13 @@ function computeNextPassiveAlertBoundary(now, prefs) {
   for (let i = 0; i < coreStations.length; i++) {
     considerDate(coreStations[i]?.time, true);
   }
+  if (prefs && prefs.extraStations === true) {
+    const allStations = worshipCache.stations || state.stations || [];
+    for (let i = 0; i < allStations.length; i++) {
+      const st = allStations[i];
+      if (st && !st.isCore && st.time instanceof Date) considerDate(st.time, false);
+    }
+  }
   if (worshipCache.alertSpecials && typeof worshipCache.alertSpecials === "object") {
     for (const st of Object.values(worshipCache.alertSpecials)) {
       considerDate(st?.time, true);
@@ -2185,9 +2192,9 @@ function runDeferredAlertSyncLoad({ syncSw, idle = false }) {
     loadAlertSyncModule()
       .then(mod => {
         if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
-        const coreStations = getCoreStations();
-        if (coreStations.length) {
-          mod.runForegroundAlertCycle(new Date(), coreStations, { syncSw });
+        const alertSource = worshipCache.stations || state.stations || getCoreStations();
+        if (alertSource.length) {
+          mod.runForegroundAlertCycle(new Date(), alertSource, { syncSw });
         }
       })
       .catch(() => {})
@@ -2268,9 +2275,10 @@ function scheduleDeferredAlertSync() {
 }
 
 function dispatchForegroundAlertCycle(now, coreStations, { syncSw = false, passiveNowMs = null, clearOnEmpty = false } = {}) {
+  const alertSource = worshipCache.stations || state.stations || coreStations;
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
     if (syncSw) clearDeferredAlertTriggers();
-    lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw });
+    lazyHooks.runForegroundAlertCycle(now, alertSource, { syncSw });
   } else if (syncSw) {
     if (worshipBootState.firstCardPaintDone && coreStations.length) {
       scheduleDeferredAlertSync();

@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=102";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=102";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=103";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=103";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1721,11 +1721,11 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
     return schedule;
   }
   const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function" ? coreHooks.isWorshipCacheValid(ref) : false;
-  let core = cacheFresh ? (state.stations || []).filter(s => s && s.isCore) : [];
-  if (!core.length && typeof coreHooks.buildWorshipStations === "function") {
-    core = (coreHooks.buildWorshipStations(ref) || []).filter(s => s && s.isCore);
+  let st = cacheFresh ? (state.stations || []) : [];
+  if (!st.length && typeof coreHooks.buildWorshipStations === "function") {
+    st = coreHooks.buildWorshipStations(ref) || [];
   }
-  if (core.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, core, force);
+  if (st.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, st, force);
   return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force })).catch(() => null);
 }
 
