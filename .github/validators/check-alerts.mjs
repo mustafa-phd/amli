@@ -51,13 +51,6 @@ import {
   pruneUnusedAdhanCache
 } from "../../assets/js/adhan-audio.js";
 import {
-  buildFcmTopicMessageBody,
-  getFcmAccessToken,
-  resetFcmTokenCache,
-  signGoogleServiceAccountJwt
-} from "../../worker/fcm.js";
-import {
-  CATCHUP_GRACE_SEC,
   D1_REPLENISH_BATCH_STMTS,
   DAILY_REPLENISH_CRON,
   MAX_DUE_ROWS_PER_RUN,
@@ -67,17 +60,21 @@ import {
   REPLENISH_BUCKET_LIMIT,
   SENDING_LEASE_SEC,
   buildBucketScheduleStatements,
+  buildFcmTopicMessageBody,
   buildPushNotificationPayload,
   claimDueSchedules,
   computeBucketId,
   computeIncrementalStartDayOffset,
   dispatchDueSchedules,
   formatLocalTimeArabic,
+  getFcmAccessToken,
   normalizeBucketInput,
   persistBucketSchedules,
   precomputeBucketSchedules,
   replenishAndCleanupSchedules,
-  resolveSubscribedTopics
+  resetFcmTokenCache,
+  resolveSubscribedTopics,
+  signGoogleServiceAccountJwt
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
 import { getStoredWebPushState } from "../../assets/js/state.js";
@@ -3189,7 +3186,7 @@ export async function validateWebPush() {
         pre_alert_minutes: 0,
         formatted_time: "12:00 م",
         tag: "2026-12-25-dhuhr",
-        fire_at_utc: baseMinSec - 5 // 5s late catch-up (within CATCHUP_GRACE_SEC)
+        fire_at_utc: baseMinSec - 5 // 5s late catch-up (within MAX_STALE_SEC)
       },
       {
         bucket_id: baghdadBucketId,
@@ -3245,7 +3242,7 @@ export async function validateWebPush() {
   assert(dispatchRes.sent === 3 && dispatchRes.failed === 0, `Expected 3 sent pushes, got ${JSON.stringify(dispatchRes)}`);
   assert(sentEvents.length === 3 && sentEvents[0].sentAtSec === baseMinSec && sentEvents[1].sentAtSec === baseMinSec + 17 && sentEvents[2].sentAtSec === baseMinSec + 43, `Second-level precision dispatch mismatch: ${JSON.stringify(sentEvents)}`);
   assert(recordedWaits.length === 2 && recordedWaits[0] === 17000 && recordedWaits[1] === 26000 && recordedWaits.every(w => w <= MAX_WAIT_MS), `Expected exact second sleeps [17000, 26000], got ${JSON.stringify(recordedWaits)}`);
-  assert(CATCHUP_GRACE_SEC === MAX_STALE_SEC && CATCHUP_GRACE_SEC === 180, "CATCHUP_GRACE_SEC must equal MAX_STALE_SEC (180s)");
+  assert(MAX_STALE_SEC === 180, "MAX_STALE_SEC must be 180s");
   assert(SENDING_LEASE_SEC === 90, "SENDING_LEASE_SEC must be 90s");
   assert(MAX_DUE_ROWS_PER_RUN === 45, "MAX_DUE_ROWS_PER_RUN must be capped at 45 for <= 46 external fetches");
 
@@ -3420,7 +3417,7 @@ export async function validateWebPush() {
     const claimBatchesBefore = leaseDb.stats.batchCalls;
     const claimDirectBefore = leaseDb.stats.directCalls;
     const reclaimedClaim = await claimDueSchedules(leaseDb, {
-      windowStartSec: burstMinSec - CATCHUP_GRACE_SEC,
+      windowStartSec: burstMinSec - MAX_STALE_SEC,
       windowEndSec: burstMinSec + 60,
       nowSec: burstMinSec
     });

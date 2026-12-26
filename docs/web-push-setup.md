@@ -134,7 +134,7 @@ Verify configuration by visiting `https://<your-domain>/api/push/config`:
   - Cron runs `1,440` (per-minute) + `1` (daily replenishment) = `1,441` invocations/day (vs 100,000/day Free Tier allowance).
   - `setTimeout` waiting for exact target seconds consumes **0ms CPU time** (well within the 10ms Free Tier CPU limit), and is capped at `MAX_WAIT_MS = 58_000` ms so runs always finish within the minute boundary.
   - OAuth2 access tokens are cached in Worker memory across warm invocations (refreshed 60s before expiry), avoiding repeated RS256 signing.
-- **Late Cron starts**: The per-minute query looks back `CATCHUP_GRACE_SEC = 15` seconds so a slightly delayed Cron trigger still dispatches immediately instead of dropping an Adhan. Severely stale rows (`> 180s` old) are marked expired without sending a late Adhan.
+- **Late Cron starts**: The per-minute query looks back `MAX_STALE_SEC = 180` seconds so a delayed Cron trigger still dispatches immediately instead of dropping an Adhan. Severely stale rows (`> MAX_STALE_SEC`, i.e., `> 180s` old) are marked expired without sending a late Adhan.
 - **Duplicate delivery prevention**:
   - Server-side: `claimDueSchedules` uses atomic `UPDATE push_schedules SET status = 'sending' WHERE id = ? AND status = 'pending' RETURNING id`.
   - Client-side: `sw.js` shares `ALERT_FIRED_KEY` (`YYYY-MM-DD-<stationId>`) between foreground timers, periodic sync, and incoming Web Push events, suppressing duplicates and honoring excused-day mutes (`EXCUSED_MUTE_STATION_IDS`).
