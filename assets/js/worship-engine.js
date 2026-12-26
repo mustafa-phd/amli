@@ -23,7 +23,7 @@ import AstroEngine, {
   getSunsetBoundaries,
   invalidateSunsetBoundaryCache
 } from "./astro-engine.js";
-import { lookupDayBucketIds, createLazyModuleLoader } from "./state.js";
+import { lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset } from "./state.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,
@@ -1340,28 +1340,6 @@ const IFTAR_GRACE_MS = 20 * 60000;
 
 const intOrZero = v => (Number.isInteger(v) ? v : 0);
 
-const dayRuleMatcherLoader = createLazyModuleLoader(() => import("./day-rule-matcher.js"), {
-  map: mod => (typeof mod?.matchOccasionsForDate === "function" ? mod.matchOccasionsForDate : null),
-  onLoad(matcherFn) {
-    if (matcherFn && !state.hijriDayBuckets) {
-      invalidateWorshipCache();
-      coreHooks.renderWorshipTimes?.();
-    }
-  },
-  onError: () => null
-});
-
-function ensureDayRuleMatcherLoaded() {
-  return dayRuleMatcherLoader.load();
-}
-
-if (typeof process !== "undefined" && process.versions?.node) {
-  const mod = await import("./day-rule-matcher.js").catch(() => null);
-  if (typeof mod?.matchOccasionsForDate === "function") {
-    dayRuleMatcherLoader.set(mod.matchOccasionsForDate);
-  }
-}
-
 function isWeeklyPracticeItem(it, schedMap) {
   const itemEw = it.execution_window;
   const schedRules = schedMap && schedMap[String(it.id)];
@@ -1566,15 +1544,11 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
   const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!isAfterSunset && now < pt.fajr);
   switch (anchor) {
-    case "fajr": return pt.fajr;
-    case "sunrise": return pt.sunrise;
-    case "dhuhr": return pt.dhuhr;
     case "asr": {
       const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
       return (astroAsr && !Number.isNaN(astroAsr.getTime())) ? astroAsr : asrStart;
     }
     case "sunset": return (isEve && !isEnd && (ctx.eveSunset || ctx.eveningSunset)) ? (ctx.eveSunset || ctx.eveningSunset) : pt.sunset;
-    case "maghrib": return pt.maghrib;
     case "isha": {
       const astroIsha = (ctx.eveningPt && ctx.eveningPt.isha) || pt.isha;
       return (astroIsha && !Number.isNaN(astroIsha.getTime())) ? astroIsha : ishaStart;
@@ -1586,7 +1560,7 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
     case "next_fajr":
       return (isPreFajr && isEnd) ? pt.fajr : nextFajr;
     default:
-      return pt.fajr;
+      return resolveBaseAnchorDate(anchor, pt, sunnah) || pt.fajr;
   }
 }
 
@@ -1594,9 +1568,7 @@ function resolvePrayerTriggerWindow(ew, ctx) {
   const { pt, asrStart, ishaStart, endOfNight, now } = ctx;
   const triggers = ew.prayer_triggers;
   const pos = ew.trigger_position || "after";
-  const startOff = Number.isInteger(ew.start_offset_mins)
-    ? ew.start_offset_mins
-    : (pos === "before" ? -5 : (pos === "during" ? 0 : 10));
+  const startOff = resolvePrayerTriggerStartOffset(ew);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
   const dhuhrEnd = ctx.dhuhrEnd || pt.sunset;
@@ -2057,8 +2029,7 @@ function getDailyBaseCacheKey(cachedBase, scheduleCtx, dayCtx, nowMs) {
   const solarPhase = (dayCtx && dayCtx.solarPhase) || ((isAfterSunset || isPreFajr) ? "night" : "day");
   const hasBuckets = state.hijriDayBuckets ? 1 : 0;
   const hasSchedule = state.calendarSchedule ? 1 : 0;
-  const hasDayRuleMatcher = dayRuleMatcherLoader.get() ? 1 : 0;
-  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${hasDayRuleMatcher}|${state.data.length}`;
+  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${state.data.length}`;
 }
 
 function isDailyBaseCacheValid(dailyBaseKey) {
@@ -2315,42 +2286,6 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       });
     for (let i = 0; i < dailySource.length; i++) addMafatihIfNew(dailySource[i], false, false, false);
   } else {
-    // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions before daily deeds
-    if (activeOccHijri) {
-      const dayRuleMatcherFn = dayRuleMatcherLoader.get();
-      if (!dayRuleMatcherFn) {
-        if (state.dataLoaded && !state.dataPromise) {
-          ensureDayRuleMatcherLoaded();
-        }
-      } else {
-        const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
-        const matched = dayRuleMatcherFn(
-          state.data, activeOccHijri.month, activeOccHijri.day,
-          activeMLen, islamicDow, cityCivil.month, cityCivil.day, schedMap,
-          { mode: "prayer_times", eveDow: islamicDow }
-        );
-        const occasionActiveIds = isNocturnal ? matched.occasionNightIds : matched.occasionDayIds;
-        const rawActive = isNocturnal ? matched.nightItems : matched.dayItems;
-        for (let i = 0; i < rawActive.length; i++) {
-          const it = resolveCanonicalItem(rawActive[i]) || rawActive[i];
-          if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
-          const isOcc = Boolean(occasionActiveIds && occasionActiveIds.has(it.id));
-          if (!isOcc) {
-            const ew = it.execution_window;
-            if (ew ? (ew.recurrence === "daily" || ew.recurrence === "weekly") : (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) continue;
-          }
-          const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
-          addMafatihIfNew(it, isNocturnal, isWeeklyItem, occasionActiveIds ? isOcc : !isWeeklyItem);
-        }
-        collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen, prevCivil) =>
-          dayRuleMatcherFn(
-            state.data, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
-            prevCivil.month, prevCivil.day, schedMap, { mode: "prayer_times", eveDow: prevDow }
-          ).dayItems
-        );
-      }
-    }
-
     const fallbackDaily = [];
     const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
     for (let i = 0; i < state.data.length; i++) {
@@ -2486,16 +2421,9 @@ function buildTimedDeedEntry(spec, effectiveAnchor, resolvedWindow, parentStatio
   });
 }
 
-function buildWorshipStations(now = new Date()) {
-  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return [];
-  if (isWorshipCacheValid(now)) {
-    return worshipCache.stations;
-  }
-  const cacheKey = getWorshipCacheKey(now);
-  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
-  const cachedBase = getCachedBaseTimes(now);
-  const { baseTimes, nextBaseTimes, prevBaseTimes, ongoingSunnah } = cachedBase;
-  const scheduleCtx = WorshipSchedule.resolveScheduleTimeContext({
+function resolveCurrentScheduleTimeContext(now, cachedBase) {
+  const { baseTimes, prevBaseTimes, nextBaseTimes, ongoingSunnah } = cachedBase || {};
+  return WorshipSchedule.resolveScheduleTimeContext({
     now,
     baseTimes,
     prevBaseTimes,
@@ -2504,6 +2432,18 @@ function buildWorshipStations(now = new Date()) {
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt
   });
+}
+
+function buildWorshipStations(now = new Date()) {
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return [];
+  if (isWorshipCacheValid(now)) {
+    return worshipCache.stations;
+  }
+  const cacheKey = getWorshipCacheKey(now);
+  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const cachedBase = getCachedBaseTimes(now);
+  const { nextBaseTimes, prevBaseTimes } = cachedBase;
+  const scheduleCtx = resolveCurrentScheduleTimeContext(now, cachedBase);
   const dayCtxTimes = {
     pt: scheduleCtx.calendarDayPt,
     prevPt: prevBaseTimes ? prevBaseTimes.pt : (scheduleCtx.prevSunset ? { sunset: scheduleCtx.prevSunset } : null),
@@ -2754,6 +2694,7 @@ export {
   isWorshipCacheValid,
   resolveExecutionWindow,
   classifyWorshipItem,
+  resolveCurrentScheduleTimeContext,
   buildWorshipStations,
   getStationTotalSteps
 };

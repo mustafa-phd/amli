@@ -2042,8 +2042,7 @@ export async function validateSwCacheSafety() {
     "./assets/js/catalog-sync.min.js",
     "./assets/js/pages/times-interactions.min.js",
     "./assets/js/alert-sync.min.js",
-    "./assets/js/cross-tab-sync.min.js",
-    "./assets/js/day-rule-matcher.min.js"
+    "./assets/js/cross-tab-sync.min.js"
   ];
   const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
   const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
@@ -2061,7 +2060,7 @@ export async function validateSwCacheSafety() {
     prevHashes["./assets/js/pages/times.min.js"] = "0000000000000000";
     // Simulate changed secondary-route & overlay lazy module files (must NOT be fetched or carried over stale during upgrade install)
     prevHashes["./calendar.html"] = "0000000000000000";
-    prevHashes["./assets/js/day-rule-matcher.min.js"] = "0000000000000000";
+    prevHashes["./assets/js/provenance-popover.min.js"] = "0000000000000000";
 
     const prevCache = await deltaSandbox.store.caches.open(`amli-v${prevVer}`);
     await prevCache.put("./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json"));
@@ -2075,7 +2074,7 @@ export async function validateSwCacheSafety() {
     await prevCache.put("./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript"));
     await prevCache.put("./assets/js/alert-sync.min.js", mkRes("carried-alert-sync-js", "text/javascript"));
     await prevCache.put("./assets/js/cross-tab-sync.min.js", mkRes("carried-cross-tab-sync-js", "text/javascript"));
-    await prevCache.put("./assets/js/day-rule-matcher.min.js", mkRes("stale-day-rule-matcher-js", "text/javascript"));
+    await prevCache.put("./assets/js/provenance-popover.min.js", mkRes("stale-provenance-popover-js", "text/javascript"));
 
     const installHandlers = deltaSandbox.listeners.get("install") || [];
     assert(installHandlers.length === 1, "sw.js must register an install listener");
@@ -2107,7 +2106,7 @@ export async function validateSwCacheSafety() {
     assert((await (await newCache.match("./assets/js/qibla.min.js"))?.text()) === "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally");
     assert(!deltaByUrl.has("./assets/js/alert-sync.min.js") && (await (await newCache.match("./assets/js/alert-sync.min.js"))?.text()) === "carried-alert-sync-js", "Unchanged lazy alert-sync.min.js must carry over locally with 0 network fetches");
     assert(!deltaByUrl.has("./assets/js/cross-tab-sync.min.js") && (await (await newCache.match("./assets/js/cross-tab-sync.min.js"))?.text()) === "carried-cross-tab-sync-js", "Unchanged lazy cross-tab-sync.min.js must carry over locally with 0 network fetches");
-    assert(!deltaByUrl.has("./assets/js/day-rule-matcher.min.js") && !(await newCache.match("./assets/js/day-rule-matcher.min.js")), "Changed lazy day-rule-matcher.min.js must skip stale carry-over with 0 install fetches");
+    assert(!deltaByUrl.has("./assets/js/provenance-popover.min.js") && !(await newCache.match("./assets/js/provenance-popover.min.js")), "Changed lazy provenance-popover.min.js must skip stale carry-over with 0 install fetches");
     assert(!(await newCache.match("./calendar.html")), "Changed secondary route calendar.html must NOT be carried over from stale prior cache");
     const persistedHashesRes = await newCache.match("./__precache_hashes__.json");
     assert(Boolean(persistedHashesRes && persistedHashesRes.ok), "Install must persist ./__precache_hashes__.json in CACHE_NAME");
@@ -4300,8 +4299,7 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/imsakiyah-modal.min.js",
   "./assets/js/alert-sync.min.js",
   "./assets/js/tasbih-modal.min.js",
-  "./assets/js/catalog-sync.min.js",
-  "./assets/js/day-rule-matcher.min.js"
+  "./assets/js/catalog-sync.min.js"
 ]);
 
 function computeTransitiveStaticGraph(entryRelFile) {
@@ -4690,7 +4688,7 @@ async function validatePerfBudgets() {
 const TIMES_INTERACTION_ONLY_FNS = [
   "function renderTimerFilterBar(", "function handleTimerFilterToggle(", "function syncDeedFilterToolbar(",
   "function populateDrawerList(", "function findOccasionTimedStationWrap(", "function openAndScrollStationDrawer(",
-  "function getStationGuide(", "function autoDisableAlertsForOptionalOptions("
+  "function getStationGuide("
 ];
 
 const PERF_SOURCE_CHECKS = [
@@ -4703,9 +4701,8 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
   { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
-  { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
+  { file: "assets/js/worship-engine.js", mustExclude: ["day-rule-matcher", "dayRuleMatcherLoader", "ensureDayRuleMatcherLoaded"], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
   { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"', "function createLazyModuleLoader("], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host"], mustMatch: [/function createLazyModuleLoader\([\s\S]*?\.catch\([\s\S]*?pendingPromise = null;/] },
-  { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
   { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"], "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_", "pendingSkEls"], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"], "./data/hijri_day_buckets.json", "./data/mafatih_home_index.json", "./data/calendar_schedule.json"], mustNotMatch: [[/for \(const el of els\)[\s\S]{0,220}new MutationObserver/, "skeleton-boot.js must not register per-element MutationObserver loops for [data-sk] nodes"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
   { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
   { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },

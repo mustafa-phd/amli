@@ -7,7 +7,9 @@ import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
   createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
 } from "./lib/harness.mjs";
-import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/state.js";
+import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog, getFastingDayInfo } from "../../assets/js/state.js";
+import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
+import { openStationModal } from "../../assets/js/pages/times-interactions.js";
 import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
 
 function extractCssRules(css, { skipMedia } = {}) {
@@ -906,8 +908,8 @@ export async function validateUxCore(datasets) {
       assert(Math.abs(AstroEngine.computeQibla(EXACT_LAT, EXACT_LNG) - AstroEngine.computeQibla(AMARAH_CENTER.lat, AMARAH_CENTER.lng)) > 0.01, "Exact GPS Qibla bearing must differ from city center bearing");
 
       // 5f. Monthly Imsakiyah fasting classification (Shia Ja'fari fiqh)
-      assert(typeof coreHooks.getFastingDayInfo === "function", "coreHooks.getFastingDayInfo must be registered");
-      const getFast = coreHooks.getFastingDayInfo;
+      assert(typeof getFastingDayInfo === "function", "getFastingDayInfo must be exported from state.js");
+      const getFast = getFastingDayInfo;
       for (let d = 1; d <= 30; d++) {
         const info = getFast({ month: 9, day: d, dow: d % 7, daysInMonth: 30 });
         assert(info && info.type === "obligatory" && !info.badge && !info.occasion, `Ramadan day ${d} must be obligatory fasting without a 'واجب' badge`);
@@ -2495,10 +2497,10 @@ async function validateCalendarUx() {
 
     fetchCalls = 0;
 
-    assert(typeof coreHooks.computeMonthlyTimetable === "function", "coreHooks.computeMonthlyTimetable must be registered");
+    assert(typeof computeMonthlyTimetable === "function", "computeMonthlyTimetable must be exported from imsakiyah-modal.js");
     assert(typeof coreHooks.renderWorshipTimes === "function", "coreHooks.renderWorshipTimes must be registered");
     assert(typeof coreHooks.tickWorshipClock === "function", "coreHooks.tickWorshipClock must be registered");
-    assert(typeof coreHooks.openStationModal === "function", "coreHooks.openStationModal must be registered");
+    assert(typeof openStationModal === "function", "openStationModal must be exported from times-interactions.js");
 
     // 1. Initial live render & modal-only completion + HH:MM:SS time badges
     coreHooks.renderWorshipTimes();
@@ -2534,7 +2536,7 @@ async function validateCalendarUx() {
 
     // 7. Monthly Imsakiyah 29/30-day computation, performance (<250ms), 0 network calls
     const t0 = performance.now();
-    const ramadanTable = coreHooks.computeMonthlyTimetable({
+    const ramadanTable = computeMonthlyTimetable({
       year: 1448,
       month: 9,
       coords: state.coords,
@@ -2551,8 +2553,8 @@ async function validateCalendarUx() {
     // 7b. تغيير اليوم الهجري (إزاحة الهجري) يحرّك تواريخ الإمساكية ومواعيد الإمساك/الإفطار ولا تبقى قيم قديمة
     {
       const baseArgs = { year: 1448, month: 9, coords: state.coords, calcSettings: state.calcSettings, timeZone: "Asia/Baghdad", todayHijri: { year: 1448, month: 9, day: 15 } };
-      const shiftBase = coreHooks.computeMonthlyTimetable({ ...baseArgs, hijriOffset: 0 });
-      const shiftPlus = coreHooks.computeMonthlyTimetable({ ...baseArgs, hijriOffset: 1 });
+      const shiftBase = computeMonthlyTimetable({ ...baseArgs, hijriOffset: 0 });
+      const shiftPlus = computeMonthlyTimetable({ ...baseArgs, hijriOffset: 1 });
       assert(shiftPlus.rows[0].civil.key !== shiftBase.rows[0].civil.key, "Hijri offset +1 must move 1 Ramadan to the previous Gregorian day");
       assert(new Date(shiftPlus.rows[0].imsak).getTime() !== new Date(shiftBase.rows[0].imsak).getTime(), "Hijri offset change must recompute the imsak time");
       assert(new Date(shiftPlus.rows[0].maghrib).getTime() !== new Date(shiftBase.rows[0].maghrib).getTime(), "Hijri offset change must recompute the iftar (maghrib) time");
@@ -2580,7 +2582,7 @@ async function validateCalendarUx() {
       ...state.calcSettings,
       adjustments: { ...state.calcSettings.adjustments, fajr: 7 }
     };
-    const adjustedTable = coreHooks.computeMonthlyTimetable({
+    const adjustedTable = computeMonthlyTimetable({
       year: 1448,
       month: 9,
       coords: state.coords,

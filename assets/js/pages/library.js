@@ -395,6 +395,54 @@ function cancelActivePickerFrameBatch() {
   }
 }
 
+function buildCollectionPickerRow(it, { rowTemplate, savedSet, targetCol, selectedPill }) {
+  const itemId = Number(it.id);
+  const isSaved = savedSet.has(itemId);
+  const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
+  const shelfName = getCanonicalShelf(it);
+  const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "إعمالي" }));
+  const displayTitle = normalizeUiDigits(it.title || "");
+  const ariaLabel = buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name);
+
+  const row = rowTemplate.cloneNode(true);
+  const checkWrap = row.firstElementChild;
+  const checkSvg = checkWrap ? checkWrap.firstElementChild : null;
+  const bodyEl = checkWrap ? checkWrap.nextElementSibling : null;
+  const titleEl = bodyEl ? bodyEl.firstElementChild : null;
+  const metaEl = titleEl ? titleEl.nextElementSibling : null;
+  row._pickerSlots = { checkSvg, titleEl, metaEl };
+  row.dataset.itemId = String(itemId);
+  row.setAttribute("aria-checked", String(isSaved));
+  row.setAttribute("aria-label", ariaLabel);
+  if (isSaved) {
+    row.classList.add("is-selected");
+    if (checkSvg) setSvgIcon(checkSvg, "check_circle-fill");
+  }
+  if (titleEl) titleEl.textContent = displayTitle;
+  if (metaEl) metaEl.textContent = metaText;
+  row.onclick = () => {
+    const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
+    if (!res.ok) return;
+    const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
+    renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
+    if (selectedPill) selectedPill.textContent = `في المجموعة: ${Array.isArray(latestCol.items) ? latestCol.items.length : 0}`;
+    announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
+  };
+  return row;
+}
+
+function filterPickerCatalogItems(query) {
+  const catalog = getPickerCatalogItems();
+  const querySpec = getSearchQuerySpec(query);
+  if (!querySpec) return catalog;
+  const matched = [];
+  for (let i = 0; i < catalog.length; i++) {
+    const it = catalog[i];
+    if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
+  }
+  return sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
+}
+
 function renderCollectionDeedPickerList({ announce = false, frameChunked = false } = {}) {
   if (!activePickerState) return;
   const listEl = $("#libPickerList");
@@ -409,12 +457,8 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
   if (!targetCol) return;
 
   const savedSet = getCollectionItemIdSet(targetCol);
-  if (selectedPill) {
-    selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
-  }
-  if (clearBtn) {
-    clearBtn.hidden = !activePickerState.query.trim();
-  }
+  if (selectedPill) selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
+  if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
 
   if (!state.dataLoaded) {
     cancelActivePickerFrameBatch();
@@ -423,44 +467,8 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     return;
   }
 
-  const rowTemplate = getPickerRowTemplate();
-  const buildPickerRow = it => {
-    const itemId = Number(it.id);
-    const isSaved = savedSet.has(itemId);
-    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
-    const shelfName = getCanonicalShelf(it);
-    const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "إعمالي" }));
-    const displayTitle = normalizeUiDigits(it.title || "");
-    const ariaLabel = buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name);
-    const onRowClick = () => {
-      const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
-      if (!res.ok) return;
-      const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
-      renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
-      if (selectedPill) selectedPill.textContent = `في المجموعة: ${Array.isArray(latestCol.items) ? latestCol.items.length : 0}`;
-      announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
-    };
-
-    const row = rowTemplate.cloneNode(true);
-    const checkWrap = row.firstElementChild;
-    const checkSvg = checkWrap ? checkWrap.firstElementChild : null;
-    const bodyEl = checkWrap ? checkWrap.nextElementSibling : null;
-    const titleEl = bodyEl ? bodyEl.firstElementChild : null;
-    const metaEl = titleEl ? titleEl.nextElementSibling : null;
-    row._pickerSlots = { checkSvg, titleEl, metaEl };
-    row.dataset.itemId = String(itemId);
-    row.setAttribute("aria-checked", String(isSaved));
-    row.setAttribute("aria-label", ariaLabel);
-    if (isSaved) {
-      row.classList.add("is-selected");
-      if (checkSvg) setSvgIcon(checkSvg, "check_circle-fill");
-    }
-    if (titleEl) titleEl.textContent = displayTitle;
-    if (metaEl) metaEl.textContent = metaText;
-    row.onclick = onRowClick;
-    return row;
-  };
-
+  const rowCtx = { rowTemplate: getPickerRowTemplate(), savedSet, targetCol, selectedPill };
+  const buildPickerRow = it => buildCollectionPickerRow(it, rowCtx);
   const syncPickerFooter = (shownLen, totalLen, focusTargetOnHide = null) => {
     syncPaginatedDeedFooter({
       footerEl,
@@ -506,18 +514,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     }
   }
 
-  const catalog = getPickerCatalogItems();
-  const querySpec = getSearchQuerySpec(activePickerState.query);
-  let filtered = catalog;
-  if (querySpec) {
-    const matched = [];
-    for (let i = 0; i < catalog.length; i++) {
-      const it = catalog[i];
-      if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
-    }
-    filtered = sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
-  }
-
+  const filtered = filterPickerCatalogItems(activePickerState.query);
   cancelActivePickerFrameBatch();
   listEl.innerHTML = "";
   const trimmedPickerQuery = activePickerState.query.trim();
@@ -529,9 +526,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
     if (footerEl) footerEl.hidden = true;
     if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
-    if (announce) {
-      announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
-    }
+    if (announce) announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
     return;
   }
 
@@ -547,9 +542,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
       chunkSize: 8,
       renderNode: buildPickerRow,
       onChunk(mounted) {
-        if (activePickerState === pickerStateRef) {
-          pickerStateRef.renderedCount += mounted.length;
-        }
+        if (activePickerState === pickerStateRef) pickerStateRef.renderedCount += mounted.length;
       },
       onComplete() {
         if (activePickerState === pickerStateRef) {
@@ -600,26 +593,8 @@ function refreshOpenDeedPicker() {
   });
 }
 
-function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuery = "") {
-  const targetCol = resolvePickerTargetCollection(col);
-  if (!targetCol) return;
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
-
-  const cleanInitial = typeof initialQuery === "string" ? initialQuery : "";
-  activePickerState = {
-    colId: targetCol.id,
-    query: cleanInitial,
-    limit: DEED_PICKER_PAGE_SIZE,
-    pendingColdCatalog: !state.dataLoaded,
-    renderedCatalogSource: null
-  };
-
-  dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
-  dlgBody.classList.add("dlg-body--flush-bottom");
-  dlgBody.innerHTML = `
+function buildCollectionPickerModalHtml(targetCol, cleanInitial) {
+  return `
     <div class="lib-picker-wrap">
       <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال إعمالي">
         <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال إعمالي</label>
@@ -641,12 +616,9 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       </div>
     </div>
   `;
+}
 
-  const searchInput = $("#libPickerSearchInput");
-  const clearBtn = $("#libPickerSearchClearBtn");
-  const moreBtn = $("#libPickerMoreBtn");
-  const doneBtn = $("#libPickerDoneBtn");
-
+function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
   if (searchInput) {
     searchInput.onfocus = () => {
       if (!activePickerState || !state.dataLoaded) return;
@@ -661,11 +633,8 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       activePickerState.query = e && e.target ? String(e.target.value || "") : "";
       activePickerState.limit = DEED_PICKER_PAGE_SIZE;
       if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
-      if (typeof window !== "undefined") {
-        schedulePickerSearchRender();
-      } else {
-        renderCollectionDeedPickerList({ announce: true, frameChunked: true });
-      }
+      if (typeof window !== "undefined") schedulePickerSearchRender();
+      else renderCollectionDeedPickerList({ announce: true, frameChunked: true });
     };
   }
   if (clearBtn) {
@@ -693,6 +662,33 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       renderCollectionDeedPickerList();
     };
   }
+  if (doneBtn) doneBtn.onclick = () => closeModal();
+}
+
+function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuery = "") {
+  const targetCol = resolvePickerTargetCollection(col);
+  if (!targetCol) return;
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) return;
+
+  const cleanInitial = typeof initialQuery === "string" ? initialQuery : "";
+  activePickerState = {
+    colId: targetCol.id,
+    query: cleanInitial,
+    limit: DEED_PICKER_PAGE_SIZE,
+    pendingColdCatalog: !state.dataLoaded,
+    renderedCatalogSource: null
+  };
+
+  dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
+  dlgBody.classList.add("dlg-body--flush-bottom");
+  dlgBody.innerHTML = buildCollectionPickerModalHtml(targetCol, cleanInitial);
+
+  const searchInput = $("#libPickerSearchInput");
+  bindCollectionPickerControls(searchInput, $("#libPickerSearchClearBtn"), $("#libPickerMoreBtn"), $("#libPickerDoneBtn"));
+
   let pickerInitialRafId = null;
   const pickerState = activePickerState;
   const flushPickerOnClose = () => {
@@ -709,11 +705,6 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       renderLibraryTab();
     }
   };
-  if (doneBtn) {
-    doneBtn.onclick = () => {
-      closeModal();
-    };
-  }
 
   runIdleLibrarySearchPrecomputation.pause();
   scheduleIdleLibrarySearchResume.cancel();
@@ -722,9 +713,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       .then(() => {
         pickerState.pendingColdCatalog = false;
         if (activePickerState === pickerState) {
-          if (pickerState.renderedCatalogSource !== state.data) {
-            renderCollectionDeedPickerList({ frameChunked: true });
-          }
+          if (pickerState.renderedCatalogSource !== state.data) renderCollectionDeedPickerList({ frameChunked: true });
           if (pickerState.query.trim() || (typeof document !== "undefined" && document.activeElement === searchInput)) {
             scheduleIdleLibrarySearchPrecomputation(state.data);
           }
@@ -1060,6 +1049,139 @@ function createLibrarySectionGroup(typeName, totalCount) {
   return { groupEl, groupGrid, rendered: 0 };
 }
 
+function renderLibraryCollectionBar(colBar, { cols, activeId, allValidIds, countIdsForDisplay }) {
+  let activeChip = null;
+  preserveFocusAcrossRender(
+    colBar,
+    () => {
+      colBar.innerHTML = "";
+      const barFrag = document.createDocumentFragment();
+      const createCollectionChip = (colId, label, count, statusText) => {
+        const isSelected = activeId === colId;
+        const chip = el("button", {
+          type: "button", className: "chip sl focus-inset" + (isSelected ? " active" : ""),
+          dataset: { colId }, "aria-pressed": String(isSelected),
+          onclick: () => {
+            if (state.activeLibraryCollectionId === colId) return;
+            state.activeLibraryCollectionId = colId;
+            renderLibraryTab();
+            announceStatus(statusText);
+          }
+        });
+        chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
+        if (isSelected) activeChip = chip;
+        return chip;
+      };
+      barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
+      cols.forEach(col => {
+        const colCount = countIdsForDisplay(col.items).length;
+        barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
+      });
+      colBar.appendChild(barFrag);
+    },
+    {
+      getFocusKey: node => (node?.dataset?.colId ? node.dataset.colId : null),
+      resolveTarget: (colId, container) => (
+        typeof container.querySelector === "function"
+          ? container.querySelector(`.chip[data-col-id="${escapeAttrVal(colId)}"]`)
+          : null
+      ),
+      getFallbackTarget: container => (
+        typeof container.querySelector === "function"
+          ? (container.querySelector('.chip[data-col-id="all"]') || container.querySelector(".chip"))
+          : null
+      )
+    }
+  );
+  bindCollectionBarOverflow(colBar);
+  return activeChip;
+}
+
+function renderLibraryCollectionManageBar(colManage, selectedCol, isCustomSelected) {
+  if (!isCustomSelected) {
+    colManage.hidden = true;
+    colManage.innerHTML = "";
+    return;
+  }
+  colManage.hidden = false;
+  colManage.innerHTML = `
+    <span class="lib-col-manage-name">${escapeHtml(selectedCol.name)}</span>
+    <div class="lib-col-manage-actions">
+      <button type="button" class="btn tonal lib-btn-sm sl" id="libraryRenameColBtn" aria-label="إعادة تسمية مجموعة ${escapeHtml(selectedCol.name)}">${ic("edit", "s16")}<span>إعادة تسمية</span></button>
+      <button type="button" class="btn lib-btn-sm btn-danger sl" id="libraryDeleteColBtn" aria-label="حذف مجموعة ${escapeHtml(selectedCol.name)}">${ic("delete", "s16")}<span>حذف</span></button>
+    </div>
+  `;
+  const renameBtn = $("#libraryRenameColBtn");
+  const deleteBtn = $("#libraryDeleteColBtn");
+  if (renameBtn) renameBtn.onclick = () => openCollectionNameModal({ mode: "rename", col: selectedCol, triggerEl: renameBtn });
+  if (deleteBtn) deleteBtn.onclick = () => openDeleteCollectionModal(selectedCol, deleteBtn);
+}
+
+function renderLibraryEmptyCollectionState(grid, { selectedCol, pickerTargetCol, allValidIds }) {
+  if (selectedCol) {
+    const actions = [
+      { id: "libraryEmptyAddDeedsBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال", onClick: btn => openCollectionDeedPickerModal(selectedCol, btn) }
+    ];
+    if (allValidIds.length > 0) {
+      actions.push({
+        id: "libraryEmptyShowAllBtn",
+        cls: "btn outlined sl",
+        label: "عرض كل المحفوظات",
+        onClick: () => {
+          state.activeLibraryCollectionId = "all";
+          renderLibraryTab();
+          announceStatus("عرض كل المحفوظات");
+        }
+      });
+    }
+    renderLibraryEmptyState(grid, {
+      role: "status",
+      icon: "collections_bookmark",
+      messageHtml: `لا توجد أعمال محفوظة في مجموعة «${escapeHtml(selectedCol.name)}» بعد. أضف أعمالاً مباشرةً من القائمة.`,
+      actions
+    });
+    return;
+  }
+  renderLibraryEmptyState(grid, {
+    role: "status",
+    icon: "collections_bookmark",
+    messageHtml: "لا توجد أعمال محفوظة بعد. أضف أعمالك المفضلة مباشرةً أو أنشئ مجموعة لتنظيم أعمالك.",
+    reuseStaticShell: true,
+    actions: [
+      { id: "libraryEmptyAddDeedsBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال", onClick: btn => openCollectionDeedPickerModal(pickerTargetCol, btn) },
+      { id: "libraryEmptyNewColBtn", cls: "btn outlined sl", icon: "add", label: "إنشاء مجموعة", onClick: btn => openCreateCollectionModal(btn) }
+    ]
+  });
+}
+
+function buildSortedLibraryGroups(filteredItems, trimmedQuery) {
+  const groups = new Map();
+  for (let i = 0; i < filteredItems.length; i++) {
+    const it = filteredItems[i];
+    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "أعمال أخرى";
+    if (!groups.has(typeName)) groups.set(typeName, []);
+    groups.get(typeName).push(it);
+  }
+  const sortedGroups = trimmedQuery
+    ? Array.from(groups.entries())
+    : Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
+  return sortedGroups;
+}
+
+function computeLibrarySliceSig(sortedGroups, cacheScopeKey, totalCount, budget) {
+  let rem = budget;
+  const parts = [cacheScopeKey, String(totalCount), String(budget)];
+  for (let g = 0; g < sortedGroups.length && rem > 0; g++) {
+    const [typeName, groupItems] = sortedGroups[g];
+    const take = Math.min(rem, groupItems.length);
+    rem -= take;
+    const ids = [];
+    for (let k = 0; k < take; k++) ids.push(groupItems[k].id);
+    parts.push(`${typeName}:${groupItems.length}:${ids.join(",")}`);
+  }
+  return parts.join("|");
+}
+
 function renderLibraryTab(options = {}) {
   const gridOnly = Boolean(options && options.gridOnly);
   const announce = Boolean(options && options.announce);
@@ -1072,10 +1194,7 @@ function renderLibraryTab(options = {}) {
   const searchClearBtn = $("#librarySearchClearBtn");
   if (!grid) return;
 
-  if (!gridOnly) {
-    libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
-  }
-
+  if (!gridOnly) libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
   bindLibrarySearchControls();
 
   const cols = Array.isArray(state.collections) ? state.collections : [];
@@ -1088,16 +1207,11 @@ function renderLibraryTab(options = {}) {
   const pickerTargetCol = resolvePickerTargetCollection(selectedCol);
   const isCustomSelected = Boolean(selectedCol && !selectedCol.isDefault && selectedCol.id !== DEFAULT_COLLECTION_ID);
 
-  if (newColBtn) {
-    newColBtn.onclick = () => openCreateCollectionModal(newColBtn);
-  }
-
+  if (newColBtn) newColBtn.onclick = () => openCreateCollectionModal(newColBtn);
   if (searchInput && document.activeElement !== searchInput && searchInput.value !== librarySearchQuery) {
     searchInput.value = librarySearchQuery;
   }
-  if (searchClearBtn) {
-    searchClearBtn.hidden = !librarySearchQuery.trim();
-  }
+  if (searchClearBtn) searchClearBtn.hidden = !librarySearchQuery.trim();
 
   const countIdsForDisplay = rawIds => {
     if (!Array.isArray(rawIds) || !rawIds.length) return [];
@@ -1128,299 +1242,174 @@ function renderLibraryTab(options = {}) {
   let activeChip = null;
 
   if (!gridOnly && colBar) {
-    preserveFocusAcrossRender(
-      colBar,
-      () => {
-        colBar.innerHTML = "";
-        const barFrag = document.createDocumentFragment();
-
-        const createCollectionChip = (colId, label, count, statusText) => {
-          const isSelected = activeId === colId;
-          const chip = el("button", {
-            type: "button", className: "chip sl focus-inset" + (isSelected ? " active" : ""),
-            dataset: { colId }, "aria-pressed": String(isSelected),
-            onclick: () => {
-              if (state.activeLibraryCollectionId === colId) return;
-              state.activeLibraryCollectionId = colId;
-              renderLibraryTab();
-              announceStatus(statusText);
-            }
-          });
-          chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
-          if (isSelected) activeChip = chip;
-          return chip;
-        };
-
-        barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
-        cols.forEach(col => {
-          const colCount = countIdsForDisplay(col.items).length;
-          barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
-        });
-
-        colBar.appendChild(barFrag);
-      },
-      {
-        getFocusKey: node => (node?.dataset?.colId ? node.dataset.colId : null),
-        resolveTarget: (colId, container) => (
-          typeof container.querySelector === "function"
-            ? container.querySelector(`.chip[data-col-id="${escapeAttrVal(colId)}"]`)
-            : null
-        ),
-        getFallbackTarget: container => (
-          typeof container.querySelector === "function"
-            ? (container.querySelector('.chip[data-col-id="all"]') || container.querySelector(".chip"))
-            : null
-        )
-      }
-    );
-    bindCollectionBarOverflow(colBar);
+    activeChip = renderLibraryCollectionBar(colBar, { cols, activeId, allValidIds, countIdsForDisplay });
     pendingCollectionBarSync = true;
   }
 
   try {
     if (!gridOnly && colManage) {
-    if (isCustomSelected) {
-      colManage.hidden = false;
-      colManage.innerHTML = `
-        <span class="lib-col-manage-name">${escapeHtml(selectedCol.name)}</span>
-        <div class="lib-col-manage-actions">
-          <button type="button" class="btn tonal lib-btn-sm sl" id="libraryRenameColBtn" aria-label="إعادة تسمية مجموعة ${escapeHtml(selectedCol.name)}">${ic("edit", "s16")}<span>إعادة تسمية</span></button>
-          <button type="button" class="btn lib-btn-sm btn-danger sl" id="libraryDeleteColBtn" aria-label="حذف مجموعة ${escapeHtml(selectedCol.name)}">${ic("delete", "s16")}<span>حذف</span></button>
-        </div>
-      `;
-      const renameBtn = $("#libraryRenameColBtn");
-      const deleteBtn = $("#libraryDeleteColBtn");
-      if (renameBtn) renameBtn.onclick = () => openCollectionNameModal({ mode: "rename", col: selectedCol, triggerEl: renameBtn });
-      if (deleteBtn) deleteBtn.onclick = () => openDeleteCollectionModal(selectedCol, deleteBtn);
-    } else {
-      colManage.hidden = true;
-      colManage.innerHTML = "";
+      renderLibraryCollectionManageBar(colManage, selectedCol, isCustomSelected);
     }
-  }
 
-  const hasMissingActiveMeta = !state.dataLoaded && activeIds.some(id => !getCatalogItemById(id));
-  if (hasMissingActiveMeta) {
-    lastLibraryGridSliceSig = "";
-    loadCatalogInBackground({ index: true, schedule: false, buckets: false });
-    renderDataPending(grid);
-    return;
-  }
-
-  const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
-  const cacheScopeKey = `${colScopeKey}|${getHijriDateKey(state.hijri) || ""}`;
-  if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
-    invalidateLibraryCardCache();
-    libraryCardCacheScope = cacheScopeKey;
-  }
-
-  const items = [];
-  if (activeIds.length > 0) {
-    const seenCanonicalIds = new Set();
-    for (let i = 0; i < activeIds.length; i++) {
-      const resolved = getCatalogItemById(activeIds[i]);
-      if (!resolved || seenCanonicalIds.has(resolved.id)) continue;
-      seenCanonicalIds.add(resolved.id);
-      items.push(resolved);
+    const hasMissingActiveMeta = !state.dataLoaded && activeIds.some(id => !getCatalogItemById(id));
+    if (hasMissingActiveMeta) {
+      lastLibraryGridSliceSig = "";
+      loadCatalogInBackground({ index: true, schedule: false, buckets: false });
+      renderDataPending(grid);
+      return;
     }
-  }
-  const trimmedQuery = librarySearchQuery.trim();
-  const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
 
-  if (trimmedQuery && !filteredItems.length) {
-    if (!items.length) invalidateLibraryCardCache();
-    lastLibraryGridSliceSig = "";
-    const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
-    const scopePlain = selectedCol ? `مجموعة «${selectedCol.name}»` : "المحفوظات";
-    renderLibraryEmptyState(grid, {
-      id: "librarySearchNoMatches",
-      icon: "search",
-      messageHtml: `لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.`,
-      actions: [
-        { id: "librarySearchResetBtn", cls: "btn outlined sl", icon: "close", label: "مسح البحث", onClick: () => clearLibrarySearch() },
-        { id: "librarySearchPickerBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال من الدليل", onClick: btn => openCollectionDeedPickerModal(pickerTargetCol, btn, trimmedQuery) }
-      ]
-    });
-    if (announce) announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedQuery}» في ${scopePlain}`);
-    refreshOpenDeedPicker();
-    return;
-  }
+    const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
+    const cacheScopeKey = `${colScopeKey}|${getHijriDateKey(state.hijri) || ""}`;
+    if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
+      invalidateLibraryCardCache();
+      libraryCardCacheScope = cacheScopeKey;
+    }
 
-  if (!items.length) {
-    invalidateLibraryCardCache();
-    if (selectedCol) {
-      const actions = [
-        { id: "libraryEmptyAddDeedsBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال", onClick: btn => openCollectionDeedPickerModal(selectedCol, btn) }
-      ];
-      if (allValidIds.length > 0) {
-        actions.push({
-          id: "libraryEmptyShowAllBtn",
-          cls: "btn outlined sl",
-          label: "عرض كل المحفوظات",
-          onClick: () => {
-            state.activeLibraryCollectionId = "all";
-            renderLibraryTab();
-            announceStatus("عرض كل المحفوظات");
-          }
-        });
+    const items = [];
+    if (activeIds.length > 0) {
+      const seenCanonicalIds = new Set();
+      for (let i = 0; i < activeIds.length; i++) {
+        const resolved = getCatalogItemById(activeIds[i]);
+        if (!resolved || seenCanonicalIds.has(resolved.id)) continue;
+        seenCanonicalIds.add(resolved.id);
+        items.push(resolved);
       }
+    }
+    const trimmedQuery = librarySearchQuery.trim();
+    const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
+
+    if (trimmedQuery && !filteredItems.length) {
+      if (!items.length) invalidateLibraryCardCache();
+      lastLibraryGridSliceSig = "";
+      const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
+      const scopePlain = selectedCol ? `مجموعة «${selectedCol.name}»` : "المحفوظات";
       renderLibraryEmptyState(grid, {
-        role: "status",
-        icon: "collections_bookmark",
-        messageHtml: `لا توجد أعمال محفوظة في مجموعة «${escapeHtml(selectedCol.name)}» بعد. أضف أعمالاً مباشرةً من القائمة.`,
-        actions
-      });
-    } else {
-      renderLibraryEmptyState(grid, {
-        role: "status",
-        icon: "collections_bookmark",
-        messageHtml: "لا توجد أعمال محفوظة بعد. أضف أعمالك المفضلة مباشرةً أو أنشئ مجموعة لتنظيم أعمالك.",
-        reuseStaticShell: true,
+        id: "librarySearchNoMatches",
+        icon: "search",
+        messageHtml: `لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.`,
         actions: [
-          { id: "libraryEmptyAddDeedsBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال", onClick: btn => openCollectionDeedPickerModal(pickerTargetCol, btn) },
-          { id: "libraryEmptyNewColBtn", cls: "btn outlined sl", icon: "add", label: "إنشاء مجموعة", onClick: btn => openCreateCollectionModal(btn) }
+          { id: "librarySearchResetBtn", cls: "btn outlined sl", icon: "close", label: "مسح البحث", onClick: () => clearLibrarySearch() },
+          { id: "librarySearchPickerBtn", cls: "btn sl", icon: "add", label: "إضافة أعمال من الدليل", onClick: btn => openCollectionDeedPickerModal(pickerTargetCol, btn, trimmedQuery) }
         ]
       });
+      if (announce) announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedQuery}» في ${scopePlain}`);
+      refreshOpenDeedPicker();
+      return;
     }
-    refreshOpenDeedPicker();
-    return;
-  }
 
-  const groups = new Map();
-  for (let i = 0; i < filteredItems.length; i++) {
-    const it = filteredItems[i];
-    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "أعمال أخرى";
-    if (!groups.has(typeName)) groups.set(typeName, []);
-    groups.get(typeName).push(it);
-  }
-
-  const sortedGroups = trimmedQuery
-    ? Array.from(groups.entries())
-    : Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
-  const initialBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
-  const computeSliceSig = budget => {
-    let rem = budget;
-    const parts = [cacheScopeKey, String(filteredItems.length), String(budget)];
-    for (let g = 0; g < sortedGroups.length && rem > 0; g++) {
-      const [typeName, groupItems] = sortedGroups[g];
-      const take = Math.min(rem, groupItems.length);
-      rem -= take;
-      const ids = [];
-      for (let k = 0; k < take; k++) ids.push(groupItems[k].id);
-      parts.push(`${typeName}:${groupItems.length}:${ids.join(",")}`);
+    if (!items.length) {
+      invalidateLibraryCardCache();
+      renderLibraryEmptyCollectionState(grid, { selectedCol, pickerTargetCol, allValidIds });
+      refreshOpenDeedPicker();
+      return;
     }
-    return parts.join("|");
-  };
-  const announceLibraryMatchCount = (shownCount, totalCount) => {
-    announceStatus(formatLibraryMatchAnnouncement(shownCount, totalCount, trimmedQuery, "محفوظاتي"));
-  };
 
-  const nextSliceSig = computeSliceSig(initialBudget);
-  if (gridOnly && nextSliceSig === lastLibraryGridSliceSig && grid.children && grid.children.length > 0) {
-    if (announce) {
-      announceLibraryMatchCount(Math.min(initialBudget, filteredItems.length), filteredItems.length);
+    const sortedGroups = buildSortedLibraryGroups(filteredItems, trimmedQuery);
+    const initialBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
+    const announceLibraryMatchCount = (shownCount, totalCount) => {
+      announceStatus(formatLibraryMatchAnnouncement(shownCount, totalCount, trimmedQuery, "محفوظاتي"));
+    };
+
+    const nextSliceSig = computeLibrarySliceSig(sortedGroups, cacheScopeKey, filteredItems.length, initialBudget);
+    if (gridOnly && nextSliceSig === lastLibraryGridSliceSig && grid.children && grid.children.length > 0) {
+      if (announce) announceLibraryMatchCount(Math.min(initialBudget, filteredItems.length), filteredItems.length);
+      refreshOpenDeedPicker();
+      return;
     }
-    refreshOpenDeedPicker();
-    return;
-  }
-  lastLibraryGridSliceSig = nextSliceSig;
+    lastLibraryGridSliceSig = nextSliceSig;
 
-  if (grid.children && typeof grid.removeChild === "function") {
-    while (grid.children.length > 0) {
-      grid.removeChild(grid.children[grid.children.length - 1]);
+    if (grid.children && typeof grid.removeChild === "function") {
+      while (grid.children.length > 0) grid.removeChild(grid.children[grid.children.length - 1]);
+    } else {
+      grid.innerHTML = "";
     }
-  } else {
-    grid.innerHTML = "";
-  }
 
-  const buildCardForItem = it => {
-    const cached = libraryCardCache.get(it.id);
-    if (cached) return cached;
-    const removeLabel = selectedCol
-      ? `إزالة «${it.title}» من «${selectedCol.name}»`
-      : `إزالة «${it.title}» من المحفوظات`;
-    const card = createLibCard(it, true, null, {
-      removeLabel,
-      onRemove: (_item, removeBtn) => removeLibraryItemWithUndo(it, selectedCol, removeBtn),
-      showType: false,
-      compactRemove: true
-    });
-    libraryCardCache.set(it.id, card);
-    return card;
-  };
-  const groupState = new Map();
-  let renderedCount = 0;
-
-  const appendLibrarySlice = (budget, insertBeforeEl = null) => {
-    let left = budget;
-    let firstNewCard = null;
-    let addedNewGroup = false;
-    const newGroupsFrag = document.createDocumentFragment();
-    for (let g = 0; g < sortedGroups.length && left > 0; g++) {
-      const [typeName, groupItems] = sortedGroups[g];
-      let entry = groupState.get(typeName);
-      const alreadyRendered = entry ? entry.rendered : 0;
-      if (alreadyRendered >= groupItems.length) continue;
-      const take = Math.min(left, groupItems.length - alreadyRendered);
-      const slice = groupItems.slice(alreadyRendered, alreadyRendered + take);
-      left -= slice.length;
-      renderedCount += slice.length;
-
-      if (!entry) {
-        entry = createLibrarySectionGroup(typeName, groupItems.length);
-        newGroupsFrag.appendChild(entry.groupEl);
-        addedNewGroup = true;
-        groupState.set(typeName, entry);
-      }
-      const cardsFrag = document.createDocumentFragment();
-      slice.forEach(it => {
-        const card = buildCardForItem(it);
-        if (!firstNewCard) firstNewCard = card;
-        cardsFrag.appendChild(card);
+    const buildCardForItem = it => {
+      const cached = libraryCardCache.get(it.id);
+      if (cached) return cached;
+      const removeLabel = selectedCol
+        ? `إزالة «${it.title}» من «${selectedCol.name}»`
+        : `إزالة «${it.title}» من المحفوظات`;
+      const card = createLibCard(it, true, null, {
+        removeLabel,
+        onRemove: (_item, removeBtn) => removeLibraryItemWithUndo(it, selectedCol, removeBtn),
+        showType: false,
+        compactRemove: true
       });
-      entry.groupGrid.appendChild(cardsFrag);
-      entry.rendered += slice.length;
-    }
-    if (addedNewGroup) {
-      if (insertBeforeEl && insertBeforeEl.parentNode === grid && typeof grid.insertBefore === "function") {
-        grid.insertBefore(newGroupsFrag, insertBeforeEl);
-      } else {
-        grid.appendChild(newGroupsFrag);
-      }
-    }
-    return firstNewCard;
-  };
+      libraryCardCache.set(it.id, card);
+      return card;
+    };
+    const groupState = new Map();
+    let renderedCount = 0;
 
-  appendLibrarySlice(initialBudget);
-  if (announce) {
-    announceLibraryMatchCount(renderedCount, filteredItems.length);
-  }
+    const appendLibrarySlice = (budget, insertBeforeEl = null) => {
+      let left = budget;
+      let firstNewCard = null;
+      let addedNewGroup = false;
+      const newGroupsFrag = document.createDocumentFragment();
+      for (let g = 0; g < sortedGroups.length && left > 0; g++) {
+        const [typeName, groupItems] = sortedGroups[g];
+        let entry = groupState.get(typeName);
+        const alreadyRendered = entry ? entry.rendered : 0;
+        if (alreadyRendered >= groupItems.length) continue;
+        const take = Math.min(left, groupItems.length - alreadyRendered);
+        const slice = groupItems.slice(alreadyRendered, alreadyRendered + take);
+        left -= slice.length;
+        renderedCount += slice.length;
 
-  if (renderedCount < filteredItems.length) {
-    let moreWrap;
-    const moreBtn = el("button", {
-      type: "button", id: "libraryLoadMoreBtn", className: "btn tonal lib-picker-more-btn sl",
-      onclick: () => {
-        const prevRendered = renderedCount;
-        libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
-        lastLibraryGridSliceSig = computeSliceSig(Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
-        const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
-        const addedCount = renderedCount - prevRendered;
-        const nextRemaining = filteredItems.length - renderedCount;
-        if (nextRemaining > 0) moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
-        else if (moreWrap.parentNode) moreWrap.parentNode.removeChild(moreWrap);
-        const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
-        focusElementSafely(focusTarget);
-        if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, EXTRA_DEED_FORMS)}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
+        if (!entry) {
+          entry = createLibrarySectionGroup(typeName, groupItems.length);
+          newGroupsFrag.appendChild(entry.groupEl);
+          addedNewGroup = true;
+          groupState.set(typeName, entry);
+        }
+        const cardsFrag = document.createDocumentFragment();
+        slice.forEach(it => {
+          const card = buildCardForItem(it);
+          if (!firstNewCard) firstNewCard = card;
+          cardsFrag.appendChild(card);
+        });
+        entry.groupGrid.appendChild(cardsFrag);
+        entry.rendered += slice.length;
       }
-    }, `عرض المزيد (${filteredItems.length - renderedCount})`);
-    moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);
-    grid.appendChild(moreWrap);
-  }
-  refreshOpenDeedPicker();
+      if (addedNewGroup) {
+        if (insertBeforeEl && insertBeforeEl.parentNode === grid && typeof grid.insertBefore === "function") {
+          grid.insertBefore(newGroupsFrag, insertBeforeEl);
+        } else {
+          grid.appendChild(newGroupsFrag);
+        }
+      }
+      return firstNewCard;
+    };
+
+    appendLibrarySlice(initialBudget);
+    if (announce) announceLibraryMatchCount(renderedCount, filteredItems.length);
+
+    if (renderedCount < filteredItems.length) {
+      let moreWrap;
+      const moreBtn = el("button", {
+        type: "button", id: "libraryLoadMoreBtn", className: "btn tonal lib-picker-more-btn sl",
+        onclick: () => {
+          const prevRendered = renderedCount;
+          libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
+          lastLibraryGridSliceSig = computeLibrarySliceSig(sortedGroups, cacheScopeKey, filteredItems.length, Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
+          const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
+          const addedCount = renderedCount - prevRendered;
+          const nextRemaining = filteredItems.length - renderedCount;
+          if (nextRemaining > 0) moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
+          else if (moreWrap.parentNode) moreWrap.parentNode.removeChild(moreWrap);
+          const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
+          focusElementSafely(focusTarget);
+          if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, EXTRA_DEED_FORMS)}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
+        }
+      }, `عرض المزيد (${filteredItems.length - renderedCount})`);
+      moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);
+      grid.appendChild(moreWrap);
+    }
+    refreshOpenDeedPicker();
   } finally {
-    if (pendingCollectionBarSync) {
-      scheduleCollectionBarSync(colBar, activeChip);
-    }
+    if (pendingCollectionBarSync) scheduleCollectionBarSync(colBar, activeChip);
   }
 }
 

@@ -1,6 +1,7 @@
 import {
   coreHooks,
   state,
+  createDefaultTasbihState,
   DOW_NAMES,
   EXCUSED_PAUSE_ACTIVE_KEY,
   $,
@@ -212,22 +213,6 @@ function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveIt
     if (!item || !item.label) return "";
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
   }).join("") + `</div>`;
-}
-
-function createDefaultTasbihState() {
-  return {
-    presetId: "custom",
-    stage: 0,
-    count: 0,
-    completed: false,
-    customTarget: null,
-    haptic: true,
-    sound: false,
-    fullAreaTap: false,
-    customLabel: "",
-    customPresets: [],
-    presetProgress: {}
-  };
 }
 
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);

@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=111";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=111";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=112";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=112";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -990,9 +990,9 @@ function schedulePostPaintIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
 
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
 const _fbMatchesAllTokens = (t, toks) => toks.every(x => t.includes(x));
-const { isPublishablePractice, isPendingTextPractice, getCanonicalShelf, normArSearch, getItemTemporalLabel, getItemSearchFields } = _bindChf({
+const { isPublishablePractice, getCanonicalShelf, normArSearch, getItemTemporalLabel, getItemSearchFields } = _bindChf({
   isPublishablePractice: it => Boolean(it && (!it.entry_kind || it.entry_kind === "practice") && (!it.content_status || it.content_status === "complete") && it.schedule_mode !== "excluded" && it.canonical_id == null),
-  isPendingTextPractice: _fbPendingPractice, getCanonicalShelf: _fbCanonicalShelf,
+  getCanonicalShelf: _fbCanonicalShelf,
   normArSearch: _fbNormArSearch, getItemTemporalLabel: () => "مطلق", getItemSearchFields: () => null
 });
 
@@ -1822,10 +1822,10 @@ export {
   buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
   getItemTemporalLabel, getItemSearchFields, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache,
   precomputeSearchFields, debounce, escapeHtml,
-  isPublishablePractice, isReferenceNote, isPendingTextPractice, resolveCanonicalItem,
+  isPublishablePractice, isReferenceNote, resolveCanonicalItem,
   setStepChecked, hasArabicText,
   getCanonicalShelf, shouldIncludeWuduForStation, getAccordionItems,
-  getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
+  getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, showModal,
   closeModal, resetSharedModalState, openItemReader, getRequestedDeedIdFromUrl,
   resolveDeedByIdForUrl, openLocationModal, openCalcSettingsModal, openQiblaDialog, openBackupModal,
   showPrayerNotification, isWorshipDayExcused, setWorshipDayExcused, setExcusedPauseActive,
@@ -1838,7 +1838,7 @@ export {
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,
   hasActivePageConfig, rehydrateWorshipHistoryInPlace, rehydrateManifestHashesFromStorage, invalidateWorshipCache,
   readCalcSettings, readHijriOffset, renderWorshipTimes, refreshWorshipProgressUI, syncHijriDisplay,
-  syncReaderSaveButton, refreshQiblaLocationUI, SETTINGS_RETURN_STORAGE_KEY, MAX_TIMEOUT_MS, renderTrackerTab, renderTasbihUI,
+  syncReaderSaveButton, refreshQiblaLocationUI, SETTINGS_RETURN_STORAGE_KEY, renderTrackerTab, renderTasbihUI,
   loadQadaLedger, scheduleNextSunsetRollover, isIosSafariBrowser, playAlertChime, playAdhanClip, stopAdhanPlayback,
   handleAdhanBannerPlayClick, inspectCachedBuckets, downloadOfflineLibraryPack,
   clearOfflineLibraryPack, loadCatalogInBackground, loadCatalogManifest, syncDlgSourceButton, closeDlgSourcePopover,

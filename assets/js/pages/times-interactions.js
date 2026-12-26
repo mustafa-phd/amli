@@ -652,12 +652,6 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
 // ---------------------------------------------------------------------------
 // Group 2: Timer filter bar, toggle handler, and optional alert disable
 // ---------------------------------------------------------------------------
-export function autoDisableAlertsForOptionalOptions(alertKeys) {
-  return typeof StateMod.autoDisableAlertsForOptionalOptions === "function"
-    ? StateMod.autoDisableAlertsForOptionalOptions(alertKeys)
-    : false;
-}
-
 export function renderTimerFilterBar(ctx = {}) {
   const {
     worshipRenderState,
@@ -747,7 +741,7 @@ export function handleTimerFilterToggle(key, ctx = {}) {
     else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
   }
   const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
-  const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
+  const disabledAlert = disabledKeys.length > 0 && StateMod.autoDisableAlertsForOptionalOptions(disabledKeys);
   renderTimerFilterBar(ctx);
   if (state.activeModal?.isMonthlyTimetable && prev.nightPrayer !== next.nightPrayer) {
     lazyHooks.renderMonthlyTimetableBody?.();
