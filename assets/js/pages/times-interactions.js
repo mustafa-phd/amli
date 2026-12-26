@@ -1,7 +1,7 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as StateMod from "../state.js";
-import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, formatFilteredDeedsStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
@@ -117,34 +117,59 @@ export function syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx = {}) {
   });
 }
 
+function buildResettableDeedEmptyNode({
+  tag = "div",
+  className = "",
+  message = "",
+  canReset = false,
+  actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+  containerEl = null,
+  transitionContainerSafely = null,
+  filterState = null,
+  onReset = null,
+  fallbackTargets = [],
+  statusMessage = ""
+}) {
+  return buildEmptyStateNode({
+    tag,
+    className,
+    message,
+    actionLabel: canReset ? "إظهار الكل" : "",
+    actionClassName,
+    onAction: canReset ? (e => {
+      if (e) e.stopPropagation();
+      transitionContainerSafely(
+        containerEl,
+        () => {
+          filterState.query = "";
+          filterState.remainingOnly = false;
+          onReset();
+        },
+        { fallbackTargets, statusMessage }
+      );
+    }) : null
+  });
+}
+
 export function buildShelfEmptyNode(shelf, anytimeDeeds, { isLoadingShell = false, shelfQuery = "", shelfRemainingOnly = false, shelfFilter } = {}, ctx = {}) {
   const refs = shelf._refs;
   const { transitionContainerSafely, syncAnytimeShelf } = ctx;
-  return buildEmptyStateNode({
+  return buildResettableDeedEmptyNode({
     tag: "div",
     className: "shelf-empty",
     message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال ومناسبات اليوم.",
-    actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
+    canReset: Boolean(shelfQuery || shelfRemainingOnly),
     actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
-    onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
-      if (e) e.stopPropagation();
-      transitionContainerSafely(
-        refs.grid,
-        () => {
-          shelfFilter.query = "";
-          shelfFilter.remainingOnly = false;
-          syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
-        },
-        {
-          fallbackTargets: [
-            () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
-            () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
-            refs.toggleBtn
-          ],
-          statusMessage: "تم إظهار جميع أعمال ومناسبات اليوم"
-        }
-      );
-    }) : null
+    containerEl: refs.grid,
+    transitionContainerSafely,
+    filterState: shelfFilter,
+    onReset: () => syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell }),
+    fallbackTargets: [
+      () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
+      () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
+      refs.toggleBtn
+    ],
+    statusMessage: "تم إظهار جميع أعمال ومناسبات اليوم"
   });
 }
 
@@ -332,26 +357,16 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   resetOnHide = false,
   onChange = null
 } = {}) {
-  if (!containerEl) return null;
-  let bar = toolbar || containerEl.querySelector(".w-drawer-toolbar");
-  if (!show) {
-    if (bar) {
-      bar._debouncedNotify?.cancel?.();
-      bar.remove();
-    }
-    if (resetOnHide && filterState) {
-      filterState.query = "";
-      filterState.remainingOnly = false;
-    }
-    return null;
-  }
-  if (!bar) {
-    bar = StateMod.createDeedFilterToolbarShell({ extraClass, placeholder, ariaLabel });
-    containerEl.insertBefore(bar, beforeEl);
-  }
-  const searchInput = bar.querySelector(".w-drawer-search-input");
-  const clearBtn = bar.querySelector(".w-drawer-clear-btn");
-  const remChip = bar.querySelector(".w-drawer-filter-chip");
+  const { bar, searchInput, clearBtn, remChip, adoptedEarlyInput } = StateMod.syncDeedFilterToolbarDom(containerEl, beforeEl, show, filterState, {
+    toolbar,
+    extraClass,
+    placeholder,
+    ariaLabel,
+    resetOnHide,
+    adoptEarlyInput: true,
+    showRemChip: true
+  });
+  if (!bar) return null;
   bar._onChange = onChange;
   if (!bar._debouncedNotify) {
     bar._debouncedNotify = debounce(opts => {
@@ -362,22 +377,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     bar._debouncedNotify?.cancel?.();
     if (typeof bar._onChange === "function") bar._onChange(opts);
   };
-  let adoptedEarlyInput = false;
-  if (!bar._hydrated && searchInput && searchInput.value && !filterState.query) {
-    filterState.query = searchInput.value;
-    adoptedEarlyInput = true;
-  }
   bar._hydrated = true;
-  if (searchInput && searchInput.value !== filterState.query) {
-    searchInput.value = filterState.query;
-  }
-  if (clearBtn) clearBtn.hidden = !filterState.query;
-  if (remChip) {
-    remChip.hidden = false;
-    const isRem = Boolean(filterState.remainingOnly);
-    remChip.setAttribute("aria-pressed", String(isRem));
-    remChip.classList.toggle("active", isRem);
-  }
   if (searchInput) {
     searchInput.onfocus = () => {
       loadSearchHelpersModule().catch(() => {});
@@ -470,50 +470,41 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   const normQuery = compiledQuery ? compiledQuery.normQuery : "";
   const remainingOnly = showToolbar && Boolean(filterState.remainingOnly);
 
-  const visibleDeeds = allDeeds.filter(deed => {
-    const deedId = getDrawerDeedId(deed);
-    const done = deedId ? getItemProgress(dateKey, deedId).done : false;
-    if (remainingOnly && done) return false;
-    if (compiledQuery && !matchesHomeDeedQuery(deed, compiledQuery, "drawer")) return false;
-    return true;
+  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = StateMod.filterDeedsAndFormatStatus(allDeeds, {
+    dateKey,
+    getDeedId: getDrawerDeedId,
+    getItemProgress,
+    remainingOnly,
+    query: normQuery,
+    scopeLabel: "في هذا الوقت",
+    emptyRemainingMsg: "أتممت جميع أعمال هذا الوقت.",
+    matchesDeed: compiledQuery ? (deed => matchesHomeDeedQuery(deed, compiledQuery, "drawer")) : null
   });
 
   if (visibleDeeds.length === 0) {
-    const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
-    const emptyMsg = normQuery
-      ? "لا توجد أعمال مطابقة للبحث."
-      : "أتممت جميع أعمال هذا الوقت.";
-    const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
+    const drawerEmptyMode = emptyMode || (normQuery ? "search" : (remainingOnly ? "rem" : "empty"));
+    const emptySig = `${dateKey}|${stationId}|empty|${drawerEmptyMode}`;
     if (listEl._renderSig === emptySig && !listEl._cancelBatch) {
       if (announce) announceStatus(emptyMsg);
       return;
     }
     StateMod.cancelNodeBatch?.(listEl);
-    const emptyLi = buildEmptyStateNode({
+    const emptyLi = buildResettableDeedEmptyNode({
       tag: "li",
       className: "w-drawer-empty",
       message: emptyMsg,
-      actionLabel: (normQuery || remainingOnly) ? "إظهار الكل" : "",
+      canReset: Boolean(normQuery || remainingOnly),
       actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
-      onAction: (normQuery || remainingOnly) ? (e => {
-        if (e) e.stopPropagation();
-        transitionContainerSafely(
-          listEl,
-          () => {
-            filterState.query = "";
-            filterState.remainingOnly = false;
-            populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
-          },
-          {
-            fallbackTargets: [
-              () => panelEl && $(".w-drawer-search-input", panelEl),
-              () => panelEl && $(".w-drawer-filter-chip", panelEl),
-              triggerBtn
-            ],
-            statusMessage: "تم إظهار جميع أعمال هذا الوقت"
-          }
-        );
-      }) : null
+      containerEl: listEl,
+      transitionContainerSafely,
+      filterState,
+      onReset: () => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx),
+      fallbackTargets: [
+        () => panelEl && $(".w-drawer-search-input", panelEl),
+        () => panelEl && $(".w-drawer-filter-chip", panelEl),
+        triggerBtn
+      ],
+      statusMessage: "تم إظهار جميع أعمال هذا الوقت"
     });
     reconcileChildOrder(listEl, [emptyLi]);
     listEl._renderSig = emptySig;
@@ -543,11 +534,6 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
   const announceMatches = () => {
     if (!announce) return;
-    const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, {
-      query: normQuery,
-      remainingOnly,
-      scopeLabel: "في هذا الوقت"
-    });
     announceStatus(statusMsg);
   };
   if (listEl._renderSig === matchSig && !listEl._cancelBatch) {
@@ -946,26 +932,37 @@ export function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true, seated =
   ];
 }
 
-function buildPrayerSteps4Rak(loudFirstTwo) {
+function buildPrayerStepsMultiRak(rakCount, loudFirstTwo) {
   const mode = loudFirstTwo ? "جهراً" : "إخفاتاً";
-  return [
+  const isThree = rakCount === 3;
+  const steps = [
     {
       title: "الركعة الأولى",
-      text: `الوقوف تجاه القبلة، تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة ${mode}، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام.`
+      text: `${isThree ? "" : "الوقوف تجاه القبلة، "}تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة ${mode}، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام.`
     },
     {
       title: "الركعة الثانية والتشهد الأوسط",
       text: `قراءة الفاتحة وسورة كاملة ${mode}، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة.`
-    },
-    {
-      title: "الركعة الثالثة",
-      text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام للركعة الرابعة."
-    },
-    {
-      title: "الركعة الرابعة والختام",
-      text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم."
     }
   ];
+  if (!isThree) {
+    steps.push({
+      title: "الركعة الثالثة",
+      text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام للركعة الرابعة."
+    });
+  }
+  steps.push({
+    title: isThree ? "الركعة الثالثة والختام" : "الركعة الرابعة والختام",
+    text: `قراءة الفاتحة أو التسبيحات الأربع${isThree ? "" : " ثلاث مرات"} إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم.`
+  });
+  return steps;
+}
+
+function buildObligatoryClosingStep(prayerName, { sayyida = false, readTaqib = false } = {}) {
+  return {
+    title: "التعقيب والختام",
+    text: `تسبيح ${sayyida ? "السيدة الزهراء" : "الزهراء"} عليها السلام، وسجدة الشكر، و${readTaqib ? "قراءة تعقيب" : "تعقيب"} ${prayerName}.`
+  };
 }
 
 export const CORE_STATION_GUIDES = Object.freeze({
@@ -982,7 +979,7 @@ export const CORE_STATION_GUIDES = Object.freeze({
     steps: [
       { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
       ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
-      { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وقراءة تعقيب صلاة الصبح." }
+      buildObligatoryClosingStep("صلاة الصبح", { sayyida: true, readTaqib: true })
     ]
   },
   morning_deeds: {
@@ -1012,8 +1009,8 @@ export const CORE_STATION_GUIDES = Object.freeze({
     desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.",
     steps: [
       { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
-      ...buildPrayerSteps4Rak(false),
-      { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة الظهر." }
+      ...buildPrayerStepsMultiRak(4, false),
+      buildObligatoryClosingStep("صلاة الظهر", { sayyida: true })
     ]
   },
   nafila_asr: {
@@ -1028,8 +1025,8 @@ export const CORE_STATION_GUIDES = Object.freeze({
     desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.",
     steps: [
       { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر 4 ركعات قربةً إلى الله تعالى." },
-      ...buildPrayerSteps4Rak(false),
-      { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العصر." }
+      ...buildPrayerStepsMultiRak(4, false),
+      buildObligatoryClosingStep("صلاة العصر")
     ]
   },
   ghuroob: {
@@ -1050,10 +1047,8 @@ export const CORE_STATION_GUIDES = Object.freeze({
     desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.",
     steps: [
       { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
-      { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
-      { title: "الركعة الثانية والتشهد الأوسط", text: "قراءة الفاتحة وسورة كاملة جهراً، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة." },
-      { title: "الركعة الثالثة والختام", text: "قراءة الفاتحة أو التسبيحات الأربع إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم." },
-      { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة المغرب." }
+      ...buildPrayerStepsMultiRak(3, true),
+      buildObligatoryClosingStep("صلاة المغرب")
     ]
   },
   nafila_maghrib: {
@@ -1076,8 +1071,8 @@ export const CORE_STATION_GUIDES = Object.freeze({
     desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.",
     steps: [
       { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء 4 ركعات قربةً إلى الله تعالى." },
-      ...buildPrayerSteps4Rak(true),
-      { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العشاء." }
+      ...buildPrayerStepsMultiRak(4, true),
+      buildObligatoryClosingStep("صلاة العشاء")
     ]
   },
   watira: {

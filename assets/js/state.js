@@ -864,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=121";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=122";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2910,6 +2910,85 @@ export function createDeedFilterToolbarShell({ extraClass = "", placeholder = ""
   return bar;
 }
 
+export function syncDeedFilterToolbarDom(containerEl, beforeEl, show, filterState, {
+  toolbar = null,
+  selector = ".w-drawer-toolbar",
+  extraClass = "",
+  placeholder = "",
+  ariaLabel = "",
+  resetOnHide = false,
+  adoptEarlyInput = false,
+  showRemChip = false,
+  createShell = createDeedFilterToolbarShell
+} = {}) {
+  if (!containerEl) return { bar: null, searchInput: null, clearBtn: null, remChip: null, adoptedEarlyInput: false };
+  let bar = toolbar || containerEl.querySelector?.(selector) || null;
+  if (!show) {
+    if (bar) {
+      bar._debouncedNotify?.cancel?.();
+      bar.remove();
+    }
+    if (resetOnHide && filterState) {
+      filterState.query = "";
+      filterState.remainingOnly = false;
+    }
+    return { bar: null, searchInput: null, clearBtn: null, remChip: null, adoptedEarlyInput: false };
+  }
+  if (!bar && typeof createShell === "function") {
+    bar = createShell({ extraClass, placeholder, ariaLabel });
+    if (bar) containerEl.insertBefore(bar, beforeEl);
+  }
+  if (!bar) return { bar: null, searchInput: null, clearBtn: null, remChip: null, adoptedEarlyInput: false };
+  const searchInput = bar.querySelector?.(".w-drawer-search-input") || null;
+  const clearBtn = bar.querySelector?.(".w-drawer-clear-btn") || null;
+  const remChip = bar.querySelector?.(".w-drawer-filter-chip") || null;
+  let adoptedEarlyInput = false;
+  if (adoptEarlyInput && !bar._hydrated && searchInput && searchInput.value && filterState && !filterState.query) {
+    filterState.query = searchInput.value;
+    adoptedEarlyInput = true;
+  }
+  const query = filterState?.query || "";
+  if (searchInput && searchInput.value !== query) {
+    searchInput.value = query;
+  }
+  if (clearBtn) clearBtn.hidden = !query;
+  if (remChip) {
+    if (showRemChip) remChip.hidden = false;
+    const isRem = Boolean(filterState?.remainingOnly);
+    remChip.setAttribute("aria-pressed", String(isRem));
+    remChip.classList.toggle("active", isRem);
+  }
+  return { bar, searchInput, clearBtn, remChip, adoptedEarlyInput };
+}
+
+export function filterDeedsAndFormatStatus(deeds, {
+  dateKey = "",
+  getDeedId = deed => deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : ""),
+  getItemProgress = null,
+  remainingOnly = false,
+  query = "",
+  matchesDeed = null,
+  scopeLabel = "",
+  emptyQueryMsg = "لا توجد أعمال مطابقة للبحث.",
+  emptyRemainingMsg = ""
+} = {}) {
+  const list = Array.isArray(deeds) ? deeds : [];
+  const visibleDeeds = list.filter(deed => {
+    if (remainingOnly && typeof getItemProgress === "function") {
+      const dId = getDeedId(deed);
+      if (dId && getItemProgress(dateKey, dId).done) return false;
+    }
+    if (typeof matchesDeed === "function" && !matchesDeed(deed)) return false;
+    return true;
+  });
+  const emptyMode = visibleDeeds.length === 0 && list.length > 0
+    ? (query ? "search" : (remainingOnly ? "rem" : "empty"))
+    : "";
+  const emptyMsg = query ? emptyQueryMsg : emptyRemainingMsg;
+  const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, { query, remainingOnly, scopeLabel });
+  return { visibleDeeds, emptyMode, emptyMsg, statusMsg };
+}
+
 export function ensureSharedShell() {
   ensureNotifPopover();
   if (typeof document === "undefined" || document.body?.dataset?.page !== "aml") {
@@ -3462,6 +3541,116 @@ function getRequiredDetailBuckets(items = state.data) {
   return Array.from(buckets).sort((a, b) => a - b);
 }
 
+// --- Lightweight Collection & Reading-Progress Primitives (keeps collections-prefs.js lazy on aml.html) ---
+const STATE_ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
+
+function normalizePositiveIntIds(raw, resolveId = null) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const v of raw) {
+    const num = typeof resolveId === "function" ? resolveId(v) : Number(v);
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num);
+      out.push(num);
+    }
+  }
+  return out;
+}
+
+function normalizeCollectionsList(raw, legacyBookmarks = [], resolveId = null) {
+  const fallbackFav = {
+    id: DEFAULT_COLLECTION_ID,
+    name: FAVORITES_TAG,
+    isDefault: true,
+    items: normalizePositiveIntIds(legacyBookmarks, resolveId)
+  };
+  if (!Array.isArray(raw) || !raw.length) return [fallbackFav];
+  const seenIds = new Set();
+  const out = [];
+  let favCol = null;
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+    const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
+    if (seenIds.has(id)) continue;
+    const name = isDef ? FAVORITES_TAG : (typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "");
+    if (!name) continue;
+    seenIds.add(id);
+    const col = { id, name, isDefault: isDef, items: normalizePositiveIntIds(entry.items, resolveId) };
+    if (isDef) favCol = col;
+    else out.push(col);
+  }
+  if (!favCol) {
+    favCol = fallbackFav;
+  } else if (Array.isArray(legacyBookmarks) && legacyBookmarks.length) {
+    favCol.items = normalizePositiveIntIds([...favCol.items, ...legacyBookmarks], resolveId);
+  }
+  return [favCol, ...out];
+}
+
+function ensureLightCollectionsLoaded() {
+  if (Array.isArray(state.collections) && state.collections.length > 0) return state.collections;
+  const cols = normalizeCollectionsList(
+    readLocalStorageJson(COLLECTIONS_KEY, null),
+    readLocalStorageJson(BOOKMARKS_KEY, [])
+  );
+  state.collections = cols;
+  state.bookmarks = [...(cols[0]?.items || [])];
+  return state.collections;
+}
+
+function isItemInCollectionsLight(itemId) {
+  if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return false;
+  return ensureLightCollectionsLoaded().some(c => Array.isArray(c.items) && c.items.includes(num));
+}
+
+function hasCustomCollectionsLight() {
+  if (typeof coreHooks.hasCustomCollections === "function") return coreHooks.hasCustomCollections();
+  return ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID);
+}
+
+function toggleFavoriteCollectionItem(itemId) {
+  const cols = ensureLightCollectionsLoaded();
+  const fav = cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0];
+  const num = Number(itemId);
+  if (!fav || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
+  const idx = fav.items.indexOf(num);
+  let saved = false;
+  if (idx >= 0) {
+    fav.items.splice(idx, 1);
+  } else {
+    fav.items.push(num);
+    saved = true;
+  }
+  state.bookmarks = [...fav.items];
+  writeLocalStorageJson(COLLECTIONS_KEY, cols);
+  writeLocalStorageJson(BOOKMARKS_KEY, state.bookmarks);
+  notifyBackupDataChanged();
+  return { ok: true, saved, collection: fav };
+}
+
+function getItemReadingTextLengthLight(item) {
+  if (!item || typeof item !== "object") return 0;
+  const arabic = typeof item.arabic_text === "string" && STATE_ARABIC_LETTER_RE.test(item.arabic_text.trim()) ? item.arabic_text.trim().length : 0;
+  const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim().length : 0;
+  return arabic + after;
+}
+
+function getSavedReadingProgressLight(itemId) {
+  if (typeof coreHooks.getSavedReadingProgress === "function") return coreHooks.getSavedReadingProgress(itemId);
+  const idStr = String(Number(itemId));
+  if (!idStr || idStr === "NaN") return null;
+  const raw = readLocalStorageJson(READING_PROGRESS_KEY, null, { plainObject: true });
+  const entry = raw && raw[idStr];
+  if (!entry || typeof entry !== "object") return null;
+  const ratio = Number(entry.ratio);
+  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio > 0.97) return null;
+  return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
+}
+
 export {
   DETAIL_CACHE_NAME,
   MAFATIH_DETAIL_IDB_WARM_KEY,
@@ -3491,5 +3680,13 @@ export {
   resolvePrayerTriggerStartOffset,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
-  getRequiredDetailBuckets
+  getRequiredDetailBuckets,
+  normalizePositiveIntIds,
+  normalizeCollectionsList,
+  ensureLightCollectionsLoaded,
+  isItemInCollectionsLight,
+  hasCustomCollectionsLight,
+  toggleFavoriteCollectionItem,
+  getItemReadingTextLengthLight,
+  getSavedReadingProgressLight
 };

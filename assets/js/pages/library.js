@@ -1409,15 +1409,15 @@ function renderLibraryTab(options = {}) {
           lastLibraryGridSliceSig = computeLibrarySliceSig(sortedGroups, cacheScopeKey, filteredItems.length, Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
           const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
           const addedCount = renderedCount - prevRendered;
-          const nextRemaining = filteredItems.length - renderedCount;
-          if (nextRemaining > 0) moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
-          else if (moreWrap.parentNode) moreWrap.parentNode.removeChild(moreWrap);
           const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
-          focusElementSafely(focusTarget);
+          syncPaginatedDeedFooter({ footerEl: moreWrap, moreBtn, shownCount: renderedCount, totalCount: filteredItems.length, focusTargetOnHide: focusTarget });
+          if (renderedCount >= filteredItems.length) moreWrap.remove();
+          else focusElementSafely(focusTarget);
           if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, EXTRA_DEED_FORMS)}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
         }
-      }, `عرض المزيد (${filteredItems.length - renderedCount})`);
+      });
       moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);
+      syncPaginatedDeedFooter({ footerEl: moreWrap, moreBtn, shownCount: renderedCount, totalCount: filteredItems.length });
       grid.appendChild(moreWrap);
     }
     refreshOpenDeedPicker();

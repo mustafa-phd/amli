@@ -1,5 +1,5 @@
 // Lazy/secondary ES module: collections-prefs
-import { $, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, FAVORITES_TAG, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged } from "./state.js";
+import { $, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged, normalizePositiveIntIds, normalizeCollectionsList, getItemReadingTextLengthLight } from "./state.js";
 import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 import { $$, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus } from "./ui-helpers.js";
 import {
@@ -8,7 +8,6 @@ import {
   normalizeReaderLineHeight,
   saveReaderPrefsToStorage,
   syncReaderSaveButton,
-  hasArabicText,
   resolveCanonicalItem
 } from "./core-app.js";
 
@@ -157,17 +156,7 @@ function resolveCanonicalNumericId(itemId) {
 }
 
 function normalizeBookmarksList(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const v of raw) {
-    const num = resolveCanonicalNumericId(v);
-    if (num !== null && !seen.has(num)) {
-      seen.add(num);
-      out.push(num);
-    }
-  }
-  return out;
+  return normalizePositiveIntIds(raw, resolveCanonicalNumericId);
 }
 
 function sanitizeCollectionName(rawName) {
@@ -175,41 +164,7 @@ function sanitizeCollectionName(rawName) {
 }
 
 function normalizeCollectionsStore(raw, legacyBookmarks = []) {
-  const fallbackFav = {
-    id: DEFAULT_COLLECTION_ID,
-    name: FAVORITES_TAG,
-    isDefault: true,
-    items: normalizeBookmarksList(legacyBookmarks)
-  };
-  if (!Array.isArray(raw) || !raw.length) {
-    return [fallbackFav];
-  }
-  const seenIds = new Set();
-  const out = [];
-  let favCol = null;
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object") continue;
-    const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
-    const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
-    if (seenIds.has(id)) continue;
-    const name = isDef ? FAVORITES_TAG : sanitizeCollectionName(entry.name);
-    if (!name) continue;
-    seenIds.add(id);
-    const col = {
-      id,
-      name,
-      isDefault: isDef,
-      items: normalizeBookmarksList(entry.items)
-    };
-    if (isDef) favCol = col;
-    else out.push(col);
-  }
-  if (!favCol) {
-    favCol = fallbackFav;
-  } else if (legacyBookmarks.length) {
-    favCol.items = normalizeBookmarksList([...favCol.items, ...legacyBookmarks]);
-  }
-  return [favCol, ...out];
+  return normalizeCollectionsList(raw, legacyBookmarks, resolveCanonicalNumericId);
 }
 
 let cachedCollectionsRaw;
@@ -495,10 +450,7 @@ function markCollectionsViewsDirty(options = {}) {
 
 /* Reading Progress (mafatih_reading_progress) & Recent Reads */
 function getItemReadingTextLength(item) {
-  if (!item || typeof item !== "object") return 0;
-  const arabic = hasArabicText(item) ? item.arabic_text.trim() : "";
-  const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim() : "";
-  return arabic.length + after.length;
+  return getItemReadingTextLengthLight(item);
 }
 
 function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {

@@ -1,7 +1,7 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
 import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, getRequiredDetailBuckets } from "../state.js";
 import { normalizeQadaLedger } from "../qada-schema.js";
-import { $$, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
+import { $$, bindEl, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
 import "../astro-engine.js";
 import {
   loadTasbihState,
@@ -42,26 +42,20 @@ import {
   applyReaderTashkeel
 } from "../collections-prefs.js";
 
-function bindEl(selector, prop, handler) {
-  const el = $(selector);
-  if (el) el[prop] = handler;
-  return el;
+function bindSettingsToggle(selector, apply, onMsg = "", offMsg = "", flushTypography = false) {
+  return bindEl(selector, "onchange", e => {
+    if (flushTypography && hasPendingTypography()) flushTypographyCommit();
+    const msg = apply(e.target.checked) ? onMsg : offMsg;
+    if (msg) announceStatus(msg);
+  });
 }
 
 function notifySettingsStatus(msg) {
   toast(msg);
 }
 
-bindEl("#settingsThemeToggle", "onchange", e => {
-  const next = e.target.checked ? "dark" : "light";
-  applyTheme(next);
-  announceStatus(next === "dark" ? "تم تفعيل المظهر الداكن" : "تم تفعيل المظهر الفاتح");
-});
-bindEl("#settingsContrastToggle", "onchange", e => {
-  const next = e.target.checked ? "high" : "normal";
-  applyContrast(next, true);
-  announceStatus(next === "high" ? "تم تفعيل وضع التباين العالي" : "تم إيقاف وضع التباين العالي");
-});
+bindSettingsToggle("#settingsThemeToggle", c => { applyTheme(c ? "dark" : "light"); return c; }, "تم تفعيل المظهر الداكن", "تم تفعيل المظهر الفاتح");
+bindSettingsToggle("#settingsContrastToggle", c => { applyContrast(c ? "high" : "normal", true); return c; }, "تم تفعيل وضع التباين العالي", "تم إيقاف وضع التباين العالي");
 const settingsOpenLocationBtnEl = bindEl("#settingsOpenLocationBtn", "onclick", () => openLocationModal(settingsOpenLocationBtnEl));
 const settingsOpenCalcBtnEl = bindEl("#settingsOpenCalcBtn", "onclick", e => {
   e.stopPropagation();
@@ -126,40 +120,26 @@ function hasPendingTypography() {
   return pendingFontSize !== null || pendingLineHeight !== null;
 }
 
+const TYPO_PREVIEW_TARGETS = [
+  [".settings-font-preview.arabic-box", "--preview-reader-font-size", () => (pendingFontSize !== null ? `${pendingFontSize}px` : null)],
+  [".settings-ui-preview", "--preview-ui-font-scale", () => (pendingFontSize !== null ? String(computeUiFontScale(pendingFontSize)) : null)],
+  [".settings-font-preview.arabic-box", "--preview-reader-line-height", () => (pendingLineHeight !== null ? String(pendingLineHeight) : null)]
+];
+
 function applyTypographyPreview() {
-  const readerPreview = $(".settings-font-preview.arabic-box");
-  if (pendingFontSize !== null) {
-    if (readerPreview) {
-      const readerPx = `${pendingFontSize}px`;
-      if (readerPreview.style.getPropertyValue("--preview-reader-font-size") !== readerPx) {
-        readerPreview.style.setProperty("--preview-reader-font-size", readerPx);
-      }
-    }
-    const uiPreview = $(".settings-ui-preview");
-    if (uiPreview) {
-      const uiScale = String(computeUiFontScale(pendingFontSize));
-      if (uiPreview.style.getPropertyValue("--preview-ui-font-scale") !== uiScale) {
-        uiPreview.style.setProperty("--preview-ui-font-scale", uiScale);
-      }
-    }
-  }
-  if (pendingLineHeight !== null && readerPreview) {
-    const lhStr = String(pendingLineHeight);
-    if (readerPreview.style.getPropertyValue("--preview-reader-line-height") !== lhStr) {
-      readerPreview.style.setProperty("--preview-reader-line-height", lhStr);
+  for (const [sel, prop, getVal] of TYPO_PREVIEW_TARGETS) {
+    const val = getVal();
+    if (val === null) continue;
+    const target = $(sel);
+    if (target && target.style.getPropertyValue(prop) !== val) {
+      target.style.setProperty(prop, val);
     }
   }
 }
 
 function clearTypographyPreview() {
-  const readerPreview = $(".settings-font-preview.arabic-box");
-  if (readerPreview) {
-    readerPreview.style.removeProperty("--preview-reader-font-size");
-    readerPreview.style.removeProperty("--preview-reader-line-height");
-  }
-  const uiPreview = $(".settings-ui-preview");
-  if (uiPreview) {
-    uiPreview.style.removeProperty("--preview-ui-font-scale");
+  for (const [sel, prop] of TYPO_PREVIEW_TARGETS) {
+    $(sel)?.style.removeProperty(prop);
   }
 }
 
@@ -290,16 +270,8 @@ $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
     previewLineHeight(nextLh, { announce: true });
   };
 });
-bindEl("#settingsSepiaToggle", "onchange", e => {
-  if (hasPendingTypography()) flushTypographyCommit();
-  const on = applyReaderSepia(e.target.checked, true);
-  announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
-});
-bindEl("#settingsTashkeelToggle", "onchange", e => {
-  if (hasPendingTypography()) flushTypographyCommit();
-  const on = applyReaderTashkeel(e.target.checked, true);
-  announceStatus(on ? "تم تفعيل عرض التشكيل والحركات" : "تم إخفاء التشكيل والحركات");
-});
+bindSettingsToggle("#settingsSepiaToggle", c => applyReaderSepia(c, true), "تم تفعيل خلفية القراءة الدافئة", "تم إيقاف خلفية القراءة الدافئة", true);
+bindSettingsToggle("#settingsTashkeelToggle", c => applyReaderTashkeel(c, true), "تم تفعيل عرض التشكيل والحركات", "تم إخفاء التشكيل والحركات", true);
 function syncSettingsTasbihControls() {
   loadTasbihState();
   const hapticEl = $("#settingsTasbihHapticToggle");
@@ -309,17 +281,9 @@ function syncSettingsTasbihControls() {
   if (soundEl) soundEl.checked = state.tasbih?.sound === true;
   if (fullTapEl) fullTapEl.checked = state.tasbih?.fullAreaTap === true;
 }
-bindEl("#settingsTasbihHapticToggle", "onchange", e => {
-  const on = setTasbihHaptic(e.target.checked);
-  announceStatus(on ? "تم تفعيل الاهتزاز عند التسبيح" : "تم إيقاف الاهتزاز عند التسبيح");
-});
-bindEl("#settingsTasbihSoundToggle", "onchange", e => {
-  const on = setTasbihSound(e.target.checked);
-  announceStatus(on ? "تم تفعيل صوت التسبيح" : "تم إيقاف صوت التسبيح");
-});
-bindEl("#settingsTasbihFullTapToggle", "onchange", e => {
-  setTasbihFullAreaTap(e.target.checked);
-});
+bindSettingsToggle("#settingsTasbihHapticToggle", setTasbihHaptic, "تم تفعيل الاهتزاز عند التسبيح", "تم إيقاف الاهتزاز عند التسبيح");
+bindSettingsToggle("#settingsTasbihSoundToggle", setTasbihSound, "تم تفعيل صوت التسبيح", "تم إيقاف صوت التسبيح");
+bindSettingsToggle("#settingsTasbihFullTapToggle", setTasbihFullAreaTap);
 function readNormalizedQadaLedger({ fresh = false } = {}) {
   const raw = readLocalStorageJson(QADA_LEDGER_KEY, null, { fresh });
   return normalizeQadaLedger(raw ?? state.qadaLedger);
@@ -425,12 +389,12 @@ function syncSettingsReturnLinks() {
   const target = resolveSettingsReturnTarget();
   const returnLabel = `العودة إلى ${target.label}`;
   const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;
-  const applyLink = (el, withText, ariaLabel = returnLabel) => {
-    if (!el) return;
-    el.setAttribute("href", target.href);
-    el.setAttribute("title", returnLabel);
-    el.setAttribute("aria-label", ariaLabel);
-    if (withText) el.textContent = returnLabel;
+  const applyLink = (linkEl, withText, ariaLabel = returnLabel) => {
+    if (!linkEl) return;
+    linkEl.setAttribute("href", target.href);
+    linkEl.setAttribute("title", returnLabel);
+    linkEl.setAttribute("aria-label", ariaLabel);
+    if (withText) linkEl.textContent = returnLabel;
   };
   applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);
   applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);
@@ -651,16 +615,17 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
     }
     offlinePackInspectionSnapshot = null;
 
+    const buildPackOpts = (buckets, pre = null) => ({
+      buckets,
+      ...(pre ? { preInspected: pre } : {}),
+      signal: controller.signal,
+      onProgress: renderOfflineLibraryCard
+    });
     let res;
     if (!state.dataLoaded) {
       const [, packRes] = await Promise.all([
         loadCatalogInBackground({ index: true, schedule: false, buckets: false }),
-        downloadOfflineLibraryPack({
-          buckets: initialBuckets,
-          preInspected,
-          signal: controller.signal,
-          onProgress: renderOfflineLibraryCard
-        })
+        downloadOfflineLibraryPack({ ...buildPackOpts(initialBuckets, preInspected) })
       ]);
       res = packRes;
       if (!res.aborted && !controller.signal.aborted) {
@@ -672,11 +637,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
           coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`)
         );
         if (needDelta) {
-          const deltaRes = await downloadOfflineLibraryPack({
-            buckets: finalBuckets,
-            signal: controller.signal,
-            onProgress: renderOfflineLibraryCard
-          });
+          const deltaRes = await downloadOfflineLibraryPack(buildPackOpts(finalBuckets));
           res = {
             ...deltaRes,
             downloaded: (res.downloaded || 0) + (deltaRes.downloaded || 0)
@@ -684,12 +645,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
         }
       }
     } else {
-      res = await downloadOfflineLibraryPack({
-        buckets: initialBuckets,
-        preInspected,
-        signal: controller.signal,
-        onProgress: renderOfflineLibraryCard
-      });
+      res = await downloadOfflineLibraryPack(buildPackOpts(initialBuckets, preInspected));
     }
     pack.downloading = false;
     pack.abortController = null;
