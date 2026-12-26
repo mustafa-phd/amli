@@ -41,7 +41,7 @@ import {
   triggerBackgroundAlertSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
-import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, triggerWebPushSync, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   ALERT_TONE_PATTERNS,
@@ -98,6 +98,7 @@ import {
   getStoredWebPushState
 } from "../../assets/js/state.js";
 import {
+  PUSH_SYNC_SCHEMA_VERSION,
   buildExcusedWindows,
   buildPushSyncSignature,
   checkStationNotifications,
@@ -3763,10 +3764,11 @@ function makePushPayload(overrides = {}) {
   };
 }
 
-function withPushWorshipEnv({ reg, fetch }, fn) {
+function withPushWorshipEnv({ reg, fetch, doc }, fn) {
   return withWorshipEnv(
     {
       globals: {
+        ...(doc ? { document: doc } : {}),
         window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
         Notification: { permission: "granted" },
         localStorage: createMockStorage(),
@@ -7212,6 +7214,182 @@ export async function validateWebPush() {
       flakyDb.stats.schemaBatchCalls === 1,
       `After transient error, ensureD1Schema must clear cache, retry once, and cache success (batches=${flakyDb.stats.schemaBatchCalls})`
     );
+  }
+
+  // 12. Web Push sync schema version v2, forced repair path in UI, /settings auto-sync, online retry, and #settingsPushStatus states
+  {
+    const vapidKey = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk";
+    const pushEndpoint = "https://fcm.googleapis.com/fcm/send/v2-schema-ep";
+    const mockSub = {
+      endpoint: pushEndpoint,
+      options: { applicationServerKey: urlBase64ToUint8Array(vapidKey) },
+      toJSON: () => ({ endpoint: pushEndpoint, keys: { ...TEST_PUSH_KEYS } }),
+      unsubscribe: async () => true
+    };
+    const mockReg = {
+      active: { postMessage() {} },
+      pushManager: {
+        getSubscription: async () => mockSub,
+        subscribe: async () => mockSub
+      }
+    };
+
+    // 12a. PUSH_SYNC_SCHEMA_VERSION === 2, v2| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 stored sig
+    assert(PUSH_SYNC_SCHEMA_VERSION === 2, `PUSH_SYNC_SCHEMA_VERSION must be 2 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
+    await withPushWorshipEnv(
+      {
+        reg: mockReg,
+        fetch: async () => new Response("Unexpected global fetch", { status: 500 })
+      },
+      async () => {
+        resetPushClientSessionCache();
+        const v2Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
+        assert(v2Sig.startsWith("v2|"), `buildPushSyncSignature must start with v2| prefix (got ${v2Sig})`);
+        const unversionedSig = v2Sig.slice(3);
+
+        for (const legacySig of [unversionedSig, `v1|${unversionedSig}`]) {
+          globalThis.localStorage.setItem(PUSH_STATE_STORAGE_KEY, JSON.stringify({
+            fcmToken: "tok-legacy-v1",
+            bucketId: baghdadBucketId,
+            topics: [`amli_${baghdadBucketId}_subh`],
+            sig: legacySig,
+            endpoint: pushEndpoint,
+            vapidPublicKey: vapidKey,
+            updatedAt: Date.now()
+          }));
+          resetPushClientSessionCache();
+          const legacyCalls = [];
+          const res = await syncWebPushSubscription({
+            force: false,
+            fetchImpl: async (url, opts) => {
+              const u = String(url);
+              legacyCalls.push({ url: u, body: opts?.body ? JSON.parse(opts.body) : null });
+              if (u === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidKey });
+              return jsonResponse({ ok: true, fcmToken: "tok-legacy-v1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+            }
+          });
+          assert(
+            res.ok === true && res.cached !== true &&
+            legacyCalls.length === 2 &&
+            legacyCalls[0].url === "/api/push/config" &&
+            legacyCalls[1].url === "/api/push/subscribe" &&
+            legacyCalls[1].body?.forceTopicSync === true &&
+            getStoredWebPushState()?.sig === v2Sig,
+            `Legacy sig (${legacySig.slice(0, 12)}) must bypass 7-day cache, verify VAPID, send forceTopicSync:true, and save v2| sig (calls=${JSON.stringify(legacyCalls)}, res=${JSON.stringify(res)})`
+          );
+        }
+      }
+    );
+
+    // 12b. updatePushStatusUI feedback states, /settings auto-sync, online retry, and handleNotifEnableClick force:true without duplicate sync
+    {
+      const { doc, byId } = createNotificationMockDocument({
+        page: "settings",
+        extraElements: [
+          ["settingsPushStatus", "p", { hidden: true }],
+          ["settingsAlertsCard", "section"]
+        ]
+      });
+      const pushStatusEl = byId.get("settingsPushStatus");
+      let apiMode = "ok";
+      const fetchCalls = [];
+      await withPushWorshipEnv(
+        {
+          reg: mockReg,
+          doc,
+          fetch: async (url, opts) => {
+            const u = String(url);
+            fetchCalls.push({ url: u, cache: opts?.cache, body: opts?.body ? JSON.parse(opts.body) : null });
+            if (u === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidKey });
+            if (u === "/api/push/subscribe") {
+              if (apiMode === "error") return jsonResponse({ ok: false, error: "D1_ERROR" }, 500);
+              return jsonResponse({ ok: true, fcmToken: "tok-settings-ui", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+            }
+            return new Response("Not Found", { status: 404 });
+          }
+        },
+        async () => {
+          resetPushClientSessionCache();
+          resetSettingsPushAutoSync();
+          setNotifPermissionCache("granted");
+
+          // Verify all updatePushStatusUI states directly
+          updatePushStatusUI("syncing");
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "جارٍ تفعيل إشعارات الخلفية السحابية...", `syncing status copy mismatch (got ${pushStatusEl.textContent})`);
+
+          updatePushStatusUI({ ok: true, active: true });
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).", `active status copy mismatch (got ${pushStatusEl.textContent})`);
+
+          updatePushStatusUI({ ok: false, active: false, reason: "no-coords" });
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "حدد موقعك الجغرافي لتفعيل إشعارات الخلفية السحابية.", `no-coords status copy mismatch (got ${pushStatusEl.textContent})`);
+
+          updatePushStatusUI({ ok: false, active: false, reason: "offline" });
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "لا يوجد اتصال بالإنترنت — ستتم مزامنة إشعارات الخلفية تلقائياً عند عودة الاتصال.", `offline inactive status copy mismatch (got ${pushStatusEl.textContent})`);
+
+          updatePushStatusUI({ ok: false, active: true, reason: "offline" });
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).", `offline already-active status copy mismatch (got ${pushStatusEl.textContent})`);
+
+          for (const errReason of ["subscribe-failed", "no-subscription", "api-error", "network-error", "token-invalid", "invalid-response"]) {
+            updatePushStatusUI({ ok: false, active: false, reason: errReason });
+            assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "تعذر تفعيل إشعارات الخلفية السحابية حالياً — اضغط «تفعيل الإشعارات» لإعادة المحاولة.", `error status (${errReason}) copy mismatch (got ${pushStatusEl.textContent})`);
+          }
+
+          for (const hiddenReason of ["disabled", "unsupported", "unconfigured"]) {
+            updatePushStatusUI({ ok: false, active: false, reason: hiddenReason });
+            assert(pushStatusEl.hidden === true && pushStatusEl.textContent === "", `hidden status (${hiddenReason}) must hide #settingsPushStatus`);
+          }
+
+          // /settings syncNotifBtn() auto-triggers Web Push sync when isEnabledActive is true & shows syncing -> active
+          globalThis.localStorage.removeItem(PUSH_STATE_STORAGE_KEY);
+          fetchCalls.length = 0;
+          resetSettingsPushAutoSync();
+          syncNotifBtn();
+          assert(pushStatusEl.hidden === false && pushStatusEl.textContent === "جارٍ تفعيل إشعارات الخلفية السحابية...", `syncNotifBtn on /settings must immediately show syncing status (got ${pushStatusEl.textContent})`);
+          await new Promise(r => setTimeout(r, 40));
+          assert(
+            fetchCalls.some(c => c.url === "/api/push/subscribe") &&
+            pushStatusEl.hidden === false &&
+            pushStatusEl.textContent === "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).",
+            `/settings syncNotifBtn must auto-sync Web Push and transition to active (calls=${JSON.stringify(fetchCalls)}, text=${pushStatusEl.textContent})`
+          );
+
+          // handleNotifEnableClick() must trigger a SINGLE forced Web Push sync (force:true -> cache:'no-store', forceTopicSync:true) with no redundant unforced pass
+          fetchCalls.length = 0;
+          await handleNotifEnableClick();
+          await new Promise(r => setTimeout(r, 40));
+          const cfgCalls = fetchCalls.filter(c => c.url === "/api/push/config");
+          const subCalls = fetchCalls.filter(c => c.url === "/api/push/subscribe");
+          assert(
+            cfgCalls.length === 1 && cfgCalls[0].cache === "no-store" &&
+            subCalls.length === 1 && subCalls[0].body?.forceTopicSync === true,
+            `handleNotifEnableClick must run exactly one forced Web Push sync (config=${JSON.stringify(cfgCalls)}, subscribe=${JSON.stringify(subCalls)})`
+          );
+
+          // API failure during forced click shows error feedback; retryWebPushSyncOnOnline recovers once online/healthy
+          globalThis.localStorage.removeItem(PUSH_STATE_STORAGE_KEY);
+          resetPushClientSessionCache();
+          apiMode = "error";
+          fetchCalls.length = 0;
+          await handleNotifEnableClick();
+          await new Promise(r => setTimeout(r, 40));
+          assert(
+            pushStatusEl.hidden === false &&
+            pushStatusEl.textContent === "تعذر تفعيل إشعارات الخلفية السحابية حالياً — اضغط «تفعيل الإشعارات» لإعادة المحاولة.",
+            `API error during handleNotifEnableClick must display retry prompt (got ${pushStatusEl.textContent})`
+          );
+
+          apiMode = "ok";
+          fetchCalls.length = 0;
+          await retryWebPushSyncOnOnline();
+          assert(
+            fetchCalls.some(c => c.url === "/api/push/subscribe") &&
+            pushStatusEl.hidden === false &&
+            pushStatusEl.textContent === "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).",
+            `retryWebPushSyncOnOnline must retry and recover active status when push is not yet active (calls=${JSON.stringify(fetchCalls)}, text=${pushStatusEl.textContent})`
+          );
+        }
+      );
+    }
   }
 
   return {

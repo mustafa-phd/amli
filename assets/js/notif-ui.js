@@ -1,5 +1,5 @@
 // Lazy ES module: notif-ui
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, getStoredWebPushState } from "./state.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SCHEMA_VERSION, getStoredWebPushState } from "./state.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,
@@ -38,27 +38,93 @@ const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
 
-function updatePushStatusUI(active) {
+const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
+const PUSH_ERROR_REASONS = new Set([
+  "subscribe-failed",
+  "no-subscription",
+  "api-error",
+  "network-error",
+  "token-invalid",
+  "invalid-response"
+]);
+let settingsPushAutoSynced = false;
+let lastPushSyncReason = "";
+let pushSyncUiSeq = 0;
+
+function resetSettingsPushAutoSync() {
+  settingsPushAutoSynced = false;
+  lastPushSyncReason = "";
+}
+
+function hasCurrentStoredWebPush(stored = getStoredWebPushState()) {
+  return Boolean(
+    stored?.fcmToken &&
+    typeof stored.sig === "string" &&
+    stored.sig.startsWith(PUSH_SYNC_SIG_PREFIX)
+  );
+}
+
+function updatePushStatusUI(status) {
   const statusEl = $("#settingsPushStatus");
   if (!statusEl) return;
-  if (active) {
-    statusEl.textContent = "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).";
-    statusEl.hidden = false;
+  let msg = "";
+  if (status === "syncing" || status?.syncing === true) {
+    msg = "جارٍ تفعيل إشعارات الخلفية السحابية...";
   } else {
-    statusEl.textContent = "";
-    statusEl.hidden = true;
+    const reason = typeof status === "string"
+      ? status
+      : (typeof status?.reason === "string" ? status.reason : "");
+    const isActive = status === true || status === "active" || status?.active === true;
+    if (reason === "no-coords") {
+      msg = "حدد موقعك الجغرافي لتفعيل إشعارات الخلفية السحابية.";
+    } else if (reason === "offline") {
+      msg = isActive
+        ? "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق)."
+        : "لا يوجد اتصال بالإنترنت — ستتم مزامنة إشعارات الخلفية تلقائياً عند عودة الاتصال.";
+    } else if (PUSH_ERROR_REASONS.has(reason)) {
+      msg = "تعذر تفعيل إشعارات الخلفية السحابية حالياً — اضغط «تفعيل الإشعارات» لإعادة المحاولة.";
+    } else if (isActive) {
+      msg = "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).";
+    }
   }
+  statusEl.textContent = msg;
+  statusEl.hidden = !msg;
 }
 
 function triggerWebPushSync({ force = false } = {}) {
-  if (typeof window === "undefined" || !("PushManager" in window)) return;
-  loadAlertSyncModule()
+  if (typeof window === "undefined" || !("PushManager" in window)) return Promise.resolve(null);
+  const reqSeq = ++pushSyncUiSeq;
+  if ($("#settingsPushStatus") && (force || !hasCurrentStoredWebPush())) {
+    updatePushStatusUI("syncing");
+  }
+  return loadAlertSyncModule()
     .then(m => m.syncWebPushSubscription({ force }))
-    .then(res => updatePushStatusUI(Boolean(res?.active)))
-    .catch(() => {});
+    .then(res => {
+      if (reqSeq !== pushSyncUiSeq) return res;
+      lastPushSyncReason = res?.active ? "" : (typeof res?.reason === "string" ? res.reason : "");
+      updatePushStatusUI(res);
+      return res;
+    })
+    .catch(() => {
+      if (reqSeq !== pushSyncUiSeq) return null;
+      lastPushSyncReason = "network-error";
+      updatePushStatusUI("network-error");
+      return null;
+    });
+}
+
+function retryWebPushSyncOnOnline() {
+  if (typeof window === "undefined" || !("PushManager" in window)) return null;
+  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
+  const isEnabledActive = alertsEnabled && hasNotificationApi() && getNotifPermission(true) === "granted";
+  if (!isEnabledActive || hasCurrentStoredWebPush()) return null;
+  settingsPushAutoSynced = true;
+  return triggerWebPushSync({ force: false });
 }
 
 function triggerWebPushUnsubscribe() {
+  pushSyncUiSeq++;
+  resetSettingsPushAutoSync();
   updatePushStatusUI(false);
   if (typeof window === "undefined" || !("PushManager" in window)) return;
   loadAlertSyncModule()
@@ -169,7 +235,7 @@ function applyNotifStatusToTarget(target, info) {
   }
 }
 
-function syncNotifBtn() {
+function syncNotifBtn({ skipAutoPushSync = false } = {}) {
   const btn = $("#notifBtn");
   const icon = $("#notifIcon");
   const popoverTarget = {
@@ -263,12 +329,29 @@ function syncNotifBtn() {
   applyNotifStatusToTarget(popoverTarget, { ...baseInfo, hideDisableBtn: isPermissionDenied });
   applyNotifStatusToTarget(settingsTarget, baseInfo);
   if (!isEnabledActive) {
+    resetSettingsPushAutoSync();
     updatePushStatusUI(false);
   } else if ($("#settingsPushStatus") && typeof window !== "undefined" && ("PushManager" in window)) {
-    updatePushStatusUI(Boolean(getStoredWebPushState()?.fcmToken));
+    const hasCurrentPush = hasCurrentStoredWebPush();
+    if (hasCurrentPush) {
+      updatePushStatusUI("active");
+    }
+    const hasCoordsNow = Boolean(
+      state.coords &&
+      Number.isFinite(Number(state.coords.lat)) &&
+      Number.isFinite(Number(state.coords.lng))
+    );
+    const shouldRetryNoCoords = lastPushSyncReason === "no-coords" && hasCoordsNow;
+    if (!skipAutoPushSync && (!settingsPushAutoSynced || shouldRetryNoCoords)) {
+      settingsPushAutoSynced = true;
+      triggerWebPushSync({ force: false });
+    }
   }
 }
-if (typeof document !== "undefined") syncNotifBtn();
+if (typeof document !== "undefined") syncNotifBtn({ skipAutoPushSync: true });
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", retryWebPushSyncOnOnline);
+}
 
 bindClick("#notifManageSettingsLink", e => {
   closeHeaderPopovers();
@@ -278,15 +361,15 @@ bindClick("#notifManageSettingsLink", e => {
   }
 });
 
-function syncStationAlertsNow({ checkNow = false } = {}) {
+function syncStationAlertsNow({ checkNow = false, forceWebPush = false } = {}) {
   const now = new Date();
   const coreStations = getFreshCoreStations(now);
   if (coreStations.length) {
     if (checkNow) checkStationNotifications(now, coreStations);
     scheduleNextStationAlert(now, coreStations);
   }
-  triggerBackgroundAlertSync({ now, force: true });
-  triggerWebPushSync({ force: false });
+  triggerBackgroundAlertSync({ now, force: true, skipWebPush: true });
+  triggerWebPushSync({ force: forceWebPush });
 }
 
 function handleNotifDisableClick(e) {
@@ -302,7 +385,7 @@ function handleNotifDisableClick(e) {
   stopAdhanPlayback();
   const now = new Date();
   scheduleNextStationAlert(now, []);
-  triggerBackgroundAlertSync({ now, force: true });
+  triggerBackgroundAlertSync({ now, force: true, skipWebPush: true });
   triggerWebPushUnsubscribe();
   closeHeaderPopovers();
   syncNotifBtn();
@@ -332,8 +415,8 @@ async function handleNotifEnableClick(e) {
   }
   const curPerm = getNotifPermission(true);
   if (curPerm === "granted") {
-    syncNotifBtn();
-    syncStationAlertsNow({ checkNow: true });
+    syncNotifBtn({ skipAutoPushSync: true });
+    syncStationAlertsNow({ checkNow: true, forceWebPush: true });
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
@@ -353,14 +436,17 @@ async function handleNotifEnableClick(e) {
   }
   const p = await Notification.requestPermission();
   setNotifPermissionCache(p);
-  syncNotifBtn();
   if (p === "granted") {
+    syncNotifBtn({ skipAutoPushSync: true });
     toast("تم تفعيل الإشعارات.", "success");
-    syncStationAlertsNow({ checkNow: true });
-  } else if (p === "denied") {
-    toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
+    syncStationAlertsNow({ checkNow: true, forceWebPush: true });
   } else {
-    toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
+    syncNotifBtn();
+    if (p === "denied") {
+      toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
+    } else {
+      toast("لم يتم تفعيل الإشعارات. يمكنك تفعيلها لاحقاً من زر الجرس.", "warn");
+    }
   }
 }
 
@@ -564,6 +650,10 @@ export {
   saveAlertPrefs,
   syncAlertPrefsUI,
   syncNotifBtn,
+  updatePushStatusUI,
+  triggerWebPushSync,
+  retryWebPushSyncOnOnline,
+  resetSettingsPushAutoSync,
   handleNotifDisableClick,
   handleNotifEnableClick,
   bindAlertToggleContainer,
