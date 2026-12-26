@@ -3,7 +3,7 @@ import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, isDesktopViewport, subscribeDesktopViewport } from "../state.js";
 import { preserveFocusAcrossRender, renderDataPending } from "../ui-helpers.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged } from "../state.js";
-import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus } from "../ui-helpers.js";
+import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -891,20 +891,15 @@ function cancelGlobalSearchBatch() {
 }
 
 function syncGlobalSearchFooterUi(countEl, loadMoreBtn, shownCount, totalCount, focusTargetOnHide = null) {
-  if (countEl) {
-    countEl.textContent = shownCount < totalCount
-      ? `عرض ${shownCount} من ${formatArCount(totalCount, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`
-      : formatArCount(totalCount, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
-  }
-  if (loadMoreBtn) {
-    const remaining = totalCount - shownCount;
-    if (remaining > 0) {
-      loadMoreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
-      loadMoreBtn.hidden = false;
-    } else {
-      hideAndMoveFocus(loadMoreBtn, focusTargetOnHide || $("#globalSearchInput"));
-    }
-  }
+  syncPaginatedDeedFooter({
+    countEl,
+    moreBtn: loadMoreBtn,
+    shownCount,
+    totalCount,
+    alwaysShowOf: false,
+    focusTargetOnHide: focusTargetOnHide || $("#globalSearchInput"),
+    useHideAndMoveFocus: true
+  });
 }
 
 function appendNextGlobalSearchPage() {

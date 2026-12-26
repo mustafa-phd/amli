@@ -6,6 +6,9 @@ import {
   $,
   ic,
   announceStatus,
+  formatArCount,
+  AR_DEED_FORMS,
+  AR_REMAINING_FORMS,
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
@@ -829,6 +832,38 @@ export function syncChecklistAccordionSteps(container, isStepChecked) {
       if (box) box.innerHTML = checked ? ic("check", "s16") : "";
     }
   });
+}
+
+export function syncPaginatedDeedFooter({
+  footerEl = null,
+  countEl = null,
+  moreBtn = null,
+  shownCount = 0,
+  totalCount = 0,
+  alwaysShowOf = false,
+  focusTargetOnHide = null,
+  useHideAndMoveFocus = false
+} = {}) {
+  if (footerEl) {
+    footerEl.hidden = false;
+  }
+  if (countEl) {
+    countEl.textContent = (alwaysShowOf || shownCount < totalCount)
+      ? `عرض ${shownCount} من ${formatArCount(totalCount, AR_DEED_FORMS.oblique)}`
+      : formatArCount(totalCount, AR_DEED_FORMS.nominative);
+  }
+  if (moreBtn) {
+    const remaining = totalCount - shownCount;
+    if (remaining > 0) {
+      moreBtn.textContent = `عرض المزيد (${formatArCount(remaining, AR_REMAINING_FORMS)})`;
+      moreBtn.hidden = false;
+    } else if (useHideAndMoveFocus) {
+      hideAndMoveFocus(moreBtn, focusTargetOnHide);
+    } else {
+      moreBtn.hidden = true;
+      focusElementSafely(focusTargetOnHide);
+    }
+  }
 }
 
 export function bindChecklistAccordionToggles(container) {

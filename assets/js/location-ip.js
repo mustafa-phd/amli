@@ -257,7 +257,7 @@ async function detectLocationByIp(options = {}) {
   } catch {
     return null;
   } finally {
-    timerId = clearTimer(timerId);
+    clearTimer(timerId);
   }
 }
 

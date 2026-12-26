@@ -455,7 +455,7 @@ async function readCatalogFromIdb(key = MAFATIH_IDB_CATALOG_KEY, timeoutMs = IDB
   try {
     return await Promise.race([readPromise, timeoutPromise]);
   } finally {
-    timerId = clearTimer(timerId);
+    clearTimer(timerId);
   }
 }
 

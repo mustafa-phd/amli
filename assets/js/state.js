@@ -202,7 +202,6 @@ function safeRemoveStorageItem(key) {
 }
 
 const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const RAMADAN_DATE_KEY_RE = /^\d{4}-(\d{2})-\d{2}$/;
 
 function getFastingDayRuling(dateKeyOrObj) {
   let m = 0;
@@ -327,6 +326,54 @@ const AR_DAY_FORMS = Object.freeze({
   oblique: Object.freeze({ one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" }),
   nominative: Object.freeze({ one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })
 });
+const AR_DEED_FORMS = Object.freeze({
+  oblique: Object.freeze({ one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" }),
+  nominative: Object.freeze({ one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" })
+});
+const AR_REMAINING_FORMS = Object.freeze({ one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
+
+function formatFilteredDeedsStatus(count, { query = "", remainingOnly = false, scopeLabel = "" } = {}) {
+  const countLabel = formatArCount(count, AR_DEED_FORMS.nominative);
+  if (query) return `تم العثور على ${countLabel} مطابقة للبحث`;
+  const suffix = scopeLabel ? ` ${scopeLabel}` : "";
+  return remainingOnly ? `يُعرض ${countLabel} متبقٍ${suffix}` : `يُعرض ${countLabel}${suffix}`;
+}
+
+function createLazyModuleLoader(importer, options = {}) {
+  const { map, onLoad, onError } = options;
+  let cached = null;
+  let pendingPromise = null;
+  return {
+    load() {
+      if (cached) return Promise.resolve(cached);
+      if (!pendingPromise) {
+        pendingPromise = importer()
+          .then(mod => {
+            const value = typeof map === "function" ? map(mod) : mod;
+            cached = value;
+            pendingPromise = null;
+            if (typeof onLoad === "function") onLoad(value, mod);
+            return value;
+          })
+          .catch(err => {
+            pendingPromise = null;
+            if (typeof onError === "function") return onError(err);
+            throw err;
+          });
+      }
+      return pendingPromise;
+    },
+    get() {
+      return cached;
+    },
+    isPending() {
+      return Boolean(pendingPromise);
+    },
+    set(value) {
+      cached = value;
+    }
+  };
+}
 
 function isViewportMinWidth(minPx = 1024) {
   if (typeof window === "undefined") return false;
@@ -781,7 +828,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=99";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=100";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1118,6 +1165,10 @@ export {
   MAX_TIMEOUT_MS,
   SHELF_FILTER_KEY,
   AR_DAY_FORMS,
+  AR_DEED_FORMS,
+  AR_REMAINING_FORMS,
+  formatFilteredDeedsStatus,
+  createLazyModuleLoader,
   isViewportMinWidth,
   isDesktopViewport,
   cancelRaf,
@@ -2943,8 +2994,6 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false })
 ]);
 
-const PUSH_STATION_BY_ID = new Map(PUSH_STATIONS.map(st => [st.id, st]));
-
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 
 function getStoredWebPushState() {
@@ -3458,7 +3507,6 @@ export {
   ADHAN_AUDIO_CACHE,
   ADHAN_CLIPS,
   PUSH_STATIONS,
-  PUSH_STATION_BY_ID,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
   DIRECT_ALERT_PREF_MAP,
