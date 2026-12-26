@@ -1,4 +1,4 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAdhanClipCached, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAdhanClipCached, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=118";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=118";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=119";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=119";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -427,9 +427,7 @@ function getActiveTimeZone() {
 }
 
 function getSharedSunsetBoundaries(now = new Date()) {
-  return typeof coreHooks.getSunsetBoundaries === "function"
-    ? coreHooks.getSunsetBoundaries(now, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone())
-    : null;
+  return coreHooks.getSunsetBoundaries?.(now, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone()) ?? null;
 }
 
 function getHijriOffset() {
@@ -438,11 +436,9 @@ function getHijriOffset() {
 
 function getSunsetRollover(now = new Date()) {
   const ref = isValidDateObj(now) ? now : new Date(now);
-  const baseTimes = typeof coreHooks.getCachedBaseTimes === "function"
+  const baseTimes = coreHooks.getCachedBaseTimes
     ? coreHooks.getCachedBaseTimes(ref)?.baseTimes
-    : (typeof coreHooks.getBaseTimes === "function"
-      ? coreHooks.getBaseTimes(ref)
-      : getSharedSunsetBoundaries(ref));
+    : (coreHooks.getBaseTimes ? coreHooks.getBaseTimes(ref) : getSharedSunsetBoundaries(ref));
   const boundary = pickValidSunset(baseTimes);
   if (boundary && ref >= boundary) return 1;
   const prevBoundary = baseTimes && isValidDateObj(baseTimes.prevSunset) ? baseTimes.prevSunset : null;
@@ -838,7 +834,7 @@ function syncLocationTimezoneEffects(options = {}) {
   if (syncUI) coreHooks.syncLocationUI();
   deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
   if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
-  state.renderedTabs.tracker ? coreHooks.renderTrackerTab?.() : (state.dirtyTabs.tracker = true);
+  state.renderedTabs.tracker ? renderTrackerTab() : (state.dirtyTabs.tracker = true);
   if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
   if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
   coreHooks.triggerBackgroundAlertSync?.({ force: true });
@@ -1580,12 +1576,10 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false, skipWebPu
     if (!skipWebPush && globalThis.window?.PushManager) _loadLazy("alert-sync").then(m => m.unsubscribeWebPush(), () => {});
     return schedule;
   }
-  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function" ? coreHooks.isWorshipCacheValid(ref) : false;
+  const cacheFresh = Boolean(coreHooks.isWorshipCacheValid?.(ref));
   let st = cacheFresh ? (state.stations || []) : [];
-  if (!st.length && typeof coreHooks.buildWorshipStations === "function") {
-    st = coreHooks.buildWorshipStations(ref) || [];
-  }
-  if (st.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, st, force, null, { skipWebPush });
+  if (!st.length && coreHooks.buildWorshipStations) st = coreHooks.buildWorshipStations(ref) || [];
+  if (st.length && coreHooks.syncScheduleToServiceWorker) return coreHooks.syncScheduleToServiceWorker(ref, st, force, null, { skipWebPush });
   return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force, skipWebPush })).catch(() => null);
 }
 
@@ -1593,7 +1587,7 @@ const _lazyCall = (k, fn) => (...a) => _loadLazy(k).then(m => m[fn](...a));
 const _bindLazy = (k, ks) => Object.fromEntries(ks.split(" ").map(fn => [fn, _lazyCall(k, fn)]));
 const openHijriAdjustModal = _lazyCall("imsakiyah-modal", "openHijriAdjustModal");
 const openMonthlyTimetableModal = _lazyCall("imsakiyah-modal", "openMonthlyTimetableModal");
-const decodeBackupCodeBridge = _lazyCall("backup", "decodePortableBackupCode");
+const decodeBackupCode = _lazyCall("backup", "decodePortableBackupCode");
 const { playAdhanClip, cacheAdhanClip, pruneUnusedAdhanCache, handlePlayAdhanTrigger } = _bindLazy("adhan-audio", "playAdhanClip cacheAdhanClip pruneUnusedAdhanCache handlePlayAdhanTrigger");
 const { downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("catalog-sync", "downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
 async function probeDetailCachePathnames() {
@@ -1778,29 +1772,23 @@ async function openItemReader(it, opts = {}) {
   return mod.openItemReader(resolved, prefetchedDetailPromise ? { ...opts, prefetchedDetailPromise, prefetchedDetailController, prefetchedItemId: resolved.id } : opts);
 }
 const openBackupModal = (t = null, o = {}) => Promise.all([_loadLazy("backup"), _loadLazy("collections-prefs"), _loadLazy("worship-history")]).then(([m]) => m.openBackupModal(t, o));
-const scheduleLinkedBackupAutoSyncBridge = () => {
-  if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") return lazyHooks.scheduleLinkedBackupAutoSync();
+const scheduleLinkedBackupAutoSync = () => {
+  if (lazyHooks.scheduleLinkedBackupAutoSync) return lazyHooks.scheduleLinkedBackupAutoSync();
   if (state.linkedBackupHandle || isLinkedBackupActiveCached()) _loadLazy("backup").then(m => m.scheduleLinkedBackupAutoSync?.()).catch(() => {});
 };
 
 Object.assign(coreHooks, {
-  scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge, decodeBackupCode: decodeBackupCodeBridge,
-  toast, ensureOverlaysCss, bindModalWarmup, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
-  formatApproxCoords, persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded, autoDetectLocationByIpIfUnset, fmtTime,
-  cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
-  applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
+  scheduleLinkedBackupAutoSync, decodeBackupCode,
+  toast, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel,
+  persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded,
+  showModal, resetSharedModalState, openConfirmModal,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, fetchItemDetailFromNetwork,
-  isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
-  getAccordionItems, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
-  openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
-  addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
-  isValidHijriDateKey, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
-  syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
-  normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
-  normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
-  getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
-  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule
+  isAnyOverlayOpen, cancelModalRequest, fetchItemDetail,
+  openLocationModal, addHijriDateKeyDays, parseHijriDateKey, isLegacyGregorianDateKey,
+  isValidHijriDateKey, resolveHijriDate, getIslamicDayKey,
+  dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
+  getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule
 });
 
 const _extractedCoreDefaults = { getItemProgress: _fallbackGetItemProgress, setStepChecked: _fallbackSetStepChecked, toggleItemCompleteAll: _fallbackToggleItemCompleteAll, getCanonicalShelf: _fbCanonicalShelf, isPendingTextPractice: _fbPendingPractice, normArSearch: _fbNormArSearch, matchesAllTokens: _fbMatchesAllTokens };
@@ -1834,7 +1822,7 @@ export {
   getEffectiveAlertPrefs, triggerBackgroundAlertSync, openMonthlyTimetableModal, loadAlertSyncModule,
   loadDeedModalModule, toggleHeaderPopover, unlockAlertAudio, isAdhanClipCached, cacheAdhanClip,
   pruneUnusedAdhanCache, clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight,
-  saveReaderPrefsToStorage, isStructuralNote,
+  saveReaderPrefsToStorage, loadReaderPrefs, isStructuralNote,
   openTasbihModal, openTasbihInTracker, ensureCitationsLoaded, SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,
   hasActivePageConfig, rehydrateWorshipHistoryInPlace, rehydrateManifestHashesFromStorage, invalidateWorshipCache,

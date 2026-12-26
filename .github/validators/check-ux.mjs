@@ -73,7 +73,7 @@ import TzDate, {
 import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
-  openHijriAdjustModal, getAccordionItems, toast, dismissToast,
+  openHijriAdjustModal, getAccordionItems, toast, dismissToast, closeModal,
   computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent
 } from "../../assets/js/core-app.js";
 import "../../assets/js/worship-history.js";
@@ -202,7 +202,7 @@ export async function validateUxCore(datasets) {
     { file: "hijriModalJs", mustInclude: ["formatArCount(", '$("#dlgTitle").textContent = "التاريخ الهجري";', '<label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>', 'id="hijriCustomOffsetInput"', 'id="hijriDlgResetBtn"'], mustExclude: ["${coreHooks.formatHijriOffsetTag(draftOffset)} يوم", "تعديل التاريخ الهجري (رؤية الهلال)", "التاريخ الافتراضي", "بدون إزاحة", "الإزاحة المفعّلة حالياً", "hijriDlgAutoDate", "hijriDlgCurrentOffset", "hijri-dlg-meta", "ضبط سريع لرؤية الهلال", "hijri-preset-grid", "hijri-preset-btn", "data-hijri-preset", "إزاحة مخصصة بالأيام", "hijri-dlg-note", "hijri-custom-hint", "إعادة ضبط سريع", "إعادة الضبط للافتراضي"], mustMatch: [/id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/], mustNotMatch: [/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/] },
     { file: "calendarJs", mustInclude: ["normalizeUiDigits(", "formatArCount(", "#searchActsList", "#desktopCatList", "function removeRecentSearch("], mustExclude: ["${publishableCount} نصاً", "${progress.total} نصاً", "gs-temporal-badge"], mustMatch: [/syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"أصناف"/] },
     { file: "settingsJs", mustInclude: ["formatArCount(", "#prayerAlerts", "setTasbihSound", "setTasbihFullAreaTap", "applyReaderTashkeel", "focusOfflineLibraryCard", "clearOfflineLibraryPack"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "الموقع التقريبي", "التاريخ الافتراضي", "ضبط سريع لرؤية الهلال", "إزاحة مخصصة بالأيام", "إعادة ضبط سريع", "focusCancel: true"] },
-    { file: "trackerJs", mustInclude: ["formatArCount(", "function setQadaCategoryCount(", 'class="qada-count-input"', "ledger.counts.ayat = safeAyat"], mustExclude: ["(${nextStage.target} مرة)", "focusCancel: true"], mustNotMatch: [/from\s*["']\.\.?\/qada-schema\.js["']/] },
+    { file: "trackerJs", mustInclude: ["formatArCount(", "function setQadaCategoryCount(", 'class="qada-count-input"', "ledger.counts.ayat = safeAyat"], mustExclude: ["(${nextStage.target} مرة)", "focusCancel: true"], mustMatch: [/from\s*["']\.\.\/qada-schema\.js["']/] },
     { file: "backupJs", mustInclude: ["formatArCount(", "async function shareQadaBackupText(", 'id="backupShareBtn"', 'id="backupDownloadBtn"', 'id="backupDownloadQadaBtn"', 'id="backupShareQadaBtn"', 'class="backup-mode-copy"', "customPresets", "customLabel"], mustExclude: ['id="backupExportPassphrase"', 'id="backupIncludeQadaToggle"', 'id="backupUpdateLinkedBtn"', "refreshCalendarTools"] },
     { file: "locationIpJs", mustInclude: ["isolateLtr"], mustExclude: ["refreshCalendarTools"], mustMatch: [/formatCoordFallbackLabel[\s\S]*isolateLtr\(/] },
     { file: "locationHubJs", mustInclude: ["isolateLtr", 'isolateLtr("-90")', 'isolateLtr("-180")', "enableHighAccuracy: true", "const hasExactSavedCoords = Boolean(", '(state.location.source === "gps" || state.location.source === "manual")', "preserveGpsError", "loc-gps-steps", "locGpsRetryBtn", 'id="locGpsBtn"', "detectLocationByIp", "handleGpsUnavailableWithIpFallback", "formatApproxCoords(loc.lat, loc.lng)", "requestHubLocationSwitch", 'key: "nightPrayer"'], mustExclude: ["lat: nearest.city.lat", "renderHubTabsHtml", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "من −60 إلى +60 دقيقة"] },
@@ -521,14 +521,14 @@ export async function validateUxCore(datasets) {
         assert(cancelBtn.focusCalls === 0, "openConfirmModal must not synchronously call cBtn.focus() before rAF");
         frames.flush();
         assert(cancelBtn.focusCalls === 1 && closeBtn.focusCalls === 0, `openConfirmModal must land deferred focus on cancel button by default (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`);
-        coreHooks.closeModal({ restoreFocus: false });
+        closeModal({ restoreFocus: false });
 
         cancelBtn.focusCalls = 0;
         closeBtn.focusCalls = 0;
         coreHooks.openConfirmModal({ title: "تأكيد اختباري 2", messageText: "رسالة اختبارية", cancelId: "testCancelBtn", confirmId: "testConfirmBtn", focusCancel: false });
         frames.flush();
         assert(cancelBtn.focusCalls === 0 && closeBtn.focusCalls === 1, `openConfirmModal with focusCancel: false must fall back to #dlgCloseBtn (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`);
-        coreHooks.closeModal({ restoreFocus: false });
+        closeModal({ restoreFocus: false });
       }
     );
   }

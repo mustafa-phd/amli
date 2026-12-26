@@ -6,12 +6,29 @@ import {
   CALC_ANGLE_MIN,
   CALC_ANGLE_MAX,
   DEFAULT_CALC_SETTINGS,
+  cloneDefaultCalcSettings,
+  parseCalcNumber,
+  clampAngle,
+  clampOffset,
+  normalizeCalcSettings,
   serializeCalcSettingsKey,
   HIGH_LATITUDE_RULE_IDS,
   ASR_MADHAB_IDS,
   clearTimer
 } from "./state.js";
-import { CALC_METHODS } from "./core-app.js";
+import {
+  CALC_METHODS,
+  toast,
+  formatApproxCoords,
+  syncLocationUI,
+  fmtTime,
+  getCalcMethodMeta,
+  applyCalcSettingsUpdate,
+  escapeHtml,
+  showModal,
+  resetSharedModalState,
+  closeModal
+} from "./core-app.js";
 import {
   loadCitiesCatalogData, getLoadedCitiesCatalog, findNearestCity, formatCoordFallbackLabel, isValidIanaTimeZone, resolveTimezoneForCoords, applyLocationUpdate, detectLocationByIp, autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
@@ -59,49 +76,19 @@ function getCalcMethodAnglesHint(methodId) {
   return CALC_METHOD_ANGLES_HINT[methodId] || CALC_METHOD_ANGLES_HINT.Jafari;
 }
 const {
-  toast,
   matchesAllTokens,
   getLocationPillText,
   getLocationSourceLabel,
-  formatApproxCoords,
   persistLocation,
-  syncLocationUI,
   migrateLegacyLocationIfNeeded,
-  fmtTime,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  getCalcMethodMeta,
-  applyCalcSettingsUpdate,
-  normArSearch,
-  escapeHtml,
-  showModal,
-  resetSharedModalState,
-  closeModal
+  normArSearch
 } = bindHooks([
-  "toast",
   "matchesAllTokens",
   "getLocationPillText",
   "getLocationSourceLabel",
-  "formatApproxCoords",
   "persistLocation",
-  "syncLocationUI",
   "migrateLegacyLocationIfNeeded",
-  "fmtTime",
-  "cloneDefaultCalcSettings",
-  "parseCalcNumber",
-  "clampAngle",
-  "clampOffset",
-  "normalizeCalcSettings",
-  "getCalcMethodMeta",
-  "applyCalcSettingsUpdate",
-  "normArSearch",
-  "escapeHtml",
-  "showModal",
-  "resetSharedModalState",
-  "closeModal"
+  "normArSearch"
 ]);
 function isCalcDraftDirty(draft, saved) {
   return serializeCalcSettingsKey(normalizeCalcSettings(draft)) !== serializeCalcSettingsKey(normalizeCalcSettings(saved));

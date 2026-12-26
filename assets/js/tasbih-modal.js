@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog, $, el, coreHooks, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
 import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
@@ -24,7 +24,16 @@ import {
   getTasbihPresetGuide
 } from "./tasbih-state.js";
 import { lookupDayBucketIds } from "./state.js";
-import { getIslamicDayContext, monthLen } from "./core-app.js";
+import {
+  getIslamicDayContext,
+  monthLen,
+  dismissToast,
+  closeHeaderPopovers,
+  buildAccessibleButtonLabel,
+  escapeHtml,
+  closeModal,
+  ensureOverlaysCss
+} from "./core-app.js";
 
 const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" tabindex="-1">
@@ -135,25 +144,15 @@ const TASBIH_SUBMODALS_HTML = [
 ].map(buildTasbihSubModalHtml).join("\n");
 
 const {
-  dismissToast,
   toast,
-  closeHeaderPopovers,
-  buildAccessibleButtonLabel,
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
   flushWorshipHistorySave,
-  flushPendingTasbihPersistence,
-  escapeHtml,
-  closeModal
+  flushPendingTasbihPersistence
 } = bindHooks([
-  "dismissToast",
   "toast",
-  "closeHeaderPopovers",
-  "buildAccessibleButtonLabel",
   "getTodayWorshipDhikrStats",
-  "recordWorshipDhikr",
-  "escapeHtml",
-  "closeModal"
+  "recordWorshipDhikr"
 ], ["flushWorshipHistorySave", "flushPendingTasbihPersistence"]);
 
 let editingCustomPresetId = null;
@@ -247,16 +246,8 @@ function ensureTasbihSubModals() {
 
 function syncTasbihSubModalTrigger(btn, targetId, expanded) {
   if (!btn) return;
-  const sync = coreHooks.syncDisclosureTrigger;
   const open = Boolean(expanded);
-  if (typeof sync === "function") {
-    sync(btn, { targetId, canExpand: open, expanded: open });
-  } else if (open && typeof document !== "undefined" && document.getElementById?.(targetId)) {
-    btn.setAttribute("aria-controls", targetId);
-    btn.setAttribute("aria-expanded", "true");
-  } else {
-    btn.removeAttribute("aria-controls");
-  }
+  syncDisclosureTrigger(btn, { targetId, canExpand: open, expanded: open });
   if (!open) btn.setAttribute("aria-expanded", "false");
 }
 
@@ -267,11 +258,9 @@ function syncSubModalTriggersClosed(defaultBtnSel, target, targetId) {
 }
 
 function syncTasbihTriggers(expanded) {
-  const sync = coreHooks.syncDisclosureTrigger;
-  if (typeof sync !== "function") return;
   for (const sel of ["#tasbihFab", "#readerTasbihFab"]) {
     const el = $(sel);
-    if (el) sync(el, { targetId: "tasbihModalRoot", canExpand: true, expanded });
+    if (el) syncDisclosureTrigger(el, { targetId: "tasbihModalRoot", canExpand: true, expanded });
   }
 }
 
@@ -362,7 +351,7 @@ function prepareTasbihSubModalRoot(key) {
   closeTasbihDropdown();
   if (key !== "reset") hideTasbihResetConfirm();
   ensureTasbihSubModals();
-  coreHooks.ensureOverlaysCss?.();
+  ensureOverlaysCss();
   return $(`#${TASBIH_SUBMODAL_REGISTRY[key].rootId}`);
 }
 
@@ -1432,7 +1421,7 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   tasbihAutoCloseOnComplete = Boolean(autoCloseOnComplete);
   tasbihOnCompleteCallback = typeof onComplete === "function" ? onComplete : null;
   ensureTasbihOverlay();
-  coreHooks.ensureOverlaysCss?.();
+  ensureOverlaysCss();
   if (!state.hijriDayBuckets && !tasbihBucketsData) {
     ensureTasbihBuckets().then(data => {
       if (!data) return;

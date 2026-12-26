@@ -16,7 +16,7 @@ import {
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
 import {
-  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds
+  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds, cloneDefaultCalcSettings
 } from "../../assets/js/state.js";
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
@@ -3917,7 +3917,7 @@ async function validateLocationHubPerf() {
           baseTimesCalls += 1;
           return origGetBaseTimes(...args);
         };
-        state.calcSettings = coreHooks.cloneDefaultCalcSettings();
+        state.calcSettings = cloneDefaultCalcSettings();
         state.calcSettingsDraft = null;
 
         openCalcSettingsModal(createMockElement("button"));
@@ -4170,6 +4170,7 @@ function validateReaderAutoScrollPerf() {
       preserveFocusAcrossRender: noop, escapeAttrVal: idFn, escapeIdSelector: idFn,
       syncChecklistAccordionSteps: noop, bindChecklistAccordionToggles: noop,
       openNativeDialog: noop, closeNativeDialog: noop, bindDialogBackdropDismiss: noop,
+      bindModalWarmup: noop, toast: noop, openTasbihModal: noop, loadDeedModalModule: async () => ({}),
       cancelRaf: id => { if (id != null && typeof sandbox.cancelAnimationFrame === "function") sandbox.cancelAnimationFrame(id); return null; }
     };
     sandbox.globalThis = sandbox;
@@ -4519,12 +4520,12 @@ async function validatePerfBudgets() {
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 6 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 8 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 7 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 6 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 8 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 5, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 7 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 8 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 11 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 6, allowReaderModules: true }
   ];
   runSourceChecks(assert, pageEntries.map(({ html }) => ({
     file: html,

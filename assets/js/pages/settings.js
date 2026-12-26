@@ -1,5 +1,6 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
-import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, normalizeQadaLedger, getRequiredDetailBuckets } from "../state.js";
+import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, getRequiredDetailBuckets } from "../state.js";
+import { normalizeQadaLedger } from "../qada-schema.js";
 import { $$, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
 import "../astro-engine.js";
 import {

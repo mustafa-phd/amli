@@ -8,17 +8,19 @@ import AstroEngine from "../assets/js/astro-engine.js";
 import timedDeedsManifest from "./timed-deeds-manifest.json" with { type: "json" };
 import TzDate, {
   normalizeCalcSettings,
-  resolveHijriOccasionsForDay,
   monthLen,
   normalizeHijriOffset,
   addHijriDays,
   resolveShiftedHijriCivilDate,
   computeShuruqStart,
   computeNafilahStartTimes,
-  getFastingDayInfo,
+  getFastingDayInfo
+} from "../assets/js/state.js";
+import {
+  resolveHijriOccasionsForDay,
   PUSH_STATIONS,
   visitTimedDeedTriggersForDay
-} from "../assets/js/state.js";
+} from "../assets/js/alert-rules.js";
 import {
   PRECOMPUTE_HORIZON_DAYS,
   buildTopicName,

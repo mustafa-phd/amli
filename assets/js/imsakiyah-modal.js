@@ -3,17 +3,20 @@ import TzDate from "./state.js";
 import AstroEngine from "./astro-engine.js";
 import { transitionContainerSafely, getFastingDayInfo, focusElementSafely } from "./state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./ui-helpers.js";
-import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, coreHooks, lazyHooks, cancelRaf } from "./state.js";
+import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, cancelRaf, addHijriDays } from "./state.js";
 import { formatGregorianDateAr } from "./ui-helpers.js";
 import {
   fmtTime,
   escapeHtml,
   monthLen,
-  addHijriDays,
   hijriToGregorian,
   computeAutoHijriDate,
+  getIslamicDayContext,
+  formatHijriDateAr,
+  setHijriOffset,
   getActiveTimeZone,
   showModal,
+  closeModal,
   openLocationModal,
   resetSharedModalState,
   syncDlgSourceButton,
@@ -910,7 +913,7 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
 }
 
 function openHijriAdjustModal(triggerEl = null) {
-  coreHooks.resetSharedModalState();
+  resetSharedModalState();
 
   let draftOffset = state.hijriOffset;
 
@@ -963,12 +966,12 @@ function openHijriAdjustModal(triggerEl = null) {
 
   const renderPreview = () => {
     const now = new Date();
-    const dayCtx = coreHooks.getIslamicDayContext(now);
-    const autoDate = dayCtx.autoHijri || coreHooks.computeAutoHijriDate(now);
-    const previewDate = coreHooks.addHijriDays(autoDate, draftOffset);
+    const dayCtx = getIslamicDayContext(now);
+    const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
+    const previewDate = addHijriDays(autoDate, draftOffset);
     const gregDate = dayCtx.shiftedGreg;
 
-    if (prevDateEl) prevDateEl.textContent = coreHooks.formatHijriDateAr(previewDate);
+    if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
     if (prevGregEl) {
       const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
       prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
@@ -1040,21 +1043,21 @@ function openHijriAdjustModal(triggerEl = null) {
         activeEl.blur();
       }
       if (inputEl) inputEl.value = "0";
-      coreHooks.setHijriOffset(0);
+      setHijriOffset(0);
       renderPreview();
     };
   }
   if (applyBtn) {
     applyBtn.onclick = () => {
       if (draftOffset !== state.hijriOffset) {
-        coreHooks.setHijriOffset(draftOffset);
+        setHijriOffset(draftOffset);
       }
-      coreHooks.closeModal();
+      closeModal();
     };
   }
 
   renderPreview();
-  coreHooks.showModal(triggerEl || $("#hijriOffsetBtn"));
+  showModal(triggerEl || $("#hijriOffsetBtn"));
 }
 
 Object.assign(lazyHooks, {

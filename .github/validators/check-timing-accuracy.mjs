@@ -28,10 +28,12 @@ import TzDate, {
   normAr,
   getOrComputeItemNormField,
   lookupDayBucketIds,
-  resolveTimedDeedPhaseMatch,
-  resolvePrayerTriggerStartOffset,
-  resolveTimedDeedFireTimesForItem
+  resolvePrayerTriggerStartOffset
 } from "../../assets/js/state.js";
+import {
+  resolveTimedDeedPhaseMatch,
+  resolveTimedDeedFireTimesForItem
+} from "../../assets/js/alert-rules.js";
 import {
   invalidateWorshipCache,
   syncHijriRollover,

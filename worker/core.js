@@ -10,17 +10,19 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   normalizeAlertPrefs,
-  hasHijriOccasionForPair,
-  buildHijriOccasionNotificationPayload,
   normalizeHijriOffset,
   addHijriDays,
-  resolveShiftedHijriCivilDate,
+  resolveShiftedHijriCivilDate
+} from "../assets/js/state.js";
+import {
+  hasHijriOccasionForPair,
+  buildHijriOccasionNotificationPayload,
   PUSH_STATIONS,
   VALID_PRE_ALERT_OFFSETS,
   EXCUSED_MUTE_STATION_IDS,
   buildStationNotificationCopy,
   buildTimedDeedNotificationCopy
-} from "../assets/js/state.js";
+} from "../assets/js/alert-rules.js";
 
 const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
   st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"

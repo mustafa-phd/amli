@@ -12,7 +12,18 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeSetStorageItem, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeSetStorageItem, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/state.js";
+import {
+  EXCUSED_MUTE_STATION_IDS,
+  buildHijriOccasionNotificationPayload,
+  buildStationNotificationCopy,
+  buildTimedDeedNotificationCopy,
+  getReferencedAdhanClipIds,
+  resolveAlertKind,
+  resolveStationSoundMode,
+  resolveTimedDeedInstancesForDay,
+  resolveTimedDeedPhaseMatch
+} from "../../assets/js/alert-rules.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
   isIosSafariBrowser,
@@ -98,10 +109,7 @@ import {
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
 import {
-  EXCUSED_MUTE_STATION_IDS,
   PUSH_STATE_STORAGE_KEY,
-  buildHijriOccasionNotificationPayload,
-  buildTimedDeedNotificationCopy,
   getStoredWebPushState
 } from "../../assets/js/state.js";
 import {
@@ -243,9 +251,9 @@ const ALERT_SOURCE_CHECKS = [
     ]
   },
   {
-    file: "assets/js/state.js",
+    file: "assets/js/alert-rules.js",
     mustInclude: [
-      ['"/?focus=daily-deeds"', "assets/js/state.js must route Hijri occasion fallback alerts to '/?focus=daily-deeds'"]
+      ['"/?focus=daily-deeds"', "assets/js/alert-rules.js must route Hijri occasion fallback alerts to '/?focus=daily-deeds'"]
     ]
   },
   {
