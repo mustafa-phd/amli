@@ -1191,7 +1191,6 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/qibla.min.js",
   "./assets/js/backup.min.js",
   "./assets/js/adhan-audio.min.js",
-  "./assets/js/detail-cache.min.js",
   "./assets/js/provenance-popover.min.js",
   "./assets/js/imsakiyah-modal.min.js",
   "./assets/js/alert-sync.min.js",
@@ -1232,7 +1231,7 @@ async function validatePerfBudgets() {
   const overlaysCss = readText("assets/css/overlays.css");
   const deedSharedCss = readText("assets/css/deed-shared.css");
   const calendarHtml = readText("calendar.html");
-  const themeBootJs = readText("assets/js/theme-boot.js");
+  const skeletonBootJs = readText("assets/js/skeleton-boot.js");
   const swJs = readText("sw.js");
   const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
 
@@ -1244,7 +1243,7 @@ async function validatePerfBudgets() {
     assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted module ${modPath}`);
   }
   const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");
-  assert(!calendarHtmlNoInline.includes('rel="preload" as="fetch"') && !calendarHtmlNoInline.includes("calendar_schedule.json") && !calendarHtmlNoInline.includes("hijri_day_buckets.json"), "calendar.html must delegate mafatih_index.json preload to theme-boot.js");
+  assert(!calendarHtmlNoInline.includes('rel="preload" as="fetch"') && !calendarHtmlNoInline.includes("calendar_schedule.json") && !calendarHtmlNoInline.includes("hijri_day_buckets.json"), "calendar.html must delegate mafatih_index.json preload to skeleton-boot.js");
   const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
   assert(Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"), "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage");
   {
@@ -1538,20 +1537,20 @@ async function validatePerfBudgets() {
   }
   assert(uncovered.size === 0, `Codepoints outside declared @font-face unicode-range: ${Array.from(uncovered).join(", ")}`);
 
-  // 5. Runtime: /library conditional catalog preload via theme-boot.js
-  const runThemeBootLibrary = ({ warm, saved, metaCached = false }) => {
+  // 5. Runtime: /library conditional catalog preload via skeleton-boot.js
+  const runSkeletonBootLibrary = ({ warm, saved, metaCached = false }) => {
     const storageEntries = new Map();
     if (warm) storageEntries.set("mafatih_catalog_idb_warm_v1", "1");
     if (saved) storageEntries.set("mafatih_bookmarks", JSON.stringify([58]));
     if (metaCached) storageEntries.set("mafatih_saved_deed_meta_v1", JSON.stringify({ "58": { id: 58, title: "دعاء كميل", type: "أدعية" } }));
-    return runThemeBootSandbox({ pathname: "/library", storageEntries, captureHeadAppends: true, bootSrc: themeBootJs }).appended;
+    return runThemeBootSandbox({ pathname: "/library", storageEntries, captureHeadAppends: true, bootSrc: skeletonBootJs }).appended;
   };
-  const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true, metaCached: false });
-  const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true, metaCached: false });
-  assert(coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") && coldSavedLinks.length === 2, "theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.min.js modulepreload and mafatih_index.json fetch preload");
-  assert(warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") && warmSavedLinks.length === 1, "theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.min.js modulepreload");
-  assert(runThemeBootLibrary({ warm: false, saved: true, metaCached: true }).length === 0, "theme-boot.js on /library (saved items covered by mafatih_saved_deed_meta_v1) must inject zero preload links");
-  assert(runThemeBootLibrary({ warm: false, saved: false, metaCached: false }).length === 0, "theme-boot.js on /library (empty library) must inject zero preload links");
+  const coldSavedLinks = runSkeletonBootLibrary({ warm: false, saved: true, metaCached: false });
+  const warmSavedLinks = runSkeletonBootLibrary({ warm: true, saved: true, metaCached: false });
+  assert(coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") && coldSavedLinks.length === 2, "skeleton-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.min.js modulepreload and mafatih_index.json fetch preload");
+  assert(warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") && warmSavedLinks.length === 1, "skeleton-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.min.js modulepreload");
+  assert(runSkeletonBootLibrary({ warm: false, saved: true, metaCached: true }).length === 0, "skeleton-boot.js on /library (saved items covered by mafatih_saved_deed_meta_v1) must inject zero preload links");
+  assert(runSkeletonBootLibrary({ warm: false, saved: false, metaCached: false }).length === 0, "skeleton-boot.js on /library (empty library) must inject zero preload links");
 
   // 6. Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
   {
@@ -1599,7 +1598,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
   { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"'], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host"] },
   { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
-  { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"]], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
+  { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"], "mafatih_catalog_idb_warm_home_v1", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_"], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"], "./data/hijri_day_buckets.json"], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
   { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
   { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },
   { file: "assets/js/pages/tracker.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
@@ -1607,7 +1606,6 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/pages/settings.js", mustInclude: ["getManifestDetailBuckets"], mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
   { file: "assets/js/location-ip.js", mustInclude: ["loadCitiesCatalogData", "getLoadedCitiesCatalog", "findNearestCity", "formatCoordFallbackLabel", "isValidIanaTimeZone", "resolveTimezoneForCoords", "applyLocationUpdate", "ipGeoRuntime", "hasSavedLocationPreference", "parseIpGeolocationPayload", "resolveIpLocationToRecord", "detectLocationByIp", "autoDetectLocationByIpIfUnset"], mustExclude: ["const OFFLINE_FALLBACK_CITIES = ["], mustMatch: [/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/] },
   { file: "assets/js/location-hub.js", mustInclude: ['from "./location-ip.js"'], mustExclude: [["المدن الشائعة", "location-hub.js must keep Popular Cities (المدن الشائعة) absent"]], mustMatch: [/export \{[\s\S]*?autoDetectLocationByIpIfUnset/, /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/, /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/, [/function appendCatalogCityItems[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?listWrap\.appendChild\(frag\)/, "appendCatalogCityItems must batch items in a single DocumentFragment before appending to #locCityList"], [/function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/, "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"], [/const locationSearchController\s*=/, "location-hub.js must unify local and remote modal search under locationSearchController"], [/cityList\.addEventListener\("click"/, "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"], [/typeof coreHooks\.isManifestFileStale === "function"/, "location-hub.js must guard coreHooks.isManifestFileStale with typeof function check"], [/typeof coreHooks\.recordManifestFileHash === "function"/, "location-hub.js must guard coreHooks.recordManifestFileHash with typeof function check"]], mustNotMatch: [[/btn\.innerHTML\s*=/, "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"], [/function scheduleLocationSearchRender\b/, "location-hub.js must not keep separate scheduleLocationSearchRender entry point"], [/function triggerRemoteLocationSearch\b/, "location-hub.js must not keep separate triggerRemoteLocationSearch entry point"], [/previewGrid\.innerHTML\s*=/, "openCalcSettingsModal must reuse .calc-preview-item rows and update #calcPreview_<key> via textContent instead of previewGrid.innerHTML"]] },
-  { file: "assets/js/theme-boot.js", mustInclude: ["mafatih_catalog_idb_warm_home_v1", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_"], mustExclude: ["./data/hijri_day_buckets.json"] },
   { file: "assets/js/pages/aml.js", mustInclude: ["data/details/chunk_"], mustMatch: [/function scrollReaderTo\(top,\s*behavior = "instant"\)/, /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/, /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/, /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/] },
   { file: "assets/css/times.css", mustInclude: ["#dailySummaryBar{min-width:"], mustExclude: [".imsakiyah-", "modal-root--timetable"], mustMatch: [[/\.w-drawer-group-title,\s*\.shelf-group-title\{[^}]*content-visibility:auto;contain-intrinsic-size:auto 30px/, "assets/css/times.css must declare content-visibility:auto on grouped .w-drawer-group-title,.shelf-group-title"]] },
   { file: "assets/css/tracker.css", mustInclude: [".tracker-prayer-grid{", "--sk-h:76px", "--sk-h:72px", "--sk-h:145px", ".history-grid{", "--sk-h:74px", "--sk-h:68px", "--sk-h:137px"] },

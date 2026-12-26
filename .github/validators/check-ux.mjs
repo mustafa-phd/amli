@@ -1614,7 +1614,7 @@ export function validateA11y() {
   runSourceChecks(assert, [
     { file: "assets/css/base.css", mustInclude: ["--c-control-border:var(--c-outline)", "--adhan-banner-clearance:0px", 'html[data-adhan-banner="open"]{--adhan-banner-clearance:var(--adhan-banner-h,76px)}'], mustMatch: [/html\[data-contrast="high"\][^}]*--c-control-border:var\(--c-on-surface-variant\)/, /@media\s*\(forced-colors:active\)[\s\S]*--c-control-border:ButtonBorder/, /html\[data-contrast="high"\]\{[^}]*--hc-border-w:1px/, /html\[data-contrast="high"\]\s*:where\([^)]*\.typo-step-btn[^)]*\.btn\.outlined[^)]*\.btn\.btn-danger[^)]*\):not\(:focus-visible\):not\(:disabled\):not\(\[aria-disabled="true"\]\)\{box-shadow:inset 0 0 0 1px var\(--hc-border-c\)\}/, /html\[data-contrast="high"\]\s+:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\)\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\{[^}]*scroll-padding-bottom:calc\([^}]*var\(--adhan-banner-clearance\)/, /\.wrap\{[^}]*padding:16px 14px calc\([^}]*var\(--adhan-banner-clearance\)/, /@media \(min-width:840px\)\{[\s\S]*?\.wrap\{padding-bottom:calc\(max\(36px,[^}]*var\(--adhan-banner-clearance\)/] },
     { file: "assets/css/tracker.css", mustInclude: ['.tracker-date-step-btn:not(:disabled):not([aria-disabled="true"])', '.qada-step-btn:not(:disabled):not([aria-disabled="true"])'], mustMatch: [/\.qada-est-field input\{[^}]*--c-control-border/, /\.qada-count-input\{[^}]*--c-control-border/, /\.tracker-summary-grid\s+\.tracker-fasting-box:not\(\[aria-disabled="true"\]\)\{[^}]*cursor\s*:\s*pointer/], mustNotMatch: [/html\[data-contrast="high"\][^{]*\.(?:tracker-date-step-btn|qada-step-btn|tracker-fasting-box)(?::disabled|\[aria-disabled="true"\])/, /\.tracker-summary-grid\s+\.tracker-fasting-box\{[^}]*cursor\s*:\s*pointer/] },
-    { file: "assets/css/settings.css", mustMatch: [/\.settings-alerts-card \.notif-sound-select\{[^}]*--c-control-border/] },
+    { file: "assets/css/settings.css", mustMatch: [/\.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
     { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;"], mustNotMatch: [/td\.imsakiyah-date-cell/] },
@@ -1708,8 +1708,7 @@ export function validateA11y() {
     "--fc-active-bg:Highlight", "--fc-active-fg:HighlightText", "--fc-active-border:ButtonText", "--fc-track-border:CanvasText",
     ".btn,.btn.tonal{border:1px solid ButtonBorder}", ".lib-card-wrap{border:1px solid var(--fc-track-border)}",
     ".bottom-nav-link .nav-indicator::before{display:none}",
-    '.bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator{forced-color-adjust:none;',
-    '.icon-btn[aria-current="page"],#settingsBtn[aria-current="page"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}',
+    '.bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator,.icon-btn[aria-current="page"],#settingsBtn[aria-current="page"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}',
     '[role="progressbar"]', "forced-color-adjust:none",
     '[role="tab"][aria-selected="true"]', '[aria-pressed="true"]', '.acc-check[aria-checked="true"] .step-box', '.lib-picker-item[aria-checked="true"]'
   ]) {
@@ -2841,9 +2840,6 @@ async function validateLibrarySearchPicker() {
         [".lib-col-add-btn", "assets/css/library.css must remove unused .lib-col-add-btn"]
       ],
       mustMatch: [
-        [/\.lib-picker-list\{[^}]*contain:\s*layout style\b/, "assets/css/library.css must set contain:layout style on .lib-picker-list"],
-        [/\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/, "assets/css/library.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"],
-        [/\.lib-picker-item\{[^}]*min-height:44px[^}]*contain:\s*layout style[^}]*content-visibility:\s*auto/, ".lib-picker-item must enforce 44px minimum touch target with contain:layout style and content-visibility:auto"],
         [/\.lib-picker-more-btn\{[^}]*min-height:44px/, ".lib-picker-more-btn must enforce 44px minimum touch target"],
         [/\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"],
         [/\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*overflow:\s*visible/, "assets/css/library.css must style .card-remove-btn as 32x32 with overflow:visible"],
@@ -2853,6 +2849,14 @@ async function validateLibrarySearchPicker() {
       mustNotMatch: [
         [/\.lib-search-/, "assets/css/library.css must not duplicate .lib-search-* rules"],
         [/media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid/, "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"]
+      ]
+    },
+    {
+      file: "assets/css/overlays.css",
+      mustMatch: [
+        [/\.lib-picker-list\{[^}]*contain:\s*layout style\b/, "assets/css/overlays.css must set contain:layout style on .lib-picker-list"],
+        [/\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/, "assets/css/overlays.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"],
+        [/\.lib-picker-item\{[^}]*min-height:44px[^}]*contain:\s*layout style[^}]*content-visibility:\s*auto/, ".lib-picker-item must enforce 44px minimum touch target with contain:layout style and content-visibility:auto"]
       ]
     },
     { file: "assets/js/core-app.js", mustInclude: [["options.initialFocusEl", "assets/js/core-app.js showModal() must support options.initialFocusEl"]] },
@@ -3159,7 +3163,7 @@ async function validateLibrarySearchPicker() {
           [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?runIdleLibrarySearchPrecomputation\.pause\(\)[\s\S]*?scheduleIdleLibrarySearchResume\.cancel\(\)/, "library.js must pause idle search precomputation on #libPickerSearchInput oninput and resume via debounced helper"]
         ]
       },
-      { file: "assets/css/library.css", mustMatch: [[/\.lib-picker-wrap\{[^}]*contain:layout style/, "assets/css/library.css must declare contain:layout style on .lib-picker-wrap"]] }
+      { file: "assets/css/overlays.css", mustMatch: [[/\.lib-picker-wrap\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .lib-picker-wrap"]] }
     ]);
 
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library

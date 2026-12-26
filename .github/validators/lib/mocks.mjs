@@ -792,6 +792,7 @@ export function runThemeBootSandbox({
   const styleProps = new Map();
   const appended = [];
   const root = {
+    dataset: {},
     style: { setProperty(k, v) { styleProps.set(k, v); } },
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
@@ -808,10 +809,13 @@ export function runThemeBootSandbox({
       documentElement: root,
       head: { appendChild(el) { if (captureHeadAppends) appended.push(el); } },
       getElementById(id) { return id === "themeMeta" ? themeMeta : null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
       createElement(tag) { return { tagName: String(tag || "").toUpperCase() }; }
     },
     localStorage: { getItem(k) { return store.has(k) ? store.get(k) : null; } },
     location: { pathname, search },
+    addEventListener() {},
     setTimeout: () => 0
   };
   sandbox.window = sandbox;

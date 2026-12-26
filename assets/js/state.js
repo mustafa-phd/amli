@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=96";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=97";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2898,6 +2898,21 @@ const PUSH_STATIONS = Object.freeze([
 
 const PUSH_STATION_BY_ID = new Map(PUSH_STATIONS.map(st => [st.id, st]));
 
+const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
+
+function getStoredWebPushState() {
+  const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return {
+    fcmToken: typeof raw.fcmToken === "string" ? raw.fcmToken : "",
+    bucketId: typeof raw.bucketId === "string" ? raw.bucketId : "",
+    topics: Array.isArray(raw.topics) ? raw.topics.filter(t => typeof t === "string" && t) : [],
+    sig: typeof raw.sig === "string" ? raw.sig : "",
+    vapidPublicKey: typeof raw.vapidPublicKey === "string" ? raw.vapidPublicKey : "",
+    updatedAt: Number(raw.updatedAt) || 0
+  };
+}
+
 const DIRECT_ALERT_PREF_MAP = Object.freeze({
   subh: "fajr",
   shuruq: "shuruq",
@@ -3378,7 +3393,7 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
   return writeSavedDeedMetaCache(next);
 }
 
-// --- Detail Bucket Helper (moved from detail-cache.js to keep detail-cache.js lazy) ---
+// --- Detail Bucket Helper (kept in state.js so catalog-sync.js stays lazy) ---
 function getRequiredDetailBuckets(items = state.data) {
   if (!Array.isArray(items) || !items.length) return [];
   const buckets = new Set();
@@ -3397,6 +3412,8 @@ export {
   ADHAN_CLIPS,
   PUSH_STATIONS,
   PUSH_STATION_BY_ID,
+  PUSH_STATE_STORAGE_KEY,
+  getStoredWebPushState,
   DIRECT_ALERT_PREF_MAP,
   OBLIGATORY_CLICK_ADHAN_SET,
   DUA_ALERT_STATION_IDS,

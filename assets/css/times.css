@@ -48,7 +48,6 @@
 .worship-filter-icon-btn{--r:22px;--pr:8px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;height:44px;padding:0 14px;overflow:visible;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.8125rem/1 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
 .wo-filter-btn-label{display:inline;line-height:1}
 .worship-filter-icon-btn:active{border-radius:var(--pr)}
-.worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .worship-filter-icon-btn.is-open,.worship-filter-icon-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-radius:var(--shape-md);box-shadow:var(--e1);--sl:var(--c-on-primary-container)}
 .wo-filter-btn-badge{position:absolute;top:-4px;inset-inline-start:-4px;min-width:16px;min-height:16px;padding:0 4px;border-radius:var(--shape-sm);background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.6 var(--f);text-align:center;box-shadow:0 0 0 2px var(--c-surface);pointer-events:none;font-variant-numeric:tabular-nums}
 #worshipFilterBtnBadge[data-sk]{--sk-w:16px}

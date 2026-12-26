@@ -29,7 +29,7 @@ function createEmptyQadaLedger(overrides = {}) {
 import TzDate, {
   coreHooks, state, lazyHooks, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY } from "../../assets/js/ui-helpers.js";
-import { createCachedIdbOpener } from "../../assets/js/detail-cache.js";
+import { createCachedIdbOpener } from "../../assets/js/catalog-sync.js";
 import { TASBIH_STATE_KEY, readTasbihStateFromStorage, markTasbihDirtyFields, scheduleTasbihStateSave, setTasbihHaptic, loadTasbihState, getTasbihStageInfo } from "../../assets/js/tasbih-state.js";
 import { buildTasbihLaunchButtonsHtml } from "../../assets/js/ui-helpers.js";
 import {

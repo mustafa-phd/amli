@@ -23,8 +23,7 @@ const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
   deleteDetailKeysFromIdb: async () => {}
 });
 import { state } from "../../assets/js/state.js";
-import { DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/detail-cache.js";
-import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
+import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 // --- ESM Import & Export Graph Validator ---
@@ -1260,9 +1259,6 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   const catalogSyncDetailVer = parseDetailCacheVersion(readText("assets/js/catalog-sync.js"));
   assert(catalogSyncDetailVer !== null && catalogSyncDetailVer === detailCacheVer, `assets/js/catalog-sync.js DETAIL_CACHE_NAME (amli-details-v${catalogSyncDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   const stateJs = readText("assets/js/state.js");
-  const detailCacheJs = readText("assets/js/detail-cache.js");
-  const detailCacheModVer = parseDetailCacheVersion(detailCacheJs);
-  assert(detailCacheModVer !== null && detailCacheModVer === detailCacheVer, `assets/js/detail-cache.js DETAIL_CACHE_NAME (amli-details-v${detailCacheModVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   assert(swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'");
 
   const sharedShellMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
