@@ -1,4 +1,4 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAdhanClipCached, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=108";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=108";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=109";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=109";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1553,7 +1553,7 @@ const LAZY_REGISTRY = {
   "reader": { fns: [() => import("./tasbih-state.js")], overlay: 1 },
   "tasbih-modal": { fns: [() => import("./tasbih-modal.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "backup": { fns: [() => import("./backup.js"), () => import("./tasbih-state.js")], overlay: 1 },
-  "adhan-audio": { fns: [() => import("./adhan-audio.js")], overlay: 1 },
+  "adhan-audio": { fns: [() => import("./adhan-audio.js")] },
   "catalog-sync": { fns: [() => import("./catalog-sync.js"), () => _loadLazy("catalog-store")] },
   "provenance-popover": { fns: [() => import("./provenance-popover.js")] },
   "imsakiyah-modal": { fns: [() => import("./imsakiyah-modal.js"), () => import("./astro-engine.js"), () => _loadLazy("worship-history")], overlay: 1 },
@@ -1613,8 +1613,78 @@ const _bindLazy = (k, ks) => Object.fromEntries(ks.split(" ").map(fn => [fn, _la
 const openHijriAdjustModal = _lazyCall("imsakiyah-modal", "openHijriAdjustModal");
 const openMonthlyTimetableModal = _lazyCall("imsakiyah-modal", "openMonthlyTimetableModal");
 const decodeBackupCodeBridge = _lazyCall("backup", "decodePortableBackupCode");
-const { playAdhanClip, isAdhanClipCached, cacheAdhanClip, pruneUnusedAdhanCache, handlePlayAdhanTrigger } = _bindLazy("adhan-audio", "playAdhanClip isAdhanClipCached cacheAdhanClip pruneUnusedAdhanCache handlePlayAdhanTrigger");
-const { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("catalog-sync", "inspectCachedBuckets downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
+const { playAdhanClip, cacheAdhanClip, pruneUnusedAdhanCache, handlePlayAdhanTrigger } = _bindLazy("adhan-audio", "playAdhanClip cacheAdhanClip pruneUnusedAdhanCache handlePlayAdhanTrigger");
+const { downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("catalog-sync", "downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
+async function probeDetailCachePathnames() {
+  if (typeof caches === "undefined" || !caches || typeof caches.open !== "function") return null;
+  try {
+    if (typeof caches.has === "function" && !(await caches.has(DETAIL_CACHE_NAME))) return null;
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
+    const out = new Set();
+    const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+    for (let i = 0; i < reqs.length; i++) {
+      const u = reqs[i]?.url;
+      if (typeof u !== "string" || !u) continue;
+      try { const p = new URL(u, baseHref).pathname; if (p) out.add(p); } catch { out.add(u.split("?")[0]); }
+    }
+    return out;
+  } catch { return null; }
+}
+async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
+  const cachedBuckets = new Set(), missingDetailBuckets = [];
+  if (!Array.isArray(buckets) || !buckets.length) return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
+  const bucketItems = new Map();
+  if (Array.isArray(state.data)) {
+    for (const it of state.data) {
+      if (!it || typeof it !== "object") continue;
+      const id = Number(it.id);
+      if (!Number.isFinite(id) || id < 0) continue;
+      const b = Math.floor(id / DETAIL_CHUNK_STEP);
+      (bucketItems.get(b) || bucketItems.set(b, []).get(b)).push(String(id));
+    }
+  }
+  const probeIdbKeys = async () => {
+    try {
+      let keys = null;
+      if (typeof coreHooks.readCachedDetailKeysFromIdb === "function") keys = await coreHooks.readCachedDetailKeysFromIdb();
+      else if (safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) === "1") keys = await _loadLazy("catalog-sync").then(m => m.readCachedDetailKeysFromIdb());
+      return Array.isArray(keys) && keys.length ? keys : null;
+    } catch { return null; }
+  };
+  const [rawIdbKeys, cachedPathnames] = await Promise.all([probeIdbKeys(), probeDetailCachePathnames()]);
+  let idbKeySet = null, idbBucketCounts = null;
+  if (rawIdbKeys) {
+    idbKeySet = new Set(rawIdbKeys.map(String));
+    if (!bucketItems.size) {
+      idbBucketCounts = new Map();
+      for (const k of idbKeySet) {
+        const n = Number(k);
+        if (Number.isFinite(n) && n >= 0) { const b = Math.floor(n / DETAIL_CHUNK_STEP); idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1); }
+      }
+    }
+  }
+  const hasPath = suffix => {
+    if (!cachedPathnames || !cachedPathnames.size) return false;
+    if (cachedPathnames.has(suffix)) return true;
+    for (const p of cachedPathnames) if (p.endsWith(suffix)) return true;
+    return false;
+  };
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i];
+    const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(`details/chunk_${b}.json`);
+    let ok = !stale && Boolean(lazyHooks.hasCachedDetailChunk?.(b));
+    if (!stale && !ok && idbKeySet) {
+      const ids = bucketItems.get(b);
+      if ((ids && ids.length > 0 && ids.every(id => idbKeySet.has(id))) || (idbBucketCounts && (idbBucketCounts.get(b) || 0) > 0)) ok = true;
+    }
+    if (!stale && !ok) ok = hasPath(`/data/details/chunk_${b}.json`);
+    if (ok) cachedBuckets.add(b);
+    else missingDetailBuckets.push(b);
+  }
+  const indexStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale("mafatih_index.json");
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached: !indexStale && hasPath("/data/mafatih_index.json") };
+}
 const { openCalcSettingsModal, ensureCitiesLoaded } = _bindLazy("location-hub", "openCalcSettingsModal ensureCitiesLoaded");
 const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "openTasbihModal openTasbihInTracker");
 const { stopAdhanPlayback, cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("stopAdhanPlayback cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");

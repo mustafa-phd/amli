@@ -1,6 +1,6 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
 import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling, normalizeQadaLedger } from "./state.js";
-import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, toPlainObject, isObligatoryFastingHijriDate } from "./ui-helpers.js";
+import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, isObligatoryFastingHijriDate } from "./ui-helpers.js";
 
 const {
   addHijriDays,
@@ -74,23 +74,69 @@ function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
   return { done: true, steps };
 }
 
-function normalizeStationRecord(rec) {
-  if (rec === true) return { done: true, steps: [] };
-  if (!rec || typeof rec !== "object") return null;
-  const steps = Array.isArray(rec.steps)
-    ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-    : [];
+function normalizeStationRecord(rec, flags = null) {
+  if (rec === true) {
+    if (flags) flags.dirty = true;
+    return { done: true, steps: [] };
+  }
+  if (!rec || typeof rec !== "object") {
+    if (flags) flags.dirty = true;
+    return null;
+  }
+  let steps;
+  const rawSteps = rec.steps;
+  if (Array.isArray(rawSteps)) {
+    const len = rawSteps.length;
+    if (len === 0) {
+      steps = [];
+    } else {
+      let canonical = true;
+      let prev = -1;
+      for (let i = 0; i < len; i++) {
+        const n = rawSteps[i];
+        if (!Number.isInteger(n) || n < 0 || n <= prev) {
+          canonical = false;
+          break;
+        }
+        prev = n;
+      }
+      if (canonical) {
+        steps = rawSteps.slice();
+      } else {
+        if (flags) flags.dirty = true;
+        steps = Array.from(new Set(rawSteps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b);
+      }
+    }
+  } else {
+    steps = [];
+    if (flags) flags.dirty = true;
+  }
   const done = Boolean(rec.done);
-  return (done || steps.length > 0) ? { done, steps } : null;
+  if (flags && typeof rec.done !== "boolean") flags.dirty = true;
+  if (!done && steps.length === 0) {
+    if (flags) flags.dirty = true;
+    return null;
+  }
+  if (flags && !flags.dirty) {
+    const keys = Object.keys(rec);
+    if (keys.length !== 2 || !Object.hasOwn(rec, "done") || !Object.hasOwn(rec, "steps")) {
+      flags.dirty = true;
+    }
+  }
+  return { done, steps };
+}
+
+function mergeNormalizedStationRecords(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const steps = a.steps.length === 0
+    ? b.steps.slice()
+    : (b.steps.length === 0 ? a.steps.slice() : Array.from(new Set([...a.steps, ...b.steps])).sort((x, y) => x - y));
+  return { done: a.done || b.done, steps };
 }
 
 function mergeStationRecord(existing, incoming) {
-  const a = normalizeStationRecord(existing);
-  const b = normalizeStationRecord(incoming);
-  if (!a) return b;
-  if (!b) return a;
-  const steps = Array.from(new Set([...a.steps, ...b.steps])).sort((x, y) => x - y);
-  return { done: a.done || b.done, steps };
+  return mergeNormalizedStationRecords(normalizeStationRecord(existing), normalizeStationRecord(incoming));
 }
 
 const RESERVED_WORSHIP_DAY_KEYS = new Set(["stations", "dhikrTotal", "tasbihSessions", "prayers", "excused", "fasting"]);
@@ -156,30 +202,61 @@ function getProgressRecord(dateKey, itemId) {
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
 }
 
-function normalizeWorshipDayEntry(rawDay) {
-  if (!isPlainRecord(rawDay)) return null;
-  const stations = Object.create(null);
-  const srcStations = isPlainRecord(rawDay.stations) ? rawDay.stations : rawDay;
-  for (const stId of Object.keys(srcStations)) {
-    if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) continue;
-    const norm = normalizeStationRecord(srcStations[stId]);
+function normalizeWorshipDayEntry(rawDay, flags = null) {
+  if (!isPlainRecord(rawDay)) {
+    if (flags) flags.dirty = true;
+    return null;
+  }
+  const hasStationsObj = isPlainRecord(rawDay.stations);
+  if (flags && !hasStationsObj) flags.dirty = true;
+  const stations = {};
+  const srcStations = hasStationsObj ? rawDay.stations : rawDay;
+  const srcKeys = Object.keys(srcStations);
+  for (let i = 0; i < srcKeys.length; i++) {
+    const stId = srcKeys[i];
+    if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) {
+      if (flags && hasStationsObj) flags.dirty = true;
+      continue;
+    }
+    const norm = normalizeStationRecord(srcStations[stId], flags);
     if (norm) stations[stId] = norm;
   }
   if (isPlainRecord(rawDay.prayers)) {
-    for (const pid of Object.keys(rawDay.prayers)) {
+    if (flags) flags.dirty = true;
+    const prayerKeys = Object.keys(rawDay.prayers);
+    for (let i = 0; i < prayerKeys.length; i++) {
+      const pid = prayerKeys[i];
       if (!isSafeObjectKey(pid)) continue;
-      if (rawDay.prayers[pid] && !stations[pid]) {
+      if (rawDay.prayers[pid] && !Object.hasOwn(stations, pid)) {
         stations[pid] = { done: true, steps: [] };
       }
     }
   }
-  const dhikrTotal = Number.isInteger(rawDay.dhikrTotal) && rawDay.dhikrTotal > 0 ? rawDay.dhikrTotal : 0;
-  const tasbihSessions = Number.isInteger(rawDay.tasbihSessions) && rawDay.tasbihSessions > 0 ? rawDay.tasbihSessions : 0;
-  const out = { stations: toPlainObject(stations), dhikrTotal, tasbihSessions };
+  const rawDhikr = rawDay.dhikrTotal;
+  const dhikrTotal = Number.isInteger(rawDhikr) && rawDhikr > 0 ? rawDhikr : 0;
+  if (flags && rawDhikr !== dhikrTotal) flags.dirty = true;
+  const rawTasbih = rawDay.tasbihSessions;
+  const tasbihSessions = Number.isInteger(rawTasbih) && rawTasbih > 0 ? rawTasbih : 0;
+  if (flags && rawTasbih !== tasbihSessions) flags.dirty = true;
+  const out = { stations, dhikrTotal, tasbihSessions };
   if (rawDay.excused === true) out.excused = true;
+  else if (flags && Object.hasOwn(rawDay, "excused")) flags.dirty = true;
   const fasting = normalizeFastingStatus(rawDay.fasting);
-  if (fasting) out.fasting = fasting;
-  return isEmptyWorshipDay(out) ? null : out;
+  if (fasting) {
+    out.fasting = fasting;
+    if (flags && rawDay.fasting !== fasting) flags.dirty = true;
+  } else if (flags && Object.hasOwn(rawDay, "fasting")) {
+    flags.dirty = true;
+  }
+  if (flags && !flags.dirty) {
+    const expectedKeys = 3 + (out.excused ? 1 : 0) + (out.fasting ? 1 : 0);
+    if (Object.keys(rawDay).length !== expectedKeys) flags.dirty = true;
+  }
+  if (isEmptyWorshipDay(out)) {
+    if (flags) flags.dirty = true;
+    return null;
+  }
+  return out;
 }
 
 function updateWorshipDayEntry(map, dateKey, patch) {
@@ -199,22 +276,28 @@ function updateWorshipDayEntry(map, dateKey, patch) {
   return normalized;
 }
 
-function mergeWorshipDayEntries(existing, incoming) {
-  const a = normalizeWorshipDayEntry(existing);
-  const b = normalizeWorshipDayEntry(incoming);
+function mergeNormalizedWorshipDayEntries(a, b) {
   if (!a) return b;
   if (!b) return a;
-  const stations = Object.create(null);
-  const allIds = new Set([...Object.keys(a.stations), ...Object.keys(b.stations)]);
-  for (const stId of allIds) {
+  const stations = {};
+  const aKeys = Object.keys(a.stations);
+  for (let i = 0; i < aKeys.length; i++) {
+    const stId = aKeys[i];
     if (!isSafeObjectKey(stId)) continue;
-    const prevRec = Object.hasOwn(a.stations, stId) ? a.stations[stId] : undefined;
-    const nextRec = Object.hasOwn(b.stations, stId) ? b.stations[stId] : undefined;
-    const merged = mergeStationRecord(prevRec, nextRec);
-    if (merged) stations[stId] = merged;
+    const rec = a.stations[stId];
+    stations[stId] = { done: rec.done, steps: rec.steps.slice() };
+  }
+  const bKeys = Object.keys(b.stations);
+  for (let i = 0; i < bKeys.length; i++) {
+    const stId = bKeys[i];
+    if (!isSafeObjectKey(stId)) continue;
+    const nextRec = b.stations[stId];
+    stations[stId] = Object.hasOwn(stations, stId)
+      ? mergeNormalizedStationRecords(stations[stId], nextRec)
+      : { done: nextRec.done, steps: nextRec.steps.slice() };
   }
   const out = {
-    stations: toPlainObject(stations),
+    stations,
     dhikrTotal: Math.max(a.dhikrTotal, b.dhikrTotal),
     tasbihSessions: Math.max(a.tasbihSessions, b.tasbihSessions)
   };
@@ -226,34 +309,73 @@ function mergeWorshipDayEntries(existing, incoming) {
   return out;
 }
 
+function mergeWorshipDayEntries(existing, incoming) {
+  return mergeNormalizedWorshipDayEntries(normalizeWorshipDayEntry(existing), normalizeWorshipDayEntry(incoming));
+}
+
+function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shiftDelta = 0 } = {}) {
+  if (!isPlainRecord(rawHistory)) return { history: {}, dirty: Boolean(rawHistory && typeof rawHistory === "object") };
+  let cutoffKey = "";
+  if (prune) {
+    const todayHijri = resolveHijriDate(now);
+    if (todayHijri) {
+      cutoffKey = getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)));
+    }
+  }
+  const out = {};
+  const flags = { dirty: false };
+  let prevKey = "";
+  let needsSort = false;
+  const rawKeys = Object.keys(rawHistory);
+  for (let i = 0; i < rawKeys.length; i++) {
+    const rawKey = rawKeys[i];
+    const targetKey = shiftDelta
+      ? ((isSafeObjectKey(rawKey) && isValidHijriDateKey(rawKey)) ? (addHijriDateKeyDays(rawKey, shiftDelta) || "") : "")
+      : resolveLegacyDateKey(rawKey);
+    if (!targetKey || !isSafeObjectKey(targetKey)) {
+      flags.dirty = true;
+      continue;
+    }
+    if (targetKey !== rawKey) flags.dirty = true;
+    if (prune && cutoffKey && targetKey < cutoffKey) {
+      flags.dirty = true;
+      continue;
+    }
+    const norm = normalizeWorshipDayEntry(rawHistory[rawKey], flags);
+    if (!norm) {
+      flags.dirty = true;
+      continue;
+    }
+    if (Object.hasOwn(out, targetKey)) {
+      flags.dirty = true;
+      out[targetKey] = mergeNormalizedWorshipDayEntries(out[targetKey], norm);
+    } else {
+      if (prevKey && targetKey < prevKey) {
+        flags.dirty = true;
+        needsSort = true;
+      }
+      prevKey = targetKey;
+      out[targetKey] = norm;
+    }
+  }
+  if (prune && needsSort) {
+    const sorted = {};
+    const keys = Object.keys(out).sort();
+    for (let i = 0; i < keys.length; i++) {
+      sorted[keys[i]] = out[keys[i]];
+    }
+    return { history: sorted, dirty: true };
+  }
+  return { history: out, dirty: flags.dirty };
+}
+
 function migrateLegacyWorshipHistoryKeys(rawHistory) {
-  if (!isPlainRecord(rawHistory)) return {};
-  const out = Object.create(null);
-  Object.keys(rawHistory).forEach(rawKey => {
-    const targetKey = resolveLegacyDateKey(rawKey);
-    if (!targetKey) return;
-    const norm = normalizeWorshipDayEntry(rawHistory[rawKey]);
-    if (!norm) return;
-    const merged = mergeWorshipDayEntries(out[targetKey], norm);
-    if (merged) out[targetKey] = merged;
-  });
-  return toPlainObject(out);
+  return normalizeAndPruneWorshipHistory(rawHistory).history;
 }
 
 function shiftHijriWorshipHistoryKeys(history, delta) {
   if (!delta || !history || typeof history !== "object") return history || {};
-  const out = {};
-  Object.keys(history).forEach(key => {
-    const norm = normalizeWorshipDayEntry(history[key]);
-    if (!norm) return;
-    const targetKey = isValidHijriDateKey(key)
-      ? addHijriDateKeyDays(key, delta)
-      : "";
-    if (!targetKey) return;
-    const merged = mergeWorshipDayEntries(out[targetKey], norm);
-    if (merged) out[targetKey] = merged;
-  });
-  return out;
+  return normalizeAndPruneWorshipHistory(history, { shiftDelta: delta }).history;
 }
 
 function shiftQadaLedgerDates(ledger, delta) {
@@ -268,20 +390,7 @@ function shiftQadaLedgerDates(ledger, delta) {
 }
 
 function pruneWorshipHistory(history, now) {
-  if (!isPlainRecord(history)) return {};
-  const todayHijri = resolveHijriDate(now);
-  const cutoffKey = todayHijri
-    ? getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)))
-    : "";
-  const cleaned = Object.create(null);
-  Object.keys(history)
-    .filter(k => isSafeObjectKey(k) && isValidHijriDateKey(k) && (!cutoffKey || k >= cutoffKey))
-    .sort()
-    .forEach(dateKey => {
-      const norm = normalizeWorshipDayEntry(history[dateKey]);
-      if (norm) cleaned[dateKey] = norm;
-    });
-  return toPlainObject(cleaned);
+  return normalizeAndPruneWorshipHistory(history, { now, prune: true }).history;
 }
 
 const WORSHIP_HISTORY_SAVE_DEBOUNCE_MS = 1200;
@@ -335,7 +444,7 @@ function parseWorshipHistoryRaw(raw) {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
-    return migrateLegacyWorshipHistoryKeys(isPlainRecord(parsed) ? parsed : {});
+    return normalizeAndPruneWorshipHistory(parsed).history;
   } catch {
     return {};
   }
@@ -538,14 +647,19 @@ function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
 function loadWorshipHistory(now) {
   flushWorshipHistorySave(now);
   let parsed = {};
+  let rawInvalid = false;
   const initialRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true });
   try {
     parsed = initialRaw ? JSON.parse(initialRaw) : {};
-    if (!isPlainRecord(parsed)) parsed = {};
+    if (!isPlainRecord(parsed)) {
+      parsed = {};
+      if (initialRaw) rawInvalid = true;
+    }
   } catch {
     parsed = {};
+    if (initialRaw) rawInvalid = true;
   }
-  const merged = pruneWorshipHistory(migrateLegacyWorshipHistoryKeys(parsed), now);
+  const { history: merged, dirty } = normalizeAndPruneWorshipHistory(parsed, { now, prune: true });
 
   const keysToRemove = [];
   for (const storageKey of LEGACY_PROGRESS_STORAGE_KEYS) {
@@ -564,7 +678,9 @@ function loadWorshipHistory(now) {
   bumpWorshipHistoryStreakRevision();
   state.excusedPauseActive = readExcusedPauseActive();
   const loadedDayKey = getIslamicDayKey(now);
+  let excusedMutated = false;
   if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
+    excusedMutated = true;
     if (isValidHijriDateKey(loadedDayKey)) {
       const priorExcusedKeys = Object.keys(state.worshipHistory)
         .filter(k => isValidHijriDateKey(k) && k < loadedDayKey && isWorshipDayExcused(state.worshipHistory, k))
@@ -583,11 +699,15 @@ function loadWorshipHistory(now) {
     setWorshipDayExcused(loadedDayKey, true, now);
   }
   if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
-  const nextRaw = JSON.stringify(state.worshipHistory);
-  if (initialRaw === nextRaw) {
+  if (initialRaw !== null && !rawInvalid && !dirty && keysToRemove.length === 0 && !excusedMutated) {
     lastWrittenWorshipHistoryRaw = initialRaw;
-  } else if (initialRaw !== null || keysToRemove.length > 0 || Object.keys(state.worshipHistory).length > 0) {
-    saveWorshipHistory(now);
+  } else {
+    const nextRaw = JSON.stringify(state.worshipHistory);
+    if (initialRaw === nextRaw) {
+      lastWrittenWorshipHistoryRaw = initialRaw;
+    } else if (initialRaw !== null || keysToRemove.length > 0 || Object.keys(state.worshipHistory).length > 0) {
+      saveWorshipHistory(now);
+    }
   }
 
   for (const storageKey of keysToRemove) {

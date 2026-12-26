@@ -90,14 +90,7 @@
         lk.href = href;
         document.head.appendChild(lk);
       };
-      if (route === "index") {
-        if (store.get("mafatih_catalog_idb_warm_home_v1") !== "1") {
-          addLink("preload", "./data/mafatih_home_index.json", 1, "high");
-          addLink("preload", "./data/calendar_schedule.json", 1, "high");
-        }
-      } else if (route === "calendar") {
-        if (store.get("mafatih_catalog_idb_warm_full_v1") !== "1") addLink("preload", "./data/mafatih_index.json", 1);
-      } else if (route === "library") {
+      if (route === "library") {
         const savedIds = new Set();
         const collect = arr => {
           if (Array.isArray(arr)) for (const v of arr) { const n = Number(v); if (Number.isInteger(n) && n > 0) savedIds.add(n); }
@@ -115,7 +108,7 @@
           if (!meta || [...savedIds].some(id => !(typeof meta[id]?.title === "string" && meta[id].title.trim()))) {
             addLink("modulepreload", "./assets/js/catalog-store.min.js");
             if (store.get("mafatih_catalog_idb_warm_full_v1") !== "1" && store.get("mafatih_catalog_idb_warm_v1") !== "1") {
-              addLink("preload", "./data/mafatih_index.json", 1);
+              addLink("preload", "./data/mafatih_index.json", 1, "high");
             }
           }
         }
@@ -154,6 +147,7 @@
   /* ---- 1) text placeholders ---- */
   const els = [...document.querySelectorAll("[data-sk]")];
   const keepEls = [];
+  const pendingSkEls = [];
   if (els.length) {
     if (rawTextCache) {
       const candidate = el => {
@@ -179,20 +173,7 @@
     for (const el of els) {
       const id = el.id;
       if (id && (el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd"))) keepEls.push(el);
-      if (!el.hasAttribute("data-sk")) continue;
-      let tid = 0;
-      const mo = new MutationObserver(() => {
-        if (!hasText(el)) return;
-        release(el);
-        mo.disconnect();
-        clearTimeout(tid);
-      });
-      mo.observe(el, { childList: true });
-      tid = setTimeout(() => {
-        mo.disconnect();
-        if (LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1") return;
-        release(el);
-      }, TIMEOUT);
+      if (el.hasAttribute("data-sk")) pendingSkEls.push(el);
     }
   }
 
@@ -269,14 +250,19 @@
     const storedCount = 2 + (nightPrayer ? 1 : 0) + (nawafil ? 1 : 0) + (taqibat ? 1 : 0) + (adhkar ? 1 : 0) + (fastRecommended ? 1 : 0) + toggles;
     if (storedCount !== 4) {
       filterBadge.setAttribute("data-sk", "");
-      let tid = 0;
-      const done = () => { filterBadge.removeAttribute("data-sk"); mo.disconnect(); clearTimeout(tid); };
-      const mo = new MutationObserver(() => {
-        if (filterBadge.textContent.trim() !== "4" || !filterBadge.hasAttribute("data-sk")) done();
-      });
-      mo.observe(filterBadge, { childList: true, characterData: true, attributes: true, attributeFilter: ["data-sk"] });
-      tid = setTimeout(done, TIMEOUT);
+      pendingSkEls.push(filterBadge);
     }
+  }
+
+  if (pendingSkEls.length && typeof setTimeout === "function") {
+    setTimeout(() => {
+      const resolving = document.documentElement?.dataset?.locResolving === "1";
+      for (const el of pendingSkEls) {
+        if (!el.hasAttribute("data-sk")) continue;
+        if (resolving && LOC_DEP_IDS.has(el.id)) continue;
+        release(el);
+      }
+    }, TIMEOUT);
   }
 
   /* ---- 3) list hosts ---- */

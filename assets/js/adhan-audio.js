@@ -1,8 +1,7 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
-import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, ADHAN_AUDIO_CACHE, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./state.js";
-import { isSwControlledPage } from "./catalog-sync.js";
+import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, isSwControlledPage, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./state.js";
 
 const TONAL_NOTES = [
   { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
@@ -53,8 +52,6 @@ function revokeBlobUrl(url) {
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
-let adhanCacheHandleSource = null;
-let adhanCachePromise = null;
 let adhanBannerMeasureRafId = null;
 const inflightAdhanCacheFetches = new Map();
 
@@ -153,65 +150,6 @@ function playAlertChime(modeOverride, opts = {}) {
       return false;
     }
     return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
-  } catch {
-    return false;
-  }
-}
-
-function resolveAdhanClipUrl(clipId) {
-  const clip = ADHAN_CLIPS[clipId] || null;
-  if (!clip || !clip.url) return null;
-  try {
-    const base = (typeof window !== "undefined" && window.location && window.location.href)
-      ? window.location.href
-      : "https://amli.local/";
-    return new URL(clip.url, base).href;
-  } catch {
-    return clip.url;
-  }
-}
-
-function openAdhanAudioCache() {
-  const cachesApi = typeof caches !== "undefined" ? caches : null;
-  if (!cachesApi || typeof cachesApi.open !== "function") {
-    adhanCacheHandleSource = null;
-    adhanCachePromise = null;
-    return Promise.resolve(null);
-  }
-  if (adhanCacheHandleSource !== cachesApi || !adhanCachePromise) {
-    adhanCacheHandleSource = cachesApi;
-    try {
-      const pending = Promise.resolve(cachesApi.open(ADHAN_AUDIO_CACHE))
-        .then(cache => {
-          if (!cache && adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            adhanCacheHandleSource = null;
-            adhanCachePromise = null;
-          }
-          return cache || null;
-        })
-        .catch(() => {
-          if (adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            adhanCacheHandleSource = null;
-            adhanCachePromise = null;
-          }
-          return null;
-        });
-      adhanCachePromise = pending;
-    } catch {
-      adhanCacheHandleSource = null;
-      adhanCachePromise = null;
-      return Promise.resolve(null);
-    }
-  }
-  return adhanCachePromise;
-}
-
-async function isAdhanClipCached(clipId) {
-  const resolved = resolveAdhanClipUrl(clipId);
-  const cache = resolved ? await openAdhanAudioCache() : null;
-  if (!cache) return false;
-  try {
-    return Boolean(await cache.match(resolved));
   } catch {
     return false;
   }

@@ -634,7 +634,7 @@ const normBoolFlag = v => {
 
 const BACKUP_KEY_NORMALIZERS = {
   [PROGRESS_KEY]: normObj(pruneProgressStore),
-  [WORSHIP_HISTORY_KEY]: normObj((o, now) => pruneWorshipHistory(coreHooks.migrateLegacyWorshipHistoryKeys(o), now)),
+  [WORSHIP_HISTORY_KEY]: normObj((o, now) => pruneWorshipHistory(o, now)),
   [QADA_LEDGER_KEY]: normObj(normalizeQadaLedger),
   [TASBIH_STATE_KEY]: v => normalizeTasbihBackupValue(v) || undefined,
   [TIMER_FILTERS_STORAGE_KEY]: normalizeTimerFiltersBackupValue,

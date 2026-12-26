@@ -436,6 +436,26 @@ function normalizeScheduleMeta(scheduleRes) {
     : { notModified: false, data: isPlainRecord(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null };
 }
 
+function createCatalogBundle(fields = {}) {
+  return {
+    notModified: Boolean(fields.notModified),
+    catalogScope: fields.catalogScope || "full",
+    data: Array.isArray(fields.data) ? fields.data : [],
+    calendarSchedule: fields.calendarSchedule ?? null,
+    hijriDayBuckets: fields.hijriDayBuckets ?? null,
+    hijriMonths: fields.hijriMonths ?? null,
+    timingWindows: fields.timingWindows ?? null,
+    sourcesCatalog: Array.isArray(fields.sourcesCatalog) ? fields.sourcesCatalog : [],
+    citationsById: fields.citationsById ?? null,
+    dataMode: fields.dataMode || "static",
+    etag: fields.etag ?? null,
+    lastModified: fields.lastModified ?? null,
+    scheduleEtag: fields.scheduleEtag ?? null,
+    scheduleLastModified: fields.scheduleLastModified ?? null,
+    manifestHashes: fields.manifestHashes ?? null
+  };
+}
+
 function loadCatalogInBackground(catalogNeeds) {
   const needs = normalizeCatalogNeeds(catalogNeeds);
   if (!needs.index && !needs.schedule && !needs.buckets) {
@@ -472,24 +492,19 @@ function loadCatalogInBackground(catalogNeeds) {
       const calendarSchedule = extracted.rules;
       const hijriDayBuckets = extracted.buckets;
       const hijriMonths = extracted.hijriMonths;
-      const bundle = {
+      return createCatalogBundle({
         notModified: false,
         catalogScope,
         data,
         calendarSchedule,
         hijriDayBuckets,
         hijriMonths,
-        timingWindows: null,
-        sourcesCatalog: [],
-        citationsById: null,
         dataMode: indexMeta.dataMode || state.dataMode || "static",
         etag: indexMeta.etag || null,
         lastModified: indexMeta.lastModified || null,
         scheduleEtag: scheduleMeta.etag || null,
-        scheduleLastModified: scheduleMeta.lastModified || null,
-        manifestHashes: null
-      };
-      return bundle;
+        scheduleLastModified: scheduleMeta.lastModified || null
+      });
     });
   };
 
@@ -596,6 +611,7 @@ export {
   extractCalendarBundle,
   normalizeIndexMeta,
   normalizeScheduleMeta,
+  createCatalogBundle,
   scheduleColdCatalogPersist,
   loadCatalogInBackground
 };
