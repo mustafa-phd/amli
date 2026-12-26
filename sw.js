@@ -143,7 +143,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': 'fc1e6eca7dd5138c',
-  './assets/js/alert-sync.min.js': 'cfc2b7cb8dcf121a',
+  './assets/js/alert-sync.min.js': 'c8105cb994896b93',
   './assets/js/astro-engine.min.js': '1ad7bfb4b167261e',
   './assets/js/backup.min.js': 'c5f884320d3f88a9',
   './assets/js/catalog-store.min.js': 'bf6dd59c885f33d6',
@@ -167,7 +167,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/search-helpers.min.js': 'df208839a5318732',
   './assets/js/skeleton-boot.min.js': '5da59e6ed962d27a',
-  './assets/js/state.min.js': 'ae1932694b7b5328',
+  './assets/js/state.min.js': '2f0f9f84489ba0e8',
   './assets/js/tasbih-modal.min.js': '8d688d2d9988bead',
   './assets/js/tasbih-state.min.js': 'ef67707d5f461f16',
   './assets/js/ui-helpers.min.js': '0630d43e557454bf',
@@ -1198,11 +1198,6 @@ async function handleIncomingPush(pushData) {
       : (stationName
           ? (formattedTime ? `حان الآن وقت ${stationName} (${formattedTime})` : `حان الآن وقت ${stationName}`)
           : 'حان الآن وقت الصلاة');
-    const extraData = { fromPush: true };
-    if (isHijriOccasion) {
-      if (typeof raw.occasionKey === 'string' && raw.occasionKey.trim()) extraData.occasionKey = raw.occasionKey.trim();
-      if (typeof raw.occasionPhase === 'string' && raw.occasionPhase.trim()) extraData.occasionPhase = raw.occasionPhase.trim();
-    }
     const shown = await showSwAlertNotification({
       title,
       body,
@@ -1214,7 +1209,7 @@ async function handleIncomingPush(pushData) {
       fastingType,
       alertKind,
       url: typeof raw.url === 'string' ? raw.url : '',
-      extraData
+      extraData: { fromPush: true }
     });
     if (!shown) return false;
     fired[tag] = true;
@@ -1250,7 +1245,7 @@ self.addEventListener('notificationclick', e => {
   const fastingType = typeof data.fastingType === 'string' ? data.fastingType : '';
   const alertKind = typeof data.alertKind === 'string' ? data.alertKind : '';
   const isHijriOccasion = Boolean(data.isHijriOccasion);
-  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert) || isHijriOccasion, { fastingType, alertKind });
+  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert), { fastingType, alertKind });
   const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
   const targetPathname = new URL(resolvedUrl).pathname;
 
