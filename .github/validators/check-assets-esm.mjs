@@ -1963,6 +1963,46 @@ export async function validateSwCacheSafety() {
     assert(!isExcludedByAssetsIgnore(relPath), `sw.js runtime URL '${relPath}' is excluded by .assetsignore and will 404 in production`);
   }
 
+  // 0b. Shipped minified JS manifest coverage: every assets/js/**/*.min.js not excluded by .assetsignore
+  //     must appear in CORE_ASSETS (SHARED_SHELL_ASSETS_LIST / ROUTE_ASSETS / DEFERRED_FRESH_ASSETS)
+  //     or OVERLAY_WARMUP_ASSETS, and have an entry in PRECACHE_HASHES.
+  const swOverlayMatch = swSrc.match(/const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  const swDeferredMatch = swSrc.match(/const\s+DEFERRED_FRESH_ASSETS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/);
+  const swHashMatch = swSrc.match(/const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\((\{[\s\S]*?\})\);/);
+  assert(Boolean(swOverlayMatch && swDeferredMatch && swHashMatch), "sw.js must declare OVERLAY_WARMUP_ASSETS, DEFERRED_FRESH_ASSETS, and PRECACHE_HASHES");
+  if (swSharedMatch && swRouteMatch && swOverlayMatch && swDeferredMatch && swHashMatch) {
+    const extractSwKeys = block => {
+      const keys = new Set();
+      for (const m of block.matchAll(/['"](\.\/[^'"]+)['"]/g)) {
+        const q = m[1].indexOf("?");
+        keys.add(q >= 0 ? m[1].slice(0, q) : m[1]);
+      }
+      return keys;
+    };
+    const coreTrackedKeys = new Set([
+      ...extractSwKeys(swSharedMatch[1]),
+      ...extractSwKeys(swRouteMatch[1]),
+      ...extractSwKeys(swDeferredMatch[1])
+    ]);
+    const overlayTrackedKeys = extractSwKeys(swOverlayMatch[1]);
+    const manifestHashes = Function(`"use strict"; return (${swHashMatch[1]});`)();
+    const shippedMinJs = walkFiles("assets/js")
+      .filter(rel => rel.endsWith(".min.js") && !isExcludedByAssetsIgnore(rel))
+      .sort();
+    assert(shippedMinJs.length > 0, "Expected shipped *.min.js files under assets/js");
+    for (const rel of shippedMinJs) {
+      const swKey = `./${rel}`;
+      assert(
+        coreTrackedKeys.has(swKey) || overlayTrackedKeys.has(swKey),
+        `Shipped JS module '${swKey}' must be tracked in sw.js CORE_ASSETS or OVERLAY_WARMUP_ASSETS`
+      );
+      assert(
+        Object.hasOwn(manifestHashes, swKey) && typeof manifestHashes[swKey] === "string" && manifestHashes[swKey].length > 0,
+        `Shipped JS module '${swKey}' must have a content hash entry in sw.js PRECACHE_HASHES`
+      );
+    }
+  }
+
   const cacheInfo = parseSwCacheInfo(swSrc);
   assert(Boolean(cacheInfo), "sw.js must declare CACHE_NAME = 'amli-v<N>'");
   const cacheName = cacheInfo ? cacheInfo.name : "";
@@ -2001,7 +2041,10 @@ export async function validateSwCacheSafety() {
     "./assets/js/provenance-popover.min.js",
     "./assets/js/adhan-audio.min.js",
     "./assets/js/catalog-sync.min.js",
-    "./assets/js/pages/times-interactions.min.js"
+    "./assets/js/pages/times-interactions.min.js",
+    "./assets/js/alert-sync.min.js",
+    "./assets/js/cross-tab-sync.min.js",
+    "./assets/js/day-rule-matcher.min.js"
   ];
   const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
   const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
@@ -2017,8 +2060,9 @@ export async function validateSwCacheSafety() {
     prevHashes["./assets/js/core-app.min.js"] = "0000000000000000";
     prevHashes["./index.html"] = "0000000000000000";
     prevHashes["./assets/js/pages/times.min.js"] = "0000000000000000";
-    // Simulate changed secondary-route file (must NOT be fetched during upgrade install)
+    // Simulate changed secondary-route & overlay lazy module files (must NOT be fetched or carried over stale during upgrade install)
     prevHashes["./calendar.html"] = "0000000000000000";
+    prevHashes["./assets/js/day-rule-matcher.min.js"] = "0000000000000000";
 
     const prevCache = await deltaSandbox.store.caches.open(`amli-v${prevVer}`);
     await prevCache.put("./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json"));
@@ -2030,6 +2074,9 @@ export async function validateSwCacheSafety() {
     await prevCache.put("./library.html", mkRes("carried-library-html", "text/html"));
     await prevCache.put(`./assets/css/library.min.css?v=${prevVer}`, mkRes("carried-library-css", "text/css"));
     await prevCache.put("./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript"));
+    await prevCache.put("./assets/js/alert-sync.min.js", mkRes("carried-alert-sync-js", "text/javascript"));
+    await prevCache.put("./assets/js/cross-tab-sync.min.js", mkRes("carried-cross-tab-sync-js", "text/javascript"));
+    await prevCache.put("./assets/js/day-rule-matcher.min.js", mkRes("stale-day-rule-matcher-js", "text/javascript"));
 
     const installHandlers = deltaSandbox.listeners.get("install") || [];
     assert(installHandlers.length === 1, "sw.js must register an install listener");
@@ -2059,6 +2106,9 @@ export async function validateSwCacheSafety() {
     assert((await (await newCache.match("./library.html"))?.text()) === "carried-library-html", "Unchanged secondary route library.html must be carried over locally");
     assert((await (await newCache.match(`./assets/css/library.min.css?v=${cacheVer}`))?.text()) === "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under new ?v= URL");
     assert((await (await newCache.match("./assets/js/qibla.min.js"))?.text()) === "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally");
+    assert(!deltaByUrl.has("./assets/js/alert-sync.min.js") && (await (await newCache.match("./assets/js/alert-sync.min.js"))?.text()) === "carried-alert-sync-js", "Unchanged lazy alert-sync.min.js must carry over locally with 0 network fetches");
+    assert(!deltaByUrl.has("./assets/js/cross-tab-sync.min.js") && (await (await newCache.match("./assets/js/cross-tab-sync.min.js"))?.text()) === "carried-cross-tab-sync-js", "Unchanged lazy cross-tab-sync.min.js must carry over locally with 0 network fetches");
+    assert(!deltaByUrl.has("./assets/js/day-rule-matcher.min.js") && !(await newCache.match("./assets/js/day-rule-matcher.min.js")), "Changed lazy day-rule-matcher.min.js must skip stale carry-over with 0 install fetches");
     assert(!(await newCache.match("./calendar.html")), "Changed secondary route calendar.html must NOT be carried over from stale prior cache");
     const persistedHashesRes = await newCache.match("./__precache_hashes__.json");
     assert(Boolean(persistedHashesRes && persistedHashesRes.ok), "Install must persist ./__precache_hashes__.json in CACHE_NAME");
@@ -2514,6 +2564,107 @@ export async function validateSwCacheSafety() {
         });
         const { res: quotaRes, body: quotaBody } = await fetchText(quotaSandbox, `${ORIGIN}/assets/audio/adhan-quota.mp3`, { mode: "no-cors" });
         assert(quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1, `sw.js must catch Cache Storage quota errors in e.waitUntil without interrupting audio playback (status=${quotaRes.status}, body=${quotaBody}, putAttempts=${quotaPutAttempts})`);
+
+        // 2g-vi. Audio Range synthesis: warm hits, open-ended, suffix, 416 unsatisfiable, malformed/multi-range fallback, and 200 miss + coalesced Range slicing
+        const rangeBytes = new Uint8Array(2048);
+        for (let i = 0; i < rangeBytes.length; i++) rangeBytes[i] = i & 0xff;
+        const rangeUrl = `${ORIGIN}/assets/audio/adhan-range.mp3`;
+        await audioCache.put(rangeUrl, mp3Res(rangeBytes, 200, { "content-encoding": "gzip" }));
+        const fetchesBeforeWarmRange = audioFetchCalls;
+
+        // Closed range bytes=0-1023 (must strip content-encoding and return 206 with 1024 bytes)
+        const rClosed = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=0-1023" } });
+        const rClosedBuf = new Uint8Array(await rClosed.arrayBuffer());
+        assert(
+          rClosed.status === 206 &&
+          rClosed.headers.get("content-range") === "bytes 0-1023/2048" &&
+          rClosed.headers.get("content-length") === "1024" &&
+          rClosed.headers.get("accept-ranges") === "bytes" &&
+          !rClosed.headers.has("content-encoding") &&
+          rClosedBuf.length === 1024 && rClosedBuf[0] === 0 && rClosedBuf[1023] === (1023 & 0xff) &&
+          audioFetchCalls === fetchesBeforeWarmRange,
+          `sw.js must synthesize 206 for warm bytes=0-1023 with Content-Range, Content-Length, Accept-Ranges, and no content-encoding (status=${rClosed.status}, cr=${rClosed.headers.get("content-range")}, len=${rClosedBuf.length})`
+        );
+
+        // Open-ended range bytes=0- and bytes=1500-
+        const rOpen0 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=0-" } });
+        const rOpen0Buf = new Uint8Array(await rOpen0.arrayBuffer());
+        assert(
+          rOpen0.status === 206 &&
+          rOpen0.headers.get("content-range") === "bytes 0-2047/2048" &&
+          rOpen0.headers.get("content-length") === "2048" &&
+          rOpen0.headers.get("accept-ranges") === "bytes" &&
+          rOpen0Buf.length === 2048,
+          `sw.js must synthesize 206 for open-ended bytes=0- (status=${rOpen0.status}, cr=${rOpen0.headers.get("content-range")}, len=${rOpen0Buf.length})`
+        );
+        const rOpenMid = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=1500-" } });
+        const rOpenMidBuf = new Uint8Array(await rOpenMid.arrayBuffer());
+        assert(
+          rOpenMid.status === 206 &&
+          rOpenMid.headers.get("content-range") === "bytes 1500-2047/2048" &&
+          rOpenMid.headers.get("content-length") === "548" &&
+          rOpenMidBuf.length === 548 && rOpenMidBuf[0] === (1500 & 0xff) && rOpenMidBuf[547] === (2047 & 0xff),
+          `sw.js must synthesize 206 for open-ended bytes=1500- (status=${rOpenMid.status}, cr=${rOpenMid.headers.get("content-range")}, len=${rOpenMidBuf.length})`
+        );
+
+        // Suffix range bytes=-256
+        const rSuffix = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=-256" } });
+        const rSuffixBuf = new Uint8Array(await rSuffix.arrayBuffer());
+        assert(
+          rSuffix.status === 206 &&
+          rSuffix.headers.get("content-range") === "bytes 1792-2047/2048" &&
+          rSuffix.headers.get("content-length") === "256" &&
+          rSuffixBuf.length === 256 && rSuffixBuf[0] === (1792 & 0xff) && rSuffixBuf[255] === (2047 & 0xff),
+          `sw.js must synthesize 206 for suffix bytes=-256 (status=${rSuffix.status}, cr=${rSuffix.headers.get("content-range")}, len=${rSuffixBuf.length})`
+        );
+
+        // Unsatisfiable ranges -> 416 Range Not Satisfiable with Content-Range: bytes */2048
+        for (const badRange of ["bytes=2048-2100", "bytes=500-100", "bytes=-0"]) {
+          const r416 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: badRange } });
+          assert(
+            r416.status === 416 &&
+            r416.headers.get("content-range") === "bytes */2048" &&
+            r416.headers.get("accept-ranges") === "bytes",
+            `sw.js must return 416 with Content-Range: bytes */2048 for unsatisfiable range '${badRange}' (status=${r416.status}, cr=${r416.headers.get("content-range")})`
+          );
+        }
+
+        // Malformed and multi-range headers -> full 200 OK with Accept-Ranges: bytes
+        for (const fallbackRange of ["items=0-10", "bytes=abc", "bytes=-", "bytes=0-10, 20-30"]) {
+          const r200 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: fallbackRange } });
+          const r200Buf = new Uint8Array(await r200.arrayBuffer());
+          assert(
+            r200.status === 200 &&
+            r200.headers.get("accept-ranges") === "bytes" &&
+            r200Buf.length === 2048,
+            `sw.js must return full 200 OK with Accept-Ranges: bytes for malformed/multi-range '${fallbackRange}' (status=${r200.status}, ar=${r200.headers.get("accept-ranges")}, len=${r200Buf.length})`
+          );
+        }
+
+        // Cache miss returning 200 OK + concurrent coalesced waiter with distinct Range headers
+        const missRangeUrl = `${ORIGIN}/assets/audio/adhan-range-miss.mp3`;
+        const missRangeDeferred = createDeferred();
+        const fetchesBeforeMissRange = audioFetchCalls;
+        audioFetchHandler = async () => { await missRangeDeferred.promise; return mp3Res(rangeBytes, 200); };
+        const missEv1 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=0-1023" } });
+        const missEv2 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=-128" } });
+        await new Promise(resolve => setTimeout(resolve, 10));
+        missRangeDeferred.resolve();
+        const [missRes1, missRes2] = await Promise.all([missEv1.responsePromise, missEv2.responsePromise]);
+        await Promise.all([missEv1.waitUntilPromise, missEv2.waitUntilPromise]);
+        const [missBuf1, missBuf2] = await Promise.all([
+          missRes1.arrayBuffer().then(b => new Uint8Array(b)),
+          missRes2.arrayBuffer().then(b => new Uint8Array(b))
+        ]);
+        const cachedFullMiss = await audioCache.match(missRangeUrl);
+        const cachedFullLen = cachedFullMiss ? (await cachedFullMiss.clone().arrayBuffer()).byteLength : 0;
+        assert(
+          audioFetchCalls === fetchesBeforeMissRange + 1 &&
+          missRes1.status === 206 && missRes1.headers.get("content-range") === "bytes 0-1023/2048" && missBuf1.length === 1024 &&
+          missRes2.status === 206 && missRes2.headers.get("content-range") === "bytes 1920-2047/2048" && missBuf2.length === 128 &&
+          cachedFullLen === 2048,
+          `sw.js must slice newly cached 200 OK miss and coalesced Range wait while storing full 200 OK in amli-audio-v2 (fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
+        );
       }
     }
   }

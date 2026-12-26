@@ -2,6 +2,7 @@
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
 import { showTopLayerPopover, hideTopLayerPopover, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, ADHAN_AUDIO_CACHE, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./state.js";
+import { isSwControlledPage } from "./catalog-sync.js";
 
 const TONAL_NOTES = [
   { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
@@ -252,6 +253,19 @@ function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
       if (typeof fetch !== "function") return { cached: false, response: null };
       const res = await fetch(resolved);
       if (!res || !res.ok || res.status !== 200) return { cached: false, response: null };
+      if (isSwControlledPage()) {
+        if (opts.cacheOnly) {
+          try {
+            if (res.body && typeof res.body.cancel === "function") {
+              await res.body.cancel().catch(() => {});
+            }
+          } catch {}
+          schedulePruneUnusedAdhanCache(keepSet, cache);
+          return { cached: true, response: null };
+        }
+        schedulePruneUnusedAdhanCache(keepSet, cache);
+        return { cached: true, response: res };
+      }
       await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
       schedulePruneUnusedAdhanCache(keepSet, cache);
       return { cached: true, response: res };
@@ -269,7 +283,7 @@ function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
 }
 
 async function cacheAdhanClip(clipId) {
-  const { cached } = await fetchAndCacheAdhanClip(clipId);
+  const { cached } = await fetchAndCacheAdhanClip(clipId, null, { cacheOnly: true });
   return cached;
 }
 
@@ -462,6 +476,12 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
     try {
       await startAudio(resolvedUrl, null);
+      if (isSwControlledPage()) {
+        const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
+        keepSet.add(clipId);
+        schedulePruneUnusedAdhanCache(keepSet);
+        return { played: true, cached: true };
+      }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
       return { played: true, cached };
     } catch (err) {

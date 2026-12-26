@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v97';
+const CACHE_NAME = 'amli-v98';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -47,17 +47,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=97',
+  './assets/icons/sprite.svg?v=98',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=97',
-  './assets/css/base.min.css?v=97',
+  './assets/js/skeleton-boot.min.js?v=98',
+  './assets/css/base.min.css?v=98',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=97',
-    './assets/js/pages/times.min.js?v=97',
+    './assets/css/times.min.css?v=98',
+    './assets/js/pages/times.min.js?v=98',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -65,8 +65,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=97',
-    './assets/js/pages/calendar.min.js?v=97',
+    './assets/css/calendar.min.css?v=98',
+    './assets/js/pages/calendar.min.js?v=98',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -74,23 +74,23 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=97',
-    './assets/js/pages/library.min.js?v=97',
+    './assets/css/library.min.css?v=98',
+    './assets/js/pages/library.min.js?v=98',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=97',
-    './assets/js/pages/tracker.min.js?v=97',
+    './assets/css/tracker.min.css?v=98',
+    './assets/js/pages/tracker.min.js?v=98',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=97',
-    './assets/js/pages/settings.min.js?v=97',
+    './assets/css/settings.min.css?v=98',
+    './assets/js/pages/settings.min.js?v=98',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -98,16 +98,16 @@ const ROUTE_ASSETS = {
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=97',
-    './assets/css/aml.min.css?v=97',
-    './assets/js/pages/aml.min.js?v=97',
+    './assets/css/deed-shared.min.css?v=98',
+    './assets/css/aml.min.css?v=98',
+    './assets/js/pages/aml.min.js?v=98',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=97',
+  './assets/css/overlays.min.css?v=98',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -117,7 +117,10 @@ const OVERLAY_WARMUP_ASSETS = [
   './assets/js/provenance-popover.min.js',
   './assets/js/adhan-audio.min.js',
   './assets/js/catalog-sync.min.js',
-  './assets/js/pages/times-interactions.min.js'
+  './assets/js/pages/times-interactions.min.js',
+  './assets/js/alert-sync.min.js',
+  './assets/js/cross-tab-sync.min.js',
+  './assets/js/day-rule-matcher.min.js'
 ];
 const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
 const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
@@ -128,7 +131,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '41c8ecd4e9bf9389',
+  './aml.html': '5cd3b05bc90bbbdd',
   './assets/css/aml.min.css': '4b8072a7fe274e9a',
   './assets/css/base.min.css': '2401959540b767c3',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -139,13 +142,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '9fabaf9c85901972',
+  './assets/js/adhan-audio.min.js': '59971cc55a60413f',
+  './assets/js/alert-sync.min.js': '1756f931d2a9a9ca',
   './assets/js/astro-engine.min.js': '1ad7bfb4b167261e',
   './assets/js/backup.min.js': 'c5f884320d3f88a9',
   './assets/js/catalog-store.min.js': 'a4e18c71f164ef00',
-  './assets/js/catalog-sync.min.js': 'e124535b57de48d9',
+  './assets/js/catalog-sync.min.js': '998e2297e1027e7b',
   './assets/js/collections-prefs.min.js': '57d2e35256fac3dc',
-  './assets/js/core-app.min.js': '86098fc7fd9a1bdf',
+  './assets/js/core-app.min.js': '04f6bb019568adc0',
+  './assets/js/cross-tab-sync.min.js': '5dc024fe98d01858',
+  './assets/js/day-rule-matcher.min.js': '43f84234df68c384',
   './assets/js/imsakiyah-modal.min.js': 'bfb0a0ae45ebb836',
   './assets/js/location-hub.min.js': 'ecd49aed44c89eec',
   './assets/js/location-ip.min.js': '4a9ce8d7562d7867',
@@ -161,22 +167,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/search-helpers.min.js': 'df208839a5318732',
   './assets/js/skeleton-boot.min.js': '5da59e6ed962d27a',
-  './assets/js/state.min.js': '7dc894e2c54b06e6',
+  './assets/js/state.min.js': 'da59e203834e254a',
   './assets/js/tasbih-modal.min.js': 'b5981a82ac7f34b2',
   './assets/js/tasbih-state.min.js': 'ef67707d5f461f16',
   './assets/js/ui-helpers.min.js': 'ada35cf39aec3c42',
   './assets/js/worship-engine.min.js': 'b3e8fde328b37dc5',
   './assets/js/worship-history.min.js': '8f76f43e4b22366c',
-  './calendar.html': 'afb0eba57d2ea6d2',
+  './calendar.html': '6a07b524fff97b31',
   './data/calendar_schedule.json': 'b318215fe2439985',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '997f1e9a19b01de8',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'face20299dda33ec',
-  './library.html': 'c275d9c73e2660a4',
+  './index.html': 'f5faa5196f9d5b71',
+  './library.html': 'c4f01791ccc1fa1f',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': 'd46266ecaabee7b0',
-  './tracker.html': 'bf2e3f31e0b4bbe0'
+  './settings.html': '54111fd9585fca2d',
+  './tracker.html': '7e0f7b7d3b20bed1'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -209,6 +215,75 @@ async function sanitizeResponse(res) {
 const cleanIfRedirected = res => (res && res.redirected ? sanitizeResponse(res) : res);
 const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
 const sanitizeOrOffline = res => (res ? sanitizeResponse(res) : offlineResponse());
+
+function parseSingleByteRange(rangeHeader, totalLength) {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return null;
+  const match = rangeHeader.trim().match(/^bytes=(.+)$/i);
+  if (!match) return { kind: 'invalid' };
+  const spec = match[1].trim();
+  if (!spec || spec.includes(',')) return { kind: 'invalid' };
+  const parts = spec.match(/^(\d*)-(\d*)$/);
+  if (!parts) return { kind: 'invalid' };
+  const [, startStr, endStr] = parts;
+  if (!startStr && !endStr) return { kind: 'invalid' };
+
+  if (!startStr) {
+    const suffix = Number(endStr);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0 || totalLength <= 0) {
+      return { kind: 'unsatisfiable' };
+    }
+    return { kind: 'range', start: Math.max(0, totalLength - suffix), end: totalLength - 1 };
+  }
+
+  const start = Number(startStr);
+  if (!Number.isSafeInteger(start) || start < 0 || start >= totalLength) {
+    return { kind: 'unsatisfiable' };
+  }
+  if (!endStr) {
+    return { kind: 'range', start, end: totalLength - 1 };
+  }
+  const endRaw = Number(endStr);
+  if (!Number.isSafeInteger(endRaw) || start > endRaw) {
+    return { kind: 'unsatisfiable' };
+  }
+  return { kind: 'range', start, end: Math.min(endRaw, totalLength - 1) };
+}
+
+async function buildAudioRangeResponse(res, rangeHeader) {
+  const base = await cleanIfRedirected(res);
+  if (!rangeHeader || !base || base.status !== 200) return base;
+  const probe = parseSingleByteRange(rangeHeader, 1);
+  if (probe && probe.kind === 'invalid') {
+    const headers = new Headers(base.headers);
+    headers.set('accept-ranges', 'bytes');
+    return new Response(base.body, { status: 200, statusText: base.statusText, headers });
+  }
+  const buf = await base.arrayBuffer();
+  const total = buf.byteLength;
+  const parsed = parseSingleByteRange(rangeHeader, total);
+  if (!parsed || parsed.kind === 'invalid') {
+    const headers = new Headers(base.headers);
+    headers.delete('content-encoding');
+    headers.set('accept-ranges', 'bytes');
+    headers.set('content-length', String(total));
+    return new Response(buf, { status: 200, statusText: base.statusText, headers });
+  }
+  if (parsed.kind === 'unsatisfiable') {
+    const headers = new Headers(base.headers);
+    headers.delete('content-encoding');
+    headers.set('accept-ranges', 'bytes');
+    headers.set('content-range', `bytes */${total}`);
+    headers.set('content-length', '0');
+    return new Response(null, { status: 416, statusText: 'Range Not Satisfiable', headers });
+  }
+  const slice = buf.slice(parsed.start, parsed.end + 1);
+  const headers = new Headers(base.headers);
+  headers.delete('content-encoding');
+  headers.set('accept-ranges', 'bytes');
+  headers.set('content-range', `bytes ${parsed.start}-${parsed.end}/${total}`);
+  headers.set('content-length', String(slice.byteLength));
+  return new Response(slice, { status: 206, statusText: 'Partial Content', headers });
+}
 
 async function runWithConcurrency(items, concurrency, task) {
   if (!items.length) return;
@@ -561,15 +636,16 @@ self.addEventListener('fetch', e => {
   const isAudioPath = url.pathname.includes('/assets/audio/');
 
   if (isAudioPath) {
+    const rangeHeader = e.request.headers?.get?.('range') || null;
     e.respondWith((async () => {
       const cache = await getCache(AUDIO_CACHE_NAME);
       const cached = await cache.match(reqUrl);
-      if (cached) return cleanIfRedirected(cached);
+      if (cached) return buildAudioRangeResponse(cached, rangeHeader);
 
       while (inflightAudioFetches.has(reqUrl)) {
         await inflightAudioFetches.get(reqUrl).catch(() => {});
         const populated = await cache.match(reqUrl);
-        if (populated) return cleanIfRedirected(populated);
+        if (populated) return buildAudioRangeResponse(populated, rangeHeader);
       }
 
       let finishInflight;
@@ -591,10 +667,10 @@ self.addEventListener('fetch', e => {
           const clean = await sanitizeResponse(res);
           if (!clean.redirected) {
             scheduleCachePut(cache, reqUrl, clean, releaseInflight);
-            return clean;
+            return buildAudioRangeResponse(clean, rangeHeader);
           }
           releaseInflight();
-          return clean;
+          return buildAudioRangeResponse(clean, rangeHeader);
         }
         releaseInflight();
         return res;
