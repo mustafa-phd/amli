@@ -25,11 +25,11 @@ const SW_ALERT_FIRED_KEY = "./__prayer_fired__.json";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
   "nafila_fajr", "nafila_dhuhr", "nafila_asr",
-  "nafila_maghrib", "ghufayla", "watira"
+  "nafila_maghrib", "watira"
 ]);
 
 const NOCTURNAL_ALERT_STATION_IDS = new Set([
-  "maghrib", "nafila_maghrib", "ghufayla", "isha", "watira",
+  "maghrib", "nafila_maghrib", "isha", "watira",
   "midnight", "layl", "sahar", "eve_deeds"
 ]);
 
