@@ -3049,9 +3049,10 @@ export function validateShelfConsistency(datasets) {
     // 11. PR #608 & 12. Round 31 false-positive guards, derived calendar tags & metadata locks
     { ids: [331, 332, 333], mustExclude: ["الهم والغم", "الفرج"] },
     { ids: [290], mustExclude: ["السفر", "الحفظ"], ctx: "سفر الإمام الرضا" },
-    { ids: [561, 562], mustExclude: ["قبل النوم"], ctx: "waking-up dua" },
-    { ids: [38, 120, 148, 314, 434], mustInclude: ["الصلاة على النبي"], ctx: "Prophet salawat" },
-    { ids: [189, 251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326], mustExclude: ["الصلاة على النبي"], ctx: "Imam salawat/ziyarah" },
+    { ids: [561], mustInclude: ["قبل النوم"], ctx: "bedtime dua for waking up to night prayer" },
+    { ids: [562], mustExclude: ["قبل النوم"], ctx: "waking-up dua" },
+    { ids: [38, 120, 148, 189, 314, 434], mustInclude: ["الصلاة على النبي"], ctx: "Prophet salawat" },
+    { ids: [251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326], mustExclude: ["الصلاة على النبي"], ctx: "Imam salawat/ziyarah" },
     { ids: [583, 585, 586, 587, 588, 592, 595], mustExclude: ["الهم والغم"], ctx: "composite chapter heading bleed" },
     { ids: [414, 427, 435], mustExclude: ["التعقيبات"] },
     { ids: [427, 435, 479], mustExclude: ["الأذكار"] },
@@ -3102,7 +3103,9 @@ export function validateShelfConsistency(datasets) {
     { ids: [95, 467], mustInclude: ["التسبيح"], maxTags: MAX_TAGS, ctx: "تسبيحات وتهليلات واستغفار type" },
     { ids: [410], mustInclude: ["الصباح والمساء"], maxTags: MAX_TAGS, ctx: "بين الطلوعين" },
     { ids: [212, 213, 379, 405, 406, 407, 409, 411, 444, 684], mustInclude: ["الأخلاق والآداب"], ctx: "genuine تعلم etiquette entries" },
-    { ids: [129, 289, 290, 412, 425, 683], mustExclude: ["الأخلاق والآداب"], ctx: "non-etiquette تعلم entries" }
+    { ids: [129, 289, 290, 412, 425, 683], mustExclude: ["الأخلاق والآداب"], ctx: "non-etiquette تعلم entries" },
+    // Round 48: composite بين الطلوعين bleed exclusion (preserving #404 and #410)
+    { ids: [403, 405, 406, 407, 408, 409, 411, 412], mustExclude: ["الصباح والمساء"], ctx: "composite بين الطلوعين chapter bleed" }
   ];
 
   for (const rule of TAG_REGRESSION_RULES) {
@@ -3183,6 +3186,8 @@ export function validateShelfConsistency(datasets) {
     assert(Boolean(h) && !h.home_section && h.execution_window?.trigger_position === "after" && Array.isArray(h.execution_window?.prayer_triggers) && h.execution_window.prayer_triggers.length === 5, `ID ${sajdaId}: must be an all-5-prayer post-prayer deed in mafatih_home_index.json without home_section`);
   }
   assert(!homeById.has(438), "ID 438 (أدعية سجدة الشكر): must be omitted from mafatih_home_index.json (reachable via end-of-reading link on #435/#436/#437)");
+  assert(fullById.get(561)?.home_section === "bedtime" && homeById.get(561)?.home_section === "bedtime", "ID 561: must retain home_section='bedtime'");
+  assert(!fullById.get(562)?.home_section && !homeById.get(562)?.home_section, "ID 562 (waking-up dua): must not carry home_section='bedtime'");
 
   // Home index must stay lean (no category; tags present only when non-empty)
   for (const h of homeIndex) {
@@ -3254,7 +3259,7 @@ export function validateShelfConsistency(datasets) {
     // Debt, Suhur, sleep/insomnia, fever, awdhat, fear, short-root, proclitics, distress
     { queries: ["قضاء الدين", "أداء الدين", "الديون", "الدين", "المديون"], exactIds: expectedDebtIds, mustExclude: [473, 672] },
     { q: "السحور", minCount: 8, mustInclude: [140, 141, 142, 144, 145], mustExclude: [56, 58, 135, 136, 146, 208] },
-    { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 8, mustExclude: [441, 442, 443, 445, 446, 561, 562] },
+    { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 9, mustInclude: [561], mustExclude: [441, 442, 443, 445, 446, 562] },
     { q: "الحمى", exactIds: [525, 526, 527, 528, 529, 530, 531, 532] },
     { q: "العوذات", mustExclude: [351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 600, 601, 605] },
     { q: "الخوف", exactIds: [72, 500, 583, 586, 587, 589, 590] },

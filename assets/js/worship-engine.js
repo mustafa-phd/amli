@@ -1650,7 +1650,7 @@ function resolvePrayerTriggerWindow(ew, ctx) {
     }
   }
   if (!candidates.length) return null;
-  return selectBestCandidateWindow(candidates, now, ctx);
+  return { window: selectBestCandidateWindow(candidates, now, ctx), candidates };
 }
 
 const clampWindowEnd = (start, end) => (end >= start ? end : addMins(start, 30));
@@ -1775,7 +1775,12 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
   }
   if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
     const resolved = resolvePrayerTriggerWindow(ew, ctx);
-    if (resolved) return { window: resolved, fanOutCandidates: null };
+    if (resolved && resolved.window) {
+      return {
+        window: resolved.window,
+        fanOutCandidates: resolved.candidates.length > 1 ? resolved.candidates : null
+      };
+    }
   }
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
     const dowFiltered = Number.isInteger(ctx.islamicDow)
@@ -2572,18 +2577,6 @@ function buildWorshipStations(now = new Date()) {
       if (!groupedMafatih.has(stationId)) groupedMafatih.set(stationId, []);
       groupedMafatih.get(stationId).push(entry);
     };
-    const ew = spec.it && spec.it.execution_window;
-    const prayerTriggers = Array.isArray(ew && ew.prayer_triggers) ? ew.prayer_triggers : null;
-    if (prayerTriggers && prayerTriggers.length > 1) {
-      for (let t = 0; t < prayerTriggers.length; t++) {
-        const trig = prayerTriggers[t];
-        const targetStationId = trig === "fajr" ? "subh" : trig;
-        const entryForStation = targetStationId === timedEntry.parentStationId
-          ? timedEntry
-          : { ...timedEntry, parentStationId: targetStationId };
-        pushToStation(targetStationId, entryForStation);
-      }
-    }
     if (Array.isArray(fanOutCandidates) && fanOutCandidates.length > 1) {
       for (let c = 0; c < fanOutCandidates.length; c++) {
         const cand = fanOutCandidates[c];
@@ -2597,7 +2590,7 @@ function buildWorshipStations(now = new Date()) {
         if (targetStationId === "standalone_timed" || targetStationId === "anytime_daily") continue;
         const entryForStation = targetStationId === timedEntry.parentStationId
           ? timedEntry
-          : { ...timedEntry, parentStationId: targetStationId, time: cand.start, endTime: cand.end };
+          : { ...timedEntry, parentStationId: targetStationId, scheduleAnchor: candAnchor, time: cand.start, endTime: cand.end };
         pushToStation(targetStationId, entryForStation);
       }
     }

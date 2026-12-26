@@ -3243,7 +3243,8 @@ function validateHydrationPerf(datasets) {
     const expTitle = normArSearch(raw.title);
     const expCal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""}`);
     const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
-    const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
+    const rawTemporal = typeof raw.temporal === "string" && raw.temporal.trim() && !raw.temporal.includes("بدون تاريخ أو وقت محدد") ? raw.temporal : "";
+    const expTemporal = `${getItemTemporalLabel(raw)} ${rawTemporal}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
     const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
     const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);

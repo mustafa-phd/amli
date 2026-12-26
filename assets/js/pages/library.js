@@ -170,7 +170,8 @@ function getLibrarySearchFields(it) {
     specificHay = subtitleNorm ? `${baseSpecific} ${subtitleNorm}` : baseSpecific;
   } else {
     const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
-    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", it.temporal || "", tagsText];
+    const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
+    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", rawTemporal, tagsText];
     hay = normArSearch(baseParts.join(" "));
     specificHay = hay;
   }
@@ -1292,7 +1293,9 @@ function renderLibraryTab(options = {}) {
     groups.get(typeName).push(it);
   }
 
-  const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
+  const sortedGroups = trimmedQuery
+    ? Array.from(groups.entries())
+    : Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
   const initialBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
   const computeSliceSig = budget => {
     let rem = budget;
