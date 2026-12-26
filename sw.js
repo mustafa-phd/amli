@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v107';
+const CACHE_NAME = 'amli-v108';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -28,8 +28,10 @@ const PRECACHE_HASHES_KEY = './__precache_hashes__.json';
 const LEGACY_DETAIL_CLEANUP_MARKER_KEY = './__legacy_deed_citation_cleanup_v2__.json';
 const LEGACY_DEED_MIGRATION_MARKER_V1_KEY = './__deed_source_migration_v1__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
-// عند استيقاظ المتصفح للـ Service Worker متأخراً (المزامنة الدورية) تُعرض التنبيهات الفائتة خلال هذه المدة بدل إسقاطها
-const BACKGROUND_LATE_ALERT_MS = 45 * 60 * 1000;
+// نافذة تأخير مرنة للصلوات والصيام عند استيقاظ المزامنة الدورية، مع دمج التنبيهات الأقدم في إشعار ملخّص واحد
+const BACKGROUND_PRAYER_LATE_ALERT_MS = 15 * 60 * 1000;
+const BACKGROUND_STALE_SUMMARY_MAX_MS = 45 * 60 * 1000;
+const MAX_NOTIFICATIONS_PER_PASS = 4;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const PRECACHE_CONCURRENCY = 4;
 const SECONDARY_WARM_CONCURRENCY = 2;
@@ -48,17 +50,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=107',
+  './assets/icons/sprite.svg?v=108',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=107',
-  './assets/css/base.min.css?v=107',
+  './assets/js/skeleton-boot.min.js?v=108',
+  './assets/css/base.min.css?v=108',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=107',
-    './assets/js/pages/times.min.js?v=107',
+    './assets/css/times.min.css?v=108',
+    './assets/js/pages/times.min.js?v=108',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -66,8 +68,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=107',
-    './assets/js/pages/calendar.min.js?v=107',
+    './assets/css/calendar.min.css?v=108',
+    './assets/js/pages/calendar.min.js?v=108',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -75,23 +77,23 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=107',
-    './assets/js/pages/library.min.js?v=107',
+    './assets/css/library.min.css?v=108',
+    './assets/js/pages/library.min.js?v=108',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=107',
-    './assets/js/pages/tracker.min.js?v=107',
+    './assets/css/tracker.min.css?v=108',
+    './assets/js/pages/tracker.min.js?v=108',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=107',
-    './assets/js/pages/settings.min.js?v=107',
+    './assets/css/settings.min.css?v=108',
+    './assets/js/pages/settings.min.js?v=108',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -99,16 +101,16 @@ const ROUTE_ASSETS = {
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=107',
-    './assets/css/aml.min.css?v=107',
-    './assets/js/pages/aml.min.js?v=107',
+    './assets/css/deed-shared.min.css?v=108',
+    './assets/css/aml.min.css?v=108',
+    './assets/js/pages/aml.min.js?v=108',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=107',
+  './assets/css/overlays.min.css?v=108',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -132,7 +134,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '8771be1818bdd885',
+  './aml.html': '2deef1ef62d23b32',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '2401959540b767c3',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -143,14 +145,14 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': 'fc1e6eca7dd5138c',
-  './assets/js/alert-sync.min.js': '64698145f6441ec0',
+  './assets/js/adhan-audio.min.js': '93c1537fac6890ec',
+  './assets/js/alert-sync.min.js': '12637e9e4918631c',
   './assets/js/astro-engine.min.js': '1ad7bfb4b167261e',
   './assets/js/backup.min.js': 'c5f884320d3f88a9',
   './assets/js/catalog-store.min.js': 'bf6dd59c885f33d6',
   './assets/js/catalog-sync.min.js': '4a6a0734f9e952cb',
   './assets/js/collections-prefs.min.js': '57d2e35256fac3dc',
-  './assets/js/core-app.min.js': '4e8544bebc4cbc4d',
+  './assets/js/core-app.min.js': '11dfc84f8c5392d0',
   './assets/js/cross-tab-sync.min.js': '245c1a731bf52f3a',
   './assets/js/day-rule-matcher.min.js': '43f84234df68c384',
   './assets/js/imsakiyah-modal.min.js': 'bfb0a0ae45ebb836',
@@ -168,22 +170,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/search-helpers.min.js': 'df208839a5318732',
   './assets/js/skeleton-boot.min.js': '5da59e6ed962d27a',
-  './assets/js/state.min.js': 'bec52063f326946a',
+  './assets/js/state.min.js': 'a5e36716b16dd868',
   './assets/js/tasbih-modal.min.js': '8d688d2d9988bead',
   './assets/js/tasbih-state.min.js': 'ef67707d5f461f16',
   './assets/js/ui-helpers.min.js': '0630d43e557454bf',
   './assets/js/worship-engine.min.js': 'bb917e161140ba44',
   './assets/js/worship-history.min.js': '3776acaa634b8e37',
-  './calendar.html': 'a52e18ff82e2b3e5',
+  './calendar.html': '68b734bb9c92822f',
   './data/calendar_schedule.json': 'b318215fe2439985',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '997f1e9a19b01de8',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '3d79efa8b70ab4f8',
-  './library.html': 'da14228c20163955',
+  './index.html': '290cba7319e3db88',
+  './library.html': '254c95662d3ee0c8',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '246a8f6e1b8fab74',
-  './tracker.html': '57c56c98f1d7da89'
+  './settings.html': '1a213777aba042bc',
+  './tracker.html': '903ec0d9f1e133d2'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -663,7 +665,20 @@ self.addEventListener('fetch', e => {
       };
 
       try {
-        const res = await fetch(e.request);
+        const hasRangeOrIfRange = Boolean(rangeHeader || e.request.headers?.get?.('if-range'));
+        let res;
+        if (hasRangeOrIfRange) {
+          const cleanHeaders = new Headers();
+          if (e.request.headers && typeof e.request.headers.forEach === 'function') {
+            e.request.headers.forEach((val, key) => {
+              const lower = String(key).toLowerCase();
+              if (lower !== 'range' && lower !== 'if-range') cleanHeaders.append(key, val);
+            });
+          }
+          res = await fetch(reqUrl, { headers: cleanHeaders });
+        } else {
+          res = await fetch(e.request);
+        }
         if (res && res.ok && res.status === 200) {
           const clean = await sanitizeResponse(res);
           if (!clean.redirected) {
@@ -982,7 +997,49 @@ async function notifyWindowClientsAlertFired(tags, dayKey = '') {
   await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey });
 }
 
-async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0 } = {}) {
+const PRIMARY_PRAYER_IDS = new Set(['subh', 'fajr', 'dhuhr', 'maghrib']);
+const SECONDARY_PRAYER_IDS = new Set(['asr', 'isha']);
+
+function getSwAlertPriorityRank(st) {
+  if (!st) return 0;
+  const id = String(st.id || '').trim().toLowerCase();
+  if (!st.isPreAlert && !st.isDeedAlert && !st.isHijriOccasion) {
+    if (PRIMARY_PRAYER_IDS.has(id)) return 4;
+    if (SECONDARY_PRAYER_IDS.has(id)) return 3;
+    if ((id === 'imsak' || id === 'iftar') && st.fastingType === 'obligatory') return 3;
+    return 2;
+  }
+  if (st.isPreAlert) return 2;
+  return 1;
+}
+
+function buildSwOverflowSummaryPayload(items, tag, { isDeedOnly = false, fromPush = false } = {}) {
+  const names = items.map(it => (it?.name || it?.deedTitle || '').trim()).filter(Boolean);
+  const preview = names.slice(0, 2).join('، ');
+  const rest = items.length - Math.min(names.length, 2);
+  const title = isDeedOnly ? 'إعمالي — تنبيهات أعمال متعددة' : 'إعمالي — تنبيهات متعددة';
+  const body = preview
+    ? (rest > 0 ? `لديك ${items.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${items.length} تنبيهات: ${preview}`)
+    : `لديك ${items.length} تنبيهات`;
+  return {
+    title,
+    body,
+    tag,
+    stationId: isDeedOnly ? 'deeds_summary' : 'alerts_summary',
+    stationName: title,
+    isPreAlert: false,
+    isHijriOccasion: false,
+    alertKind: isDeedOnly ? 'dua' : 'prayer',
+    url: '/',
+    extraData: {
+      ...(fromPush ? { fromPush: true } : {}),
+      isOverflowSummary: true,
+      count: items.length
+    }
+  };
+}
+
+async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgroundSync = false } = {}) {
   return enqueueFiredCacheOp(async () => {
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
     if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
@@ -994,15 +1051,41 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0 } = {})
     let firedCount = 0;
 
     const pauseMuted = isScheduleExcusedPaused(schedule);
+    const freshCandidates = [];
+    const staleMissed = [];
     for (const st of schedule.stations) {
       if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
       if (pauseMuted || st.excusedMuted === true) {
         const baseId = (st.isPreAlert && st.baseStationId) ? st.baseStationId : st.id;
         if (EXCUSED_MUTE_STATION_IDS.has(baseId)) continue;
       }
+      if (fired[st.tag]) continue;
       const elapsed = nowMs - st.timeMs;
-      const allowedLateMs = st.isPreAlert ? catchupMs : Math.max(catchupMs, lateMs);
-      if (elapsed < 0 || elapsed > allowedLateMs || fired[st.tag]) continue;
+      if (elapsed < 0) continue;
+      const isShortWindow = Boolean(st.isPreAlert || st.isDeedAlert || st.isHijriOccasion);
+      const freshCutoffMs = isShortWindow ? catchupMs : Math.max(catchupMs, lateMs);
+      if (elapsed <= freshCutoffMs) {
+        freshCandidates.push(st);
+      } else if (backgroundSync && elapsed <= BACKGROUND_STALE_SUMMARY_MAX_MS) {
+        staleMissed.push(st);
+      }
+    }
+
+    if (!freshCandidates.length && !staleMissed.length) return 0;
+
+    let individual = freshCandidates;
+    let collapsed = staleMissed;
+    const totalSlotsNeeded = freshCandidates.length + (staleMissed.length > 0 ? 1 : 0);
+    if (totalSlotsNeeded > MAX_NOTIFICATIONS_PER_PASS) {
+      const ranked = [...freshCandidates].sort((a, b) =>
+        (getSwAlertPriorityRank(b) - getSwAlertPriorityRank(a)) ||
+        (b.timeMs - a.timeMs)
+      );
+      individual = ranked.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1);
+      collapsed = [...ranked.slice(MAX_NOTIFICATIONS_PER_PASS - 1), ...staleMissed];
+    }
+
+    for (const st of individual) {
       const isPreAlert = Boolean(st.isPreAlert);
       const isHijriOccasion = Boolean(st.isHijriOccasion);
       const title = isPreAlert
@@ -1040,7 +1123,25 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0 } = {})
       }
     }
 
-    if (firedCount > 0) {
+    if (collapsed.length > 0) {
+      const summaryDayKey = schedule.dayKey || formatUtcDateKey(new Date(nowMs));
+      const summaryTag = `${summaryDayKey}-alerts-summary-${Math.floor(nowMs / 60000)}`;
+      const isDeedOnly = collapsed.every(st => Boolean(st?.isDeedAlert));
+      const summaryShown = await showSwAlertNotification(
+        buildSwOverflowSummaryPayload(collapsed, summaryTag, { isDeedOnly })
+      );
+      if (summaryShown) {
+        firedCount++;
+        for (const st of collapsed) {
+          if (st?.tag && !fired[st.tag]) {
+            fired[st.tag] = true;
+            shownTags.push(st.tag);
+          }
+        }
+      }
+    }
+
+    if (shownTags.length > 0) {
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
       await notifyWindowClientsAlertFired(shownTags, schedule.dayKey || '');
     }
@@ -1190,7 +1291,36 @@ self.addEventListener('message', e => {
   const data = e?.data;
   if (!data || typeof data !== 'object') return;
   if (data.type === 'SYNC_PRAYER_SCHEDULE' && data.schedule && Array.isArray(data.schedule.stations)) {
-    const work = writeAlertCacheJson(ALERT_SCHEDULE_KEY, data.schedule);
+    const incoming = data.schedule;
+    const work = enqueueFiredCacheOp(async () => {
+      const nextStations = [...incoming.stations];
+      const nextSchedule = { ...incoming, stations: nextStations };
+      const alertsDisabled = incoming.enabled === false || incoming.extraStationsEnabled === false;
+      if (alertsDisabled) {
+        nextSchedule.stations = nextStations.filter(st => st?.isDeedAlert !== true);
+      } else if (incoming.includesTimedDeeds === false && incoming.extraStationsEnabled === true) {
+        const existing = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
+        const incomingFp = typeof incoming.contextFingerprint === 'string' ? incoming.contextFingerprint : '';
+        const existingFp = typeof existing?.contextFingerprint === 'string' ? existing.contextFingerprint : '';
+        if (incomingFp && existingFp && incomingFp === existingFp && Array.isArray(existing.stations)) {
+          const validDaySet = new Set(expandValidDayKeys(incoming.validDayKeys || incoming.dayKey));
+          const seenTags = new Set(nextStations.map(st => st?.tag).filter(Boolean));
+          let merged = false;
+          for (const st of existing.stations) {
+            if (!st || st.isDeedAlert !== true || !st.tag || seenTags.has(st.tag)) continue;
+            const m = /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag);
+            if (!m || !validDaySet.has(m[1])) continue;
+            nextStations.push(st);
+            seenTags.add(st.tag);
+            merged = true;
+          }
+          if (merged) {
+            nextStations.sort((a, b) => (Number(a?.timeMs) || 0) - (Number(b?.timeMs) || 0));
+          }
+        }
+      }
+      await writeAlertCacheJson(ALERT_SCHEDULE_KEY, nextSchedule);
+    });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'SYNC_PUSH_CONTEXT' && data.context && typeof data.context === 'object') {
     const work = writeAlertCacheJson(PUSH_CONTEXT_KEY, data.context);
@@ -1228,7 +1358,12 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('periodicsync', e => {
-  if (e?.tag === PERIODIC_SYNC_TAG) e.waitUntil(checkScheduledAlertsInSw(Date.now(), { lateMs: BACKGROUND_LATE_ALERT_MS }));
+  if (e?.tag === PERIODIC_SYNC_TAG) {
+    e.waitUntil(checkScheduledAlertsInSw(Date.now(), {
+      lateMs: BACKGROUND_PRAYER_LATE_ALERT_MS,
+      backgroundSync: true
+    }));
+  }
 });
 
 function parsePushPayload(pushData) {
@@ -1318,13 +1453,23 @@ async function handleIncomingPush(pushData) {
         : (slotMatch ? slotMatch[1] : (stationId || String(Math.floor(baseTimeMs / 60000))));
       const deedTags = deedsList.map(d => `${civilDatePrefix}-deed-${d.id}-${slotId}`);
       const fired = await loadPrunedFiredMap(schedule, [tag, ...deedTags]);
+      const unfiredDeeds = [];
+      for (let i = 0; i < deedsList.length; i++) {
+        const deedTag = deedTags[i];
+        if (!fired[deedTag]) {
+          unfiredDeeds.push({ deed: deedsList[i], deedTitle: deedsList[i].t.trim(), deedTag });
+        }
+      }
       const shownDeedTags = [];
       let shownCount = 0;
-      for (let i = 0; i < deedsList.length; i++) {
-        const deed = deedsList[i];
-        const deedTitle = deed.t.trim();
-        const deedTag = deedTags[i];
-        if (fired[deedTag]) continue;
+      const individualDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
+        ? unfiredDeeds.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1)
+        : unfiredDeeds;
+      const overflowDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
+        ? unfiredDeeds.slice(MAX_NOTIFICATIONS_PER_PASS - 1)
+        : [];
+      for (const entry of individualDeeds) {
+        const { deed, deedTitle, deedTag } = entry;
         const shown = await showSwAlertNotification({
           title: `إعمالي — ${deedTitle}`,
           body: formattedTime ? `حان الآن وقت ${deedTitle} (${formattedTime})` : `حان الآن وقت ${deedTitle}`,
@@ -1341,6 +1486,21 @@ async function handleIncomingPush(pushData) {
           fired[deedTag] = true;
           shownDeedTags.push(deedTag);
           shownCount++;
+        }
+      }
+      if (overflowDeeds.length > 0) {
+        const summaryTag = `${civilDatePrefix}-deeds-overflow-${slotId}`;
+        const summaryShown = await showSwAlertNotification(
+          buildSwOverflowSummaryPayload(overflowDeeds, summaryTag, { isDeedOnly: true, fromPush: true })
+        );
+        if (summaryShown) {
+          shownCount++;
+          for (const entry of overflowDeeds) {
+            if (!fired[entry.deedTag]) {
+              fired[entry.deedTag] = true;
+              shownDeedTags.push(entry.deedTag);
+            }
+          }
         }
       }
       if (shownCount > 0) {
@@ -1526,21 +1686,55 @@ self.addEventListener('pushsubscriptionchange', e => {
   e.waitUntil(handlePushSubscriptionChange(e).catch(() => false));
 });
 
+const TRANSIENT_HOME_ACTION_PARAMS = new Set([
+  'playAdhan',
+  'stopAdhan',
+  'fastingType',
+  'alertKind',
+  'focus',
+  'occ',
+  'phase'
+]);
+
+function normalizeRouteForMatch(rawUrl, { stripHomeActionParams = false } = {}) {
+  try {
+    const parsed = new URL(rawUrl, self.location.href);
+    const pathname = parsed.pathname === '/index.html' ? '/' : parsed.pathname;
+    let search = parsed.search || '';
+    if (stripHomeActionParams && pathname === '/' && search) {
+      const params = new URLSearchParams(parsed.search);
+      for (const k of TRANSIENT_HOME_ACTION_PARAMS) params.delete(k);
+      const next = params.toString();
+      search = next ? `?${next}` : '';
+    }
+    return { pathname, routeKey: `${pathname}${search}` };
+  } catch {
+    return { pathname: '', routeKey: '' };
+  }
+}
+
+function broadcastStopAdhan() {
+  return broadcastToWindowClients({ type: 'STOP_ADHAN' });
+}
+
+self.addEventListener('notificationclose', e => {
+  const data = e?.notification?.data || {};
+  if (data.isDeedAlert) return;
+  const stationId = data.stationId || '';
+  const fastingType = typeof data.fastingType === 'string' ? data.fastingType : '';
+  const alertKind = typeof data.alertKind === 'string' ? data.alertKind : '';
+  const isPreOrOccasion = Boolean(data.isPreAlert) || Boolean(data.isHijriOccasion);
+  const { isAdhanStation } = resolveAlertClickUrl(stationId, isPreOrOccasion, { fastingType, alertKind });
+  if (!isAdhanStation) return;
+  if (typeof e.waitUntil === 'function') e.waitUntil(broadcastStopAdhan());
+  else broadcastStopAdhan();
+});
+
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const action = typeof e.action === 'string' ? e.action : '';
   if (action === 'stop') {
-    e.waitUntil(
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-        for (const client of clientList) {
-          try {
-            if (new URL(client.url).origin === SELF_ORIGIN && typeof client.postMessage === 'function') {
-              client.postMessage({ type: 'STOP_ADHAN' });
-            }
-          } catch {}
-        }
-      })
-    );
+    e.waitUntil(broadcastStopAdhan());
     return;
   }
   const data = e.notification?.data || {};
@@ -1551,7 +1745,11 @@ self.addEventListener('notificationclick', e => {
   const isHijriOccasion = Boolean(data.isHijriOccasion);
   const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert) || isHijriOccasion, { fastingType, alertKind });
   const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
-  const targetPathname = new URL(resolvedUrl).pathname;
+  const targetRoute = normalizeRouteForMatch(resolvedUrl, { stripHomeActionParams: true });
+  const targetPathname = targetRoute.pathname;
+  const resolvedHasPlayAdhan = (() => {
+    try { return new URL(resolvedUrl).searchParams.has('playAdhan'); } catch { return false; }
+  })();
 
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
@@ -1565,22 +1763,17 @@ self.addEventListener('notificationclick', e => {
       }
 
       const matchingPathClient = sameOriginClients.find(c => {
-        try {
-          return new URL(c.url).pathname === targetPathname;
-        } catch {
-          return false;
-        }
+        const clientRoute = normalizeRouteForMatch(c.url, { stripHomeActionParams: true });
+        return Boolean(clientRoute.routeKey) && clientRoute.routeKey === targetRoute.routeKey;
       });
       const chosenClient = matchingPathClient || sameOriginClients[0] || null;
 
       if (chosenClient) {
-        const chosenPathname = (() => {
-          try { return new URL(chosenClient.url).pathname; } catch { return ''; }
-        })();
-        const needsNavigation = chosenPathname !== targetPathname;
+        const chosenRoute = normalizeRouteForMatch(chosenClient.url, { stripHomeActionParams: true });
+        const needsNavigation = chosenRoute.routeKey !== targetRoute.routeKey;
 
         const notifyClient = targetClient => {
-          if (isAdhanStation && typeof targetClient?.postMessage === 'function') {
+          if (isAdhanStation && !(needsNavigation && resolvedHasPlayAdhan) && typeof targetClient?.postMessage === 'function') {
             try {
               targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName, fastingType, alertKind });
             } catch {}
