@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -673,18 +673,27 @@ function collectUpcomingAlertStations(
   return { included: true, sameDayAlerts, nextDayAlerts };
 }
 
+const EXCUSED_WINDOW_MAX_FUTURE_DAYS = 30;
+
 function buildExcusedWindows(now, timezone) {
   if (!TzDate.isValidDateObj(now)) return [];
+  const excusedKeys = new Set();
+  if (state.worshipHistory && typeof state.worshipHistory === "object") {
+    for (const [k, v] of Object.entries(state.worshipHistory)) {
+      if (v && v.excused === true) excusedKeys.add(k);
+    }
+  }
+  if (!excusedKeys.size) return [];
   const hijriOffset = getHijriOffset();
   const windows = [];
-  for (const offset of [-1, 0, 1, 2]) {
+  for (let offset = -1; offset <= EXCUSED_WINDOW_MAX_FUTURE_DAYS; offset++) {
     const civilDate = offset === 0 ? now : TzDate.shiftCalendarDate(now, offset, timezone);
     if (!TzDate.isValidDateObj(civilDate)) continue;
     const baseDayHijri = computeAutoHijriDate(civilDate, 0, timezone);
     if (!baseDayHijri) continue;
     const dayHijri = hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
     const islamicKey = TzDate.formatCivilDateKey(dayHijri.year, dayHijri.month, dayHijri.day);
-    if (!isWorshipDayKeyExcused(islamicKey)) continue;
+    if (!excusedKeys.has(islamicKey) && !isWorshipDayKeyExcused(islamicKey)) continue;
     const dayBase = getBaseTimes(civilDate, undefined, timezone);
     const endSunset = dayBase?.pt?.maghrib;
     const startSunset = dayBase?.prevSunset || getBaseTimes(TzDate.shiftCalendarDate(civilDate, -1, timezone), undefined, timezone)?.pt?.maghrib;
@@ -694,6 +703,7 @@ function buildExcusedWindows(now, timezone) {
     if (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs) {
       windows.push([startMs, endMs]);
     }
+    if (windows.length >= excusedKeys.size) break;
   }
   return windows;
 }
@@ -1010,7 +1020,36 @@ function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
       if (typeof k === "string" && k) validSet.add(k);
     }
   }
-  writeLocalStorageJson(FIRED_ALERTS_KEY, pruneFiredAlertsMap(firedMap, validSet));
+  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+  const existingRaw = readLocalStorageJson(FIRED_ALERTS_KEY, null);
+  const merged = Object.create(null);
+  if (existingRaw && typeof existingRaw === "object" && !Array.isArray(existingRaw)) {
+    for (const [k, v] of Object.entries(existingRaw)) {
+      if (v) merged[k] = true;
+    }
+  }
+  if (firedMap && typeof firedMap === "object" && !Array.isArray(firedMap)) {
+    for (const [k, v] of Object.entries(firedMap)) {
+      if (v) merged[k] = true;
+    }
+  }
+  const pruned = pruneFiredAlertsMap(merged, validSet);
+  writeLocalStorageJson(FIRED_ALERTS_KEY, pruned);
+  return pruned;
+}
+
+function rehydrateFiredAlertsFromStorage(now = new Date(), { replace = false } = {}) {
+  const keyPrefix = TzDate.getCivilDateKey(now, getActiveTimeZone());
+  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+  const fromStorage = loadFiredAlerts(keyPrefix);
+  if (replace) {
+    state.firedToday = fromStorage;
+  } else {
+    const validSet = new Set(getValidFiredAlertDayKeys(keyPrefix));
+    state.firedToday = { ...pruneFiredAlertsMap(state.firedToday, validSet), ...fromStorage };
+  }
+  firedAlertsHydratedDayKey = keyPrefix;
+  return state.firedToday;
 }
 
 function ensureFiredAlertsLoaded(now = new Date()) {
@@ -1079,15 +1118,6 @@ async function hydrateFiredAlertsFromSwCache(now = new Date()) {
   }
 }
 
-if (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
-  navigator.serviceWorker.addEventListener("message", e => {
-    const d = e?.data;
-    if (d?.type !== "SW_ALERT_FIRED") return;
-    const incoming = Array.isArray(d.tags) ? d.tags : (typeof d.tag === "string" && d.tag ? [d.tag] : []);
-    if (incoming.length) mergeFiredAlertTags(incoming, new Date());
-  });
-}
-
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -1096,6 +1126,31 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
       hydrateFiredAlertsFromSwCache(new Date()).catch(() => {});
     }
   });
+}
+
+const FOREGROUND_PUSH_DEFER_MS = 12_000;
+
+function resolveStationPushTopic(st, bucketId) {
+  if (!st || !bucketId) return "";
+  const baseId = getBaseAlertStationId(st);
+  if (!baseId) return "";
+  let topicStationId = baseId;
+  if (st.isHijriOccasion) topicStationId = "hijri_occasion";
+  else if (st.isDeedAlert || EXTRA_ALERT_STATION_IDS.has(baseId)) topicStationId = "deeds";
+  const preMins = st.isPreAlert ? (Number(st.preAlertMinutes) || 0) : 0;
+  return preMins > 0
+    ? `amli_${bucketId}_${topicStationId}_pre${preMins}`
+    : `amli_${bucketId}_${topicStationId}`;
+}
+
+function isStationCoveredByActivePush(st) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  const stored = getStoredWebPushState();
+  if (!stored?.fcmToken || !stored.bucketId || !Array.isArray(stored.topics) || !stored.topics.length) {
+    return false;
+  }
+  const topic = resolveStationPushTopic(st, stored.bucketId);
+  return Boolean(topic && stored.topics.includes(topic));
 }
 
 const PRIMARY_ALERT_STATION_IDS = new Set(["subh", "dhuhr", "maghrib"]);
@@ -1176,7 +1231,14 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
     for (const st of list) {
       if (!st || !TzDate.isValidDateObj(st.time)) continue;
       const t = st.time.getTime();
-      if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) nextStation = st;
+      if (t > nowMs && (!nextStation || t < nextStation.time.getTime())) {
+        nextStation = st;
+      } else if (t <= nowMs && (nowMs - t) < FOREGROUND_PUSH_DEFER_MS && isStationCoveredByActivePush(st)) {
+        const deferEnd = t + FOREGROUND_PUSH_DEFER_MS;
+        if (!nextStation || deferEnd < nextStation.time.getTime()) {
+          nextStation = { ...st, time: new Date(deferEnd) };
+        }
+      }
     }
   };
   considerList(alertStations);
@@ -1270,11 +1332,15 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     if (!validDayKeys.includes(stationDayKey)) validDayKeys.push(stationDayKey);
     const fk = buildAlertStationTag(st, stationDayKey);
     if (state.firedToday[fk]) continue;
-    state.firedToday[fk] = true;
     if (effectiveColdHydration && st.isDeedAlert && elapsed > 0) {
+      state.firedToday[fk] = true;
       silentlyMarkedTags.push(fk);
       continue;
     }
+    if (elapsed < FOREGROUND_PUSH_DEFER_MS && isStationCoveredByActivePush(st)) {
+      continue;
+    }
+    state.firedToday[fk] = true;
     firedTags.push(fk);
     const baseNotifOpts = {
       icon: "./assets/icons/icon-192.png",
@@ -1414,6 +1480,10 @@ function computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone) {
       if (t > nowMs) {
         if (t < nextBoundaryMs) nextBoundaryMs = t;
       } else {
+        const deferEnd = t + FOREGROUND_PUSH_DEFER_MS;
+        if (deferEnd > nowMs && deferEnd < nextBoundaryMs && isStationCoveredByActivePush(st)) {
+          nextBoundaryMs = deferEnd;
+        }
         const catchupEnd = t + ALERT_CATCHUP_MS + 1;
         if (catchupEnd > nowMs && catchupEnd < nextBoundaryMs) nextBoundaryMs = catchupEnd;
       }
@@ -1560,7 +1630,42 @@ function saveStoredWebPushState(next) {
   writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, next);
 }
 
-function buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset = getHijriOffset()) {
+function postSwPushContextMessage(msg) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    if (typeof navigator.serviceWorker.controller?.postMessage === "function") {
+      navigator.serviceWorker.controller.postMessage(msg);
+      return;
+    }
+    const regPromise = typeof navigator.serviceWorker.ready?.then === "function"
+      ? navigator.serviceWorker.ready
+      : navigator.serviceWorker.getRegistration?.();
+    regPromise?.then(reg => {
+      const target = reg?.active || navigator.serviceWorker.controller;
+      if (typeof target?.postMessage === "function") {
+        try { target.postMessage(msg); } catch {}
+      }
+    }).catch(() => {});
+  } catch {}
+}
+
+function syncPushContextToServiceWorker(context) {
+  if (!context || typeof context !== "object") return;
+  postSwPushContextMessage({ type: "SYNC_PUSH_CONTEXT", context });
+}
+
+function clearPushContextInServiceWorker() {
+  postSwPushContextMessage({ type: "CLEAR_PUSH_CONTEXT" });
+}
+
+function buildPushSyncSignature(
+  coords,
+  timezone,
+  calcSettings,
+  prefs,
+  hijriOffset = getHijriOffset(),
+  excusedMuted = isExcusedModeActiveForToday(new Date())
+) {
   const lat = Number(coords?.lat);
   const lng = Number(coords?.lng);
   const qLat = Number.isFinite(lat) ? (Math.round(lat * 10) / 10).toFixed(1) : "";
@@ -1569,7 +1674,38 @@ function buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffs
   const p = normalizeAlertPrefs(prefs);
   const hOffset = normalizeHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
-  return `${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+  return `${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+}
+
+function reconcileRotatedPushSubscription(msg) {
+  if (!msg || typeof msg !== "object" || typeof msg.fcmToken !== "string" || !msg.fcmToken) return false;
+  const stored = getStoredWebPushState();
+  const msgUpdatedAt = Number(msg.updatedAt) || Date.now();
+  if (stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return false;
+  const coords = state.coords;
+  const livePrefs = getEffectiveAlertPrefs();
+  const liveSig = (coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng)))
+    ? buildPushSyncSignature(
+        coords,
+        getActiveTimeZone(),
+        normalizeCalcSettings(state.calcSettings),
+        livePrefs,
+        getHijriOffset(),
+        isExcusedModeActiveForToday(new Date())
+      )
+    : "";
+  const sigMatches = Boolean(liveSig && typeof msg.sig === "string" && msg.sig === liveSig);
+  const nextState = {
+    fcmToken: msg.fcmToken,
+    bucketId: typeof msg.bucketId === "string" ? msg.bucketId : (stored?.bucketId || ""),
+    topics: Array.isArray(msg.topics) ? msg.topics.filter(t => typeof t === "string" && t) : [],
+    sig: sigMatches ? liveSig : "",
+    ...(typeof msg.endpoint === "string" && msg.endpoint ? { endpoint: msg.endpoint } : (stored?.endpoint ? { endpoint: stored.endpoint } : {})),
+    ...(typeof msg.vapidPublicKey === "string" && msg.vapidPublicKey ? { vapidPublicKey: msg.vapidPublicKey } : (stored?.vapidPublicKey ? { vapidPublicKey: stored.vapidPublicKey } : {})),
+    updatedAt: msgUpdatedAt
+  };
+  saveStoredWebPushState(nextState);
+  return true;
 }
 
 async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {}) {
@@ -1675,7 +1811,9 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const timezone = getActiveTimeZone();
   const calcSettings = normalizeCalcSettings(state.calcSettings);
   const hijriOffset = getHijriOffset();
-  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset);
+  const excusedMuted = isExcusedModeActiveForToday(new Date());
+  const cityLabel = state.location?.cityAr || state.location?.countryAr || "";
+  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted);
   const stored = getStoredWebPushState();
   const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
 
@@ -1695,6 +1833,22 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const needsSubRecovery = missingBrowserSub || missingStoredEndpoint || endpointChanged;
 
   if (!force && !isStaleSync && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
+    syncPushContextToServiceWorker({
+      coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
+      timezone,
+      cityLabel,
+      hijriOffset,
+      calcSettings,
+      alertPrefs: prefs,
+      excusedMuted,
+      vapidPublicKey: stored.vapidPublicKey || "",
+      bucketId: stored.bucketId,
+      topics: stored.topics,
+      endpoint: stored.endpoint,
+      fcmToken: stored.fcmToken,
+      sig,
+      updatedAt: stored.updatedAt
+    });
     return {
       ok: true,
       configured: true,
@@ -1748,10 +1902,11 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         ...(shouldForceTopicSync ? { forceTopicSync: true } : {}),
         coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
         timezone,
-        cityLabel: state.location?.cityAr || state.location?.countryAr || "",
+        cityLabel,
         hijriOffset,
         calcSettings,
-        alertPrefs: prefs
+        alertPrefs: prefs,
+        excusedMuted
       })
     });
     if (res?.status === 503) {
@@ -1766,6 +1921,21 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       return { ok: false, configured: true, active: false, reason: "token-invalid" };
     }
     if (!res || !res.ok) {
+      const errData = res ? await res.json().catch(() => null) : null;
+      if (errData && Array.isArray(errData.appliedTopics)) {
+        const partialEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
+        const partialToken = (typeof errData.fcmToken === "string" && errData.fcmToken) || (useFreshRegistration ? "" : (stored?.fcmToken || ""));
+        const partialBucketId = (typeof errData.bucketId === "string" && errData.bucketId) || stored?.bucketId || "";
+        saveStoredWebPushState({
+          fcmToken: partialToken,
+          bucketId: partialBucketId,
+          topics: errData.appliedTopics.filter(t => typeof t === "string" && t),
+          sig: "",
+          ...(partialEndpoint ? { endpoint: partialEndpoint } : {}),
+          ...(resolvedVapidKey ? { vapidPublicKey: resolvedVapidKey } : {}),
+          updatedAt: 0
+        });
+      }
       return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "api-error" };
     }
     const data = await res.json();
@@ -1786,12 +1956,14 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         topics: liveTopics,
         bucketId: liveBucketId
       });
+      clearPushContextInServiceWorker();
       return { ok: false, configured: true, active: false, reason: "disabled" };
     }
 
     const liveCoords = state.coords;
+    const liveExcusedMuted = isExcusedModeActiveForToday(new Date());
     const liveSig = (liveCoords && Number.isFinite(Number(liveCoords.lat)) && Number.isFinite(Number(liveCoords.lng)))
-      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset())
+      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset(), liveExcusedMuted)
       : "";
     const sigChanged = liveSig !== sig;
     const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
@@ -1806,6 +1978,22 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       updatedAt: Date.now()
     };
     saveStoredWebPushState(nextState);
+    syncPushContextToServiceWorker({
+      coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
+      timezone,
+      cityLabel,
+      hijriOffset,
+      calcSettings,
+      alertPrefs: prefs,
+      excusedMuted,
+      vapidPublicKey: resolvedVapidKey,
+      bucketId: nextState.bucketId,
+      topics: nextState.topics,
+      endpoint: resolvedEndpoint,
+      fcmToken: nextState.fcmToken,
+      sig: nextState.sig,
+      updatedAt: nextState.updatedAt
+    });
     return {
       ok: true,
       configured: true,
@@ -1868,6 +2056,7 @@ async function unsubscribeWebPush({ fetchImpl = defaultFetch } = {}) {
   pendingSyncRequest = null;
   const stored = getStoredWebPushState();
   saveStoredWebPushState(null);
+  clearPushContextInServiceWorker();
 
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
     try {
@@ -1893,7 +2082,10 @@ Object.assign(lazyHooks, {
   checkStationNotifications,
   scheduleNextStationAlert,
   syncScheduleToServiceWorker,
-  runForegroundAlertCycle
+  runForegroundAlertCycle,
+  mergeFiredAlertTags,
+  rehydrateFiredAlertsFromStorage,
+  reconcileRotatedPushSubscription
 });
 
 export {
@@ -1905,13 +2097,19 @@ export {
   buildAlertStations,
   collectAlertStationsFromList,
   buildHijriOccasionAlertsForDate,
+  buildExcusedWindows,
   buildSwSchedulePayload,
   syncScheduleToServiceWorker,
   syncAlertScheduleFromState,
   runForegroundAlertCycle,
+  saveFiredAlerts,
+  rehydrateFiredAlertsFromStorage,
+  mergeFiredAlertTags,
   hydrateFiredAlertsFromSwCache,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
+  buildPushSyncSignature,
+  reconcileRotatedPushSubscription,
   urlBase64ToUint8Array,
   fetchPushConfig,
   syncWebPushSubscription,

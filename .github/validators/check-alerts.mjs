@@ -11,7 +11,7 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeSetStorageItem, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
   isIosSafariBrowser,
@@ -75,6 +75,7 @@ import {
   formatLocalTimeArabic,
   getFcmAccessToken,
   hasUpcomingHijriOccasionInHorizon,
+  mutateFcmTopicMembership,
   normalizeBucketInput,
   persistBucketSchedules,
   precomputeBucketSchedules,
@@ -86,14 +87,19 @@ import {
   updateFcmTopicSubscriptions
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
-import { getStoredWebPushState } from "../../assets/js/state.js";
+import { getStoredWebPushState, PUSH_STATE_STORAGE_KEY } from "../../assets/js/state.js";
 import {
+  buildExcusedWindows,
+  buildPushSyncSignature,
   checkStationNotifications,
   collectAlertStationsFromList,
   fetchPushConfig,
   hydrateFiredAlertsFromSwCache,
+  reconcileRotatedPushSubscription,
+  rehydrateFiredAlertsFromStorage,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
+  saveFiredAlerts,
   syncWebPushSubscription,
   unsubscribeWebPush,
   urlBase64ToUint8Array
@@ -2656,6 +2662,7 @@ async function validateAlertsSchedule() {
               state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
               setExcusedPauseActive(false, dhuhrPlus2m);
               state.firedToday = {};
+              storage.map.delete(FIRED_ALERTS_KEY);
               storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: true, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
               loadWorshipHistory(dhuhrPlus2m);
               const dhuhrCore = buildCoreSlice(dhuhrPlus2m);
@@ -2687,6 +2694,7 @@ async function validateAlertsSchedule() {
               assert(storageGetCount === 0 && civilDayBuildCount === 0, "Post-unexcuse 1 Hz ticks must perform 0 storage reads & 0 civil-day builds");
 
               state.firedToday = {};
+              storage.map.delete(FIRED_ALERTS_KEY);
               setWorshipDayExcused(dhuhrIslamicKey, true, dhuhrPlus2m);
               flushWorshipHistorySave(dhuhrPlus2m);
               const dhuhrPlus3m = new Date(dhuhrDayPt.dhuhr.getTime() + 3 * 60000);
@@ -5097,26 +5105,150 @@ export async function validateWebPush() {
           `Dead fcmToken with subscription must auto-re-register and subscribe all topics (status=${deadWithSubRes.status}, newTok=${deadWithSubJson.fcmToken}, adds=${newTokAdds.length})`
         );
 
-        // 5) Partial addTopics failure MUST throw (never silently dropped)
-        let partialThrew = false;
-        let partialInvalid = false;
-        try {
-          await updateFcmTopicSubscriptions({
-            fcmToken: "partial-tok",
-            addTopics: ["amli_test_subh", "amli_test_dhuhr"],
-            removeTopics: [],
-            accessToken: "ya29.test",
-            fetchImpl: async (_url, opts) => {
-              const b = JSON.parse(opts.body);
-              if (b.to.endsWith("dhuhr")) return jsonResponse({ results: [{ error: "UNREGISTERED" }] });
-              return jsonResponse({ results: [{}] });
-            }
-          });
-        } catch (err) {
-          partialThrew = true;
-          partialInvalid = Boolean(err?.isInvalidToken);
+        // 5) Structured IID per-token error parsing & partial topic sync outcomes (never silently dropped)
+        for (const errCode of ["NOT_FOUND", "INVALID_ARGUMENT", "TOO_MANY_TOPICS"]) {
+          let caughtErr = null;
+          try {
+            await mutateFcmTopicMembership({
+              url: "https://iid.googleapis.com/iid/v1:batchAdd",
+              topic: "amli_test_subh",
+              fcmToken: "tok-iid",
+              accessToken: "ya29.test",
+              fetchImpl: async () => jsonResponse({ results: [{ error: errCode }] })
+            });
+          } catch (err) {
+            caughtErr = err;
+          }
+          const expectInvalid = errCode === "NOT_FOUND" || errCode === "INVALID_ARGUMENT";
+          assert(
+            caughtErr && caughtErr.iidError === errCode && caughtErr.code === errCode && Boolean(caughtErr.isInvalidToken) === expectInvalid,
+            `mutateFcmTopicMembership must throw typed error for ${errCode} (iidError=${caughtErr?.iidError}, isInvalidToken=${caughtErr?.isInvalidToken})`
+          );
         }
-        assert(partialThrew && partialInvalid, `Partial addTopics failure with UNREGISTERED must throw with isInvalidToken=true (threw=${partialThrew}, isInvalidToken=${partialInvalid})`);
+
+        const partialOutcome = await updateFcmTopicSubscriptions({
+          fcmToken: "partial-tok",
+          addTopics: ["amli_test_subh", "amli_test_dhuhr"],
+          removeTopics: ["amli_test_old"],
+          accessToken: "ya29.test",
+          fetchImpl: async (_url, opts) => {
+            const b = JSON.parse(opts.body);
+            if (b.to.endsWith("dhuhr")) return jsonResponse({ results: [{ error: "UNREGISTERED" }] });
+            return jsonResponse({ results: [{}] });
+          }
+        });
+        assert(
+          partialOutcome.tokenInvalid === true &&
+          partialOutcome.addedTopics.length === 1 && partialOutcome.addedTopics[0] === "amli_test_subh" &&
+          partialOutcome.removedTopics.length === 1 && partialOutcome.removedTopics[0] === "amli_test_old" &&
+          partialOutcome.failedAdds.length === 1 && partialOutcome.failedAdds[0].topic === "amli_test_dhuhr" &&
+          partialOutcome.failedRemoves.length === 0,
+          `updateFcmTopicSubscriptions must return structured per-topic outcome (got ${JSON.stringify(partialOutcome)})`
+        );
+
+        // 6) forceReregister:true forces fresh FCM registration even when fcmToken is supplied,
+        //    and partial non-token topic failure returns HTTP 502 with exact appliedTopics
+        iidCalls.length = 0;
+        const forceReRegBefore = reRegCount;
+        const forceReRegRes = await workerHandler.fetch(
+          makePushRequest("/api/push/subscribe", {
+            fcmToken: freshJson.fcmToken,
+            forceReregister: true,
+            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/force-rereg", keys: { ...TEST_PUSH_KEYS } },
+            previousTopics: expectedTopics,
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        const forceReRegJson = await forceReRegRes.json();
+        assert(
+          forceReRegRes.status === 200 && forceReRegJson.ok === true &&
+          reRegCount === forceReRegBefore + 1 && forceReRegJson.fcmToken !== freshJson.fcmToken,
+          `forceReregister:true must force registerWebPushForFcmToken (status=${forceReRegRes.status}, reReg=${reRegCount})`
+        );
+
+        const prevPartialFetch = globalThis.fetch;
+        globalThis.fetch = async function partial502Fetch(url, opts) {
+          const u = String(url);
+          if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+            const b = JSON.parse(opts.body);
+            if (b.to.endsWith("_maghrib")) {
+              return jsonResponse({ results: [{ error: "TOO_MANY_TOPICS" }] });
+            }
+            return jsonResponse({ results: [{}] });
+          }
+          return prevPartialFetch.call(this, url, opts);
+        };
+        try {
+          const partial502Res = await workerHandler.fetch(
+            makePushRequest("/api/push/subscribe", {
+              fcmToken: forceReRegJson.fcmToken,
+              previousTopics: [`amli_${baghdadBucketId}_subh`],
+              coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+              timezone: baghdadIn.timezone,
+              calcSettings: baghdadIn.calcSettings,
+              alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+            }),
+            { ...workerdEnv, DB: freshDb }
+          );
+          const partial502Json = await partial502Res.json();
+          assert(
+            partial502Res.status === 502 && partial502Json.ok === false &&
+            Array.isArray(partial502Json.appliedTopics) &&
+            partial502Json.appliedTopics.includes(`amli_${baghdadBucketId}_subh`) &&
+            partial502Json.appliedTopics.includes(`amli_${baghdadBucketId}_dhuhr`) &&
+            !partial502Json.appliedTopics.includes(`amli_${baghdadBucketId}_maghrib`),
+            `Partial topic sync failure must return HTTP 502 with exact appliedTopics (status=${partial502Res.status}, body=${JSON.stringify(partial502Json)})`
+          );
+        } finally {
+          globalThis.fetch = prevPartialFetch;
+        }
+
+        // 7) Server-side excusedMuted topic unsubscription in resolveSubscribedTopics & /api/push/subscribe
+        const allPrefsForExcused = {
+          enabled: true, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true,
+          imsak: true, iftar: true, midnight: true, nightPrayer: true, extraStations: true, hijriOccasions: true,
+          preAlertMinutes: 10
+        };
+        const excusedTopicList = resolveSubscribedTopics(baghdadBucketId, allPrefsForExcused, { excusedMuted: true }).topics;
+        for (const muted of ["subh", "dhuhr", "asr", "maghrib", "isha", "imsak"]) {
+          assert(
+            !excusedTopicList.includes(`amli_${baghdadBucketId}_${muted}`) &&
+            !excusedTopicList.includes(`amli_${baghdadBucketId}_${muted}_pre10`),
+            `resolveSubscribedTopics(excusedMuted:true) must omit ${muted} and its pre-alert`
+          );
+        }
+        for (const kept of ["shuruq", "midnight", "layl", "deeds", "hijri_occasion", "iftar"]) {
+          assert(
+            excusedTopicList.includes(`amli_${baghdadBucketId}_${kept}`),
+            `resolveSubscribedTopics(excusedMuted:true) must retain non-obligatory topic ${kept}`
+          );
+        }
+        iidCalls.length = 0;
+        const normalTopicsForExcused = resolveSubscribedTopics(baghdadBucketId, allPrefsForExcused, { excusedMuted: false }).topics;
+        const excusedSubRes = await workerHandler.fetch(
+          makePushRequest("/api/push/subscribe", {
+            fcmToken: forceReRegJson.fcmToken,
+            previousTopics: normalTopicsForExcused,
+            excusedMuted: true,
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: allPrefsForExcused
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        const excusedSubJson = await excusedSubRes.json();
+        const removedObligCount = iidCalls.filter(c => c.op === "remove").length;
+        assert(
+          excusedSubRes.status === 200 && excusedSubJson.ok === true &&
+          removedObligCount === normalTopicsForExcused.length - excusedTopicList.length &&
+          excusedSubJson.topics.length === excusedTopicList.length,
+          `POST /api/push/subscribe with excusedMuted:true must remove obligatory topics via IID batchRemove (removed=${removedObligCount}, remaining=${excusedSubJson.topics?.length})`
+        );
       }
 
       // 6e. Minimal worker/timed-deeds-manifest.json parity + persistBucketSchedules <= 24-stmt batch chunking
@@ -5231,11 +5363,21 @@ export async function validateWebPush() {
   if (clickWait) await clickWait;
   assert(stopPosted.length === 1 && stopPosted[0]?.type === "STOP_ADHAN" && stopOpenedWindows === 0, `SW notificationclick action='stop' must post STOP_ADHAN without opening a window (posted=${JSON.stringify(stopPosted)}, opened=${stopOpenedWindows})`);
 
-  // Duplicate tag must be suppressed
+  // Duplicate tag must coalesce silently with same tag, silent:true, renotify:false (strict userVisibleOnly)
+  const beforeDupCount = shownNotifs.length;
   await dispatchPush(makePushPayload());
-  assert(shownNotifs.length === 1, "SW push handler must suppress duplicate tag already in ALERT_FIRED_KEY");
+  const dupNotif = shownNotifs[shownNotifs.length - 1];
+  assert(
+    shownNotifs.length === beforeDupCount + 1 &&
+    dupNotif?.opts?.tag === "2026-12-25-maghrib" &&
+    dupNotif?.opts?.silent === true &&
+    dupNotif?.opts?.renotify === false &&
+    dupNotif?.opts?.data?.coalesced === true,
+    `SW push handler must silently coalesce duplicate tag already in ALERT_FIRED_KEY (got ${JSON.stringify(dupNotif)})`
+  );
 
   // SW push handler must display Hijri occasion push with isHijriOccasion=true, alertKind='dua', and occasion URL
+  const beforeOccCount = shownNotifs.length;
   const hijriOccPushPayload = buildPushNotificationPayload(makeScheduleRow({
     station_id: "hijri_occ_7_27",
     station_name: "يوم المبعث النبوي الشريف",
@@ -5246,7 +5388,7 @@ export async function validateWebPush() {
   await dispatchPush(hijriOccPushPayload);
   const occNotif = shownNotifs[shownNotifs.length - 1];
   assert(
-    shownNotifs.length === 2 &&
+    shownNotifs.length === beforeOccCount + 1 &&
     occNotif?.opts?.tag === "2027-01-06-hijri_occ_7_27" &&
     occNotif?.opts?.data?.isHijriOccasion === true &&
     occNotif?.opts?.data?.alertKind === "dua" &&
@@ -5281,9 +5423,17 @@ export async function validateWebPush() {
       fanned[1].opts.data?.url === "/aml?id=9",
       `SW push handler must fan out deeds_slot_* into individual notifications per deed (got ${JSON.stringify(fanned)})`
     );
-    // Re-dispatching the exact same deeds_slot_* push must suppress both already-fired deed tags
+    // Re-dispatching the exact same deeds_slot_* push must silently coalesce instead of re-alerting or dropping silently
     await dispatchPush(deedBatchPayload);
-    assert(shownNotifs.length === beforeCount + 2, "SW push handler must deduplicate already-fired per-deed tags");
+    const coalescedDeed = shownNotifs[shownNotifs.length - 1];
+    assert(
+      shownNotifs.length === beforeCount + 3 &&
+      coalescedDeed?.opts?.tag === "2026-12-25-deed-3-29969430" &&
+      coalescedDeed?.opts?.silent === true &&
+      coalescedDeed?.opts?.renotify === false &&
+      coalescedDeed?.opts?.data?.coalesced === true,
+      `SW push handler must silently coalesce already-fired per-deed batch (got ${JSON.stringify(coalescedDeed)})`
+    );
   }
 
   // SW showSwAlertNotification must retry cleanly without `actions` when showNotification throws on actions,
@@ -5371,7 +5521,14 @@ export async function validateWebPush() {
     stationId: "subh",
     stationName: "صلاة الصبح"
   }));
-  assert(shownNotifs.length === beforeExcusedCount, "SW push handler must respect excusedPauseActive for obligatory prayers");
+  const excusedPauseNotif = shownNotifs[shownNotifs.length - 1];
+  assert(
+    shownNotifs.length === beforeExcusedCount + 1 &&
+    excusedPauseNotif?.opts?.silent === true &&
+    excusedPauseNotif?.opts?.renotify === false &&
+    excusedPauseNotif?.opts?.data?.excusedMuted === true,
+    `SW push handler must silently coalesce obligatory prayer push during excusedPauseActive (got ${JSON.stringify(excusedPauseNotif)})`
+  );
 
   // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
   const winStartSec = 1766674800; // e.g. Dec 25 sunset
@@ -5392,7 +5549,7 @@ export async function validateWebPush() {
   if (msgWait) await msgWait;
 
   const beforeWinCount = shownNotifs.length;
-  // Obligatory prayer inside excused window -> muted
+  // Obligatory prayer inside excused window -> silently coalesced (userVisibleOnly)
   await dispatchPush(makePushPayload({
     title: "إعمالي — صلاة الظهر",
     body: "حان الآن وقت صلاة الظهر",
@@ -5401,9 +5558,16 @@ export async function validateWebPush() {
     stationName: "صلاة الظهر",
     fireAtUtc: String(winStartSec + 43200)
   }));
-  assert(shownNotifs.length === beforeWinCount, "SW push handler must mute obligatory prayer inside schedule.excusedWindows");
+  const winMutedNotif = shownNotifs[shownNotifs.length - 1];
+  assert(
+    shownNotifs.length === beforeWinCount + 1 &&
+    winMutedNotif?.opts?.silent === true &&
+    winMutedNotif?.opts?.renotify === false &&
+    winMutedNotif?.opts?.data?.excusedMuted === true,
+    "SW push handler must silently coalesce obligatory prayer inside schedule.excusedWindows"
+  );
 
-  // Pre-alert for obligatory prayer whose target time is inside excused window -> muted
+  // Pre-alert for obligatory prayer whose target time is inside excused window -> silently coalesced
   await dispatchPush(makePushPayload({
     title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
@@ -5412,9 +5576,16 @@ export async function validateWebPush() {
     preAlertMinutes: "10",
     fireAtUtc: String(winStartSec - 600)
   }));
-  assert(shownNotifs.length === beforeWinCount, "SW push handler must mute pre-alert whose target time (+preAlertMinutes) lands inside excusedWindows");
+  const preMutedNotif = shownNotifs[shownNotifs.length - 1];
+  assert(
+    shownNotifs.length === beforeWinCount + 2 &&
+    preMutedNotif?.opts?.silent === true &&
+    preMutedNotif?.opts?.renotify === false &&
+    preMutedNotif?.opts?.data?.excusedMuted === true,
+    "SW push handler must silently coalesce pre-alert whose target time (+preAlertMinutes) lands inside excusedWindows"
+  );
 
-  // Pre-alert for next Islamic day's Maghrib firing 10m before winEndSec (target === winEndSec, outside [start, end)) -> allowed
+  // Pre-alert for next Islamic day's Maghrib firing 10m before winEndSec (target === winEndSec, outside [start, end)) -> allowed (non-silent)
   await dispatchPush(makePushPayload({
     title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
@@ -5423,9 +5594,14 @@ export async function validateWebPush() {
     preAlertMinutes: "10",
     fireAtUtc: String(winEndSec - 600)
   }));
-  assert(shownNotifs.length === beforeWinCount + 1 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-maghrib-pre-10", "SW push handler must allow Maghrib pre-alert whose target time crosses sunset out of excusedWindows");
+  assert(
+    shownNotifs.length === beforeWinCount + 3 &&
+    shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-maghrib-pre-10" &&
+    shownNotifs[shownNotifs.length - 1].opts.silent !== true,
+    "SW push handler must allow Maghrib pre-alert whose target time crosses sunset out of excusedWindows"
+  );
 
-  // Non-obligatory station inside excused window -> allowed
+  // Non-obligatory station inside excused window -> allowed (non-silent)
   await dispatchPush(makePushPayload({
     title: "إعمالي — منتصف الليل الشرعي",
     body: "حان وقت منتصف الليل",
@@ -5434,9 +5610,14 @@ export async function validateWebPush() {
     stationName: "منتصف الليل الشرعي",
     fireAtUtc: String(winStartSec + 18000)
   }));
-  assert(shownNotifs.length === beforeWinCount + 2 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-midnight", "SW push handler must allow non-obligatory stations during excusedWindows");
+  assert(
+    shownNotifs.length === beforeWinCount + 4 &&
+    shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-midnight" &&
+    shownNotifs[shownNotifs.length - 1].opts.silent !== true,
+    "SW push handler must allow non-obligatory stations during excusedWindows"
+  );
 
-  // Legacy schedule without excusedWindows -> allowed
+  // Legacy schedule without excusedWindows -> allowed (non-silent)
   msgWait = null;
   msgHandler({
     data: {
@@ -5454,7 +5635,125 @@ export async function validateWebPush() {
     stationName: "صلاة العصر",
     fireAtUtc: String(winStartSec + 54000)
   }));
-  assert(shownNotifs.length === beforeWinCount + 3 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-asr", "SW push handler must allow obligatory prayer when legacy schedule omits excusedWindows");
+  assert(
+    shownNotifs.length === beforeWinCount + 5 &&
+    shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-asr" &&
+    shownNotifs[shownNotifs.length - 1].opts.silent !== true,
+    "SW push handler must allow obligatory prayer when legacy schedule omits excusedWindows"
+  );
+
+  // Fallback push tag without raw.tag must be YYYY-MM-DD- prefixed (survives pruneFiredMap),
+  // ALERT_FIRED must be broadcast to open clients, and pushsubscriptionchange must autonomously recover
+  {
+    const swBroadcasts = [];
+    const subChangeFetches = [];
+    const subChangeNotifs = [];
+    const rotSandbox = loadSwSandbox(readText("sw.js"), {
+      origin: "https://example.com",
+      clients: [{ url: "https://example.com/", postMessage: m => swBroadcasts.push(m), focus: async () => {} }],
+      onShowNotification: (title, opts) => { subChangeNotifs.push({ title, opts }); },
+      fetchImpl: async (url, opts) => {
+        const u = String(url);
+        subChangeFetches.push({ url: u, method: opts?.method || "GET", body: opts?.body ? JSON.parse(opts.body) : null });
+        if (u.endsWith("/api/push/subscribe")) {
+          return jsonResponse({
+            ok: true,
+            fcmToken: "fcm-rotated-sw-tok",
+            bucketId: "bkt1234567890abc",
+            topics: ["amli_bkt1234567890abc_subh"]
+          });
+        }
+        return jsonResponse({ configured: true, vapidPublicKey: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk" });
+      }
+    });
+
+    // Fallback tag prefix + ALERT_FIRED broadcast
+    const rotPushHandler = rotSandbox.listeners.get("push")?.[0];
+    let pWait = null;
+    rotPushHandler({
+      data: {
+        json: () => ({ stationId: "dhuhr", stationName: "صلاة الظهر", fireAtUtc: String(Date.UTC(2026, 11, 25, 9, 5, 0) / 1000) }),
+        text: () => "{}"
+      },
+      waitUntil: p => { pWait = p; }
+    });
+    if (pWait) await pWait;
+    const fallbackNotif = subChangeNotifs[0];
+    const firedBroadcast = swBroadcasts.find(m => m.type === "ALERT_FIRED");
+    assert(
+      /^2026-12-25-push-dhuhr-/.test(fallbackNotif?.opts?.tag || "") &&
+      firedBroadcast && Array.isArray(firedBroadcast.tags) && firedBroadcast.tags[0] === fallbackNotif.opts.tag,
+      `Fallback push tag must be YYYY-MM-DD- prefixed and broadcast ALERT_FIRED (tag=${fallbackNotif?.opts?.tag}, broadcast=${JSON.stringify(firedBroadcast)})`
+    );
+
+    // Thrown exception inside push handler must still display silent fallback notification
+    const errSandbox = loadSwSandbox(readText("sw.js"), {
+      origin: "https://example.com",
+      onShowNotification: (title, opts) => { subChangeNotifs.push({ title, opts }); }
+    });
+    errSandbox.context.handleIncomingPush = async () => { throw new Error("Simulated handleIncomingPush failure"); };
+    const errPushHandler = errSandbox.listeners.get("push")?.[0];
+    const beforeErrNotifs = subChangeNotifs.length;
+    let errWait = null;
+    errPushHandler({
+      data: { json: () => ({ title: "t", tag: "2026-12-25-err" }), text: () => "{}" },
+      waitUntil: p => { errWait = p; }
+    });
+    if (errWait) await errWait;
+    assert(
+      subChangeNotifs.length === beforeErrNotifs + 1 &&
+      subChangeNotifs[subChangeNotifs.length - 1]?.opts?.silent === true,
+      "SW push listener must show silent fallback notification when handleIncomingPush rejects"
+    );
+
+    // SYNC_PUSH_CONTEXT + pushsubscriptionchange autonomous recovery
+    const rotMsgHandler = rotSandbox.listeners.get("message")?.[0];
+    const subChangeHandler = rotSandbox.listeners.get("pushsubscriptionchange")?.[0];
+    assert(typeof subChangeHandler === "function", "sw.js must register a 'pushsubscriptionchange' event listener");
+    let ctxWait = null;
+    rotMsgHandler({
+      data: {
+        type: "SYNC_PUSH_CONTEXT",
+        context: {
+          coords: { lat: 33.3, lng: 44.4 },
+          timezone: "Asia/Baghdad",
+          cityLabel: "بغداد",
+          hijriOffset: 0,
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true, preAlertMinutes: 0 },
+          excusedMuted: false,
+          vapidPublicKey: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk",
+          bucketId: "bkt1234567890abc",
+          topics: ["amli_bkt1234567890abc_subh"],
+          endpoint: "https://fcm.googleapis.com/fcm/send/old-ep",
+          fcmToken: "stale-fcm-token",
+          sig: "test-sig"
+        }
+      },
+      waitUntil: p => { ctxWait = p; }
+    });
+    if (ctxWait) await ctxWait;
+
+    let subWait = null;
+    subChangeHandler({
+      newSubscription: {
+        endpoint: "https://fcm.googleapis.com/fcm/send/rotated-ep",
+        toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/rotated-ep", keys: { ...TEST_PUSH_KEYS } })
+      },
+      waitUntil: p => { subWait = p; }
+    });
+    if (subWait) await subWait;
+    const subPost = subChangeFetches.find(f => f.url.endsWith("/api/push/subscribe"));
+    const rotatedMsg = swBroadcasts.find(m => m.type === "PUSH_SUBSCRIPTION_ROTATED");
+    assert(
+      subPost && subPost.body.fcmToken === undefined &&
+      Array.isArray(subPost.body.previousTopics) && subPost.body.previousTopics.length === 0 &&
+      subPost.body.subscription?.endpoint === "https://fcm.googleapis.com/fcm/send/rotated-ep" &&
+      rotatedMsg?.fcmToken === "fcm-rotated-sw-tok" &&
+      rotatedMsg?.endpoint === "https://fcm.googleapis.com/fcm/send/rotated-ep",
+      `pushsubscriptionchange must re-register with previousTopics:[] and no stale fcmToken, then broadcast PUSH_SUBSCRIPTION_ROTATED (post=${JSON.stringify(subPost)}, msg=${JSON.stringify(rotatedMsg)})`
+    );
+  }
 
   // /api/push/config must NOT be intercepted by SW fetch handler
   const fetchHandler = swSandbox.listeners.get("fetch")?.[0];
@@ -6251,6 +6550,210 @@ export async function validateWebPush() {
         globalThis.fetch = prevGlobalFetch;
         resetFcmTokenCache();
       }
+    }
+
+    // 10. Client partial-502 appliedTopics recovery, extended buildExcusedWindows (>4 days),
+    //     buildPushSyncSignature excusedMuted diff, foreground push deferral, merge-safe saveFiredAlerts,
+    //     and cross-tab FIRED_ALERTS_KEY + timerFilters resync
+    {
+      const testVapid = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk";
+      const swPosted = [];
+      let liveEndpoint = "https://fcm.googleapis.com/fcm/send/ep-initial";
+      const mockReg = {
+        active: { postMessage: m => swPosted.push(m) },
+        pushManager: {
+          getSubscription: async () => ({
+            endpoint: liveEndpoint,
+            toJSON: () => ({ endpoint: liveEndpoint, keys: { ...TEST_PUSH_KEYS } })
+          }),
+          subscribe: async () => ({
+            endpoint: liveEndpoint,
+            toJSON: () => ({ endpoint: liveEndpoint, keys: { ...TEST_PUSH_KEYS } })
+          })
+        }
+      };
+
+      await withPushWorshipEnv({ reg: mockReg, fetch: async () => jsonResponse({}) }, async () => {
+        const storage = localStorage;
+        resetPushClientSessionCache();
+        state.coords = { lat: 33.3152, lng: 44.3661 };
+        state.location = { cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad" };
+        state.hijriOffset = 0;
+        state.excusedPauseActive = false;
+        state.worshipHistory = {};
+        state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 };
+
+        // 10a. buildPushSyncSignature changes when excusedMuted toggles
+        const sigNormal = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
+        const sigExcused = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, true);
+        assert(sigNormal !== sigExcused, "buildPushSyncSignature must differ when excusedMuted toggles");
+
+        // 10b. HTTP 502 with appliedTopics saves partial topics and clears sig/updatedAt so next pass retries missing diff
+        const subCalls = [];
+        let failOnce = true;
+        const partialFetch = async (url, opts) => {
+          if (String(url) === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: testVapid });
+          const body = JSON.parse(opts.body);
+          subCalls.push(body);
+          if (failOnce) {
+            failOnce = false;
+            return jsonResponse({
+              ok: false,
+              fcmToken: "tok-partial-502",
+              bucketId: baghdadBucketId,
+              appliedTopics: [`amli_${baghdadBucketId}_subh`],
+              error: "Partial failure"
+            }, 502);
+          }
+          return jsonResponse({
+            ok: true,
+            fcmToken: "tok-partial-502",
+            bucketId: baghdadBucketId,
+            topics: [`amli_${baghdadBucketId}_subh`, `amli_${baghdadBucketId}_dhuhr`, `amli_${baghdadBucketId}_maghrib`]
+          });
+        };
+        const r502 = await syncWebPushSubscription({ force: false, fetchImpl: partialFetch });
+        const after502 = getStoredWebPushState();
+        assert(
+          r502.ok === false &&
+          after502?.fcmToken === "tok-partial-502" &&
+          after502?.topics?.length === 1 &&
+          after502?.sig === "" &&
+          after502?.updatedAt === 0,
+          `HTTP 502 with appliedTopics must persist appliedTopics and clear sig/updatedAt (stored=${JSON.stringify(after502)})`
+        );
+        const rRetry = await syncWebPushSubscription({ force: false, fetchImpl: partialFetch });
+        assert(
+          rRetry.ok === true && subCalls.length === 2 &&
+          Array.isArray(subCalls[1].previousTopics) && subCalls[1].previousTopics.length === 1 &&
+          swPosted.some(m => m.type === "SYNC_PUSH_CONTEXT" && m.context?.fcmToken === "tok-partial-502"),
+          `Next sync pass after 502 must retry immediately with appliedTopics as previousTopics and mirror SYNC_PUSH_CONTEXT (calls=${subCalls.length})`
+        );
+
+        // 10c. Endpoint rotation within 7-day TTL bypasses cache and omits stale fcmToken
+        liveEndpoint = "https://fcm.googleapis.com/fcm/send/ep-rotated-within-ttl";
+        const rRot = await syncWebPushSubscription({ force: false, fetchImpl: partialFetch });
+        const afterRot = getStoredWebPushState();
+        assert(
+          rRot.ok === true && subCalls.length === 3 &&
+          subCalls[2].fcmToken === undefined &&
+          afterRot?.endpoint === liveEndpoint,
+          `Changed sub.endpoint within 7-day TTL must bypass cache, omit stale fcmToken, and persist new endpoint (req=${JSON.stringify(subCalls[2])}, stored=${JSON.stringify(afterRot)})`
+        );
+
+        // 10d. reconcileRotatedPushSubscription ignores stale updates and clears sig when foreground edits differ
+        const freshUpdatedAt = afterRot.updatedAt;
+        assert(
+          reconcileRotatedPushSubscription({ fcmToken: "old-sw-tok", updatedAt: freshUpdatedAt - 1000, topics: [] }) === false &&
+          getStoredWebPushState()?.fcmToken === afterRot.fcmToken,
+          "reconcileRotatedPushSubscription must ignore older SW rotation messages"
+        );
+        reconcileRotatedPushSubscription({
+          fcmToken: "newer-sw-tok",
+          bucketId: baghdadBucketId,
+          topics: [`amli_${baghdadBucketId}_subh`],
+          endpoint: "https://fcm.googleapis.com/fcm/send/ep-sw",
+          sig: "stale-foreground-sig",
+          updatedAt: freshUpdatedAt + 5000
+        });
+        const afterReconcile = getStoredWebPushState();
+        assert(
+          afterReconcile?.fcmToken === "newer-sw-tok" && afterReconcile?.sig === "",
+          `reconcileRotatedPushSubscription must clear sig when foreground state differs (got ${JSON.stringify(afterReconcile)})`
+        );
+
+        // 10e. buildExcusedWindows covers > 4 civil days when multi-day excused dates are recorded
+        const winRef = new Date("2026-12-25T09:00:00+03:00");
+        const multiHist = {};
+        for (let off = 0; off < 7; off++) {
+          const d = TzDate.shiftCalendarDate(winRef, off, "Asia/Baghdad");
+          const h = resolveHijriCivilDate(
+            TzDate.getCivilDate(d, "Asia/Baghdad").year,
+            TzDate.getCivilDate(d, "Asia/Baghdad").month,
+            TzDate.getCivilDate(d, "Asia/Baghdad").day
+          );
+          if (h) multiHist[TzDate.formatCivilDateKey(h.year, h.month, h.day)] = { excused: true, stations: {} };
+        }
+        state.worshipHistory = multiHist;
+        const extWindows = buildExcusedWindows(winRef, "Asia/Baghdad");
+        assert(
+          extWindows.length === 7 && extWindows.every(w => Array.isArray(w) && w[0] < w[1]),
+          `buildExcusedWindows must cover all 7 consecutive excused days beyond 4-day window (got ${extWindows.length})`
+        );
+        state.worshipHistory = {};
+
+        // 10f. Foreground push coordination defers push-covered station within 12s, fires after 12s, and fires immediately when unsubscribed
+        const fgShown = [];
+        const origNotif = globalThis.Notification;
+        const origWinNotif = globalThis.window?.Notification;
+        const origShowNotif = mockReg.showNotification;
+        const MockFgNotif = function(title, opts) { fgShown.push({ title, opts }); };
+        MockFgNotif.permission = "granted";
+        globalThis.Notification = MockFgNotif;
+        if (globalThis.window) globalThis.window.Notification = MockFgNotif;
+        mockReg.showNotification = async (title, opts) => { fgShown.push({ title, opts }); };
+        const flushAsync = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+        try {
+          safeSetStorageItem(PUSH_STATE_STORAGE_KEY, JSON.stringify({
+            fcmToken: "active-push-tok",
+            bucketId: baghdadBucketId,
+            topics: [`amli_${baghdadBucketId}_dhuhr`],
+            endpoint: liveEndpoint,
+            updatedAt: Date.now()
+          }));
+          state.firedToday = {};
+          safeRemoveStorageItem(FIRED_ALERTS_KEY);
+          const dhuhrTime = new Date("2026-12-25T12:00:00+03:00");
+          const dhuhrSt = { id: "dhuhr", name: "صلاة الظهر", time: dhuhrTime };
+
+          // 3 seconds after Dhuhr with active push -> deferred (0 shown, NOT marked fired)
+          checkStationNotifications(new Date(dhuhrTime.getTime() + 3000), [], [dhuhrSt], { isColdHydration: false });
+          await flushAsync();
+          assert(
+            fgShown.length === 0 && !state.firedToday["2026-12-25-dhuhr"],
+            `Active push-covered station must defer within 12s without pre-marking fired (shown=${fgShown.length})`
+          );
+
+          // 15 seconds after Dhuhr (push never arrived) -> fallback fires locally
+          checkStationNotifications(new Date(dhuhrTime.getTime() + 15000), [], [dhuhrSt], { isColdHydration: false });
+          await flushAsync();
+          assert(
+            fgShown.length === 1 && state.firedToday["2026-12-25-dhuhr"] === true,
+            `Push-covered station must fire locally after 12s defer window if push did not arrive (shown=${fgShown.length})`
+          );
+
+          // Unsubscribed (no push state) -> fires immediately at +3s
+          fgShown.length = 0;
+          state.firedToday = {};
+          safeRemoveStorageItem(FIRED_ALERTS_KEY);
+          safeRemoveStorageItem(PUSH_STATE_STORAGE_KEY);
+          checkStationNotifications(new Date(dhuhrTime.getTime() + 3000), [], [dhuhrSt], { isColdHydration: false });
+          await flushAsync();
+          assert(
+            fgShown.length === 1 && state.firedToday["2026-12-25-dhuhr"] === true,
+            `Unsubscribed client must fire foreground notification immediately at +3s (shown=${fgShown.length})`
+          );
+        } finally {
+          mockReg.showNotification = origShowNotif;
+          globalThis.Notification = origNotif;
+          if (globalThis.window) globalThis.window.Notification = origWinNotif;
+        }
+
+        // 10g. Merge-safe saveFiredAlerts preserves peer tab tags & rehydrateFiredAlertsFromStorage reloads same day
+        storage.map.set(FIRED_ALERTS_KEY, JSON.stringify({ "2026-12-25-subh": true }));
+        saveFiredAlerts({ "2026-12-25-dhuhr": true }, "2026-12-25");
+        const mergedStored = JSON.parse(storage.map.get(FIRED_ALERTS_KEY) || "{}");
+        assert(
+          mergedStored["2026-12-25-subh"] === true && mergedStored["2026-12-25-dhuhr"] === true,
+          `saveFiredAlerts must read-merge-write without overwriting peer tab tags (got ${JSON.stringify(mergedStored)})`
+        );
+        state.firedToday = {};
+        rehydrateFiredAlertsFromStorage(new Date("2026-12-25T12:00:00+03:00"));
+        assert(
+          state.firedToday["2026-12-25-subh"] === true && state.firedToday["2026-12-25-dhuhr"] === true,
+          "rehydrateFiredAlertsFromStorage must reload fired tags on the same civil day"
+        );
+      });
     }
   }
 

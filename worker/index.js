@@ -106,35 +106,74 @@ async function syncFcmTopicsResult({
   fcmToken,
   addTopics,
   removeTopics,
+  previousTopics = [],
   getAccessToken,
   fetchImpl
 }) {
   try {
     const accessToken = await getAccessToken();
-    await updateFcmTopicSubscriptions({
+    const outcome = await updateFcmTopicSubscriptions({
       fcmToken,
       addTopics,
       removeTopics,
       accessToken,
       fetchImpl
     });
-    return { ok: true, error: null, isInvalidToken: false, response: null };
+    const appliedSet = new Set(previousTopics);
+    for (const t of outcome.removedTopics) appliedSet.delete(t);
+    for (const t of outcome.addedTopics) appliedSet.add(t);
+    const appliedTopics = Array.from(appliedSet);
+    const hasFailures = outcome.failedAdds.length > 0 || outcome.failedRemoves.length > 0;
+    if (!hasFailures) {
+      return {
+        ok: true,
+        error: null,
+        isInvalidToken: false,
+        tokenInvalid: false,
+        appliedTopics,
+        failedAdds: [],
+        failedRemoves: []
+      };
+    }
+    const firstFailure = outcome.failedAdds[0] || outcome.failedRemoves[0];
+    return {
+      ok: false,
+      error: new Error(firstFailure?.error || "Partial FCM topic sync failure"),
+      isInvalidToken: Boolean(outcome.tokenInvalid),
+      tokenInvalid: Boolean(outcome.tokenInvalid),
+      appliedTopics,
+      failedAdds: outcome.failedAdds,
+      failedRemoves: outcome.failedRemoves
+    };
   } catch (err) {
     const isInvalidToken = Boolean(err?.isInvalidToken);
+    const errMsg = err?.message || "Unknown error";
     return {
       ok: false,
       error: err,
       isInvalidToken,
-      response: jsonResponse(
-        {
-          ok: false,
-          ...(isInvalidToken ? { tokenInvalid: true } : {}),
-          error: `FCM topic sync failed: ${err.message}`
-        },
-        isInvalidToken ? 410 : 502
-      )
+      tokenInvalid: isInvalidToken,
+      appliedTopics: [...previousTopics],
+      failedAdds: addTopics.map(topic => ({ topic, error: errMsg, isInvalidToken })),
+      failedRemoves: removeTopics.map(topic => ({ topic, error: errMsg, isInvalidToken }))
     };
   }
+}
+
+function buildTopicSyncErrorResponse(topicSync, { fcmToken, bucketId, status }) {
+  return jsonResponse(
+    {
+      ok: false,
+      ...(topicSync.tokenInvalid ? { tokenInvalid: true } : {}),
+      fcmToken,
+      bucketId,
+      appliedTopics: topicSync.appliedTopics,
+      failedAdds: topicSync.failedAdds,
+      failedRemoves: topicSync.failedRemoves,
+      error: `FCM topic sync failed: ${topicSync.error?.message || "Unknown error"}`
+    },
+    status
+  );
 }
 
 async function handlePushConfig(env) {
@@ -184,15 +223,17 @@ async function handlePushSubscribe(request, env, {
   let bucketId;
   let topics;
   let preAlertMinutes;
+  const excusedMuted = body?.excusedMuted === true;
   try {
     bucketId = await computeBucketId(bucketInput, cryptoImpl);
-    ({ topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs));
+    ({ topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs, { excusedMuted }));
   } catch (err) {
     return jsonResponse({ ok: false, error: `Bucket resolution failed: ${err?.message || "Unknown error"}` }, 500);
   }
 
+  const forceReregister = body?.forceReregister === true;
   const incomingFcmToken = typeof body?.fcmToken === "string" && body.fcmToken.trim() ? body.fcmToken.trim() : "";
-  let fcmToken = incomingFcmToken;
+  let fcmToken = forceReregister ? "" : incomingFcmToken;
   if (!fcmToken && !body?.subscription?.endpoint) {
     return jsonResponse({ ok: false, error: "Missing PushSubscription or fcmToken" }, 400);
   }
@@ -202,7 +243,7 @@ async function handlePushSubscribe(request, env, {
     : [];
   const nextTopicSet = new Set(topics);
   const prevTopicSet = new Set(prevTopics);
-  const isFreshToken = !incomingFcmToken;
+  const isFreshToken = !fcmToken;
   const forceTopicSync = body?.forceTopicSync === true;
   const addTopics = (isFreshToken || forceTopicSync)
     ? [...topics]
@@ -251,13 +292,16 @@ async function handlePushSubscribe(request, env, {
         fcmToken,
         addTopics,
         removeTopics,
+        previousTopics: [],
         getAccessToken: () => {
           if (!tokenRes.ok) throw tokenRes.error;
           return tokenRes.value;
         },
         fetchImpl
       });
-      if (!topicSync.ok) return topicSync.response;
+      if (!topicSync.ok) {
+        return buildTopicSyncErrorResponse(topicSync, { fcmToken, bucketId, status: 502 });
+      }
     }
     existingRes = bucketRes;
   } else {
@@ -268,10 +312,11 @@ async function handlePushSubscribe(request, env, {
             fcmToken,
             addTopics,
             removeTopics,
+            previousTopics: prevTopics,
             getAccessToken: () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl }),
             fetchImpl
           })
-        : Promise.resolve({ ok: true, error: null, isInvalidToken: false, response: null }),
+        : Promise.resolve({ ok: true, error: null, isInvalidToken: false, tokenInvalid: false, appliedTopics: prevTopics, failedAdds: [], failedRemoves: [] }),
       existingBucketPromise
     ]);
 
@@ -297,13 +342,20 @@ async function handlePushSubscribe(request, env, {
             fcmToken,
             addTopics: [...topics],
             removeTopics: [],
+            previousTopics: [],
             getAccessToken: () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl }),
             fetchImpl
           });
-          if (!retrySync.ok) return retrySync.response;
+          if (!retrySync.ok) {
+            return buildTopicSyncErrorResponse(retrySync, { fcmToken, bucketId, status: 502 });
+          }
         }
       } else {
-        return topicSync.response;
+        return buildTopicSyncErrorResponse(topicSync, {
+          fcmToken,
+          bucketId,
+          status: topicSync.isInvalidToken ? 410 : 502
+        });
       }
     }
     existingRes = bucketRes;

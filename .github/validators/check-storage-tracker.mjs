@@ -27,7 +27,7 @@ function createEmptyQadaLedger(overrides = {}) {
   };
 }
 import TzDate, {
-  coreHooks, state, lazyHooks, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/state.js";
+  coreHooks, state, lazyHooks, FIRED_ALERTS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY } from "../../assets/js/ui-helpers.js";
 import { createCachedIdbOpener } from "../../assets/js/catalog-sync.js";
 import { TASBIH_STATE_KEY, readTasbihStateFromStorage, markTasbihDirtyFields, scheduleTasbihStateSave, setTasbihHaptic, loadTasbihState, getTasbihStageInfo } from "../../assets/js/tasbih-state.js";
@@ -2554,6 +2554,39 @@ async function runCrossTabSyncChecks(assert) {
     assert(docEl.getAttribute("data-theme") === "dark", "Expected visibility sync to apply dark theme");
     assert(state.qadaLedger.counts.subh === 3, "Expected visibility sync to rehydrate qadaLedger");
     assert(ls.getWriteCount() === 0, "Visibility catch-up sync must not write back");
+
+    // 5b. Cross-tab FIRED_ALERTS_KEY rehydration and TIMER_FILTERS_STORAGE_KEY alert-resync trigger
+    {
+      const origScheduleAlert = coreHooks.scheduleNextStationAlert;
+      let alertResyncCalls = 0;
+      coreHooks.scheduleNextStationAlert = () => { alertResyncCalls += 1; };
+      try {
+        const civilNow = TzDate.getCivilDate(new Date(), getActiveTimeZone());
+        const todayCivilKey = TzDate.formatCivilDateKey(civilNow.year, civilNow.month, civilNow.day);
+        const peerTag = `${todayCivilKey}-dhuhr`;
+        state.firedToday = {};
+        ls.resetCounters();
+        ls.map.set(FIRED_ALERTS_KEY, JSON.stringify({ [peerTag]: true }));
+        emitStorage(FIRED_ALERTS_KEY);
+        frames.flush();
+        assert(
+          state.firedToday[peerTag] === true,
+          `Cross-tab FIRED_ALERTS_KEY storage event must rehydrate state.firedToday (got ${JSON.stringify(state.firedToday)})`
+        );
+        assert(ls.getWriteCount() === 0, `Cross-tab firedAlerts sync must not write back (writes=${ls.getWriteCount()})`);
+
+        // timerFilters cross-tab change must trigger alert resync (scheduleNextStationAlert + background sync)
+        ls.map.set(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nightPrayer: false, nawafil: false, taqibat: true, adhkar: true }));
+        emitStorage(TIMER_FILTERS_STORAGE_KEY);
+        frames.flush();
+        assert(
+          alertResyncCalls >= 1,
+          `Cross-tab TIMER_FILTERS_STORAGE_KEY change must trigger alert resync (calls=${alertResyncCalls})`
+        );
+      } finally {
+        coreHooks.scheduleNextStationAlert = origScheduleAlert;
+      }
+    }
 
     // 6. Read-modify-write concurrent prayer completions (Tab A marks Fajr; stale Tab B marks Dhuhr; Tab B unchecks Fajr)
     ls.clear();
