@@ -74,6 +74,7 @@ import {
   computeBucketId,
   computeIncrementalStartDayOffset,
   dispatchDueSchedules,
+  ensureD1Schema,
   formatLocalTimeArabic,
   getFcmAccessToken,
   hasUpcomingHijriOccasionInHorizon,
@@ -3239,7 +3240,27 @@ export async function validateAlerts() {
  * Minimal in-memory Cloudflare D1 mock supporting `prepare().bind().all()/first()/run()`
  * and `batch()` for `push_buckets` and `push_schedules`.
  */
-function createMockD1() {
+function createMockD1(options = {}) {
+  const {
+    legacySchema = false,
+    bucketColumns: customBucketColumns = null,
+    scheduleColumns: customScheduleColumns = null,
+    failAlterWithDuplicate = false
+  } = options;
+  const DEFAULT_BUCKET_COLUMNS = [
+    "bucket_id", "lat", "lng", "timezone", "city_label", "calc_settings_json",
+    "pre_offsets_json", "subscriber_count", "schedule_through_utc",
+    "created_at_utc", "updated_at_utc", "last_active_utc",
+    ...(legacySchema ? [] : ["hijri_offset"])
+  ];
+  const DEFAULT_SCHEDULE_COLUMNS = [
+    "id", "bucket_id", "topic", "station_id", "station_name", "is_pre_alert",
+    "pre_alert_minutes", "formatted_time", "tag", "fire_at_utc", "status",
+    "claimed_at_utc", "sent_at_utc", "error_message",
+    ...(legacySchema ? [] : ["fasting_type"])
+  ];
+  const bucketColumns = new Set(customBucketColumns || DEFAULT_BUCKET_COLUMNS);
+  const scheduleColumns = new Set(customScheduleColumns || DEFAULT_SCHEDULE_COLUMNS);
   const buckets = new Map();
   let nextScheduleId = 1;
   const schedules = new Map();
@@ -3249,8 +3270,17 @@ function createMockD1() {
     maxParamsPerStmt: 0,
     lastBatchSize: 0,
     batchSizes: [],
-    batchSqls: []
+    batchSqls: [],
+    schemaBatchCalls: 0,
+    schemaDirectCalls: 0,
+    schemaSqls: [],
+    alterSqls: []
   };
+
+  function isSchemaSql(sql) {
+    const q = String(sql || "").replace(/\s+/g, " ").trim();
+    return /^(?:CREATE TABLE|CREATE INDEX|PRAGMA table_info|ALTER TABLE)\b/i.test(q);
+  }
 
   function execStatement(sql, params) {
     if (params.length > 100) {
@@ -3261,7 +3291,37 @@ function createMockD1() {
     }
     const q = sql.replace(/\s+/g, " ").trim();
 
+    if (/^CREATE (?:TABLE|INDEX) IF NOT EXISTS\b/i.test(q)) {
+      return { results: [], meta: { changes: 0 } };
+    }
+
+    const pragmaMatch = /^PRAGMA table_info\((push_buckets|push_schedules)\)$/i.exec(q);
+    if (pragmaMatch) {
+      const cols = pragmaMatch[1].toLowerCase() === "push_buckets" ? bucketColumns : scheduleColumns;
+      return {
+        results: Array.from(cols).map((name, cid) => ({ cid, name })),
+        meta: { changes: 0 }
+      };
+    }
+
+    const alterMatch = /^ALTER TABLE (push_buckets|push_schedules) ADD COLUMN ([a-z_][a-z0-9_]*)\b/i.exec(q);
+    if (alterMatch) {
+      stats.alterSqls.push(q);
+      const tableName = alterMatch[1].toLowerCase();
+      const colName = alterMatch[2].toLowerCase();
+      const cols = tableName === "push_buckets" ? bucketColumns : scheduleColumns;
+      if (failAlterWithDuplicate || cols.has(colName)) {
+        cols.add(colName);
+        throw new Error(`D1_ERROR: duplicate column name: ${colName}: SQLITE_ERROR`);
+      }
+      cols.add(colName);
+      return { results: [], meta: { changes: 0 } };
+    }
+
     if (q.startsWith("INSERT INTO push_schedules") || q.startsWith("INSERT OR IGNORE INTO push_schedules")) {
+      if (q.includes("fasting_type") && !scheduleColumns.has("fasting_type")) {
+        throw new Error("D1_ERROR: table push_schedules has no column named fasting_type: SQLITE_ERROR");
+      }
       const isUpsert = q.includes("ON CONFLICT(topic, tag) DO UPDATE");
       const stride = q.includes("fasting_type") ? 10 : 9;
       if (params.length % stride !== 0) {
@@ -3333,6 +3393,9 @@ function createMockD1() {
     }
 
     if (q.startsWith("UPDATE push_schedules SET status = 'sending', claimed_at_utc = ? WHERE id IN")) {
+      if (q.includes("fasting_type") && !scheduleColumns.has("fasting_type")) {
+        throw new Error("D1_ERROR: no such column: fasting_type: SQLITE_ERROR");
+      }
       const [claimedAt, windowStartSec, windowEndSec, limit] = params;
       const OBLIGATORY_SET = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
       const NAFILAH_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"]);
@@ -3404,6 +3467,9 @@ function createMockD1() {
     }
 
     if (q.startsWith("SELECT bucket_id, lat, lng, timezone, calc_settings_json")) {
+      if (q.includes("hijri_offset") && !bucketColumns.has("hijri_offset")) {
+        throw new Error("D1_ERROR: no such column: hijri_offset: SQLITE_ERROR");
+      }
       const [thresholdIso, rawLimit] = params;
       const limit = rawLimit !== undefined ? Number(rawLimit) : 200;
       let matched = Array.from(buckets.values())
@@ -3457,6 +3523,9 @@ function createMockD1() {
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
+      if (q.includes("hijri_offset") && !bucketColumns.has("hijri_offset")) {
+        throw new Error("D1_ERROR: table push_buckets has no column named hijri_offset: SQLITE_ERROR");
+      }
       const hasUpsert = q.includes("ON CONFLICT(bucket_id) DO UPDATE");
       const hasHijriOffset = q.includes("hijri_offset");
       const hasAtomicOffsets = q.includes("json_each(push_buckets.pre_offsets_json)");
@@ -3547,28 +3616,40 @@ function createMockD1() {
   return {
     buckets,
     schedules,
+    bucketColumns,
+    scheduleColumns,
     stats,
     prepare(sql) {
       let bound = [];
+      const normalizedSql = sql.replace(/\s+/g, " ").trim();
+      const schemaStmt = isSchemaSql(normalizedSql);
+      const recordDirect = () => {
+        if (schemaStmt) {
+          stats.schemaDirectCalls++;
+          stats.schemaSqls.push(normalizedSql);
+        } else {
+          stats.directCalls++;
+        }
+      };
       const stmt = {
         bind(...args) {
           bound = args;
           return stmt;
         },
         async all() {
-          stats.directCalls++;
+          recordDirect();
           return execStatement(sql, bound);
         },
         async first() {
-          stats.directCalls++;
+          recordDirect();
           const res = execStatement(sql, bound);
           return res.results[0] || null;
         },
         async run() {
-          stats.directCalls++;
+          recordDirect();
           return execStatement(sql, bound);
         },
-        _sql: sql.replace(/\s+/g, " ").trim(),
+        _sql: normalizedSql,
         _execInBatch() {
           return execStatement(sql, bound);
         }
@@ -3576,10 +3657,16 @@ function createMockD1() {
       return stmt;
     },
     async batch(stmts) {
-      stats.batchCalls++;
-      stats.lastBatchSize = stmts.length;
-      stats.batchSizes.push(stmts.length);
-      stats.batchSqls.push(stmts.map(s => s._sql));
+      const isPureSchemaBatch = stmts.length > 0 && stmts.every(s => isSchemaSql(s._sql));
+      if (isPureSchemaBatch) {
+        stats.schemaBatchCalls++;
+        stats.schemaSqls.push(stmts.map(s => s._sql));
+      } else {
+        stats.batchCalls++;
+        stats.lastBatchSize = stmts.length;
+        stats.batchSizes.push(stmts.length);
+        stats.batchSqls.push(stmts.map(s => s._sql));
+      }
       const out = [];
       for (const s of stmts) out.push(s._execInBatch());
       return out;
@@ -7004,6 +7091,127 @@ export async function validateWebPush() {
         );
       });
     }
+  }
+
+  // 11. Idempotent D1 schema auto-migration (legacy upgrade, already-migrated skip, isolate race, WeakMap cache & retry)
+  {
+    assert(typeof ensureD1Schema === "function", "worker/scheduler.js must export ensureD1Schema");
+
+    // 11a. Legacy D1 schema missing hijri_offset & fasting_type auto-migrates cleanly end-to-end
+    const legacyDb = createMockD1({ legacySchema: true });
+    assert(
+      !legacyDb.bucketColumns.has("hijri_offset") && !legacyDb.scheduleColumns.has("fasting_type"),
+      "Legacy mock D1 must start without hijri_offset and fasting_type columns"
+    );
+    const legacyEnv = { ...workerdEnv, DB: legacyDb };
+    await withMockFetch(
+      createMockFcmFetch({
+        accessToken: "ya29.legacy-mig",
+        fisAuthToken: "fis-legacy-mig",
+        fcmToken: "fcm-token-legacy-mig"
+      }),
+      async () => {
+        resetFcmTokenCache();
+        const subRes = await postSubscribe({
+          coords: { lat: 32.0, lng: 44.3 },
+          calcSettings: undefined,
+          hijriOffset: 1,
+          subscription: {
+            endpoint: "https://fcm.googleapis.com/fcm/send/legacy-mig",
+            keys: { ...TEST_PUSH_KEYS }
+          }
+        }, legacyEnv);
+        const subJson = await subRes.json();
+        assert(
+          subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 2 && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1,
+          `Legacy D1 schema must auto-migrate hijri_offset & fasting_type on subscribe (status=${subRes.status}, body=${JSON.stringify(subJson)}, alters=${JSON.stringify(legacyDb.stats.alterSqls)})`
+        );
+
+        const schemaBatchesAfterSub = legacyDb.stats.schemaBatchCalls;
+        const schemaDirectAfterSub = legacyDb.stats.schemaDirectCalls;
+
+        // Subsequent unsubscribe, dispatch, and replenish on the same db instance must reuse WeakMap cache (0 extra schema queries)
+        const unsubRes = await workerHandler.fetch(
+          makePushRequest("/api/push/unsubscribe", {
+            fcmToken: subJson.fcmToken,
+            topics: subJson.topics,
+            bucketId: subJson.bucketId
+          }),
+          legacyEnv
+        );
+        const unsubJson = await unsubRes.json();
+        assert(unsubRes.status === 200 && unsubJson.ok === true, `Unsubscribe on auto-migrated DB must succeed (status=${unsubRes.status})`);
+
+        const dispRes = await dispatchDueSchedules(legacyEnv, {
+          scheduledTimeMs: baseMinSec * 1000,
+          nowFn: () => baseMinSec * 1000,
+          sleepFn: async () => {}
+        });
+        assert(dispRes.configured === true, "dispatchDueSchedules must succeed on auto-migrated DB");
+
+        const repRes = await replenishAndCleanupSchedules(legacyEnv, { now: new Date("2026-12-25T02:15:00Z") });
+        assert(repRes.configured === true, "replenishAndCleanupSchedules must succeed on auto-migrated DB");
+
+        assert(
+          legacyDb.stats.schemaBatchCalls === schemaBatchesAfterSub && legacyDb.stats.schemaDirectCalls === schemaDirectAfterSub,
+          `Warm calls on same db instance must hit WeakMap cache with 0 extra schema queries (batches=${legacyDb.stats.schemaBatchCalls}/${schemaBatchesAfterSub}, direct=${legacyDb.stats.schemaDirectCalls}/${schemaDirectAfterSub})`
+        );
+      }
+    );
+
+    // 11b. Already-migrated schema skips ALTER TABLE statements
+    const migratedDb = createMockD1();
+    await ensureD1Schema(migratedDb);
+    assert(
+      migratedDb.stats.schemaBatchCalls === 1 && migratedDb.stats.alterSqls.length === 0 && migratedDb.stats.schemaDirectCalls === 0,
+      `Already-migrated schema must run 1 batch and skip ALTER TABLE (batches=${migratedDb.stats.schemaBatchCalls}, alters=${migratedDb.stats.alterSqls.length}, direct=${migratedDb.stats.schemaDirectCalls})`
+    );
+
+    // 11c. Racing isolates (duplicate column name error on ALTER TABLE) succeed idempotently
+    const raceDb = createMockD1({ legacySchema: true, failAlterWithDuplicate: true });
+    await ensureD1Schema(raceDb);
+    assert(
+      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.alterSqls.length === 2 && raceDb.bucketColumns.has("hijri_offset") && raceDb.scheduleColumns.has("fasting_type"),
+      `Racing isolates hitting duplicate column name must succeed idempotently (batches=${raceDb.stats.schemaBatchCalls}, alters=${raceDb.stats.alterSqls.length})`
+    );
+    await ensureD1Schema(raceDb);
+    assert(
+      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.schemaDirectCalls === 2,
+      "Post-race cached db instance must execute 0 extra schema queries"
+    );
+
+    // 11d. Concurrent and repeated calls share WeakMap cache; transient failure clears cache for retry
+    const cacheDb = createMockD1();
+    await Promise.all([ensureD1Schema(cacheDb), ensureD1Schema(cacheDb), ensureD1Schema(cacheDb)]);
+    await ensureD1Schema(cacheDb);
+    assert(
+      cacheDb.stats.schemaBatchCalls === 1 && cacheDb.stats.schemaDirectCalls === 0,
+      `Concurrent and repeated ensureD1Schema calls must execute exactly 1 schema batch (batches=${cacheDb.stats.schemaBatchCalls}, direct=${cacheDb.stats.schemaDirectCalls})`
+    );
+
+    const flakyDb = createMockD1();
+    const realFlakyBatch = flakyDb.batch.bind(flakyDb);
+    let failFirstBatch = true;
+    flakyDb.batch = async stmts => {
+      if (failFirstBatch) {
+        failFirstBatch = false;
+        throw new Error("D1_ERROR: transient timeout");
+      }
+      return realFlakyBatch(stmts);
+    };
+    let flakyThrew = false;
+    try {
+      await ensureD1Schema(flakyDb);
+    } catch (err) {
+      flakyThrew = String(err?.message || "").includes("transient timeout");
+    }
+    assert(flakyThrew, "Transient D1 error in ensureD1Schema must reject");
+    await ensureD1Schema(flakyDb);
+    await ensureD1Schema(flakyDb);
+    assert(
+      flakyDb.stats.schemaBatchCalls === 1,
+      `After transient error, ensureD1Schema must clear cache, retry once, and cache success (batches=${flakyDb.stats.schemaBatchCalls})`
+    );
   }
 
   return {

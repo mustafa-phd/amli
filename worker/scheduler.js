@@ -185,6 +185,147 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // `TypeError: Illegal invocation` in Cloudflare Workers (workerd).
 const defaultFetch = (...args) => globalThis.fetch(...args);
 
+const ensuredD1Schemas = new WeakMap();
+
+const D1_SCHEMA_INIT_SQL = Object.freeze([
+  `CREATE TABLE IF NOT EXISTS push_buckets (
+    bucket_id TEXT PRIMARY KEY,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    timezone TEXT NOT NULL,
+    city_label TEXT NOT NULL DEFAULT '',
+    calc_settings_json TEXT NOT NULL,
+    pre_offsets_json TEXT NOT NULL DEFAULT '[]',
+    subscriber_count INTEGER NOT NULL DEFAULT 1,
+    schedule_through_utc TEXT,
+    created_at_utc INTEGER NOT NULL,
+    updated_at_utc INTEGER NOT NULL,
+    last_active_utc INTEGER NOT NULL,
+    hijri_offset INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS push_schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bucket_id TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    station_id TEXT NOT NULL,
+    station_name TEXT NOT NULL,
+    is_pre_alert INTEGER NOT NULL DEFAULT 0,
+    pre_alert_minutes INTEGER NOT NULL DEFAULT 0,
+    formatted_time TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    fire_at_utc INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    claimed_at_utc INTEGER,
+    sent_at_utc INTEGER,
+    error_message TEXT,
+    fasting_type TEXT NOT NULL DEFAULT '',
+    UNIQUE(topic, tag),
+    FOREIGN KEY (bucket_id) REFERENCES push_buckets(bucket_id) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_push_schedules_due ON push_schedules (status, fire_at_utc)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_schedules_fire_at ON push_schedules (fire_at_utc)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_schedules_bucket ON push_schedules (bucket_id, fire_at_utc)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_buckets_inactive ON push_buckets (last_active_utc) WHERE subscriber_count <= 0`,
+  `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_due ON push_buckets (COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`,
+  `PRAGMA table_info(push_buckets)`,
+  `PRAGMA table_info(push_schedules)`
+]);
+
+const D1_REQUIRED_COLUMNS = Object.freeze({
+  push_buckets: Object.freeze([
+    {
+      name: "hijri_offset",
+      alterSql: "ALTER TABLE push_buckets ADD COLUMN hijri_offset INTEGER NOT NULL DEFAULT 0"
+    }
+  ]),
+  push_schedules: Object.freeze([
+    {
+      name: "fasting_type",
+      alterSql: "ALTER TABLE push_schedules ADD COLUMN fasting_type TEXT NOT NULL DEFAULT ''"
+    }
+  ])
+});
+
+function extractPragmaColumnNames(result) {
+  const rows = Array.isArray(result?.results) ? result.results : (Array.isArray(result) ? result : []);
+  const names = new Set();
+  for (let i = 0; i < rows.length; i++) {
+    const colName = rows[i]?.name;
+    if (typeof colName === "string" && colName) {
+      names.add(colName.toLowerCase());
+    }
+  }
+  return names;
+}
+
+function isDuplicateColumnError(err) {
+  return /duplicate column name/i.test(String(err?.message || err || ""));
+}
+
+async function runD1SchemaMigration(db) {
+  const initStmts = D1_SCHEMA_INIT_SQL.map(sql => db.prepare(sql));
+  let initResults;
+  if (typeof db.batch === "function") {
+    initResults = await db.batch(initStmts);
+  } else {
+    initResults = [];
+    for (let i = 0; i < initStmts.length; i++) {
+      const stmt = initStmts[i];
+      initResults.push(typeof stmt.all === "function" ? await stmt.all() : await stmt.run());
+    }
+  }
+
+  const bucketCols = extractPragmaColumnNames(initResults?.[initStmts.length - 2]);
+  const scheduleCols = extractPragmaColumnNames(initResults?.[initStmts.length - 1]);
+  const alterSqls = [];
+
+  if (bucketCols.size > 0) {
+    for (const col of D1_REQUIRED_COLUMNS.push_buckets) {
+      if (!bucketCols.has(col.name)) alterSqls.push(col.alterSql);
+    }
+  }
+  if (scheduleCols.size > 0) {
+    for (const col of D1_REQUIRED_COLUMNS.push_schedules) {
+      if (!scheduleCols.has(col.name)) alterSqls.push(col.alterSql);
+    }
+  }
+
+  for (let i = 0; i < alterSqls.length; i++) {
+    try {
+      await db.prepare(alterSqls[i]).run();
+    } catch (err) {
+      if (!isDuplicateColumnError(err)) throw err;
+    }
+  }
+}
+
+/**
+ * Ensures the D1 database has all required tables, columns, and indexes across
+ * migrations 0001..0003. Cached per `db` instance in a module-level `WeakMap`
+ * so warm requests short-circuit at 0ms; transient errors clear the entry to retry.
+ */
+function ensureD1Schema(db) {
+  if (!db || (typeof db !== "object" && typeof db !== "function") || typeof db.prepare !== "function") {
+    return Promise.resolve();
+  }
+  const cached = ensuredD1Schemas.get(db);
+  if (cached) return cached;
+
+  const runPromise = (async () => {
+    try {
+      await runD1SchemaMigration(db);
+    } catch (err) {
+      if (ensuredD1Schemas.get(db) === runPromise) {
+        ensuredD1Schemas.delete(db);
+      }
+      throw err;
+    }
+  })();
+
+  ensuredD1Schemas.set(db, runPromise);
+  return runPromise;
+}
+
 let cachedAccessToken = null;
 let cachedTokenExpiresAtMs = 0;
 let cachedServiceAccountEmail = "";
@@ -1321,6 +1462,8 @@ async function dispatchDueSchedules(env, {
     return { configured: false, queried: 0, sent: 0, failed: 0, retried: 0, expired: 0, waitsMs: [] };
   }
 
+  await ensureD1Schema(db);
+
   const minuteStartSec = Math.floor(scheduledTimeMs / 60_000) * 60;
   const windowStartSec = minuteStartSec - MAX_STALE_SEC;
   const windowEndSec = minuteStartSec + MINUTE_WINDOW_SEC;
@@ -1547,6 +1690,8 @@ async function replenishAndCleanupSchedules(env, {
     };
   }
 
+  await ensureD1Schema(db);
+
   const nowSec = Math.floor(now.getTime() / 1000);
   const cleanupCutoffSec = nowSec - CLEANUP_RETENTION_SEC;
   const inactiveBucketCutoffSec = nowSec - INACTIVE_BUCKET_RETENTION_SEC;
@@ -1688,6 +1833,7 @@ export {
   precomputeBucketSchedules,
   buildPushNotificationPayload,
   buildBucketScheduleStatements,
+  ensureD1Schema,
   executeD1Batches,
   persistBucketSchedules,
   claimDueSchedules,
