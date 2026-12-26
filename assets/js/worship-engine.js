@@ -14,6 +14,8 @@ import TzDate, {
   OBLIGATORY_PRAYER_IDS,
   getFastingDayRuling,
   getFastingDayInfo,
+  computeShuruqStart,
+  computeNafilahStartTimes,
   normalizeUiDigits
 } from "./state.js";
 import AstroEngine, {
@@ -50,15 +52,6 @@ function hasValidMidnight(sunnahObj) {
 
 function hasValidNightPrayer(sunnahObj) {
   return Boolean(sunnahObj && isValidDateObj(sunnahObj.nightPrayer));
-}
-
-function computeShuruqStart(dayPt) {
-  if (!dayPt || !isValidDateObj(dayPt.sunrise)) return null;
-  const raw = addMins(dayPt.sunrise, 15);
-  if (isValidDateObj(dayPt.dhuhr)) {
-    return new Date(Math.min(raw.getTime(), dayPt.dhuhr.getTime()));
-  }
-  return raw;
 }
 
 function firstValidDate(...candidates) {
@@ -166,12 +159,6 @@ function resolveScheduleTimeContext({
   };
 }
 
-function spanOffset(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
-  return spanMs > minSpanMins * 60000
-    ? addMins(startDate, offsetMins)
-    : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
-}
-
 function clampWindow(start, end) {
   return isValidDateObj(start) && isValidDateObj(end) && start.getTime() > end.getTime()
     ? { start: end, end }
@@ -244,13 +231,21 @@ function buildCoreWorshipStations({
   const asrStart = asrStartArg || (ctx && ctx.asrStart) || (showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr);
   const ishaStart = ishaStartArg || (ctx && ctx.ishaStart) || (showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib);
   const endOfNight = endOfNightArg || (ctx && ctx.endOfNight) || effectiveEveningSunnah.middleOfTheNight;
-  const nafilaAsrStart = showAsrFadila
-    ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
-    : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
-  const fajrMs = effectiveDayPt.fajr.getTime();
-  const sunriseMs = effectiveDayPt.sunrise.getTime();
-  const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
-  const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
+  const {
+    nafila_fajr: nafilaFajrStart,
+    nafila_asr: nafilaAsrStart,
+    nafila_maghrib: nafilaMaghribStart,
+    ghufayla: ghufaylaStart,
+    watira: watiraStart
+  } = computeNafilahStartTimes({
+    dayPt: effectiveDayPt,
+    eveningPt: effectiveEveningPt,
+    eveningSunnah: effectiveEveningSunnah,
+    showAsrFadila,
+    showIshaOpt,
+    ishaStart,
+    endOfNight
+  });
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
   const morningDeedsStart = effectiveDayPt.fajr;
@@ -261,16 +256,6 @@ function buildCoreWorshipStations({
   const morningDeedsEnd = (isValidDateObj(morningDeedsStart) && isValidDateObj(morningDeedsEndCapped) && morningDeedsEndCapped.getTime() < morningDeedsStart.getTime())
     ? morningDeedsStart
     : morningDeedsEndCapped;
-
-  const maghribMs = effectiveEveningPt.maghrib.getTime();
-  const ishaMs = effectiveEveningPt.isha.getTime();
-  const maghribToIshaMs = Math.max(0, ishaMs - maghribMs);
-  const nafilaMaghribStart = spanOffset(effectiveEveningPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 12, 0.4);
-  const ghufaylaStart = spanOffset(effectiveEveningPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 20, 0.6);
-  const ishaStartMs = ishaStart.getTime();
-  const endOfNightMs = endOfNight.getTime();
-  const ishaToEndOfNightMs = Math.max(0, endOfNightMs - ishaStartMs);
-  const watiraStart = spanOffset(ishaStart, ishaStartMs, endOfNightMs, ishaToEndOfNightMs, 14, 14, 0.35);
   const isPreFajr = typeof isPreFajrArg === "boolean"
     ? isPreFajrArg
     : (ctx && typeof ctx.isPreFajr === "boolean"

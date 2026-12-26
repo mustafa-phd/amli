@@ -174,7 +174,8 @@ async function handlePushSubscribe(request, env, {
       coords: body?.coords,
       timezone: body?.timezone,
       calcSettings: body?.calcSettings,
-      cityLabel: body?.cityLabel
+      cityLabel: body?.cityLabel,
+      hijriOffset: body?.hijriOffset
     });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message || "Invalid location payload" }, 400);
@@ -338,32 +339,40 @@ async function handlePushSubscribe(request, env, {
     const missingHijriOccasions = Boolean(
       existing &&
       (Number(existing.scheduled_hijri_count) || 0) === 0 &&
-      coveredHorizonDays > 1 &&
-      hasUpcomingHijriOccasionInHorizon(now, bucketInput.timezone, coveredHorizonDays)
+      coveredHorizonDays > 0 &&
+      hasUpcomingHijriOccasionInHorizon(now, bucketInput.timezone, coveredHorizonDays, bucketInput.hijriOffset)
     );
     const missingStations = missingDailyStations || missingDeedSlots || missingHijriOccasions;
     const subscribeThresholdIso = new Date(now.getTime() + SUBSCRIBE_MIN_HORIZON_DAYS * 86_400_000).toISOString().slice(0, 10);
     const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
 
     const stmts = [];
-    if (prevBucketId && prevBucketId !== bucketId) {
-      stmts.push(buildDecrementBucketSubscribersStatement(db, prevBucketId, nowSec));
-    }
-
     const increment = prevBucketId === bucketId ? 0 : 1;
     stmts.push(
       db.prepare(`
         INSERT INTO push_buckets (
           bucket_id, lat, lng, timezone, city_label, calc_settings_json,
           pre_offsets_json, subscriber_count, schedule_through_utc,
-          created_at_utc, updated_at_utc, last_active_utc
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?)
+          created_at_utc, updated_at_utc, last_active_utc, hijri_offset
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?)
         ON CONFLICT(bucket_id) DO UPDATE SET
           city_label = CASE WHEN excluded.city_label != '' THEN excluded.city_label ELSE push_buckets.city_label END,
-          pre_offsets_json = excluded.pre_offsets_json,
-          subscriber_count = push_buckets.subscriber_count + ?,
+          pre_offsets_json = COALESCE(
+            (
+              SELECT json_group_array(v)
+              FROM (
+                SELECT CAST(value AS INTEGER) AS v FROM json_each(push_buckets.pre_offsets_json)
+                UNION
+                SELECT CAST(value AS INTEGER) AS v FROM json_each(excluded.pre_offsets_json)
+                ORDER BY v ASC
+              )
+            ),
+            excluded.pre_offsets_json
+          ),
+          subscriber_count = MAX(1, push_buckets.subscriber_count + ?),
           updated_at_utc = excluded.updated_at_utc,
-          last_active_utc = excluded.last_active_utc
+          last_active_utc = excluded.last_active_utc,
+          hijri_offset = excluded.hijri_offset
       `).bind(
         bucketId,
         bucketInput.lat,
@@ -375,6 +384,7 @@ async function handlePushSubscribe(request, env, {
         nowSec,
         nowSec,
         nowSec,
+        bucketInput.hijriOffset,
         increment
       )
     );
@@ -393,6 +403,7 @@ async function handlePushSubscribe(request, env, {
             lng: bucketInput.lng,
             timezone: bucketInput.timezone,
             calcSettings: bucketInput.calcSettings,
+            hijriOffset: bucketInput.hijriOffset,
             preOffsets: mergedOffsets,
             startDate: now,
             startDayOffset,
@@ -427,6 +438,7 @@ async function handlePushSubscribe(request, env, {
           lng: bucketInput.lng,
           timezone: bucketInput.timezone,
           calcSettings: bucketInput.calcSettings,
+          hijriOffset: bucketInput.hijriOffset,
           preOffsets: mergedOffsets,
           startDate: now,
           startDayOffset: deferredTailStartOffset,
@@ -503,7 +515,7 @@ const workerHandler = {
       }
       if (url.pathname === "/api/push/subscribe") {
         if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-        return await handlePushSubscribe(request, env, { ctx });
+        return await handlePushSubscribe(request, env, { ctx, ...(ctx?.now ? { now: ctx.now } : {}) });
       }
       if (url.pathname === "/api/push/unsubscribe") {
         if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
@@ -542,5 +554,4 @@ const workerHandler = {
   }
 };
 
-export { handlePushSubscribe };
 export default workerHandler;
