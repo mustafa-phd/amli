@@ -1115,6 +1115,12 @@ const WITH_MOCK_ENV_PRESETS = Object.freeze({
   }),
   worship: Object.freeze({
     stateKeys: Object.freeze(["hijri", "hijriOffset", "stations", "coords", "location", "calcSettings"])
+  }),
+  worshipHistory: Object.freeze({
+    stateKeys: Object.freeze(["coords", "location", "cityTimeZone", "calcSettings", "hijriOffset", "excusedPauseActive", "worshipHistory", "hijri", "trackerSelectedDateKey"])
+  }),
+  tracker: Object.freeze({
+    stateKeys: Object.freeze(["hijri", "hijriOffset", "stations", "coords", "location", "calcSettings", "worshipHistory", "historyRangeDays", "trackerSelectedDateKey", "renderedTabs", "dirtyTabs", "qadaLedger", "tasbih"])
   })
 });
 
@@ -1624,6 +1630,33 @@ export function createFakeTimerScheduler({ fallbackClearTimeout = null, fallback
   };
 }
 
+// --- Shared async & Response micro-helpers ---
+
+export function jsonResponse(body, status = 200, headers = {}) {
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers }
+  });
+}
+
+export function flushMicrotasks(turns = 8) {
+  let p = Promise.resolve();
+  for (let i = 0; i < turns; i++) {
+    p = p.then(() => {});
+  }
+  return p;
+}
+
+export function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 // --- Unified VM Sandbox helpers (from mock-vm.mjs + custom VM loaders) ---
 
 const STANDARD_VM_GLOBALS = {
@@ -1702,7 +1735,92 @@ export function loadSwSandbox(
   sandbox.globalThis = sandbox;
   const code = evalSuffix ? `${swSrc}\n${evalSuffix}` : swSrc;
   const { result, context } = runInVmSandbox(code, sandbox, { filename: "sw.js" });
-  return { listeners, store: cacheStore, context, result };
+
+  const dispatchEvent = async (type, eventInit = {}) => {
+    const handlers = listeners.get(type) || [];
+    if (handlers.length === 0) return undefined;
+    const waitPromises = [];
+    const event = {
+      ...eventInit,
+      waitUntil(p) {
+        waitPromises.push(Promise.resolve(p));
+      }
+    };
+    handlers[0](event);
+    if (waitPromises.length === 1) return await waitPromises[0];
+    if (waitPromises.length > 1) return await Promise.all(waitPromises);
+    return undefined;
+  };
+
+  const dispatchMessage = (data, portsOrOpts = {}) => {
+    const opts = Array.isArray(portsOrOpts) ? { ports: portsOrOpts } : (portsOrOpts || {});
+    const { ports = [], source } = opts;
+    return dispatchEvent("message", {
+      data,
+      ports,
+      ...(source !== undefined ? { source } : {})
+    });
+  };
+
+  const dispatchPush = payload =>
+    dispatchEvent("push", {
+      data: {
+        json: () => payload,
+        text: () => (typeof payload === "string" ? payload : JSON.stringify(payload))
+      }
+    });
+
+  const dispatchFetch = (
+    url,
+    { mode = "cors", cache = "default", method = "GET", headers, preloadResponse, wait = false, request = null } = {}
+  ) => {
+    const fetchListener = (listeners.get("fetch") || [])[0];
+    let respondWithCalled = false;
+    let waitUntilCalled = false;
+    let responsePromise = null;
+    const waitPromises = [];
+    const req = request || { url, method, mode, cache, headers: new Headers(headers) };
+    const event = {
+      request: req,
+      respondWith(p) {
+        respondWithCalled = true;
+        responsePromise = Promise.resolve(p);
+      },
+      waitUntil(p) {
+        waitUntilCalled = true;
+        waitPromises.push(Promise.resolve(p));
+      }
+    };
+    if (preloadResponse !== undefined) event.preloadResponse = preloadResponse;
+    if (typeof fetchListener === "function") fetchListener(event);
+    const waitUntilPromise = Promise.all(waitPromises);
+    if (wait) {
+      return (async () => {
+        const res = responsePromise ? await responsePromise : null;
+        await waitUntilPromise;
+        return res;
+      })();
+    }
+    return { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled };
+  };
+
+  const dispatchClick = (notifData, { action, close = () => {} } = {}) =>
+    dispatchEvent("notificationclick", {
+      ...(action !== undefined ? { action } : {}),
+      notification: { close, data: notifData }
+    });
+
+  return {
+    listeners,
+    store: cacheStore,
+    context,
+    result,
+    dispatchEvent,
+    dispatchMessage,
+    dispatchPush,
+    dispatchFetch,
+    dispatchClick
+  };
 }
 
 export function runThemeBootSandbox({
