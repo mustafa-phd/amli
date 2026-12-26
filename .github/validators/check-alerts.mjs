@@ -12,7 +12,7 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeSetStorageItem, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeSetStorageItem, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
   isIosSafariBrowser,
@@ -66,6 +66,7 @@ import {
   REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
   REPLENISH_MAX_ROWS_PER_RUN,
   SENDING_LEASE_SEC,
+  STALE_BUCKET_RETENTION_SEC,
   TIMED_DEEDS_CATALOG,
   buildBucketScheduleStatements,
   buildFcmTopicMessageBody,
@@ -89,8 +90,10 @@ import {
   resetFcmTokenCache,
   resolveSubscribedTopics,
   serializeDeedSlotChunks,
+  signBucketProof,
   signGoogleServiceAccountJwt,
   updateFcmTopicSubscriptions,
+  verifyBucketProof,
   withD1SchemaRecovery
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
@@ -113,6 +116,7 @@ import {
   rehydrateFiredAlertsFromStorage,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
+  runForegroundAlertCycle,
   saveFiredAlerts,
   syncWebPushSubscription,
   unsubscribeWebPush,
@@ -2631,6 +2635,8 @@ async function validateAlertsSchedule() {
               setExcusedPauseActive(false, dhuhrPlus2m);
               state.firedToday = {};
               storage.map.delete(FIRED_ALERTS_KEY);
+              invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+              rehydrateFiredAlertsFromStorage(dhuhrPlus2m, { replace: true });
               storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: true, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
               loadWorshipHistory(dhuhrPlus2m);
               const dhuhrCore = buildCoreSlice(dhuhrPlus2m);
@@ -2663,6 +2669,8 @@ async function validateAlertsSchedule() {
 
               state.firedToday = {};
               storage.map.delete(FIRED_ALERTS_KEY);
+              invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+              rehydrateFiredAlertsFromStorage(dhuhrPlus2m, { replace: true });
               setWorshipDayExcused(dhuhrIslamicKey, true, dhuhrPlus2m);
               flushWorshipHistorySave(dhuhrPlus2m);
               const dhuhrPlus3m = new Date(dhuhrDayPt.dhuhr.getTime() + 3 * 60000);
@@ -3474,13 +3482,37 @@ function createMockD1(options = {}) {
       return { results: [], meta: { changes: removed } };
     }
 
-    if (q.startsWith("DELETE FROM push_buckets WHERE subscriber_count <= 0")) {
-      const [cutoff] = params;
+    if (q.startsWith("DELETE FROM push_schedules WHERE bucket_id = ? AND status = 'pending'")) {
+      const [bucketId, nowSec, checkBucketId] = params;
+      const b = buckets.get(checkBucketId || bucketId);
+      if (!b || b.subscriber_count > 0) {
+        return { results: [], meta: { changes: 0 } };
+      }
       let removed = 0;
-      for (const [bid, b] of buckets.entries()) {
-        if (b.subscriber_count <= 0 && b.last_active_utc < cutoff) {
-          buckets.delete(bid);
+      for (const [id, row] of schedules.entries()) {
+        if (row.bucket_id === bucketId && row.status === "pending" && row.fire_at_utc >= nowSec) {
+          schedules.delete(id);
           removed++;
+        }
+      }
+      return { results: [], meta: { changes: removed } };
+    }
+
+    if (q.startsWith("DELETE FROM push_buckets WHERE (subscriber_count <= 0") || q.startsWith("DELETE FROM push_buckets WHERE subscriber_count <= 0")) {
+      const inactiveCutoff = params[0];
+      const staleCutoff = params.length >= 2 ? params[1] : -Infinity;
+      let removed = 0;
+      const deletedBucketIds = new Set();
+      for (const [bid, b] of buckets.entries()) {
+        if ((b.subscriber_count <= 0 && b.last_active_utc < inactiveCutoff) || b.last_active_utc < staleCutoff) {
+          buckets.delete(bid);
+          deletedBucketIds.add(bid);
+          removed++;
+        }
+      }
+      if (deletedBucketIds.size > 0) {
+        for (const [id, row] of schedules.entries()) {
+          if (deletedBucketIds.has(row.bucket_id)) schedules.delete(id);
         }
       }
       return { results: [], meta: { changes: removed } };
@@ -5626,14 +5658,14 @@ export async function validateWebPush() {
           preAlertMinutes: 10
         };
         const excusedTopicList = resolveSubscribedTopics(baghdadBucketId, allPrefsForExcused, { excusedMuted: true }).topics;
-        for (const muted of ["subh", "dhuhr", "asr", "maghrib", "isha", "imsak"]) {
+        for (const muted of ["subh", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar"]) {
           assert(
             !excusedTopicList.includes(`amli_${baghdadBucketId}_${muted}`) &&
             !excusedTopicList.includes(`amli_${baghdadBucketId}_${muted}_pre10`),
             `resolveSubscribedTopics(excusedMuted:true) must omit ${muted} and its pre-alert`
           );
         }
-        for (const kept of ["shuruq", "midnight", "layl", "deeds", "hijri_occasion", "iftar"]) {
+        for (const kept of ["shuruq", "midnight", "layl", "deeds", "hijri_occasion"]) {
           assert(
             excusedTopicList.includes(`amli_${baghdadBucketId}_${kept}`),
             `resolveSubscribedTopics(excusedMuted:true) must retain non-obligatory topic ${kept}`
@@ -7312,8 +7344,8 @@ export async function validateWebPush() {
       }
     };
 
-    // 12a. PUSH_SYNC_SCHEMA_VERSION === 2, v2| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 stored sig
-    assert(PUSH_SYNC_SCHEMA_VERSION === 2, `PUSH_SYNC_SCHEMA_VERSION must be 2 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
+    // 12a. PUSH_SYNC_SCHEMA_VERSION === 3, v3| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 / v2 stored sig
+    assert(PUSH_SYNC_SCHEMA_VERSION === 3, `PUSH_SYNC_SCHEMA_VERSION must be 3 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
     await withPushWorshipEnv(
       {
         reg: mockReg,
@@ -7321,13 +7353,13 @@ export async function validateWebPush() {
       },
       async () => {
         resetPushClientSessionCache();
-        const v2Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
-        assert(v2Sig.startsWith("v2|"), `buildPushSyncSignature must start with v2| prefix (got ${v2Sig})`);
-        const unversionedSig = v2Sig.slice(3);
+        const v3Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
+        assert(v3Sig.startsWith("v3|"), `buildPushSyncSignature must start with v3| prefix (got ${v3Sig})`);
+        const unversionedSig = v3Sig.slice(3);
 
-        for (const legacySig of [unversionedSig, `v1|${unversionedSig}`]) {
+        for (const legacySig of [unversionedSig, `v1|${unversionedSig}`, `v2|${unversionedSig}`]) {
           globalThis.localStorage.setItem(PUSH_STATE_STORAGE_KEY, JSON.stringify({
-            fcmToken: "tok-legacy-v1",
+            fcmToken: "tok-legacy-v2",
             bucketId: baghdadBucketId,
             topics: [`amli_${baghdadBucketId}_subh`],
             sig: legacySig,
@@ -7343,7 +7375,7 @@ export async function validateWebPush() {
               const u = String(url);
               legacyCalls.push({ url: u, body: opts?.body ? JSON.parse(opts.body) : null });
               if (u === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidKey });
-              return jsonResponse({ ok: true, fcmToken: "tok-legacy-v1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+              return jsonResponse({ ok: true, fcmToken: "tok-legacy-v2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
             }
           });
           assert(
@@ -7352,8 +7384,8 @@ export async function validateWebPush() {
             legacyCalls[0].url === "/api/push/config" &&
             legacyCalls[1].url === "/api/push/subscribe" &&
             legacyCalls[1].body?.forceTopicSync === true &&
-            getStoredWebPushState()?.sig === v2Sig,
-            `Legacy sig (${legacySig.slice(0, 12)}) must bypass 7-day cache, verify VAPID, send forceTopicSync:true, and save v2| sig (calls=${JSON.stringify(legacyCalls)}, res=${JSON.stringify(res)})`
+            getStoredWebPushState()?.sig === v3Sig,
+            `Legacy sig (${legacySig.slice(0, 12)}) must bypass 7-day cache, verify VAPID, send forceTopicSync:true, and save v3| sig (calls=${JSON.stringify(legacyCalls)}, res=${JSON.stringify(res)})`
           );
         }
       }
@@ -7847,6 +7879,438 @@ export async function validateWebPush() {
         legRepRes.configured === true && legacyReplenishDb.stats.schemaBatchCalls === 1 && legacyReplenishDb.bucketColumns.has("hijri_offset"),
         `Legacy replenishAndCleanupSchedules must lazily recover schema and retry (batches=${legacyReplenishDb.stats.schemaBatchCalls})`
       );
+    }
+
+    // 17. Round 50 Batch 3a: Multi-tab claim gate, SW sibling broadcast, async hydration gate, bucketProof + 60d TTL, fasting/excused/Nafilah push parity, and push context dedup/overlap
+    {
+      // 17a. Split fasting topics (imsak/iftar vs imsak_rec/iftar_rec) & unified EXCUSED_MUTE_STATION_IDS muting
+      const defaultTopics = resolveSubscribedTopics(baghdadBucketId, { enabled: true, imsak: true, iftar: true, preAlertMinutes: 10 }, { excusedMuted: false, fastRecommended: false });
+      assert(
+        defaultTopics.topics.includes(`amli_${baghdadBucketId}_imsak`) &&
+        defaultTopics.topics.includes(`amli_${baghdadBucketId}_iftar`) &&
+        defaultTopics.topics.includes(`amli_${baghdadBucketId}_imsak_pre10`) &&
+        defaultTopics.topics.includes(`amli_${baghdadBucketId}_iftar_pre10`) &&
+        !defaultTopics.topics.some(t => t.includes("_rec")),
+        `resolveSubscribedTopics must omit imsak_rec/iftar_rec when fastRecommended=false (got ${JSON.stringify(defaultTopics.topics)})`
+      );
+      const recEnabledTopics = resolveSubscribedTopics(baghdadBucketId, { enabled: true, imsak: true, iftar: false, preAlertMinutes: 10 }, { excusedMuted: false, fastRecommended: true });
+      assert(
+        recEnabledTopics.topics.includes(`amli_${baghdadBucketId}_imsak_rec`) &&
+        recEnabledTopics.topics.includes(`amli_${baghdadBucketId}_imsak_rec_pre10`) &&
+        !recEnabledTopics.topics.includes(`amli_${baghdadBucketId}_iftar_rec`) &&
+        !recEnabledTopics.topics.includes(`amli_${baghdadBucketId}_iftar_rec_pre10`),
+        `resolveSubscribedTopics must gate imsak_rec/iftar_rec on both fastRecommended and matching pref (got ${JSON.stringify(recEnabledTopics.topics)})`
+      );
+      const excusedTopics = resolveSubscribedTopics(baghdadBucketId, { enabled: true, fajr: true, dhuhr: true, imsak: true, iftar: true, preAlertMinutes: 10 }, { excusedMuted: true, fastRecommended: true });
+      assert(
+        !excusedTopics.topics.some(t => /_(?:subh|dhuhr|asr|maghrib|isha|imsak|iftar|imsak_rec|iftar_rec)(?:_pre\d+)?$/.test(t)),
+        `resolveSubscribedTopics with excusedMuted=true must mute all EXCUSED_MUTE_STATION_IDS including iftar, imsak_rec, and iftar_rec (got ${JSON.stringify(excusedTopics.topics)})`
+      );
+      const shawwalRecPre = precomputeBucketSchedules({
+        bucketId: baghdadBucketId,
+        lat: 33.3,
+        lng: 44.4,
+        timezone: "Asia/Baghdad",
+        calcSettings: { method: "Jafari" },
+        preOffsets: [10],
+        startDate: new Date("2027-03-17T06:00:00Z"),
+        horizonDays: 5
+      });
+      const recImsakPreRow = shawwalRecPre.rows.find(r => r.station_id === "imsak" && r.fasting_type === "recommended" && r.is_pre_alert === 0);
+      const recImsakPreAlertRow = shawwalRecPre.rows.find(r => r.station_id === "imsak" && r.fasting_type === "recommended" && r.is_pre_alert === 1);
+      const recIftarPreRow = shawwalRecPre.rows.find(r => r.station_id === "iftar" && r.fasting_type === "recommended" && r.is_pre_alert === 0);
+      assert(
+        recImsakPreRow?.topic === `amli_${baghdadBucketId}_imsak_rec` &&
+        recImsakPreAlertRow?.topic === `amli_${baghdadBucketId}_imsak_rec_pre10` &&
+        recIftarPreRow?.topic === `amli_${baghdadBucketId}_iftar_rec`,
+        `Recommended fasting rows must route to imsak_rec/iftar_rec topics (imsak=${recImsakPreRow?.topic}, pre=${recImsakPreAlertRow?.topic}, iftar=${recIftarPreRow?.topic})`
+      );
+
+      // 17b. Nafilah bucket alignment (showAsrFadila & showIshaOpt) & default bucket ID preservation
+      const defNorm = normalizeBucketInput({ coords: { lat: 33.3, lng: 44.4 }, timezone: "Asia/Baghdad", calcSettings: { method: "Jafari" }, hijriOffset: 0, showAsrFadila: false, showIshaOpt: false });
+      const defId = await computeBucketId(defNorm);
+      assert(defId === baghdadBucketId, `Default showAsrFadila=false/showIshaOpt=false must preserve bucketId (${defId} vs ${baghdadBucketId})`);
+      const afNorm = normalizeBucketInput({ coords: { lat: 33.3, lng: 44.4 }, timezone: "Asia/Baghdad", calcSettings: { method: "Jafari" }, hijriOffset: 0, showAsrFadila: true, showIshaOpt: false });
+      const ioNorm = normalizeBucketInput({ coords: { lat: 33.3, lng: 44.4 }, timezone: "Asia/Baghdad", calcSettings: { method: "Jafari" }, hijriOffset: 0, showAsrFadila: false, showIshaOpt: true });
+      const bothNorm = normalizeBucketInput({ coords: { lat: 33.3, lng: 44.4 }, timezone: "Asia/Baghdad", calcSettings: { method: "Jafari" }, hijriOffset: 0, showAsrFadila: true, showIshaOpt: true });
+      const [afId, ioId, bothId] = await Promise.all([computeBucketId(afNorm), computeBucketId(ioNorm), computeBucketId(bothNorm)]);
+      assert(new Set([defId, afId, ioId, bothId]).size === 4, `All 4 combinations of showAsrFadila/showIshaOpt must produce distinct bucketIds`);
+      const nafDate = new Date("2026-12-20T06:00:00Z");
+      const daySchedule = PrayerTiming.computePrayerTimes({ lat: 33.3, lng: 44.4 }, nafDate, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: "Asia/Baghdad" });
+      for (const [af, io] of [[false, false], [true, false], [false, true], [true, true]]) {
+        const expectedNaf = computeNafilahStartTimes({
+          dayPt: daySchedule.pt,
+          eveningPt: daySchedule.pt,
+          eveningSunnah: daySchedule.sunnah,
+          showAsrFadila: af,
+          showIshaOpt: io,
+          ishaStart: io ? daySchedule.pt.isha : daySchedule.pt.maghrib,
+          endOfNight: daySchedule.sunnah.middleOfTheNight
+        });
+        const pre = precomputeBucketSchedules({
+          bucketId: "naf_test",
+          lat: 33.3,
+          lng: 44.4,
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          showAsrFadila: af,
+          showIshaOpt: io,
+          startDate: nafDate,
+          horizonDays: 1
+        });
+        const asrRow = pre.rows.find(r => r.tag === "2026-12-20-nafila_asr");
+        const watiraRow = pre.rows.find(r => r.tag === "2026-12-20-watira");
+        assert(
+          asrRow?.fire_at_utc === Math.round(expectedNaf.nafila_asr.getTime() / 1000) &&
+          watiraRow?.fire_at_utc === Math.round(expectedNaf.watira.getTime() / 1000),
+          `Nafilah precompute must match worship-engine for showAsrFadila=${af}, showIshaOpt=${io}`
+        );
+      }
+
+      // 17c. HMAC bucketProof verification on migration (empty vs shared bucket) & 60-day stale bucket TTL
+      const migDb = createMockD1();
+      const migToken = "fcm-proof-tok-1";
+      const nowSec = Math.floor(new Date("2026-12-25T12:00:00Z").getTime() / 1000);
+      await withMockFetch(
+        async url => {
+          const u = String(url);
+          if (u.includes("oauth2.googleapis.com")) return jsonResponse({ access_token: "oa-proof", expires_in: 3600 });
+          if (u.includes("iid.googleapis.com")) return jsonResponse({ results: [{}] });
+          if (u.includes("firebaseinstallations")) return jsonResponse({ authToken: { token: "fis-proof" } });
+          if (u.includes("fcmregistrations")) return jsonResponse({ token: migToken });
+          return jsonResponse({});
+        },
+        async () => {
+          resetFcmTokenCache();
+          const sub1Res = await postSubscribe({
+            coords: { lat: 33.3, lng: 44.4 },
+            timezone: "Asia/Baghdad",
+            calcSettings: { method: "Jafari" },
+            alertPrefs: { enabled: true, fajr: true },
+            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/proof-1", keys: { ...TEST_PUSH_KEYS } }
+          }, { ...workerdEnv, DB: migDb });
+          const sub1 = await sub1Res.json();
+          assert(
+            sub1Res.status === 200 && sub1.ok === true && typeof sub1.bucketProof === "string" && sub1.bucketProof.length > 20,
+            `POST /api/push/subscribe must return signed bucketProof (got ${JSON.stringify(sub1)})`
+          );
+          const oldBucketId = sub1.bucketId;
+          const oldSchedulesBefore = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === oldBucketId && r.status === "pending").length;
+          assert(oldSchedulesBefore > 0, "Old bucket must have pending schedules before migration");
+
+          // Verified migration to Najaf decrements old bucket to 0 and deletes future pending schedules
+          const sub2Res = await postSubscribe({
+            fcmToken: sub1.fcmToken,
+            previousBucketId: oldBucketId,
+            previousBucketProof: sub1.bucketProof,
+            previousTopics: sub1.topics,
+            coords: { lat: 32.0, lng: 44.3 },
+            timezone: "Asia/Baghdad",
+            calcSettings: { method: "Jafari" },
+            alertPrefs: { enabled: true, fajr: true }
+          }, { ...workerdEnv, DB: migDb });
+          const sub2 = await sub2Res.json();
+          assert(sub2Res.status === 200 && sub2.ok === true && sub2.bucketId !== oldBucketId, "Verified migration must succeed");
+          const oldBucketAfter = migDb.buckets.get(oldBucketId);
+          const oldFuturePendingAfter = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === oldBucketId && r.status === "pending" && r.fire_at_utc >= nowSec).length;
+          assert(
+            oldBucketAfter?.subscriber_count === 0 && oldFuturePendingAfter === 0,
+            `Verified migration from sole-subscriber bucket must decrement count to 0 and delete future pending schedules (count=${oldBucketAfter?.subscriber_count}, pending=${oldFuturePendingAfter})`
+          );
+
+          // Shared bucket (subscriber_count >= 2 -> 1) keeps its pending schedules intact
+          const sharedBucketId = sub2.bucketId;
+          migDb.buckets.get(sharedBucketId).subscriber_count = 2;
+          const sharedPendingBefore = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
+          const sub3Res = await postSubscribe({
+            fcmToken: sub2.fcmToken,
+            previousBucketId: sharedBucketId,
+            previousBucketProof: sub2.bucketProof,
+            previousTopics: sub2.topics,
+            coords: { lat: 35.7, lng: 51.4 },
+            timezone: "Asia/Tehran",
+            calcSettings: { method: "Jafari" },
+            alertPrefs: { enabled: true, fajr: true }
+          }, { ...workerdEnv, DB: migDb });
+          assert(sub3Res.status === 200, "Migration from shared bucket must succeed");
+          const sharedPendingAfter = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
+          assert(
+            migDb.buckets.get(sharedBucketId)?.subscriber_count === 1 && sharedPendingAfter === sharedPendingBefore,
+            `Shared bucket with remaining subscribers must keep all pending schedules (count=${migDb.buckets.get(sharedBucketId)?.subscriber_count}, before=${sharedPendingBefore}, after=${sharedPendingAfter})`
+          );
+
+          // 60-day STALE_BUCKET_RETENTION_SEC prunes abandoned active buckets & cascades schedules
+          assert(STALE_BUCKET_RETENTION_SEC === 60 * 24 * 3600, `STALE_BUCKET_RETENTION_SEC must be 60 days`);
+          const staleNow = new Date("2026-12-25T02:15:00Z");
+          const staleNowSec = Math.floor(staleNow.getTime() / 1000);
+          migDb.buckets.get(sharedBucketId).last_active_utc = staleNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
+          const repStale = await replenishAndCleanupSchedules({ DB: migDb }, { now: staleNow });
+          assert(
+            repStale.prunedBuckets >= 1 && !migDb.buckets.has(sharedBucketId) &&
+            Array.from(migDb.schedules.values()).every(r => r.bucket_id !== sharedBucketId),
+            `60-day stale bucket must be pruned along with its orphaned schedules (pruned=${repStale.prunedBuckets})`
+          );
+        }
+      );
+
+      // 17d. SW MARK_PRAYER_FIRED sibling broadcast, PUSH_CONTEXT_KEY dedup (incl. restart), and recommended fasting defensive coalescing
+      {
+        const swSource = readText("sw.js");
+        const clientMsgs = { tab1: [], tab2: [] };
+        const shownNotifs = [];
+        const mockClients = [
+          { id: "tab1", url: "https://amli.app/", postMessage: m => clientMsgs.tab1.push(m) },
+          { id: "tab2", url: "https://amli.app/settings", postMessage: m => clientMsgs.tab2.push(m) }
+        ];
+        const sw1 = loadSwSandbox(swSource, {
+          origin: "https://amli.app",
+          clients: mockClients,
+          onShowNotification: (title, options) => { shownNotifs.push({ title, options }); }
+        });
+        const msgHandler1 = (sw1.listeners.get("message") || [])[0];
+
+        // MARK_PRAYER_FIRED broadcasts ALERT_FIRED to sibling client (excluding sender)
+        const waitPromises = [];
+        msgHandler1({
+          data: { type: "MARK_PRAYER_FIRED", tags: ["2026-12-25-dhuhr"], dayKey: "2026-12-25" },
+          source: { id: "tab1" },
+          waitUntil: p => waitPromises.push(p)
+        });
+        await Promise.all(waitPromises);
+        assert(
+          clientMsgs.tab1.length === 0 &&
+          clientMsgs.tab2.length === 1 &&
+          clientMsgs.tab2[0].type === "ALERT_FIRED" &&
+          clientMsgs.tab2[0].tags.includes("2026-12-25-dhuhr"),
+          `MARK_PRAYER_FIRED must broadcast ALERT_FIRED to sibling window clients (tab1=${JSON.stringify(clientMsgs.tab1)}, tab2=${JSON.stringify(clientMsgs.tab2)})`
+        );
+
+        // SYNC_PUSH_CONTEXT deduplicates identical writes in-memory AND across SW restart
+        const putsBefore = sw1.store.stats.put;
+        const samplePushCtx = { coords: { lat: 33.3, lng: 44.4 }, timezone: "Asia/Baghdad", fastRecommended: false, bucketId: baghdadBucketId, fcmToken: "t1", topics: [] };
+        for (let i = 0; i < 3; i++) {
+          const wp = [];
+          msgHandler1({ data: { type: "SYNC_PUSH_CONTEXT", context: samplePushCtx }, waitUntil: p => wp.push(p) });
+          await Promise.all(wp);
+        }
+        assert(sw1.store.stats.put - putsBefore === 1, `SW SYNC_PUSH_CONTEXT must skip duplicate writes (expected 1 put, got ${sw1.store.stats.put - putsBefore})`);
+
+        // Fresh SW isolate (restart) sharing the same CacheStorage reads cached PUSH_CONTEXT_KEY and skips identical write
+        const sw2 = loadSwSandbox(swSource, {
+          origin: "https://amli.app",
+          store: sw1.store,
+          onShowNotification: (title, options) => { shownNotifs.push({ title, options }); }
+        });
+        const msgHandler2 = (sw2.listeners.get("message") || [])[0];
+        const wpRestart = [];
+        msgHandler2({ data: { type: "SYNC_PUSH_CONTEXT", context: samplePushCtx }, waitUntil: p => wpRestart.push(p) });
+        await Promise.all(wpRestart);
+        assert(sw1.store.stats.put - putsBefore === 1, `Restarted SW must compare against CacheStorage and skip identical PUSH_CONTEXT_KEY write (puts=${sw1.store.stats.put - putsBefore})`);
+
+        // Defensive recommended fasting coalescing in handleIncomingPush when fastRecommended=false
+        const pushHandler2 = (sw2.listeners.get("push") || [])[0];
+        const wpPush = [];
+        pushHandler2({
+          data: {
+            json: () => ({
+              data: {
+                stationId: "imsak",
+                stationName: "الإمساك",
+                fastingType: "recommended",
+                tag: "2026-12-25-imsak",
+                fireAtUtc: String(Math.floor(new Date("2026-12-25T02:30:00Z").getTime() / 1000))
+              }
+            })
+          },
+          waitUntil: p => wpPush.push(p)
+        });
+        await Promise.all(wpPush);
+        assert(
+          shownNotifs.length === 1 &&
+          shownNotifs[0].options?.silent === true &&
+          shownNotifs[0].options?.data?.fastRecommendedMuted === true,
+          `Stale recommended fasting push must silently coalesce when fastRecommended=false (notifs=${JSON.stringify(shownNotifs)})`
+        );
+      }
+
+      // 17e. Client SYNC_PUSH_CONTEXT dedup + single cold SW lookup + overlapped fetchPushConfig + lookup-throw fallback
+      {
+        const overlapVapid = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk";
+        const postedMsgs = [];
+        const swTarget = { postMessage: m => postedMsgs.push(m) };
+        let readyCount = 0;
+        let getSubCount = 0;
+        const timeline = [];
+        const mockSub = {
+          endpoint: "https://fcm.googleapis.com/fcm/send/overlap-1",
+          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/overlap-1", keys: { ...TEST_PUSH_KEYS } })
+        };
+        const mockRegObj = {
+          active: swTarget,
+          pushManager: {
+            getSubscription: async () => {
+              getSubCount++;
+              return mockSub;
+            },
+            subscribe: async () => mockSub
+          }
+        };
+        const mockSwOverlap = {
+          controller: swTarget,
+          get ready() {
+            readyCount++;
+            timeline.push("sw.ready:start");
+            return new Promise(resolve => setTimeout(() => { timeline.push("sw.ready:end"); resolve(mockRegObj); }, 15));
+          },
+          getRegistration: async () => mockRegObj
+        };
+        await withWorshipEnv(
+          {
+            globals: {
+              window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
+              Notification: { permission: "granted" },
+              localStorage: createMockStorage(),
+              navigator: { onLine: true, serviceWorker: mockSwOverlap },
+              fetch: async () => new Response("Unexpected global fetch", { status: 500 })
+            }
+          },
+          async () => {
+            state.coords = BAGHDAD_COORDS;
+            state.cityTimeZone = BAGHDAD_TZ;
+            state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
+            state.alertPrefs = normalizeAlertPrefs({ enabled: true, fajr: true });
+            resetPushClientSessionCache();
+            globalThis.localStorage.removeItem(PUSH_STATE_STORAGE_KEY);
+            invalidateStorageCacheKey(PUSH_STATE_STORAGE_KEY);
+            const res1 = await syncWebPushSubscription({
+              force: false,
+              fetchImpl: async url => {
+                const u = String(url);
+                if (u === "/api/push/config") {
+                  timeline.push("config:start");
+                  return jsonResponse({ configured: true, vapidPublicKey: overlapVapid });
+                }
+                return jsonResponse({
+                  ok: true,
+                  fcmToken: "tok-overlap-1",
+                  bucketId: baghdadBucketId,
+                  bucketProof: "proof-overlap-1",
+                  topics: [`amli_${baghdadBucketId}_subh`]
+                });
+              }
+            });
+            assert(
+              res1.ok === true && readyCount === 1 && getSubCount === 1 &&
+              timeline.indexOf("config:start") < timeline.indexOf("sw.ready:end"),
+              `Cold push sync must overlap fetchPushConfig with SW lookup and only query SW once (res1=${JSON.stringify(res1)}, ready=${readyCount}, getSub=${getSubCount}, timeline=${JSON.stringify(timeline)})`
+            );
+            assert(getStoredWebPushState()?.bucketProof === "proof-overlap-1", "Client must persist bucketProof in PUSH_STATE_STORAGE_KEY");
+
+            // Repeat cached pass 2x: 0 additional SYNC_PUSH_CONTEXT posts
+            const syncPostsBefore = postedMsgs.filter(m => m.type === "SYNC_PUSH_CONTEXT").length;
+            await syncWebPushSubscription({ force: false, fetchImpl: async () => new Response("No network expected", { status: 500 }) });
+            await syncWebPushSubscription({ force: false, fetchImpl: async () => new Response("No network expected", { status: 500 }) });
+            const syncPostsAfter = postedMsgs.filter(m => m.type === "SYNC_PUSH_CONTEXT").length;
+            assert(
+              syncPostsBefore === 1 && syncPostsAfter === 1,
+              `Cached push passes must deduplicate identical SYNC_PUSH_CONTEXT posts (before=${syncPostsBefore}, after=${syncPostsAfter})`
+            );
+          }
+        );
+      }
+
+      // 17f. Multi-tab claim gate (Web Locks race) & slow CacheStorage hydration blocking intermediate 1 Hz ticks
+      {
+        const slowCaches = createMockCaches({ stateful: true, origin: "https://amli.app" }).caches;
+        const alertCache = await slowCaches.open("amli-alerts-v2");
+        const dueDate = new Date("2026-12-25T12:00:00Z");
+        const dhuhrPt = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, dueDate, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ }).pt;
+        const dhuhrPlus1m = new Date(dhuhrPt.dhuhr.getTime() + 60_000);
+        const dhuhrTag = "2026-12-25-dhuhr";
+
+        // Seed SW fired cache with dhuhrTag and delay cache.open
+        await alertCache.put(
+          new URL("./__prayer_fired__.json", "https://amli.app/").href,
+          new Response(JSON.stringify({ [dhuhrTag]: true }), { headers: { "content-type": "application/json" } })
+        );
+        let releaseCacheOpen;
+        const gatedCaches = {
+          open: name => new Promise(resolve => {
+            releaseCacheOpen = () => resolve(slowCaches.open(name));
+          })
+        };
+
+        const notifCalls = [];
+        await withMockEnv(
+          {
+            storage: true,
+            globals: { caches: gatedCaches, location: { href: "https://amli.app/" } },
+            notification: { permission: "granted", onConstruct: (t, o) => notifCalls.push({ t, o }) }
+          },
+          async ({ storage }) => {
+            state.coords = BAGHDAD_COORDS;
+            state.cityTimeZone = BAGHDAD_TZ;
+            state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
+            state.alertPrefs = normalizeAlertPrefs({ enabled: true, dhuhr: true, soundMode: "off" });
+            state.firedToday = {};
+            storage.removeItem(FIRED_ALERTS_KEY);
+            invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+            resetForegroundHydrationState();
+
+            const coreSlice = [{ id: "dhuhr", name: "صلاة الظهر", time: dhuhrPt.dhuhr }];
+            runForegroundAlertCycle(dhuhrPlus1m, coreSlice);
+            // Interleaved 1 Hz ticks while hydration is in flight must not emit notifications
+            runForegroundAlertCycle(new Date(dhuhrPlus1m.getTime() + 1000), coreSlice);
+            runForegroundAlertCycle(new Date(dhuhrPlus1m.getTime() + 2000), coreSlice);
+            assert(notifCalls.length === 0, `1 Hz ticks during slow CacheStorage hydration must emit 0 notifications (got ${notifCalls.length})`);
+
+            releaseCacheOpen();
+            await new Promise(r => setTimeout(r, 15));
+            assert(notifCalls.length === 0 && state.firedToday[dhuhrTag] === true, `Settled hydration must merge SW fired tag and never re-fire (notifs=${notifCalls.length})`);
+          }
+        );
+
+        // Concurrent multi-tab claim gate with navigator.locks serializes claim and emits once
+        let lockChain = Promise.resolve();
+        const mockLocks = {
+          request: (_name, cb) => {
+            const next = lockChain.then(() => cb());
+            lockChain = next.then(() => {}, () => {});
+            return next;
+          }
+        };
+        const raceNotifs = [];
+        const origLocks = navigator.locks;
+        Object.defineProperty(navigator, "locks", { value: mockLocks, configurable: true });
+        try {
+          await withMockEnv(
+            {
+              storage: true,
+              notification: { permission: "granted", onConstruct: (t, o) => raceNotifs.push({ t, o }) }
+            },
+            async ({ storage }) => {
+              state.coords = BAGHDAD_COORDS;
+              state.cityTimeZone = BAGHDAD_TZ;
+              state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
+              state.alertPrefs = normalizeAlertPrefs({ enabled: true, dhuhr: true, soundMode: "off" });
+              state.firedToday = {};
+              storage.removeItem(FIRED_ALERTS_KEY);
+              invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+              rehydrateFiredAlertsFromStorage(dhuhrPlus1m, { replace: true });
+
+              const coreSlice = [{ id: "dhuhr", name: "صلاة الظهر", time: dhuhrPt.dhuhr }];
+              const p1 = checkStationNotifications(dhuhrPlus1m, coreSlice);
+              // Simulate sibling tab with stale in-memory state.firedToday before p1 finishes
+              state.firedToday = {};
+              const p2 = checkStationNotifications(dhuhrPlus1m, coreSlice);
+              await Promise.all([p1, p2]);
+              assert(raceNotifs.length === 1, `Concurrent multi-tab claim race must emit exactly 1 notification (got ${raceNotifs.length})`);
+            }
+          );
+        } finally {
+          Object.defineProperty(navigator, "locks", { value: origLocks, configurable: true });
+        }
+      }
     }
   }
 

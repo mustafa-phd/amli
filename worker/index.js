@@ -36,7 +36,9 @@ import {
   registerWebPushForFcmToken,
   replenishAndCleanupSchedules,
   resolveSubscribedTopics,
+  signBucketProof,
   updateFcmTopicSubscriptions,
+  verifyBucketProof,
   withD1SchemaRecovery
 } from "./core.js";
 
@@ -98,6 +100,12 @@ function buildDecrementBucketSubscribersStatement(db, bucketId, nowSec) {
   return db.prepare(
     `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
   ).bind(nowSec, bucketId);
+}
+
+function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
+  return db.prepare(
+    `DELETE FROM push_schedules WHERE bucket_id = ? AND status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0)`
+  ).bind(bucketId, nowSec, bucketId);
 }
 
 async function syncFcmTopicsResult({
@@ -258,6 +266,42 @@ function buildTopicSyncErrorResponse(topicSync, { fcmToken, bucketId, status }) 
   );
 }
 
+async function syncTopicsOrError({
+  fcmToken,
+  bucketId,
+  addTopics,
+  removeTopics,
+  previousTopics,
+  getAccessToken,
+  fetchImpl,
+  budget,
+  useProbe = false,
+  allow410 = false
+}) {
+  const syncFn = useProbe ? syncWarmFcmTopicsWithProbe : syncFcmTopicsResult;
+  const topicSync = await syncFn({
+    fcmToken,
+    addTopics,
+    removeTopics,
+    previousTopics,
+    getAccessToken,
+    fetchImpl,
+    budget
+  });
+  if (topicSync.ok) {
+    return { ok: true, topicSync };
+  }
+  return {
+    ok: false,
+    topicSync,
+    response: buildTopicSyncErrorResponse(topicSync, {
+      fcmToken,
+      bucketId,
+      status: allow410 && topicSync.tokenInvalid ? 410 : 502
+    })
+  };
+}
+
 async function handlePushConfig(env) {
   const cfg = getPushConfig(env);
   return jsonResponse(
@@ -296,7 +340,9 @@ async function handlePushSubscribe(request, env, {
       timezone: body?.timezone,
       calcSettings: body?.calcSettings,
       cityLabel: body?.cityLabel,
-      hijriOffset: body?.hijriOffset
+      hijriOffset: body?.hijriOffset,
+      showAsrFadila: body?.showAsrFadila === true,
+      showIshaOpt: body?.showIshaOpt === true
     });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message || "Invalid location payload" }, 400);
@@ -306,9 +352,10 @@ async function handlePushSubscribe(request, env, {
   let topics;
   let preAlertMinutes;
   const excusedMuted = body?.excusedMuted === true;
+  const fastRecommended = Boolean(body?.fastRecommended ?? body?.timerFilters?.fastRecommended);
   try {
     bucketId = await computeBucketId(bucketInput, cryptoImpl);
-    ({ topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs, { excusedMuted }));
+    ({ topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs, { excusedMuted, fastRecommended }));
   } catch (err) {
     return jsonResponse({ ok: false, error: `Bucket resolution failed: ${err?.message || "Unknown error"}` }, 500);
   }
@@ -362,13 +409,15 @@ async function handlePushSubscribe(request, env, {
       })
     );
 
+  const getBudgetedAccessToken = () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl });
+
   let existingRes;
   if (isFreshToken) {
     // Cold Wave 1: overlap Firebase registration, OAuth2 access token, and read-only D1 bucket lookup.
     const [regRes, tokenRes, bucketRes] = await Promise.all([
       registerSubscription(),
       needsTopicSync
-        ? settleAsync(() => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl }))
+        ? settleAsync(getBudgetedAccessToken)
         : Promise.resolve({ ok: true, value: null }),
       existingBucketPromise
     ]);
@@ -379,8 +428,9 @@ async function handlePushSubscribe(request, env, {
     fcmToken = regRes.value;
 
     if (needsTopicSync) {
-      const topicSync = await syncFcmTopicsResult({
+      const syncOutcome = await syncTopicsOrError({
         fcmToken,
+        bucketId,
         addTopics,
         removeTopics,
         previousTopics: [],
@@ -391,61 +441,65 @@ async function handlePushSubscribe(request, env, {
         fetchImpl: budgetedFetch,
         budget
       });
-      if (!topicSync.ok) {
-        return buildTopicSyncErrorResponse(topicSync, { fcmToken, bucketId, status: 502 });
-      }
+      if (!syncOutcome.ok) return syncOutcome.response;
     }
     existingRes = bucketRes;
   } else {
     // Warm Wave 1: overlap single-topic probed FCM topic sync (and OAuth2 if cold) with read-only D1 bucket lookup.
-    const [topicSync, bucketRes] = await Promise.all([
+    const [syncOutcome, bucketRes] = await Promise.all([
       needsTopicSync
-        ? syncWarmFcmTopicsWithProbe({
+        ? syncTopicsOrError({
             fcmToken,
+            bucketId,
             addTopics,
             removeTopics,
             previousTopics: prevTopics,
-            getAccessToken: () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl }),
+            getAccessToken: getBudgetedAccessToken,
             fetchImpl: budgetedFetch,
-            budget
+            budget,
+            useProbe: true,
+            allow410: true
           })
-        : Promise.resolve({ ok: true, tokenInvalid: false, appliedTopics: prevTopics, failedAdds: [], failedRemoves: [] }),
+        : Promise.resolve({ ok: true }),
       existingBucketPromise
     ]);
 
-    if (!topicSync.ok) {
-      if (topicSync.tokenInvalid && body?.subscription?.endpoint) {
+    if (!syncOutcome.ok) {
+      if (syncOutcome.topicSync.tokenInvalid && body?.subscription?.endpoint) {
         const reRegRes = await registerSubscription();
         if (!reRegRes.ok) {
           return jsonResponse({ ok: false, error: `FCM re-registration failed: ${reRegRes.error.message}` }, 502);
         }
         fcmToken = reRegRes.value;
         if (topics.length > 0) {
-          const retrySync = await syncFcmTopicsResult({
+          const retryOutcome = await syncTopicsOrError({
             fcmToken,
+            bucketId,
             addTopics: [...topics],
             removeTopics: [],
             previousTopics: [],
-            getAccessToken: () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl }),
+            getAccessToken: getBudgetedAccessToken,
             fetchImpl: budgetedFetch,
             budget
           });
-          if (!retrySync.ok) {
-            return buildTopicSyncErrorResponse(retrySync, { fcmToken, bucketId, status: 502 });
-          }
+          if (!retryOutcome.ok) return retryOutcome.response;
         }
       } else {
-        return buildTopicSyncErrorResponse(topicSync, {
-          fcmToken,
-          bucketId,
-          status: topicSync.tokenInvalid ? 410 : 502
-        });
+        return syncOutcome.response;
       }
     }
     existingRes = bucketRes;
   }
 
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
+  const prevBucketProof = typeof body?.previousBucketProof === "string" ? body.previousBucketProof.trim() : "";
+  const hasVerifiedPrevBucket = Boolean(
+    prevBucketId &&
+    prevBucketId !== bucketId &&
+    incomingFcmToken &&
+    prevBucketProof &&
+    await verifyBucketProof(cfg.serviceAccount.privateKey, prevBucketId, incomingFcmToken, prevBucketProof, cryptoImpl)
+  );
   const hasWaitUntil = Boolean(ctx && typeof ctx.waitUntil === "function");
 
   let precomputedRows = 0;
@@ -462,6 +516,8 @@ async function handlePushSubscribe(request, env, {
       timezone: bucketInput.timezone,
       calcSettings: bucketInput.calcSettings,
       hijriOffset: bucketInput.hijriOffset,
+      showAsrFadila: bucketInput.showAsrFadila,
+      showIshaOpt: bucketInput.showIshaOpt,
       preOffsets: mergedOffsets,
       startDate: now,
       startDayOffset,
@@ -501,6 +557,13 @@ async function handlePushSubscribe(request, env, {
 
     const stmts = [];
     const increment = prevBucketId === bucketId ? 0 : 1;
+    const persistedCalcSettings = (bucketInput.showAsrFadila || bucketInput.showIshaOpt)
+      ? {
+          ...bucketInput.calcSettings,
+          ...(bucketInput.showAsrFadila ? { showAsrFadila: true } : {}),
+          ...(bucketInput.showIshaOpt ? { showIshaOpt: true } : {})
+        }
+      : bucketInput.calcSettings;
     stmts.push(
       db.prepare(`
         INSERT INTO push_buckets (
@@ -532,7 +595,7 @@ async function handlePushSubscribe(request, env, {
         bucketInput.lng,
         bucketInput.timezone,
         bucketInput.cityLabel,
-        JSON.stringify(bucketInput.calcSettings),
+        JSON.stringify(persistedCalcSettings),
         JSON.stringify(mergedOffsets),
         nowSec,
         nowSec,
@@ -541,6 +604,13 @@ async function handlePushSubscribe(request, env, {
         increment
       )
     );
+
+    if (hasVerifiedPrevBucket) {
+      stmts.push(
+        buildDecrementBucketSubscribersStatement(db, prevBucketId, nowSec),
+        buildDeleteEmptyBucketPendingSchedulesStatement(db, prevBucketId, nowSec)
+      );
+    }
 
     if (needsPrecompute && topics.length > 0) {
       const startDayOffset = (!existing || offsetsChanged || missingStations)
@@ -582,9 +652,12 @@ async function handlePushSubscribe(request, env, {
     );
   }
 
+  const bucketProof = await signBucketProof(cfg.serviceAccount.privateKey, bucketId, fcmToken, cryptoImpl);
+
   return jsonResponse({
     ok: true,
     bucketId,
+    bucketProof,
     fcmToken,
     topics,
     precomputedRows

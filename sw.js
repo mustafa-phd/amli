@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v116';
+const CACHE_NAME = 'amli-v117';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -50,17 +50,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=116',
+  './assets/icons/sprite.svg?v=117',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=116',
-  './assets/css/base.min.css?v=116',
+  './assets/js/skeleton-boot.min.js?v=117',
+  './assets/css/base.min.css?v=117',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=116',
-    './assets/js/pages/times.min.js?v=116',
+    './assets/css/times.min.css?v=117',
+    './assets/js/pages/times.min.js?v=117',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -68,8 +68,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=116',
-    './assets/js/pages/calendar.min.js?v=116',
+    './assets/css/calendar.min.css?v=117',
+    './assets/js/pages/calendar.min.js?v=117',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -77,23 +77,23 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=116',
-    './assets/js/pages/library.min.js?v=116',
+    './assets/css/library.min.css?v=117',
+    './assets/js/pages/library.min.js?v=117',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=116',
-    './assets/js/pages/tracker.min.js?v=116',
+    './assets/css/tracker.min.css?v=117',
+    './assets/js/pages/tracker.min.js?v=117',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=116',
-    './assets/js/pages/settings.min.js?v=116',
+    './assets/css/settings.min.css?v=117',
+    './assets/js/pages/settings.min.js?v=117',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -101,16 +101,16 @@ const ROUTE_ASSETS = {
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=116',
-    './assets/css/aml.min.css?v=116',
-    './assets/js/pages/aml.min.js?v=116',
+    './assets/css/deed-shared.min.css?v=117',
+    './assets/css/aml.min.css?v=117',
+    './assets/js/pages/aml.min.js?v=117',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=116',
+  './assets/css/overlays.min.css?v=117',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -133,7 +133,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'e1797baeb2847753',
+  './aml.html': 'cdbf7f262c075321',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '2401959540b767c3',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -145,13 +145,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': '19d35847fe1d7b67',
-  './assets/js/alert-sync.min.js': '5e8ac486c0f7cca0',
+  './assets/js/alert-sync.min.js': '44db290923f63819',
   './assets/js/astro-engine.min.js': '1e2236837412099d',
   './assets/js/backup.min.js': '6ddf1e1611ae72de',
   './assets/js/catalog-store.min.js': '8188307591ae7d79',
   './assets/js/catalog-sync.min.js': '6ebf3da4c652a568',
   './assets/js/collections-prefs.min.js': '57d2e35256fac3dc',
-  './assets/js/core-app.min.js': 'b75082a891f1375f',
+  './assets/js/core-app.min.js': '3efa9ab2ebd0b4ad',
   './assets/js/cross-tab-sync.min.js': '245c1a731bf52f3a',
   './assets/js/imsakiyah-modal.min.js': 'bfb0a0ae45ebb836',
   './assets/js/location-hub.min.js': '70e01799c9b8fa64',
@@ -168,22 +168,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/search-helpers.min.js': '54bb7815ac3f68e2',
   './assets/js/skeleton-boot.min.js': 'b67920c129129878',
-  './assets/js/state.min.js': '4887cfd918eab8f5',
+  './assets/js/state.min.js': 'c0e1e151308f472e',
   './assets/js/tasbih-modal.min.js': '8d688d2d9988bead',
   './assets/js/tasbih-state.min.js': '3a8bba746900e399',
   './assets/js/ui-helpers.min.js': 'd12561d2e755654b',
   './assets/js/worship-engine.min.js': '583e6cff89f1c7be',
   './assets/js/worship-history.min.js': '7f705411125b9481',
-  './calendar.html': '0929e7bbeba4e88b',
+  './calendar.html': 'ccb05f51b0015639',
   './data/calendar_schedule.json': 'b318215fe2439985',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '744523d7cd56c3f7',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '12645940bb594775',
-  './library.html': '77622f80b83c1023',
+  './index.html': 'de5dc947b1585501',
+  './library.html': 'aec51f2b04975ea2',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '558473c043660abc',
-  './tracker.html': '81b4b7e5da8e4cb2'
+  './settings.html': '830b26905ab9c554',
+  './tracker.html': '916ccf06583e252e'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -253,19 +253,15 @@ function parseSingleByteRange(rangeHeader, totalLength) {
 async function buildAudioRangeResponse(res, rangeHeader) {
   const base = await cleanIfRedirected(res);
   if (!rangeHeader || !base || base.status !== 200) return base;
-  const makeHeaders = (extra = null, { stripEncoding = true } = {}) => {
+  const makeHeaders = (extra = null) => {
     const headers = new Headers(base.headers);
-    if (stripEncoding) headers.delete('content-encoding');
+    headers.delete('content-encoding');
     headers.set('accept-ranges', 'bytes');
     if (extra) {
       for (const [k, v] of Object.entries(extra)) headers.set(k, v);
     }
     return headers;
   };
-  const probe = parseSingleByteRange(rangeHeader, 1);
-  if (probe && probe.kind === 'invalid') {
-    return new Response(base.body, { status: 200, statusText: base.statusText, headers: makeHeaders(null, { stripEncoding: false }) });
-  }
   const buf = await base.arrayBuffer();
   const total = buf.byteLength;
   const parsed = parseSingleByteRange(rangeHeader, total);
@@ -877,37 +873,65 @@ self.addEventListener('fetch', e => {
   e.waitUntil(networkPromise.catch(() => {}));
 });
 
-async function readAlertCacheJson(relKey) {
+const alertCacheUrl = relKey => new URL(relKey, self.location.href).href;
+
+async function withAlertCache(relKey, task, fallbackValue) {
   try {
     const cache = await getCache(ALERT_SCHEDULE_CACHE);
-    const res = await cache.match(new URL(relKey, self.location.href).href);
-    return res ? await res.json() : null;
+    return await task(cache, alertCacheUrl(relKey));
   } catch {
-    return null;
+    return fallbackValue;
   }
 }
 
-async function writeAlertCacheJson(relKey, value) {
-  try {
-    const cache = await getCache(ALERT_SCHEDULE_CACHE);
+function readAlertCacheJson(relKey) {
+  return withAlertCache(relKey, async (cache, url) => {
+    const res = await cache.match(url);
+    return res ? await res.json() : null;
+  }, null);
+}
+
+function writeAlertCacheJson(relKey, value) {
+  return withAlertCache(relKey, async (cache, url) => {
     await cache.put(
-      new URL(relKey, self.location.href).href,
+      url,
       new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
     );
     return true;
-  } catch {
-    return false;
-  }
+  }, false);
 }
 
-async function deleteAlertCacheKey(relKey) {
-  try {
-    const cache = await getCache(ALERT_SCHEDULE_CACHE);
-    await cache.delete(new URL(relKey, self.location.href).href);
+function deleteAlertCacheKey(relKey) {
+  return withAlertCache(relKey, async (cache, url) => {
+    await cache.delete(url);
     return true;
-  } catch {
-    return false;
+  }, false);
+}
+
+let lastWrittenPushContextJson = null;
+
+async function writePushContextIfChanged(context) {
+  let serialized = null;
+  try {
+    serialized = JSON.stringify(context);
+  } catch {}
+  if (serialized !== null) {
+    if (lastWrittenPushContextJson === serialized) return false;
+    if (lastWrittenPushContextJson === null) {
+      const existing = await readAlertCacheJson(PUSH_CONTEXT_KEY);
+      if (existing) {
+        try {
+          if (JSON.stringify(existing) === serialized) {
+            lastWrittenPushContextJson = serialized;
+            return false;
+          }
+        } catch {}
+      }
+    }
   }
+  const wrote = await writeAlertCacheJson(PUSH_CONTEXT_KEY, context);
+  if (wrote && serialized !== null) lastWrittenPushContextJson = serialized;
+  return wrote;
 }
 
 function formatUtcDateKey(date) {
@@ -996,24 +1020,25 @@ async function getSameOriginWindowClients() {
   }
 }
 
-async function broadcastToWindowClients(message) {
+async function broadcastToWindowClients(message, { excludeClientId = '' } = {}) {
   if (!message) return;
   const sameOriginClients = await getSameOriginWindowClients();
   for (const client of sameOriginClients) {
+    if (excludeClientId && client.id === excludeClientId) continue;
     try {
       if (typeof client.postMessage === 'function') client.postMessage(message);
     } catch {}
   }
 }
 
-async function notifyWindowClientsAlertFired(tags, dayKey = '') {
+async function notifyWindowClientsAlertFired(tags, dayKey = '', opts = undefined) {
   if (!Array.isArray(tags) || !tags.length) return;
-  await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey });
+  await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey }, opts);
 }
 
-async function commitFiredAlertsInSw(fired, tags, dayKey = '') {
+async function commitFiredAlertsInSw(fired, tags, dayKey = '', opts = undefined) {
   await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-  await notifyWindowClientsAlertFired(tags, dayKey);
+  await notifyWindowClientsAlertFired(tags, dayKey, opts);
 }
 
 function formatSwPreAlertBody(preAlertMinutes, stationName, formattedTime) {
@@ -1068,6 +1093,43 @@ function buildSwOverflowSummaryPayload(items, tag, { isDeedOnly = false, fromPus
   };
 }
 
+async function dispatchSwAlertBatch({
+  individual,
+  overflow,
+  fired,
+  getItemTag,
+  buildIndividualPayload,
+  buildOverflowPayload
+}) {
+  const shownTags = [];
+  let shownCount = 0;
+  for (const item of individual) {
+    const shown = await showSwAlertNotification(buildIndividualPayload(item));
+    if (shown) {
+      const itemTag = getItemTag(item);
+      if (itemTag) {
+        fired[itemTag] = true;
+        shownTags.push(itemTag);
+      }
+      shownCount++;
+    }
+  }
+  if (overflow.length > 0) {
+    const summaryShown = await showSwAlertNotification(buildOverflowPayload(overflow));
+    if (summaryShown) {
+      shownCount++;
+      for (const item of overflow) {
+        const itemTag = getItemTag(item);
+        if (itemTag && !fired[itemTag]) {
+          fired[itemTag] = true;
+          shownTags.push(itemTag);
+        }
+      }
+    }
+  }
+  return { shownTags, shownCount };
+}
+
 async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgroundSync = false } = {}) {
   return enqueueFiredCacheOp(async () => {
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
@@ -1076,8 +1138,6 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
       ? schedule.catchupMs
       : DEFAULT_ALERT_CATCHUP_MS;
     const fired = await loadPrunedFiredMap(schedule, schedule.stations.map(st => st?.tag));
-    const shownTags = [];
-    let firedCount = 0;
 
     const pauseMuted = isScheduleExcusedPaused(schedule);
     const freshCandidates = [];
@@ -1114,66 +1174,55 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
       collapsed = [...ranked.slice(MAX_NOTIFICATIONS_PER_PASS - 1), ...staleMissed];
     }
 
-    for (const st of individual) {
-      const isPreAlert = Boolean(st.isPreAlert);
-      const isHijriOccasion = Boolean(st.isHijriOccasion);
-      const title = isPreAlert
-        ? (st.title || `إعمالي — تذكير قبل ${st.name}`)
-        : (isHijriOccasion ? (st.title || 'إعمالي — تذكير بمناسبة هجرية') : `إعمالي — ${st.name}`);
-      const body = isPreAlert
-        ? (st.body || formatSwPreAlertBody(st.preAlertMinutes || schedule.preAlertMinutes, st.name, st.formattedTime))
-        : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
-      const notifData = {};
-      if (isHijriOccasion) {
-        if (st.occasionKey) notifData.occasionKey = st.occasionKey;
-        if (st.occasionPhase) notifData.occasionPhase = st.occasionPhase;
-      }
-      if (st.isDeedAlert) {
-        notifData.isDeedAlert = true;
-        if (st.deedId) notifData.deedId = st.deedId;
-      }
-      const shown = await showSwAlertNotification({
-        title,
-        body,
-        tag: st.tag,
-        stationId: st.id,
-        stationName: st.name,
-        isPreAlert,
-        isHijriOccasion,
-        fastingType: typeof st.fastingType === 'string' ? st.fastingType : '',
-        alertKind: typeof st.alertKind === 'string' ? st.alertKind : '',
-        url: (isHijriOccasion || st.isDeedAlert) ? (st.url || '') : '',
-        extraData: notifData
-      });
-      if (shown) {
-        fired[st.tag] = true;
-        shownTags.push(st.tag);
-        firedCount++;
-      }
-    }
-
-    if (collapsed.length > 0) {
-      const summaryDayKey = schedule.dayKey || formatUtcDateKey(new Date(nowMs));
-      const summaryTag = `${summaryDayKey}-alerts-summary-${Math.floor(nowMs / 60000)}`;
-      const isDeedOnly = collapsed.every(st => Boolean(st?.isDeedAlert));
-      const summaryShown = await showSwAlertNotification(
-        buildSwOverflowSummaryPayload(collapsed, summaryTag, { isDeedOnly })
-      );
-      if (summaryShown) {
-        firedCount++;
-        for (const st of collapsed) {
-          if (st?.tag && !fired[st.tag]) {
-            fired[st.tag] = true;
-            shownTags.push(st.tag);
-          }
+    const { shownTags, shownCount } = await dispatchSwAlertBatch({
+      individual,
+      overflow: collapsed,
+      fired,
+      getItemTag: st => st?.tag || '',
+      buildIndividualPayload: st => {
+        const isPreAlert = Boolean(st.isPreAlert);
+        const isHijriOccasion = Boolean(st.isHijriOccasion);
+        const title = isPreAlert
+          ? (st.title || `إعمالي — تذكير قبل ${st.name}`)
+          : (isHijriOccasion ? (st.title || 'إعمالي — تذكير بمناسبة هجرية') : `إعمالي — ${st.name}`);
+        const body = isPreAlert
+          ? (st.body || formatSwPreAlertBody(st.preAlertMinutes || schedule.preAlertMinutes, st.name, st.formattedTime))
+          : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
+        const notifData = {};
+        if (isHijriOccasion) {
+          if (st.occasionKey) notifData.occasionKey = st.occasionKey;
+          if (st.occasionPhase) notifData.occasionPhase = st.occasionPhase;
         }
+        if (st.isDeedAlert) {
+          notifData.isDeedAlert = true;
+          if (st.deedId) notifData.deedId = st.deedId;
+        }
+        return {
+          title,
+          body,
+          tag: st.tag,
+          stationId: st.id,
+          stationName: st.name,
+          isPreAlert,
+          isHijriOccasion,
+          fastingType: typeof st.fastingType === 'string' ? st.fastingType : '',
+          alertKind: typeof st.alertKind === 'string' ? st.alertKind : '',
+          url: (isHijriOccasion || st.isDeedAlert) ? (st.url || '') : '',
+          extraData: notifData
+        };
+      },
+      buildOverflowPayload: items => {
+        const summaryDayKey = schedule.dayKey || formatUtcDateKey(new Date(nowMs));
+        const summaryTag = `${summaryDayKey}-alerts-summary-${Math.floor(nowMs / 60000)}`;
+        const isDeedOnly = items.every(st => Boolean(st?.isDeedAlert));
+        return buildSwOverflowSummaryPayload(items, summaryTag, { isDeedOnly });
       }
-    }
+    });
 
     if (shownTags.length > 0) {
       await commitFiredAlertsInSw(fired, shownTags, schedule.dayKey || '');
     }
-    return firedCount;
+    return shownCount;
   });
 }
 
@@ -1208,7 +1257,43 @@ async function loadPrunedFiredMap(schedule, extraTags = []) {
   return pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
 }
 
-async function showSwAlertNotification({
+async function displaySwNotification(title, {
+  body,
+  tag,
+  data,
+  actions = null,
+  silent = false,
+  renotify = undefined,
+  fallbackOptions = null
+}) {
+  if (typeof self.registration?.showNotification !== 'function') return false;
+  const options = {
+    body,
+    icon: './assets/icons/icon-192.png',
+    badge: './assets/icons/icon-192.png',
+    tag,
+    ...(silent ? { silent: true } : {}),
+    ...(typeof renotify === 'boolean' ? { renotify } : {}),
+    dir: 'rtl',
+    lang: 'ar',
+    ...(actions ? { actions } : {}),
+    data
+  };
+  try {
+    await self.registration.showNotification(title, options);
+    return true;
+  } catch {
+    if (!fallbackOptions) return false;
+    try {
+      await self.registration.showNotification(title, fallbackOptions);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function showSwAlertNotification({
   title,
   body,
   tag,
@@ -1221,11 +1306,10 @@ async function showSwAlertNotification({
   url = '',
   extraData = null
 }) {
-  if (typeof self.registration?.showNotification !== 'function') return false;
   const { isAdhanStation, url: defaultClickUrl } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
   const resolvedAlertKind = alertKind || (isHijriOccasion ? 'dua' : (isAdhanStation ? 'adhan' : 'prayer'));
   const clickUrl = (typeof url === 'string' && url.trim()) ? url.trim() : defaultClickUrl;
-  const notifData = {
+  const data = {
     url: clickUrl,
     stationId,
     stationName,
@@ -1235,39 +1319,27 @@ async function showSwAlertNotification({
     ...(fastingType ? { fastingType } : {}),
     ...(extraData || {})
   };
-  const options = {
-    body,
-    icon: './assets/icons/icon-192.png',
-    badge: './assets/icons/icon-192.png',
-    tag,
-    dir: 'rtl',
-    lang: 'ar',
-    ...(isAdhanStation ? {
-      actions: [
+  const actions = isAdhanStation
+    ? [
         { action: 'play', title: 'تشغيل الأذان' },
         { action: 'stop', title: 'إيقاف الأذان' }
       ]
-    } : {}),
-    data: notifData
-  };
-  try {
-    await self.registration.showNotification(title, options);
-    return true;
-  } catch {
-    if (options.actions) {
-      const { actions: _ignored, ...fallbackOptions } = options;
-      try {
-        await self.registration.showNotification(title, fallbackOptions);
-        return true;
-      } catch {
-        return false;
+    : null;
+  const fallbackOptions = actions
+    ? {
+        body,
+        icon: './assets/icons/icon-192.png',
+        badge: './assets/icons/icon-192.png',
+        tag,
+        dir: 'rtl',
+        lang: 'ar',
+        data
       }
-    }
-    return false;
-  }
+    : null;
+  return displaySwNotification(title, { body, tag, data, actions, fallbackOptions });
 }
 
-async function showSilentCoalescedNotification({
+function showSilentCoalescedNotification({
   title = 'إعمالي',
   body = '',
   tag = '',
@@ -1277,42 +1349,27 @@ async function showSilentCoalescedNotification({
   url = '/',
   extraData = null
 } = {}) {
-  if (typeof self.registration?.showNotification !== 'function') return false;
   const resolvedTag = tag || `${formatUtcDateKey(new Date())}-push-fallback`;
   const resolvedBody = body || 'تحديث تنبيهات الصلاة';
-  const options = {
+  return displaySwNotification(title || 'إعمالي', {
     body: resolvedBody,
-    icon: './assets/icons/icon-192.png',
-    badge: './assets/icons/icon-192.png',
     tag: resolvedTag,
     silent: true,
     renotify: false,
-    dir: 'rtl',
-    lang: 'ar',
     data: {
       url: (typeof url === 'string' && url.trim()) ? url.trim() : '/',
       stationId,
       stationName,
       alertKind,
       ...(extraData || {})
+    },
+    fallbackOptions: {
+      body: resolvedBody,
+      tag: resolvedTag,
+      silent: true,
+      renotify: false
     }
-  };
-  try {
-    await self.registration.showNotification(title || 'إعمالي', options);
-    return true;
-  } catch {
-    try {
-      await self.registration.showNotification(title || 'إعمالي', {
-        body: resolvedBody,
-        tag: resolvedTag,
-        silent: true,
-        renotify: false
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  });
 }
 
 self.addEventListener('message', e => {
@@ -1351,9 +1408,10 @@ self.addEventListener('message', e => {
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'SYNC_PUSH_CONTEXT' && data.context && typeof data.context === 'object') {
-    const work = writeAlertCacheJson(PUSH_CONTEXT_KEY, data.context);
+    const work = writePushContextIfChanged(data.context);
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'CLEAR_PUSH_CONTEXT') {
+    lastWrittenPushContextJson = null;
     const work = deleteAlertCacheKey(PUSH_CONTEXT_KEY);
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'MARK_PRAYER_FIRED' && (data.tag || (Array.isArray(data.tags) && data.tags.length))) {
@@ -1367,13 +1425,14 @@ self.addEventListener('message', e => {
       incomingTags.push(data.tag);
     }
     if (!incomingTags.length) return;
+    const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
     const work = enqueueFiredCacheOp(async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
       const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
       addTagDateKeys(validKeys, incomingTags);
       const fired = pruneFiredMap(existing, validKeys);
       for (const t of incomingTags) fired[t] = true;
-      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+      await commitFiredAlertsInSw(fired, incomingTags, typeof data.dayKey === 'string' ? data.dayKey : '', { excludeClientId: sourceClientId });
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
@@ -1453,6 +1512,23 @@ async function handleIncomingPush(pushData) {
       return false;
     }
 
+    if (fastingType === 'recommended') {
+      const pushCtx = await readAlertCacheJson(PUSH_CONTEXT_KEY);
+      if (pushCtx && pushCtx.fastRecommended !== true) {
+        await showSilentCoalescedNotification({
+          title: 'إعمالي',
+          body: 'تحديث تنبيهات الصيام المستحب',
+          tag: `${fallbackDatePrefix}-fast-recommended-muted`,
+          stationId: baseStationId,
+          stationName,
+          alertKind: 'prayer',
+          url: '/',
+          extraData: { fromPush: true, fastRecommendedMuted: true, coalesced: true }
+        });
+        return false;
+      }
+    }
+
     const formattedTime = typeof raw.formattedTime === 'string' ? raw.formattedTime.trim() : '';
 
     let deedsList = null;
@@ -1488,17 +1564,18 @@ async function handleIncomingPush(pushData) {
           unfiredDeeds.push({ deed: deedsList[i], deedTitle: deedsList[i].t.trim(), deedTag });
         }
       }
-      const shownDeedTags = [];
-      let shownCount = 0;
       const individualDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
         ? unfiredDeeds.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1)
         : unfiredDeeds;
       const overflowDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
         ? unfiredDeeds.slice(MAX_NOTIFICATIONS_PER_PASS - 1)
         : [];
-      for (const entry of individualDeeds) {
-        const { deed, deedTitle, deedTag } = entry;
-        const shown = await showSwAlertNotification({
+      const { shownTags: shownDeedTags, shownCount } = await dispatchSwAlertBatch({
+        individual: individualDeeds,
+        overflow: overflowDeeds,
+        fired,
+        getItemTag: entry => entry.deedTag,
+        buildIndividualPayload: ({ deed, deedTitle, deedTag }) => ({
           title: `إعمالي — ${deedTitle}`,
           body: formattedTime ? `حان الآن وقت ${deedTitle} (${formattedTime})` : `حان الآن وقت ${deedTitle}`,
           tag: deedTag,
@@ -1509,28 +1586,9 @@ async function handleIncomingPush(pushData) {
           alertKind: 'dua',
           url: `/aml?id=${deed.id}`,
           extraData: { fromPush: true, isDeedAlert: true, deedId: deed.id }
-        });
-        if (shown) {
-          fired[deedTag] = true;
-          shownDeedTags.push(deedTag);
-          shownCount++;
-        }
-      }
-      if (overflowDeeds.length > 0) {
-        const summaryTag = `${civilDatePrefix}-deeds-overflow-${slotId}`;
-        const summaryShown = await showSwAlertNotification(
-          buildSwOverflowSummaryPayload(overflowDeeds, summaryTag, { isDeedOnly: true, fromPush: true })
-        );
-        if (summaryShown) {
-          shownCount++;
-          for (const entry of overflowDeeds) {
-            if (!fired[entry.deedTag]) {
-              fired[entry.deedTag] = true;
-              shownDeedTags.push(entry.deedTag);
-            }
-          }
-        }
-      }
+        }),
+        buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${civilDatePrefix}-deeds-overflow-${slotId}`, { isDeedOnly: true, fromPush: true })
+      });
       if (shownCount > 0) {
         await commitFiredAlertsInSw(fired, shownDeedTags, civilDatePrefix);
         return true;
@@ -1655,6 +1713,7 @@ async function handlePushSubscriptionChange(event) {
     body: JSON.stringify({
       subscription: subJson,
       previousBucketId: ctx.bucketId || undefined,
+      previousBucketProof: ctx.bucketProof || undefined,
       previousTopics: [],
       coords: ctx.coords,
       timezone: ctx.timezone,
@@ -1662,7 +1721,10 @@ async function handlePushSubscriptionChange(event) {
       hijriOffset: Number.isInteger(ctx.hijriOffset) ? ctx.hijriOffset : 0,
       calcSettings: ctx.calcSettings,
       alertPrefs: ctx.alertPrefs,
-      excusedMuted: Boolean(ctx.excusedMuted)
+      excusedMuted: Boolean(ctx.excusedMuted),
+      fastRecommended: Boolean(ctx.fastRecommended),
+      showAsrFadila: Boolean(ctx.showAsrFadila),
+      showIshaOpt: Boolean(ctx.showIshaOpt)
     })
   });
   if (!res || !res.ok) return false;
@@ -1672,20 +1734,25 @@ async function handlePushSubscriptionChange(event) {
   const updatedAt = Date.now();
   const nextTopics = Array.isArray(data.topics) ? data.topics : [];
   const nextBucketId = data.bucketId || ctx.bucketId || '';
+  const nextBucketProof = typeof data.bucketProof === 'string' && data.bucketProof
+    ? data.bucketProof
+    : (typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '');
   const nextContext = {
     ...ctx,
     fcmToken: data.fcmToken,
     bucketId: nextBucketId,
+    ...(nextBucketProof ? { bucketProof: nextBucketProof } : {}),
     topics: nextTopics,
     endpoint: subJson.endpoint,
     ...(vapidPublicKey ? { vapidPublicKey } : {}),
     updatedAt
   };
-  await writeAlertCacheJson(PUSH_CONTEXT_KEY, nextContext);
+  await writePushContextIfChanged(nextContext);
   await broadcastToWindowClients({
     type: 'PUSH_SUBSCRIPTION_ROTATED',
     fcmToken: data.fcmToken,
     bucketId: nextBucketId,
+    ...(nextBucketProof ? { bucketProof: nextBucketProof } : {}),
     topics: nextTopics,
     endpoint: subJson.endpoint,
     vapidPublicKey,
