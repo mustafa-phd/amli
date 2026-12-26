@@ -24,8 +24,8 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
 const HIJRI_OCCASION_TITLE = "إعمالي — تذكير بمناسبة هجرية";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
-  "nafila_fajr", "nafila_dhuhr", "nafila_asr",
-  "ghuroob", "nafila_maghrib", "ghufayla", "watira", "sahar"
+  "nafila_fajr", "morning_deeds", "nafila_dhuhr", "nafila_asr",
+  "ghuroob", "eve_deeds", "nafila_maghrib", "ghufayla", "watira", "sahar"
 ]);
 
 const NOCTURNAL_ALERT_STATION_IDS = new Set([
@@ -34,7 +34,7 @@ const NOCTURNAL_ALERT_STATION_IDS = new Set([
 ]);
 
 const MORNING_ALERT_STATION_IDS = new Set([
-  "subh", "imsak", "nafila_fajr"
+  "subh", "imsak", "nafila_fajr", "morning_deeds"
 ]);
 
 const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
@@ -1168,6 +1168,7 @@ const PUSH_UNSUBSCRIBE_ENDPOINT = "/api/push/unsubscribe";
 const defaultFetch = (...args) => globalThis.fetch(...args);
 
 const MAX_SERIALIZED_SYNC_PASSES = 3;
+const PUSH_RESYNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 let sessionConfigPromise = null;
 let sessionConfigResult = null;
@@ -1339,8 +1340,9 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch }
   const calcSettings = normalizeCalcSettings(state.calcSettings);
   const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs);
   const stored = getStoredWebPushState();
+  const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
 
-  if (!force && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
+  if (!force && !isStaleSync && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
     return {
       ok: true,
       configured: true,
@@ -1356,7 +1358,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch }
   let rotated = false;
   let resolvedVapidKey = stored?.vapidPublicKey || "";
 
-  if (!stored?.fcmToken || force) {
+  if (!stored?.fcmToken || force || isStaleSync) {
     const config = await fetchPushConfig({ force, fetchImpl });
     if (!config.configured || !config.vapidPublicKey) {
       return { ok: false, configured: false, active: false, reason: "unconfigured" };

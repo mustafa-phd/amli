@@ -3375,7 +3375,7 @@ async function validateFastingTaxonomy(datasets) {
       }
       assert(WorshipSchedule.getShelfDeedRecurrencePill === undefined, "getShelfDeedRecurrencePill must be removed from WorshipSchedule");
       runSourceChecks(assert, [
-        { file: "assets/js/alert-sync.js", mustExclude: [['"morning_deeds"', "alert-sync.js must not reference morning_deeds"], ['"bayn"', "alert-sync.js must not reference bayn"]] },
+        { file: "assets/js/alert-sync.js", mustExclude: [['"bayn"', "alert-sync.js must not reference bayn"]] },
         { file: "assets/js/pages/times.js", mustInclude: [["worship-section-divider", "times.js must render worship-section-divider"]], mustExclude: [["shelf-deed-pill", "times.js must remove shelf-deed-pill from #dailyUntimedWrap"], ["worship-group-divider", "times.js must remove .worship-group-divider"]] },
         { file: "assets/css/times.css", mustInclude: [[".worship-section-divider", "times.css must style .worship-section-divider"]], mustExclude: [[".shelf-deed-pill", "times.css must remove .shelf-deed-pill"], [".worship-group-divider", "times.css must remove .worship-group-divider"]] }
       ]);

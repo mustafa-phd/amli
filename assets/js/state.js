@@ -402,7 +402,7 @@ function clearTimer(id) {
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
-const ALERT_PREFS_DEFAULTS_VERSION = 3;
+const ALERT_PREFS_DEFAULTS_VERSION = 4;
 const DEFAULT_ALERT_PREFS = Object.freeze({
   defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
   enabled: true,
@@ -416,8 +416,8 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   iftar: true,
   midnight: false,
   nightPrayer: false,
-  extraStations: false,
-  hijriOccasions: false,
+  extraStations: true,
+  hijriOccasions: true,
   preAlertMinutes: 0,
   soundMode: "adhan_najaf",
   stationSoundModes: Object.freeze({}),
@@ -439,7 +439,7 @@ function normalizeStationSoundModes(raw) {
 }
 
 const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
-const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
+const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations", "hijriOccasions"]);
 
 function normalizeUserMutedAlerts(raw) {
   const out = {};
@@ -477,11 +477,17 @@ function migrateLegacyAlertPrefs(raw) {
   const src = isPlainRecord(raw) ? raw : {};
   const rawVer = Number(src.defaultsVersion);
   const base = normalizeAlertPrefs(src);
-  if (rawVer === 2) {
-    return { ...base, defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION, imsak: true };
-  }
   const canAutoEnable = base.enabled !== false;
   const muted = base.userMutedAlerts;
+  if (rawVer === 2 || rawVer === 3) {
+    return normalizeAlertPrefs({
+      ...base,
+      defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
+      ...(rawVer === 2 ? { imsak: true } : {}),
+      extraStations: muted.extraStations ? false : (canAutoEnable ? true : base.extraStations),
+      hijriOccasions: muted.hijriOccasions ? false : (canAutoEnable ? true : base.hijriOccasions)
+    });
+  }
   const homeShuruq = readPersistedWorshipToggle(SHURUQ_TOGGLE_KEY);
   const homeAsr = readPersistedWorshipToggle(ASR_FADILA_TOGGLE_KEY);
   const homeIsha = readPersistedWorshipToggle(ISHA_OPT_TOGGLE_KEY);
@@ -494,7 +500,8 @@ function migrateLegacyAlertPrefs(raw) {
     shuruq: Boolean(canAutoEnable && homeShuruq && !muted.shuruq),
     asr: Boolean(canAutoEnable && homeAsr && !muted.asr),
     isha: Boolean(canAutoEnable && homeIsha && !muted.isha),
-    extraStations: Boolean(canAutoEnable && homeTimers.nawafil && !muted.extraStations),
+    extraStations: Boolean(canAutoEnable && !muted.extraStations),
+    hijriOccasions: Boolean(canAutoEnable && !muted.hijriOccasions),
     nightPrayer: Boolean(canAutoEnable && (homeTimers.nightPrayer || homeTimers.nawafil) && !muted.nightPrayer)
   });
 }
@@ -828,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=100";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=101";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2985,13 +2992,17 @@ const VALID_PRE_ALERT_OFFSETS = Object.freeze(
 
 const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true }),
+  Object.freeze({ id: "morning_deeds", prefKey: "extraStations", name: "أعمال الصباح", source: "pt", prop: "fajr", offsetMinutes: 0, isAdhan: false }),
   Object.freeze({ id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "pt", prop: "sunrise", isAdhan: false }),
   Object.freeze({ id: "dhuhr", prefKey: "dhuhr", name: "صلاة الظهر", source: "pt", prop: "dhuhr", isAdhan: true }),
   Object.freeze({ id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true }),
+  Object.freeze({ id: "ghuroob", prefKey: "extraStations", name: "أذكار الغروب", source: "pt", prop: "sunset", offsetMinutes: -15, isAdhan: false }),
+  Object.freeze({ id: "eve_deeds", prefKey: "extraStations", name: "أعمال الليلة", source: "pt", prop: "sunset", offsetMinutes: 0, isAdhan: false }),
   Object.freeze({ id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true }),
   Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true }),
   Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false }),
-  Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false })
+  Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false }),
+  Object.freeze({ id: "sahar", prefKey: "extraStations", name: "أعمال السحر", source: "pt", prop: "fajr", offsetMinutes: -45, isAdhan: false })
 ]);
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";

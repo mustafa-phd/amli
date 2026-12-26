@@ -17,6 +17,7 @@
 import {
   DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
+  PUSH_STATIONS,
   buildBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -188,10 +189,11 @@ async function handlePushSubscribe(request, env, {
   const needsTopicSync = addTopics.length > 0 || removeTopics.length > 0;
 
   const db = cfg.db;
+  const nowSec = Math.floor(now.getTime() / 1000);
   const existingBucketPromise = settleAsync(() =>
     db.prepare(
-      `SELECT bucket_id, pre_offsets_json, schedule_through_utc FROM push_buckets WHERE bucket_id = ?`
-    ).bind(bucketId).first()
+      `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ?) AS scheduled_station_count FROM push_buckets WHERE bucket_id = ?`
+    ).bind(nowSec, bucketId).first()
   );
 
   let existingRes;
@@ -253,7 +255,6 @@ async function handlePushSubscribe(request, env, {
     existingRes = bucketRes;
   }
 
-  const nowSec = Math.floor(now.getTime() / 1000);
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
   const hasWaitUntil = Boolean(ctx && typeof ctx.waitUntil === "function");
 
@@ -272,8 +273,11 @@ async function handlePushSubscribe(request, env, {
       ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
     ]);
     const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
+    const missingStations = Boolean(
+      existing && (Number(existing.scheduled_station_count) || 0) < PUSH_STATIONS.length
+    );
     const thresholdIso = getReplenishThresholdIso(now);
-    const needsPrecompute = !existing || offsetsChanged || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
+    const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
 
     const stmts = [];
     if (prevBucketId && prevBucketId !== bucketId) {
@@ -310,7 +314,7 @@ async function handlePushSubscribe(request, env, {
     );
 
     if (needsPrecompute && topics.length > 0) {
-      const startDayOffset = (!existing || offsetsChanged)
+      const startDayOffset = (!existing || offsetsChanged || missingStations)
         ? 0
         : computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone);
 

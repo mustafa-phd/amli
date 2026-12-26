@@ -65,7 +65,7 @@ let cachedTokenExpiresAtMs = 0;
 let cachedServiceAccountEmail = "";
 let cachedPrivateKeyPem = "";
 let cachedPrivateKeyCryptoImpl = null;
-let cachedPrivateKeyPromise = null;
+let cachedPrivateKey = null;
 
 function resetFcmTokenCache() {
   cachedAccessToken = null;
@@ -73,7 +73,7 @@ function resetFcmTokenCache() {
   cachedServiceAccountEmail = "";
   cachedPrivateKeyPem = "";
   cachedPrivateKeyCryptoImpl = null;
-  cachedPrivateKeyPromise = null;
+  cachedPrivateKey = null;
 }
 
 function bytesToBase64Url(bytes) {
@@ -138,14 +138,14 @@ function parseServiceAccount(raw) {
 
 async function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
   if (
-    cachedPrivateKeyPromise &&
+    cachedPrivateKey &&
     cachedPrivateKeyPem === pem &&
     cachedPrivateKeyCryptoImpl === cryptoImpl
   ) {
-    return cachedPrivateKeyPromise;
+    return cachedPrivateKey;
   }
   const keyData = pemToArrayBuffer(pem);
-  const promise = cryptoImpl.subtle.importKey(
+  const key = await cryptoImpl.subtle.importKey(
     "pkcs8",
     keyData,
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
@@ -154,15 +154,8 @@ async function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
   );
   cachedPrivateKeyPem = pem;
   cachedPrivateKeyCryptoImpl = cryptoImpl;
-  cachedPrivateKeyPromise = promise;
-  promise.catch(() => {
-    if (cachedPrivateKeyPromise === promise) {
-      cachedPrivateKeyPem = "";
-      cachedPrivateKeyCryptoImpl = null;
-      cachedPrivateKeyPromise = null;
-    }
-  });
-  return promise;
+  cachedPrivateKey = key;
+  return key;
 }
 
 async function signGoogleServiceAccountJwt(serviceAccount, {
@@ -668,10 +661,14 @@ function precomputeBucketSchedules({
         const civilDateKey = civilDateKeys[i];
 
         for (const st of PUSH_STATIONS) {
-          const rawTime = st.source === "pt"
+          const baseTime = st.source === "pt"
             ? schedule.pt?.[st.prop]
             : schedule.sunnah?.[st.prop];
-          if (!TzDate.isValidDateObj(rawTime)) continue;
+          if (!TzDate.isValidDateObj(baseTime)) continue;
+          const offsetMinutes = Number(st.offsetMinutes) || 0;
+          const rawTime = offsetMinutes !== 0
+            ? new Date(baseTime.getTime() + offsetMinutes * 60_000)
+            : baseTime;
 
           const exactFireSec = Math.round(rawTime.getTime() / 1000);
           const formattedTime = formatLocalTimeArabic(rawTime, timezone);
@@ -1134,6 +1131,7 @@ async function replenishAndCleanupSchedules(env, {
 export {
   DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
+  PUSH_STATIONS,
   MAX_WAIT_MS,
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
