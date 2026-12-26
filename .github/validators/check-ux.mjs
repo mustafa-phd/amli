@@ -105,7 +105,8 @@ import {
   getSafeMainSearchText,
   getSearchQuerySpec,
   matchesItemSearchQuery,
-  normArSearch
+  normArSearch,
+  sortSearchMatches
 } from "../../assets/js/search-helpers.js";
 import {
   compileHomeDeedQuery,
@@ -3770,6 +3771,57 @@ async function validateHomeDeedSearch(datasets) {
     const jumada2 = searchIndexIds("جمادى الثانية");
     assert(jumada2.length === 2 && jumada2.join(",") === searchIndexIds("جمادى الآخرة").join(","), `Query "جمادى الثانية" must match "جمادى الآخرة" (2 hits, got ${JSON.stringify(jumada2)})`);
     assert(searchIndexIds("الإمام المهدي").join(",") === searchIndexIds("صاحب الزمان").join(","), `Query "الإمام المهدي" must match "صاحب الزمان"`);
+
+    // Round 48: double-lam proclitics, definite الولادة, suhoor adjacency, soft generic form words & Library relevance group order
+    for (const [procliticQ, bareQ, expectedCount] of [
+      ["لليل", "ليل", 12],
+      ["ولليل", "ليل", 12],
+      ["لليلة", "ليلة", 52],
+      ["للقاء", "لقاء", 1]
+    ]) {
+      const pIds = searchIndexIds(procliticQ);
+      const bIds = searchIndexIds(bareQ);
+      assert(pIds.length === expectedCount && pIds.join(",") === bIds.join(","), `Double-lam proclitic ${JSON.stringify(procliticQ)} must match ${JSON.stringify(bareQ)} (${expectedCount} hits, got ${pIds.length})`);
+    }
+    const birthIds = searchIndexIds("الولادة");
+    assert(birthIds.join(",") === "124,201,205,236,524,681", `Query "الولادة" must return all 6 birth entries, got ${JSON.stringify(birthIds)}`);
+    for (const suhoorQ of ["دعاء السحور", "دعاء وقت السحر"]) {
+      const sIds = searchIndexIds(suhoorQ);
+      assert(sIds.length === 7 && !sIds.includes(544) && !sIds.includes(614), `Query ${JSON.stringify(suhoorQ)} must return 7 suhoor hits excluding #544/#614, got ${JSON.stringify(sIds)}`);
+    }
+    for (const [softQ, reqIds] of [
+      ["دعاء عند الإفطار", [135]],
+      ["دعاء للحسد", [545]],
+      ["دعاء للصداع", [510]],
+      ["دعاء للحمى", [525, 532]],
+      ["دعاء للشقيقة", [511]]
+    ]) {
+      const ids = searchIndexIds(softQ);
+      assert(ids.length > 0 && reqIds.every(id => ids.includes(id)), `Natural dua query ${JSON.stringify(softQ)} must return relevant entries ${JSON.stringify(reqIds)}, got ${JSON.stringify(ids)}`);
+    }
+    {
+      const nightSpec = getSearchQuerySpec("صلاة الليل");
+      const nightMatched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), nightSpec));
+      const nightSorted = sortSearchMatches(nightMatched, nightSpec, it => computeItemSearchFields(it)._sTitle);
+      assert(nightSorted[0]?.type === "أعمال ومناسك", `Sorted "صلاة الليل" top hit must be in أعمال ومناسك, got #${nightSorted[0]?.id} (${nightSorted[0]?.type})`);
+      const relGroups = new Map();
+      for (const it of nightSorted) {
+        const tn = it.type || "أعمال أخرى";
+        if (!relGroups.has(tn)) relGroups.set(tn, []);
+        relGroups.get(tn).push(it);
+      }
+      const relGroupNames = Array.from(relGroups.keys());
+      assert(relGroupNames[0] === "أعمال ومناسك", `Library relevance grouping for "صلاة الليل" must place أعمال ومناسك first, got ${JSON.stringify(relGroupNames)}`);
+      runSourceChecks(assert, [
+        {
+          file: "assets/js/pages/library.js",
+          mustInclude: [
+            ["const sortedGroups = trimmedQuery", "library.js renderLibraryTab must preserve Map insertion order during active search"],
+            ["بدون تاريخ أو وقت محدد", "library.js fallback search haystack must exclude negative temporal placeholder"]
+          ]
+        }
+      ]);
+    }
 
     // Home index tags parity (including #306 for الإمام المهدي / صاحب الزمان)
     assert(homeIndex.some(h => Array.isArray(h.tags) && h.tags.length > 0), "data/mafatih_home_index.json must include non-empty tags");

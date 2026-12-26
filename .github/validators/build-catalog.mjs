@@ -755,7 +755,6 @@ function buildDerivedArtifacts(fullItems) {
   const rawBuckets = createEmptyBuckets();
 
   let derivedAnnualLabels = 0;
-  let syncedGuideTimingLabels = 0;
 
   for (const item of fullItems) {
     const id = item.id;
@@ -841,8 +840,7 @@ function buildDerivedArtifacts(fullItems) {
     mafatihHomeIndex,
     calendarSchedule,
     hijriDayBuckets,
-    derivedAnnualLabels,
-    syncedGuideTimingLabels
+    derivedAnnualLabels
   };
 }
 
@@ -897,8 +895,7 @@ function runBuild() {
     mafatihHomeIndex,
     calendarSchedule,
     hijriDayBuckets,
-    derivedAnnualLabels,
-    syncedGuideTimingLabels
+    derivedAnnualLabels
   } = buildDerivedArtifacts(full);
 
   const detailChunks = buildDetailChunks(fullItems);
@@ -964,7 +961,6 @@ function runBuild() {
     chunkCount: chunkNums.length,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
-    syncedGuideTimingLabels,
     manifestFiles
   };
 }
@@ -1627,16 +1623,20 @@ function hasArWord(text, alternation) {
 function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const tags = [];
   const cat = getCanonicalShelf(item);
+  // Exclude broad/composite main titles that cause topic bleed
+  const rawMain = typeof item?.main === "string" ? item.main.trim() : "";
+  const isCompositeMain = isCompositeBleedMain(rawMain);
   const rawAbout = typeof item?.about === "string" ? item.about.trim() : "";
-  const colonIdx = rawAbout.indexOf(":");
-  const strippedAbout = colonIdx !== -1 ? rawAbout.slice(colonIdx + 1).trim() : rawAbout;
+  const cleanedAbout = isCompositeMain && rawMain && rawAbout.includes(rawMain)
+    ? rawAbout.split(rawMain).join("").trim()
+    : rawAbout;
+  const colonIdx = cleanedAbout.indexOf(":");
+  const strippedAbout = colonIdx !== -1 ? cleanedAbout.slice(colonIdx + 1).trim() : cleanedAbout;
   const titleAbout = normArSearch(`${item?.title || ""} ${strippedAbout}`);
   const ew = item?.execution_window || {};
   const months = extractStructuredHijriMonths(item);
 
-  // Exclude broad/composite main titles that cause topic bleed
-  const rawMain = typeof item?.main === "string" ? item.main.trim() : "";
-  const safeMain = isCompositeBleedMain(rawMain) ? "" : normArSearch(rawMain);
+  const safeMain = isCompositeMain ? "" : normArSearch(rawMain);
   const topicalText = safeMain ? `${titleAbout} ${safeMain}` : titleAbout;
 
   // Sensitive topic: Death / Funeral / Deceased (strictly category + title + about)
@@ -1736,7 +1736,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   }
 
   // Sleep / Bedtime (single canonical tag per concept; exclude waking-up duas)
-  const isWakingUpEntry = hasArWord(titleAbout, "استيقاظ|الاستيقاظ");
+  const isWakingUpEntry = item?.home_section !== "bedtime" && hasArWord(titleAbout, "استيقاظ|الاستيقاظ");
   if (!isWakingUpEntry && (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق"))) {
     tags.push("قبل النوم");
   }
@@ -1779,11 +1779,11 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   }
 
   // Salawat on the Prophet (explicit Prophet salawat only; not Imam salawat)
-  const openingText = normArSearch((item?.arabic_text || "").slice(0, 220));
+  const openingText = normArSearch((item?.arabic_text || "").slice(0, 400));
   const isProphetSalawatInCat =
     cat === "الصلوات على المعصومين" &&
-    (!Array.isArray(imamTags) || imamTags.length === 0) &&
-    /(?:اللهم صل علي محمد(?! بن علي)|يصلون علي النبي)/.test(openingText);
+    !/^صلوات علي (?!النبي)/.test(normArSearch(item?.title || "")) &&
+    /(?:اللهم صل علي محمد(?! بن علي)|ان تصلي علي محمد(?! بن علي)|يصلون علي النبي)/.test(openingText);
   if (/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي)/.test(titleAbout) || isProphetSalawatInCat) {
     tags.push("الصلاة على النبي");
   }
@@ -1976,8 +1976,7 @@ if (isDirectExecution(import.meta.url)) {
       `${summary.chunkCount} combined detail chunks, ` +
       `calendar_schedule.json (${summary.scheduledCount} rules + buckets + hijri_months), ` +
       `catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
-      `${summary.derivedAnnualLabels} annual label_ar updated, ` +
-      `${summary.syncedGuideTimingLabels} guide.performance labels synced`
+      `${summary.derivedAnnualLabels} annual label_ar updated`
     );
   }
 }

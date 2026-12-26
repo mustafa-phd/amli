@@ -3906,6 +3906,68 @@ function validateDynamicStationAttachment(datasets) {
             assert(cnt === 1, `${lbl}: phase-tagged occasion deed #${id} must not fan out across drawers (attached ${cnt} times)`);
           }
         }
+
+        // Round 48: unified prayer_triggers fanOutCandidates accuracy (per-drawer timestamps, primary taqibat ordering, dual-defined deeds, before-position #408)
+        {
+          const dhuhrNow = new Date("2026-12-26T09:30:00Z");
+          const dhuhrSlice = buildSlice(dhuhrNow, { hijri: { year: 1448, month: 7, day: 16 } });
+          const stationById = new Map(dhuhrSlice.core.map(s => [s.id, s]));
+          const dhuhrStation = stationById.get("dhuhr");
+
+          // During Dhuhr, subh/maghrib/isha drawers must have zero stale active Dhuhr-timestamped deeds,
+          // and primary taqibat (m-8 in subh, m-6 in maghrib, m-7 in isha) must not be pushed behind active shared deeds
+          for (const [stId, primaryId] of [["subh", "m-8"], ["maghrib", "m-6"], ["isha", "m-7"]]) {
+            const drawerList = worshipCache.groupedMafatih.get(stId) || [];
+            const activeInNonActiveDrawer = drawerList.filter(d => d?.time && d?.endTime && dhuhrNow >= d.time && dhuhrNow <= d.endTime);
+            assert(activeInNonActiveDrawer.length === 0, `During Dhuhr, ${stId} drawer must have 0 active Dhuhr-timestamped deeds (got ${activeInNonActiveDrawer.map(d => d.id).join(",")})`);
+            const sortedDrawer = WorshipSchedule.sortDrawerDeeds(dhuhrNow, drawerList);
+            const primaryIdx = sortedDrawer.findIndex(d => d.id === primaryId);
+            const sharedIdx = sortedDrawer.findIndex(d => d.id === "m-436");
+            assert(primaryIdx >= 0 && sharedIdx >= 0, `Primary taqib ${primaryId} and shared m-436 must both exist in ${stId} drawer`);
+            if (stId !== "subh") {
+              assert(primaryIdx < sharedIdx, `During Dhuhr, primary taqib ${primaryId} (idx ${primaryIdx}) must rank ahead of shared m-436 (idx ${sharedIdx}) in ${stId} drawer`);
+            }
+            const shared436 = drawerList.find(d => d.id === "m-436");
+            const targetCore = stationById.get(stId);
+            assert(Boolean(shared436?.time) && shared436.time.getTime() !== dhuhrStation.time.getTime() && shared436.time.getTime() >= targetCore.time.getTime() && shared436.time.getTime() < targetCore.endTime.getTime(), `Shared deed m-436 in ${stId} drawer must carry ${stId}'s own window, not Dhuhr's`);
+          }
+
+          // Dual-defined #429 (fajr + maghrib): subh drawer must carry Subh's window, not Maghrib's
+          const subh429 = (worshipCache.groupedMafatih.get("subh") || []).find(d => d?.rawItem?.id === 429);
+          const maghrib429 = (worshipCache.groupedMafatih.get("maghrib") || []).find(d => d?.rawItem?.id === 429);
+          assert(Boolean(subh429?.time) && Boolean(maghrib429?.time) && subh429.time.getTime() < stationById.get("subh").endTime.getTime() && maghrib429.time.getTime() >= stationById.get("maghrib").time.getTime(), "Dual-defined #429 must carry Subh's window in subh drawer and Maghrib's window in maghrib drawer");
+
+          // before-position #408: must carry 5 distinct chronologically ordered pre-prayer windows across all 5 obligatory drawers
+          const d408Starts = [];
+          for (const stId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+            const d408 = (worshipCache.groupedMafatih.get(stId) || []).find(d => d?.rawItem?.id === 408);
+            assert(Boolean(d408?.time) && Boolean(d408?.endTime) && (d408.endTime.getTime() - d408.time.getTime()) === 10 * 60000, `Before-trigger #408 in ${stId} drawer must carry a 10-minute pre-prayer window`);
+            d408Starts.push(d408.time.getTime());
+          }
+          for (let k = 1; k < d408Starts.length; k++) {
+            assert(d408Starts[k] > d408Starts[k - 1], `Before-trigger #408 start times must strictly increase across obligatory drawers (${JSON.stringify(d408Starts)})`);
+          }
+
+          // Dual-defined Rajab (#104) & Ramadan (#131-#134) deeds must fan out to all 5 prayer drawers with per-prayer timestamps
+          for (const [lbl, dt, hijri, ids] of [
+            ["Rajab #104", new Date("2026-12-15T09:30:00Z"), { year: 1448, month: 7, day: 5 }, [104]],
+            ["Ramadan #131-#134", new Date("2026-02-28T09:30:00Z"), { year: 1447, month: 9, day: 10 }, [131, 132, 133, 134]]
+          ]) {
+            const occSlice = buildSlice(dt, { hijri });
+            const occCore = new Map(occSlice.core.map(s => [s.id, s]));
+            for (const id of ids) {
+              const seenTimes = new Set();
+              for (const stId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+                const entry = (worshipCache.groupedMafatih.get(stId) || []).find(d => d?.rawItem?.id === id);
+                assert(Boolean(entry?.time) && Boolean(entry?.endTime), `${lbl}: #${id} must appear in ${stId} drawer with timestamps`);
+                seenTimes.add(entry.time.getTime());
+                const coreSt = occCore.get(stId);
+                assert(entry.time.getTime() >= coreSt.time.getTime() && entry.time.getTime() <= coreSt.endTime.getTime(), `${lbl}: #${id} in ${stId} drawer must fall within ${stId}'s window`);
+              }
+              assert(seenTimes.size === 5, `${lbl}: #${id} must have 5 distinct per-prayer start timestamps across the 5 obligatory drawers (got ${seenTimes.size})`);
+            }
+          }
+        }
       }
       state.showAsrFadila = false; state.showIshaOpt = false;
       checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "morning_deeds", standalone: false }]);

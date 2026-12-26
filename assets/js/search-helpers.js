@@ -185,7 +185,8 @@ function isCompositeBleedMain(rawMain) {
     rawMain.includes("فضيلة وذكر التعقيبات المختصة بصلاة الصبح") ||
     rawMain.includes("فضيلة وكيفية زيارة الإمام الرضا عليه السلام") ||
     rawMain.includes("المطلب الثالث: زيارة قبور المؤمنين وإهداء الثواب لهم") ||
-    rawMain.includes("أدعية الصباح والمساء")
+    rawMain.includes("أدعية الصباح والمساء") ||
+    rawMain.includes("الفصل الأول: أعمال ما بين الطلوعين")
   );
 }
 
@@ -228,7 +229,8 @@ function computeItemSearchFields(it) {
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
   const sShelfSpecific = BROAD_COMPOUND_SHELVES.has(shelf) ? "" : sShelf;
-  const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+  const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
+  const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${rawTemporal}`);
   const tagsList = Array.isArray(it.tags) && it.tags.length ? it.tags : null;
   const sTags = tagsList ? normArSearch(tagsList.join(" ")) : "";
   let sTagsSpecific = sTags;
@@ -321,7 +323,7 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "المسافر": ["المسافر", "السفر"],
   "المديون": ["المديون", "قضاء الدين", "اداء الدين", "الديون"],
   "الفقير": ["الفقير", "الفقر", "الرزق", "البركة", "المعيشة"],
-  "الحامل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
+  "الحامل": ["الحامل", "تيسير الولادة", "تيسير عسر الولادة"],
   "الحمل": ["الحمل", "الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
   "دعاء للحمل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
   "المريض": ["المريض", "المرض"],
@@ -418,7 +420,8 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "السبحه": ["الاستخارة بالتسبيح"],
   "دعاء الفرج": ["دعاء الفرج", "دعاء عظم البلاء"],
   "صلاه قضاء الحاجه": ["صلاة الحاجة"],
-  "جمادي الثانيه": ["جمادى الآخرة"]
+  "جمادي الثانيه": ["جمادى الآخرة"],
+  "قبل الصلاه": ["قبل الصلاة"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -428,7 +431,7 @@ const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
 
 const searchArWordRegexCache = new Map();
 const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الولاده", "الان", "الام", "الالام"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام"]);
 const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
@@ -506,6 +509,8 @@ function getTokenSynonymCandidates(tok) {
   ) {
     if (tok.length === 3 || tok.startsWith("لل")) {
       push(tok.slice(1));
+    } else if ((tok[0] === "و" || tok[0] === "ف") && tok.startsWith("لل", 1) && tok.length >= 5) {
+      push(tok.slice(2));
     }
   }
   const baseLen = cands.length;
@@ -558,6 +563,24 @@ function escapeSearchRegex(str) {
 }
 
 function buildArWordTokenPattern(rawToken) {
+  const isProtectedRaw =
+    PROTECTED_DEF_AL_LEXEMES.has(rawToken) ||
+    PROTECTED_PROCLITIC_LEXEMES.has(rawToken) ||
+    ROOT_HAMZA_AL_LEXEMES.has(rawToken);
+  const isDoubleLam = !isProtectedRaw && (
+    (rawToken.startsWith("لل") && rawToken.length >= 4) ||
+    ((rawToken[0] === "و" || rawToken[0] === "ف") && rawToken.startsWith("لل", 1) && rawToken.length >= 5)
+  );
+  if (isDoubleLam) {
+    const tail = rawToken.startsWith("لل") ? rawToken.slice(2) : rawToken.slice(3);
+    if (!PROTECTED_DEF_AL_LEXEMES.has(`ال${tail}`)) {
+      const tailEsc = escapeSearchRegex(tail);
+      const pattern = tail.length >= 3
+        ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?ل?${tailEsc}`
+        : `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?ل|(?:(?:و|ف|ب|ل|ك)?ال|لل)?)${tailEsc}`;
+      return { pattern, stem: tail };
+    }
+  }
   const normalizedTerm = normalizeArQueryProclitic(rawToken);
   const escaped = escapeSearchRegex(normalizedTerm);
   const isIndefiniteProcliticStrip =
@@ -694,7 +717,7 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
     const normSyn = normArSearch(syns[i]);
     if (!normSyn || seen.has(normSyn)) continue;
     seen.add(normSyn);
-    alts.push(normSyn.split(" ").filter(Boolean));
+    alts.push(normSyn.includes(" ") ? normSyn : [normSyn]);
   }
   if (literalTerm && !seen.has(literalTerm)) {
     seen.add(literalTerm);
@@ -729,9 +752,13 @@ function buildExpandedQueryGroups(rawQuery) {
     return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null };
   }
 
-  let hasExpansion = false;
+  const isSoftLeadingForm =
+    tokens.length >= 2 &&
+    isGenericDevotionalFormWord(tokens[0]) &&
+    (tokens[1] === "عند" || (tokens.length === 2 && tokens[1].startsWith("لل") && tokens[1].length >= 4));
+  let hasExpansion = isSoftLeadingForm;
   const tokenGroups = [];
-  for (let i = 0; i < tokens.length; ) {
+  for (let i = isSoftLeadingForm ? 1 : 0; i < tokens.length; ) {
     let matchedSpan = 0;
     const maxSpan = Math.min(MAX_SYNONYM_PHRASE_TOKENS, tokens.length - i);
     for (let spanLen = maxSpan; spanLen >= 2; spanLen--) {
