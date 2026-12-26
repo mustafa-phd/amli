@@ -154,7 +154,6 @@ export {
   isValidQadaPace,
   clampQadaInt,
   cloneQadaMap,
-  createDefaultQadaLedger,
   isQadaValidHijriKey,
   sanitizeQadaLogEntry,
   normalizeQadaLedger,

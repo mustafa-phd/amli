@@ -864,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=122";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=123";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1203,7 +1203,6 @@ export {
   AR_DAY_FORMS,
   AR_DEED_FORMS,
   AR_REMAINING_FORMS,
-  formatFilteredDeedsStatus,
   createLazyModuleLoader,
   isViewportMinWidth,
   isDesktopViewport,
@@ -3683,7 +3682,6 @@ export {
   getRequiredDetailBuckets,
   normalizePositiveIntIds,
   normalizeCollectionsList,
-  ensureLightCollectionsLoaded,
   isItemInCollectionsLight,
   hasCustomCollectionsLight,
   toggleFavoriteCollectionItem,
