@@ -400,8 +400,6 @@ function precomputeBucketSchedules({
 
 export {
   TIMED_DEEDS_CATALOG,
-  TIMED_DEEDS_INDEX,
-  selectCandidateTimedDeeds,
   serializeDeedSlotChunks,
   precomputeBucketSchedules
 };

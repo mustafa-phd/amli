@@ -11,7 +11,7 @@ import {
   INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, parseMockHtmlFragment, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
+  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
@@ -1254,14 +1254,13 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   assert(stateDetailVer !== null && stateDetailVer === detailCacheVer, `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   assert(swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'");
 
-  const sharedShellMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
-  const routeAssetsMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
-  assert(Boolean(sharedShellMatch), "sw.js missing SHARED_SHELL_ASSETS_LIST array");
-  assert(Boolean(routeAssetsMatch), "sw.js missing ROUTE_ASSETS manifest");
+  const swManifest = parseSwManifest(swSrc);
+  assert(Boolean(swManifest.sharedShell), "sw.js missing SHARED_SHELL_ASSETS_LIST array");
+  assert(Boolean(swManifest.routeAssets), "sw.js missing ROUTE_ASSETS manifest");
   assert(!swSrc.includes("CORE_ASSETS.slice("), "sw.js must not use fragile CORE_ASSETS.slice(...) indexing");
-  const swManifestBody = `${sharedShellMatch ? sharedShellMatch[1] : ""}\n${routeAssetsMatch ? routeAssetsMatch[1] : ""}`;
+  const swManifestBody = `${swManifest.rawBlocks.sharedShell || ""}\n${swManifest.rawBlocks.routeAssets || ""}`;
   let swVersionedCount = 0;
-  if (sharedShellMatch && routeAssetsMatch) {
+  if (swManifest.sharedShell && swManifest.routeAssets) {
     swVersionedCount = scanVersionedQueryTags(swManifestBody, cacheVer, (assetPath, ver) => {
       errors.push(`sw.js manifest entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
     });
@@ -1270,15 +1269,8 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
       assert(swManifestBody.includes(`'${expectedEntry}'`) || swManifestBody.includes(`"${expectedEntry}"`), `sw.js manifest missing expected versioned entry ${expectedEntry}`);
     }
   }
-  const sharedShellSet = new Set(
-    sharedShellMatch ? Array.from(sharedShellMatch[1].matchAll(/'([^']+)'/g), m => m[1]) : []
-  );
-  const routeAssetsMap = new Map();
-  if (routeAssetsMatch) {
-    for (const rm of routeAssetsMatch[1].matchAll(/'(\.\/[^']+\.html)':\s*\[([\s\S]*?)\]/g)) {
-      routeAssetsMap.set(rm[1], new Set(Array.from(rm[2].matchAll(/'([^']+)'/g), m => m[1])));
-    }
-  }
+  const sharedShellSet = new Set(swManifest.sharedShell || []);
+  const routeAssetsMap = swManifest.routeAssets || new Map();
 
   let htmlTagCount = 0;
   for (const { file, pageCss, pageJs, extraCss } of VERSIONED_HTML_PAGES) {
@@ -1640,7 +1632,7 @@ export async function validateStaticAssets() {
     assert(existsSync(repoPath(minSibling)), `Required minified sibling missing: ${minSibling}`);
   }
 
-  const ignoreLines = new Set(readText(".assetsignore").split(/\r?\n/).map(l => l.trim()));
+  const ignoreLines = loadAssetsIgnore().lines;
   for (const rule of [".github", "worker", "migrations", "docs", "assets/m3-opus", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
     assert(ignoreLines.has(rule), `.assetsignore must contain ${rule}`);
   }
@@ -1654,13 +1646,18 @@ export async function validateStaticAssets() {
   }
 
   const sw = readText("sw.js");
-  const sharedShellMatch = sw.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
-  const routeAssetsMatch = sw.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
-  if (!sharedShellMatch || !routeAssetsMatch) {
+  const swManifest = parseSwManifest(sw);
+  if (!swManifest.sharedShell || !swManifest.routeAssets) {
     errors.push("sw.js missing SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS");
   } else {
-    for (const s of `${sharedShellMatch[1]}\n${routeAssetsMatch[1]}`.matchAll(/'(\.\/[^']+)'/g)) {
-      checkPath("sw.js:ROUTE_ASSETS", s[1]);
+    for (const entry of swManifest.sharedShell) {
+      if (entry.startsWith("./")) checkPath("sw.js:ROUTE_ASSETS", entry);
+    }
+    for (const [routeKey, assets] of swManifest.routeAssets.entries()) {
+      if (routeKey.startsWith("./")) checkPath("sw.js:ROUTE_ASSETS", routeKey);
+      for (const entry of assets) {
+        if (entry.startsWith("./")) checkPath("sw.js:ROUTE_ASSETS", entry);
+      }
     }
   }
 
@@ -1814,32 +1811,12 @@ export async function validateSwCacheSafety() {
       mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
     }
   ]);
-  const swSharedMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
-  const swRouteMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
-  assert(Boolean(swSharedMatch && swRouteMatch), "sw.js must declare SHARED_SHELL_ASSETS_LIST and ROUTE_ASSETS");
-  if (swSharedMatch && swRouteMatch) {
-    assert(!swSharedMatch[1].includes("mafatih_index.json") && !swRouteMatch[1].includes("mafatih_index.json"), "sw.js precache manifest must keep data/mafatih_index.json out of cold-boot precache");
+  const swManifest = parseSwManifest(swSrc);
+  const { isExcluded: isExcludedByAssetsIgnore } = loadAssetsIgnore();
+  assert(Boolean(swManifest.sharedShell && swManifest.routeAssets), "sw.js must declare SHARED_SHELL_ASSETS_LIST and ROUTE_ASSETS");
+  if (swManifest.sharedShell && swManifest.routeAssets) {
+    assert(!swManifest.rawBlocks.sharedShell.includes("mafatih_index.json") && !swManifest.rawBlocks.routeAssets.includes("mafatih_index.json"), "sw.js precache manifest must keep data/mafatih_index.json out of cold-boot precache");
   }
-  const assetsIgnoreRules = readText(".assetsignore")
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(l => l && !l.startsWith("#"))
-    .map(line => {
-      const negated = line.startsWith("!");
-      const raw = negated ? line.slice(1) : line;
-      const reStr = raw
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*\*\//g, "(?:.+/)?")
-        .replace(/\*/g, "[^/]*");
-      return { negated, raw, re: new RegExp(`^${reStr}$`) };
-    });
-  const isExcludedByAssetsIgnore = relPath => {
-    let excluded = false;
-    for (const rule of assetsIgnoreRules) {
-      if (rule.re.test(relPath)) excluded = !rule.negated;
-    }
-    return excluded;
-  };
   const swRuntimeRefRe = /['"`](?:\.?\/)?((?:data|assets)\/[A-Za-z0-9_./-]+\.[a-z0-9]+)(?:\?[^'"`]*)?['"`]/g;
   const swRuntimePaths = new Set();
   for (const m of swSrc.matchAll(swRuntimeRefRe)) {
@@ -1853,26 +1830,21 @@ export async function validateSwCacheSafety() {
   // 0b. Shipped minified JS manifest coverage: every assets/js/**/*.min.js not excluded by .assetsignore
   //     must appear in CORE_ASSETS (SHARED_SHELL_ASSETS_LIST / ROUTE_ASSETS / DEFERRED_FRESH_ASSETS)
   //     or OVERLAY_WARMUP_ASSETS, and have an entry in PRECACHE_HASHES.
-  const swOverlayMatch = swSrc.match(/const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  const swDeferredMatch = swSrc.match(/const\s+DEFERRED_FRESH_ASSETS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/);
-  const swHashMatch = swSrc.match(/const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\((\{[\s\S]*?\})\);/);
-  assert(Boolean(swOverlayMatch && swDeferredMatch && swHashMatch), "sw.js must declare OVERLAY_WARMUP_ASSETS, DEFERRED_FRESH_ASSETS, and PRECACHE_HASHES");
-  if (swSharedMatch && swRouteMatch && swOverlayMatch && swDeferredMatch && swHashMatch) {
-    const extractSwKeys = block => {
-      const keys = new Set();
-      for (const m of block.matchAll(/['"](\.\/[^'"]+)['"]/g)) {
-        const q = m[1].indexOf("?");
-        keys.add(q >= 0 ? m[1].slice(0, q) : m[1]);
-      }
-      return keys;
+  assert(Boolean(swManifest.overlayWarmup && swManifest.deferredFresh && swManifest.precacheHashes), "sw.js must declare OVERLAY_WARMUP_ASSETS, DEFERRED_FRESH_ASSETS, and PRECACHE_HASHES");
+  if (swManifest.sharedShell && swManifest.routeAssets && swManifest.overlayWarmup && swManifest.deferredFresh && swManifest.precacheHashes) {
+    const stripQuery = u => {
+      const q = u.indexOf("?");
+      return q >= 0 ? u.slice(0, q) : u;
     };
-    const coreTrackedKeys = new Set([
-      ...extractSwKeys(swSharedMatch[1]),
-      ...extractSwKeys(swRouteMatch[1]),
-      ...extractSwKeys(swDeferredMatch[1])
-    ]);
-    const overlayTrackedKeys = extractSwKeys(swOverlayMatch[1]);
-    const manifestHashes = Function(`"use strict"; return (${swHashMatch[1]});`)();
+    const coreTrackedKeys = new Set();
+    for (const u of swManifest.sharedShell) if (u.startsWith("./")) coreTrackedKeys.add(stripQuery(u));
+    for (const [routeKey, assets] of swManifest.routeAssets.entries()) {
+      if (routeKey.startsWith("./")) coreTrackedKeys.add(stripQuery(routeKey));
+      for (const u of assets) if (u.startsWith("./")) coreTrackedKeys.add(stripQuery(u));
+    }
+    for (const u of swManifest.deferredFresh) if (u.startsWith("./")) coreTrackedKeys.add(stripQuery(u));
+    const overlayTrackedKeys = new Set(swManifest.overlayWarmup.filter(u => u.startsWith("./")).map(stripQuery));
+    const manifestHashes = swManifest.precacheHashes;
     const shippedMinJs = walkFiles("assets/js")
       .filter(rel => rel.endsWith(".min.js") && !isExcludedByAssetsIgnore(rel))
       .sort();
@@ -1938,10 +1910,8 @@ export async function validateSwCacheSafety() {
   // 1a-i. Upgrade with populated prior cache & matching/changed PRECACHE_HASHES on active '/' client
   {
     const { sandbox: deltaSandbox, fetchCalls: deltaFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
-    const hashMatch = swSrc.match(/const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\((\{[\s\S]*?\})\);/);
-    assert(Boolean(hashMatch), "sw.js must embed build-generated PRECACHE_HASHES = Object.freeze({...})");
-    const parsedHashes = Function(`"use strict"; return (${hashMatch[1]});`)();
-    const prevHashes = { ...parsedHashes };
+    assert(Boolean(swManifest.precacheHashes), "sw.js must embed build-generated PRECACHE_HASHES = Object.freeze({...})");
+    const prevHashes = { ...(swManifest.precacheHashes || {}) };
     // Simulate changed active-route files: core-app.min.js, index.html, times.min.js
     prevHashes["./assets/js/core-app.min.js"] = "0000000000000000";
     prevHashes["./index.html"] = "0000000000000000";

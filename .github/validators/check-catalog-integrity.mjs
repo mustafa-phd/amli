@@ -17,6 +17,7 @@ import {
   INDEX_FIELDS,
   INDEX_OMITTED_FIELDS,
   listDataShardChunks,
+  loadAssetsIgnore,
   runCli,
   loadCoreDatasets,
   readJson,
@@ -592,12 +593,7 @@ function validateOrphans() {
   const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(catalogSyncText) || /data\/details\/chunk_\$\{/.test(coreAppText);
 
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
-  const ignoreSet = new Set(
-    readText(".assetsignore")
-      .split(/\r?\n/)
-      .map(l => l.trim())
-      .filter(Boolean)
-  );
+  const ignoreSet = loadAssetsIgnore().lines;
   for (const allowed of ALLOWLISTED_SOURCE_DATA_FILES) {
     assert(ignoreSet.has(allowed), `.assetsignore must exclude allowlisted source file: ${allowed}`);
   }
