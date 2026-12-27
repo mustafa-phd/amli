@@ -21,7 +21,33 @@ const VALID_PRE_ALERT_OFFSETS = Object.freeze(
   Array.from(VALID_PRE_ALERT_MINUTES).filter(n => n > 0).sort((a, b) => a - b)
 );
 
-const HIJRI_OCCASION_TITLE = "إعمالي — تذكير بمناسبة هجرية";
+const HIJRI_OCCASION_TITLE = "تذكير بمناسبة هجرية — إعمالي";
+
+function formatNotificationTitle(title, fallback = "إعمالي") {
+  const clean = typeof title === "string" ? title.trim() : "";
+  if (!clean || clean === "إعمالي") return fallback;
+  if (clean.endsWith("— إعمالي") || clean.endsWith("- إعمالي")) return clean;
+  return `${clean} — إعمالي`;
+}
+
+function isClockStandaloneTimedDeed(item) {
+  if (!item || typeof item !== "object") return false;
+  if (item.isStandaloneTimed === true) return true;
+  if (item.schedule_mode !== "timed" || !item.execution_window || !item.id || !item.title) return false;
+  const ew = item.execution_window;
+  if (ew.is_eve === true) return false;
+  if (Number.isInteger(ew.day_hour) && ew.day_hour >= 1 && ew.day_hour <= 12) return true;
+  if (normAr(item.title) === "صلاه الوصيه") return true;
+  if (
+    ew.start_anchor === "sunrise" &&
+    typeof ew.end_anchor === "string" &&
+    ew.end_anchor.trim() &&
+    ew.end_anchor !== "sunrise"
+  ) {
+    return true;
+  }
+  return false;
+}
 
 const MAJOR_HIJRI_OCCASION_MAP = new Map([
   [1, 1, "day", "رأس السنة الهجرية"],
@@ -487,7 +513,7 @@ function resolveTimedDeedInstancesForDay(dayOpts) {
   return out;
 }
 
-const PUSH_SYNC_SCHEMA_VERSION = 4;
+const PUSH_SYNC_SCHEMA_VERSION = 5;
 const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 
 const DIRECT_ALERT_PREF_MAP = Object.freeze({
@@ -527,10 +553,11 @@ function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = fal
 function buildStationNotificationCopy({ stationId, stationName, formattedTime, isPreAlert = false, preAlertMinutes = 0, fastingType = "", isHijriOccasion = false }) {
   const pre = Boolean(isPreAlert);
   const preMins = Number(preAlertMinutes) || 0;
+  const cleanName = typeof stationName === "string" ? stationName.trim() : "";
   const alertKind = resolveAlertKind(stationId, { isPreAlert: pre, isHijriOccasion, fastingType });
   const title = pre
-    ? `إعمالي — تذكير قبل ${stationName}`
-    : `إعمالي — ${stationName}`;
+    ? formatNotificationTitle(cleanName ? `تذكير قبل ${cleanName}` : "تذكير قبل الصلاة")
+    : formatNotificationTitle(cleanName);
   const body = pre
     ? formatPreAlertBody(preMins, stationName, formattedTime)
     : `حان الآن وقت ${stationName} (${formattedTime})`;
@@ -547,7 +574,7 @@ function buildTimedDeedNotificationCopy({ deedId = "", deedTitle = "", formatted
   const cleanId = deedId !== null && deedId !== undefined && String(deedId).trim() ? String(deedId).trim() : "";
   const cleanTime = typeof formattedTime === "string" ? formattedTime.trim() : "";
   return {
-    title: cleanTitle ? `إعمالي — ${cleanTitle}` : "إعمالي — الأعمال المستحبة",
+    title: formatNotificationTitle(cleanTitle || "الأعمال المستحبة"),
     body: cleanTitle
       ? (cleanTime ? `حان الآن وقت ${cleanTitle} (${cleanTime})` : `حان الآن وقت ${cleanTitle}`)
       : "حان الآن وقت الأعمال المستحبة",
@@ -591,6 +618,8 @@ export {
   EXCUSED_MUTE_STATION_IDS,
   VALID_PRE_ALERT_OFFSETS,
   HIJRI_OCCASION_TITLE,
+  formatNotificationTitle,
+  isClockStandaloneTimedDeed,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
   hasHijriOccasionForPair,

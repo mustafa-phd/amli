@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=127";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=127";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=128";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=128";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -251,7 +251,11 @@ if (typeof document !== "undefined") {
 }
 function showPrayerNotification(title, opts) {
   if (getNotifPermission() !== "granted") return false;
-  const fb = opts && "actions" in opts ? { ...opts, actions: undefined } : opts;
+  let fb = opts;
+  if (opts && ("actions" in opts || "vibrate" in opts || "renotify" in opts)) {
+    const { actions: _a, vibrate: _v, renotify: _r, ...rest } = opts;
+    fb = rest;
+  }
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
     navigator.serviceWorker.getRegistration().then(r => (r?.active && typeof r.showNotification === "function" ? r.showNotification(title, opts) : new Notification(title, fb)))
       .catch(() => { try { new Notification(title, fb); } catch {} });
@@ -346,7 +350,7 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
   try {
     const p = new URLSearchParams(window.location.search || ""), stop = p.has("stopAdhan"), id = p.get("playAdhan");
     if (!id && !stop) return;
-    const opts = { fastingType: p.get("fastingType") || "", alertKind: p.get("alertKind") || "" };
+    const opts = { fastingType: p.get("fastingType") || "", alertKind: p.get("alertKind") || "", fromUserGesture: true };
     for (const k of ["playAdhan", "stopAdhan", "fastingType", "alertKind"]) p.delete(k);
     const s = p.toString();
     window.history?.replaceState?.(null, "", `${window.location.pathname}${s ? `?${s}` : ""}${window.location.hash || ""}`);

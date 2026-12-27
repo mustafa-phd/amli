@@ -1181,58 +1181,36 @@ async function validateDevotionalTimingAccuracy(datasets) {
         const findSaharDeed = (payload, dayPrefix) => payload.stations.find(s => s.tag.startsWith(`${dayPrefix}-deed-141-`) && s.isDeedAlert === true);
         const najafLastThirdMs = civil => najafTimes(civil).sunnah.lastThirdOfTheNight.getTime();
 
+        // Fix 8: Non-standalone Sahar drawer deed_141 and coarse sahar group alert must NOT be emitted in SW alert payloads,
+        // while the UI sahar station still aligns with Ramadan lastThirdOfTheNight / Shawwal nextFajr - 45m.
         const ramadanSaharScenarios = [
           {
             iso: "2026-02-28T00:30:00+03:00", hijri: { year: 1447, month: 9, day: 11 },
             noCoarseSahar: true,
-            alignChecks: [
-              { dayPrefix: "2026-02-28", civil: { year: 2026, month: 2, day: 28 }, msg: "Fix 8: 2026-02-28 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight" },
-              { dayPrefix: "2026-03-01", civil: { year: 2026, month: 3, day: 1 }, msg: "Fix 8: 2026-03-01 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight" }
-            ],
-            dayOverDayPair: ["2026-02-28", "2026-03-01"]
-          },
-          {
-            iso: "2026-02-17T01:00:00+03:00", hijri: { year: 1447, month: 8, day: 29 },
-            alignChecks: [{ dayPrefix: "2026-02-17", civil: { year: 2026, month: 2, day: 17 }, msg: "Fix 8: 29 Sha'ban -> 1 Ramadan boundary (2026-02-17 deed_141) must align with lastThirdOfTheNight" }]
+            absent: [{ dayPrefix: "2026-02-28", msg: "Fix 8: non-standalone Sahar drawer deed_141 must not be emitted in SW alert payload" }]
           },
           {
             iso: "2026-03-18T12:00:00+03:00", hijri: { year: 1447, month: 9, day: 29 },
-            alignChecks: [{ dayPrefix: "2026-03-18", civil: { year: 2026, month: 3, day: 18 }, msg: "Fix 8: 29 Ramadan -> 30 Ramadan (2026-03-18 deed_141) must align with lastThirdOfTheNight" }],
             absent: [{ dayPrefix: "2026-03-19", msg: "Fix 8: 30 Ramadan -> 1 Shawwal (2026-03-19) must not emit Ramadan-only Sahar deed_141" }]
-          },
-          {
-            iso: "2026-03-18T01:00:00+03:00", hijri: { year: 1447, month: 9, day: 30 }, hijriOffset: 1,
-            absent: [{ dayPrefix: "2026-03-18", msg: "Fix 8: hijriOffset=+1 on 2026-03-18 must shift upcoming night to 1 Shawwal (no Ramadan Sahar deed_141)" }],
-            present: [{ dayPrefix: "2026-03-17", msg: "Fix 8: ongoing 30 Ramadan night (2026-03-17) must retain its Sahar deed_141 before Fajr" }]
           }
         ];
 
         for (const sc of ramadanSaharScenarios) {
           const { payload } = getSliceAndPayloadFor(sc.iso, sc.hijri, sc.hijriOffset ?? 0);
           if (sc.noCoarseSahar) {
-            assert(!payload.stations.some(s => s.id === "sahar"), "Fix 8: coarse sahar group alert must be replaced by individual timed Sahar deeds");
-          }
-          for (const chk of sc.alignChecks || []) {
-            const expectedMs = najafLastThirdMs(chk.civil);
-            const deed = findSaharDeed(payload, chk.dayPrefix);
-            assert(deed && Math.abs(deed.timeMs - expectedMs) <= 1000, `${chk.msg} (expected ${new Date(expectedMs).toISOString()}, got ${deed ? new Date(deed.timeMs).toISOString() : "missing"})`);
-          }
-          if (sc.dayOverDayPair) {
-            const [d1, d2] = sc.dayOverDayPair.map(p => findSaharDeed(payload, p));
-            const deltaMin = Math.abs((d2.timeMs - d1.timeMs) - 86400000) / 60000;
-            assert(deltaMin < 2, `Fix 8: ${sc.dayOverDayPair[0]} -> ${sc.dayOverDayPair[1]} Ramadan Sahar deed day-over-day delta must be < 2m (got ${deltaMin.toFixed(2)}m)`);
+            assert(!payload.stations.some(s => s.id === "sahar"), "Fix 8: coarse sahar group alert must not be emitted in SW alert payload");
           }
           for (const chk of sc.absent || []) assert(!findSaharDeed(payload, chk.dayPrefix), chk.msg);
-          for (const chk of sc.present || []) assert(findSaharDeed(payload, chk.dayPrefix), chk.msg);
         }
 
-        // Fix 8b: Daytime (12:00+03:00) UI stations & SW payload on Ramadan boundaries match after-Maghrib Sahar within 1s
+        // Fix 8b: Daytime (12:00+03:00) UI stations on Ramadan boundaries match after-Maghrib Sahar within 1s
         const dayVsEveParityCases = [
           {
             dayIso: "2026-02-17T12:00:00+03:00", eveIso: "2026-02-17T19:00:00+03:00",
             hijri: { year: 1447, month: 8, day: 29 },
-            extractMs: res => findSaharDeed(res.payload, "2026-02-17")?.timeMs,
-            msg: "Fix 8b: Daytime 29 Sha'ban Sahar deed must match after-Maghrib Sahar deed"
+            extractMs: res => (res.slice.stations || []).find(s => s.id === "sahar")?.time?.getTime(),
+            expectedMs: najafLastThirdMs({ year: 2026, month: 2, day: 17 }),
+            msg: "Fix 8b: Daytime 29 Sha'ban UI Sahar must match after-Maghrib Ramadan Sahar"
           },
           {
             dayIso: "2026-03-19T12:00:00+03:00", eveIso: "2026-03-19T19:00:00+03:00",
@@ -1341,19 +1319,18 @@ async function validateDevotionalTimingAccuracy(datasets) {
 
           // Unforced syncScheduleToServiceWorker must rebuild nextDayAlerts when state.hijriOffset changes
           const ref = new Date("2026-02-16T12:00:00+03:00");
-          const baseFeb17 = PrayerTiming.computePrayerTimes(RIYADH_COORDS, { year: 2026, month: 2, day: 17 }, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: RIYADH_TZ });
           state.hijriOffset = -1;
           state.hijri = { year: 1447, month: 8, day: 27 };
           invalidateWorshipCache();
           const st1 = buildWorshipStations(ref);
           const p1 = syncScheduleToServiceWorker(ref, st1, true);
-          const saharBefore = p1.stations.find(s => s.tag.startsWith("2026-02-17-deed-141-") && s.isDeedAlert === true);
+          const occBefore = p1.stations.find(s => s.id === "hijri_occ_9_1" && s.tag.startsWith("2026-02-17-"));
 
           state.hijriOffset = 0;
           state.hijri = { year: 1447, month: 8, day: 28 };
           const p2 = syncScheduleToServiceWorker(ref, st1, false);
-          const saharAfter = p2.stations.find(s => s.tag.startsWith("2026-02-17-deed-141-") && s.isDeedAlert === true);
-          assert(!saharBefore && saharAfter && Math.abs(saharAfter.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17 Ramadan Sahar deed_141 (before=${saharBefore?.timeMs}, after=${saharAfter?.timeMs})`);
+          const occAfter = p2.stations.find(s => s.id === "hijri_occ_9_1" && s.tag.startsWith("2026-02-17-"));
+          assert(!occBefore && Boolean(occAfter), `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17 Ramadan eve occasion hijri_occ_9_1 (before=${occBefore?.timeMs}, after=${occAfter?.timeMs})`);
           }
         );
       }
@@ -3051,7 +3028,7 @@ function validateOccasionNotificationRouting(datasets) {
           occasionKey: "9-23",
           occasionPhase: "eve",
           name: "ليلة القدر الثالثة",
-          title: "إعمالي — تذكير بمناسبة هجرية",
+          title: "تذكير بمناسبة هجرية — إعمالي",
           body: "ليلة القدر الثالثة",
           url: buildHijriOccasionFocusUrl("9-23", "eve"),
           time: sampleFire

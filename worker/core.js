@@ -1079,6 +1079,9 @@ function buildPushNotificationPayload(row) {
     fastingType
   });
 
+  const isAdhan = alertKind === "adhan";
+  const isObligatory = isAdhan && (OBLIGATORY_PRIORITY_STATIONS.has(stationId) || (stationId === "imsak" && fastingType === "obligatory"));
+
   return {
     ...base,
     title,
@@ -1087,6 +1090,8 @@ function buildPushNotificationPayload(row) {
     isPreAlert: isPreAlert ? "1" : "0",
     preAlertMinutes: String(preMins),
     alertKind,
+    ...(isAdhan ? { playAdhan: "1" } : {}),
+    ...(isObligatory ? { isObligatory: "1" } : {}),
     ...(fastingType ? { fastingType } : {}),
     url
   };
