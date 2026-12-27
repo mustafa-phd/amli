@@ -409,9 +409,17 @@ function validateTimingWindows(datasets) {
     if (item.schedule_mode === "anytime" && w.recurrence === "daily") {
       const hasPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
       const hasSubWindows = Array.isArray(w.windows) && w.windows.length > 0;
-      const isBedtimeNocturnalSpan = item.home_section === "bedtime" && w.start_anchor === "isha" && w.end_anchor === "next_fajr";
+      const isNocturnalAnytimeSpan =
+        (item.home_section === "bedtime" && w.start_anchor === "isha" && w.end_anchor === "next_fajr") ||
+        (w.start_anchor === "midnight" && w.end_anchor === "next_fajr");
+      const isPurposeSpecificAnchoredSpan =
+        item.home_section === "purpose_specific" &&
+        w.start_anchor === "fajr" &&
+        (w.end_anchor === "sunrise" || w.end_anchor === "isha");
       const hasSpecificSubDayWindow =
-        !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor) && !isBedtimeNocturnalSpan;
+        !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor) &&
+        !isNocturnalAnytimeSpan &&
+        !isPurposeSpecificAnchoredSpan;
       assert(!(hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow),  `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})` );
     }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
@@ -724,6 +732,19 @@ function validateTimingWindows(datasets) {
       ids: ["542", "561", "672", "674"], item: { schedule_mode: "anytime", schedule_anchor: null }, ew: { recurrence: "daily" },
       check: (_it, ew) => !(Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length > 0),
       msg: (id, it, ew) => `ID ${id}: expected daily anytime schedule in أعمال اليوم (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["431", "432"], item: { schedule_mode: "anytime" }, ew: { recurrence: "daily", start_anchor: "fajr", end_anchor: "sunrise" },
+      msg: (id, _it, ew) => `ID ${id}: expected daily anytime fajr->sunrise window (got ${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["542"], item: { schedule_mode: "anytime" }, ew: { recurrence: "daily", start_anchor: "fajr", end_anchor: "isha" },
+      msg: (_id, _it, ew) => `ID 542: expected daily anytime fajr->isha window (got ${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["139"], item: { schedule_mode: "excluded", canonical_id: 176, calendar_rules: undefined },
+      check: (_it, ew) => Boolean(timing["176"]) && JSON.stringify(ew) === JSON.stringify(timing["176"]),
+      msg: () => "ID 139: excluded duplicate must match canonical ID 176 execution_window with no calendar_rules"
     },
     {
       ids: ["405", "406", "407", "480", "505"], ew: { recurrence: "anytime" },
@@ -1568,8 +1589,8 @@ async function validateDevotionalTimingAccuracy(datasets) {
   {
     const { homeIndex } = resolveDatasets(datasets, ["homeIndex"]);
     const homeById = new Map(homeIndex.map(it => [it.id, it]));
-    const expectedNonTaqibatIds = [9, 573, 431, 432, 542, 439, 440, 442, 443, 365, 503];
-    const expectedTaqibatIds = [104, 150, 305, 413, 424, 427, 436, 437];
+    const expectedNonTaqibatIds = [9, 431, 432, 542, 439, 440, 442, 443, 365, 503];
+    const expectedTaqibatIds = [104, 150, 305, 413, 424, 427, 436, 437, 573];
 
     for (const id of expectedNonTaqibatIds) {
       const item = homeById.get(id);
@@ -1592,6 +1613,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
     };
     const coreFixture = [
       { id: "subh", category: "prayer", isCore: true, time: new Date("2026-07-21T02:00:00Z"), endTime: new Date("2026-07-21T03:30:00Z") },
+      { id: "nafila_dhuhr", category: "deed", isCore: true, time: new Date("2026-07-21T08:55:00Z"), endTime: new Date("2026-07-21T09:20:00Z") },
       { id: "dhuhr", category: "prayer", isCore: true, time: new Date("2026-07-21T09:00:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
       { id: "asr", category: "prayer", isCore: true, time: new Date("2026-07-21T12:30:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
       { id: "maghrib", category: "prayer", isCore: true, time: new Date("2026-07-21T16:15:00Z"), endTime: new Date("2026-07-21T20:30:00Z") },
@@ -1601,7 +1623,8 @@ async function validateDevotionalTimingAccuracy(datasets) {
     ];
     const groupedFixture = new Map([
       ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(424), wrapDeed(427), wrapDeed(436), wrapDeed(437), wrapDeed(104)]],
-      ["dhuhr", [wrapDeed(439), wrapDeed(573)]],
+      ["nafila_dhuhr", [wrapDeed(573)]],
+      ["dhuhr", [wrapDeed(439)]],
       ["asr", [wrapDeed(440)]],
       ["maghrib", [wrapDeed(150), wrapDeed(503), wrapDeed(442)]],
       ["isha", [wrapDeed(443)]],
@@ -1645,14 +1668,34 @@ async function validateDevotionalTimingAccuracy(datasets) {
       coreFixture,
       groupedFixture,
       anytimeFixture,
-      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: true, adhkar: false }
+      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, nawafil: true, taqibat: true, adhkar: false }
     );
     const taqibatOnlyIds = collectVisibleIds(taqibatOnly);
     for (const id of expectedTaqibatIds) {
-      assert(taqibatOnlyIds.has(id), `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must remain visible`);
+      assert(taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must remain visible`);
     }
     for (const id of expectedNonTaqibatIds) {
-      assert(!taqibatOnlyIds.has(id), `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must be hidden`);
+      assert(!taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must be hidden`);
+    }
+    // Round 56: #573 attaches to nafila_dhuhr and is hidden whenever nawafil=false or taqibat=false
+    const noNawafilIds = collectVisibleIds(WorshipSchedule.filterWorshipSchedule(
+      coreFixture,
+      groupedFixture,
+      anytimeFixture,
+      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: false, taqibat: true, adhkar: true }
+    ));
+    assert(!noNawafilIds.has(573), "Fix 15: ID 573 must be hidden when nawafil=false even if taqibat=true and adhkar=true");
+    const noTaqibatWithNawafilIds = collectVisibleIds(WorshipSchedule.filterWorshipSchedule(
+      coreFixture,
+      groupedFixture,
+      anytimeFixture,
+      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true, taqibat: false, adhkar: true }
+    ));
+    assert(!noTaqibatWithNawafilIds.has(573), "Fix 15: ID 573 must be hidden when taqibat=false even if nawafil=true and adhkar=true");
+    // Preserve non-taqibat before-prayer entries (#408, #571, #572)
+    for (const beforeId of [408, 571, 572]) {
+      const beforeItem = homeById.get(beforeId);
+      assert(Boolean(beforeItem) && WorshipSchedule.isTaqibatDeed(beforeItem) === false, `Fix 15: ID ${beforeId} (type='أدعية', before) must remain non-taqibat`);
     }
   }
 
@@ -2576,7 +2619,7 @@ function validateScheduleOrdering(datasets) {
       assert(firstTier < 5, `Friday daytime anytimeDeeds[0] (${fridayAnytime[0].id}) must be occasion/weekly (tier < 5), got tier=${firstTier}`);
     }
 
-    // 4. 23 Ramadan (1448-09-23) eve_deeds drawer ordering: Laylat al-Qadr (m-164, m-173) ahead of all-Ramadan (m-130..m-139)
+    // 4. 23 Ramadan (1448-09-23) eve_deeds drawer ordering: Laylat al-Qadr (m-164, m-173) ahead of all-Ramadan (m-130..m-138, m-176; m-139 excluded)
     const qadrEveNow = new Date("2027-03-01T16:30:00Z"); // 19:30+03:00 (after sunset)
     const qadrEveDeeds = WorshipSchedule.sortDrawerDeeds(
       qadrEveNow,
@@ -2584,12 +2627,13 @@ function validateScheduleOrdering(datasets) {
     );
     const [idx164, idx173] = ["m-164", "m-173"].map(id => indexOfId(qadrEveDeeds, id));
     assert(idx164 !== -1 && idx173 !== -1, `23 Ramadan eve_deeds must include Laylat al-Qadr m-164 (${idx164}) and m-173 (${idx173})`);
+    assert(indexOfId(qadrEveDeeds, "m-139") === -1, "23 Ramadan eve_deeds must exclude duplicate m-139 (canonical_id=176)");
     const allRamadanIndices = [];
-    for (let id = 130; id <= 139; id++) {
+    for (let id = 130; id <= 138; id++) {
       const idx = indexOfId(qadrEveDeeds, `m-${id}`);
       if (idx !== -1) allRamadanIndices.push({ id: `m-${id}`, idx });
     }
-    assert(allRamadanIndices.length > 0, "23 Ramadan eve_deeds should include all-Ramadan deeds (m-130..m-139)");
+    assert(allRamadanIndices.length > 0, "23 Ramadan eve_deeds should include all-Ramadan deeds (m-130..m-138)");
     if (idx164 !== -1 && idx173 !== -1 && allRamadanIndices.length > 0) {
       const firstRamadan = allRamadanIndices.reduce((a, b) => (a.idx < b.idx ? a : b));
       assert(idx164 < firstRamadan.idx && idx173 < firstRamadan.idx,

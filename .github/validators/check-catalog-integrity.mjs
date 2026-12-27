@@ -409,7 +409,6 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["114-321", "Standalone salawat on Imam al-Kazim (321) embedded inside 25th Rajab martyrdom deeds (114)"],
   ["205-316", "Standalone salawat on Lady Fatimah al-Zahra (316) embedded inside 20th Jumada al-Akhirah birth deeds (205)"],
   ["308-374", "Distinct Mafatih narrations of Ziyarah al-Jami'ah al-Saghirah: Bab 3 (308) vs Mulhaqat 1 extended version with closing testimony (374)"],
-  ["139-176", "Distinct complementary Ramadan night prayer entries: 1000-rak'ah schedule & Laylat al-Qadr inter-rak'ah dua (139) vs Ramadan nights nawafil & canonical supplication (176)"],
   ["328-383", "Distinct canonical Imamzadeh Ziyarahs: Khatima 1 Ziyarah of the Children of the Imams (328) vs Mulhaqat 2 Ziyarah opening with salutation to the Prophet (383)"],
   ["67-526", "Distinct Mafatih entries for Hirz al-Nur: Bab 1 general Hirz of Lady Fatimah (67) vs al-Baqiyat al-Salihat fever ta'widh #2 (526)"],
   ["426-549", "Standalone morning protection dua (549) embedded inside longer Fajr ta'qibat collection (426)"],
@@ -453,8 +452,9 @@ function validateDuplicates(datasets) {
   const { full } = datasets ?? loadCoreDatasets();
   const byId = new Map(full.map(item => [item.id, item]));
 
-  // 1. Regression locks for curated Wave 8/10/15/16 canonical duplicate links
+  // 1. Regression locks for curated Wave 8/10/15/16 & Round 56 canonical duplicate links
   const expectedCanonicalLinks = [
+    [139, 176],
     [278, 220],
     [300, 49],
     [521, 520],
@@ -485,8 +485,8 @@ function validateDuplicates(datasets) {
   const item492 = byId.get(492);
   const item502 = byId.get(502);
   assert(Boolean(item492) && item492.canonical_id === undefined && item492.schedule_mode !== "excluded" && Boolean(item502) && item502.canonical_id === undefined && item502.schedule_mode !== "excluded", `IDs 492 and 502 must remain distinct unlinked practices (got 502 canonical_id=${JSON.stringify(item502?.canonical_id)}, schedule_mode=${JSON.stringify(item502?.schedule_mode)})`);
-  // Wave 15: Distinct canonical pairs (308/374, 139/176, 328/383) and Wave 16 distinct fever ta'widh narrations (525/527) must remain active unlinked practices
-  for (const distinctId of [308, 374, 139, 176, 328, 383, 525, 527]) {
+  // Wave 15: Distinct canonical pairs (308/374, 328/383), canonical #176, and Wave 16 distinct fever ta'widh narrations (525/527) must remain active unlinked practices
+  for (const distinctId of [308, 374, 176, 328, 383, 525, 527]) {
     const dItem = byId.get(distinctId);
     assert(Boolean(dItem) && dItem.canonical_id === undefined && dItem.schedule_mode !== "excluded", `ID ${distinctId}: must remain a distinct active practice without canonical_id or schedule_mode='excluded'`);
   }
@@ -2797,7 +2797,7 @@ export function validateShelfConsistency(datasets) {
   const homeById = new Map(homeIndex.map(it => [it.id, it]));
 
   const discoverable = full.filter(isDiscoverableEntry);
-  assert(discoverable.length === 692, `Expected 692 discoverable entries, got ${discoverable.length}`);
+  assert(discoverable.length === 691, `Expected 691 discoverable entries, got ${discoverable.length}`);
 
   const shelfCounts = new Map();
   const distinctTypes = new Set();
@@ -3054,7 +3054,8 @@ export function validateShelfConsistency(datasets) {
     { ids: [331, 332, 333], mustExclude: ["الهم والغم", "الفرج"] },
     { ids: [212], mustInclude: ["السفر", "الحفظ"], ctx: "آداب السفر" },
     { ids: [290], mustExclude: ["السفر", "الحفظ"], ctx: "سفر الإمام الرضا" },
-    { ids: [561, 562], mustInclude: ["قبل النوم"], ctx: "bedtime/night-waking duas" },
+    { ids: [561], mustInclude: ["قبل النوم"], ctx: "bedtime dua" },
+    { ids: [562], mustExclude: ["قبل النوم"], ctx: "night-waking dua (not bedtime)" },
     { ids: [38, 120, 148, 189, 314, 434], mustInclude: ["الصلاة على النبي"], ctx: "Prophet salawat" },
     { ids: [251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326], mustExclude: ["الصلاة على النبي"], ctx: "Imam salawat/ziyarah" },
     { ids: [583, 585, 586, 587, 588, 592, 595], mustExclude: ["الهم والغم"], ctx: "composite chapter heading bleed" },
@@ -3098,7 +3099,7 @@ export function validateShelfConsistency(datasets) {
     { ids: [361], mustInclude: ["دفع البلاء", "الهم والغم"], ctx: "دعاء المهموم والمبتلى" },
     { ids: [658], mustInclude: ["التحصين", "الحفظ", "الأمان"], ctx: "دعاء لدفع شر إبليس" },
     { ids: [467], mustInclude: ["الرزق", "الفهم", "الاستغفار"], mustExclude: ["التعقيبات", "البركة", "الدراسة", "التوبة"], maxTags: 6, ctx: "4 tag slots freed on #467" },
-    { ids: [575], mustInclude: ["الرزق"], mustExclude: ["البركة"], maxTags: MAX_TAGS, ctx: "المال sustenance stem" },
+    { ids: [575], mustExclude: ["الرزق", "البركة"], maxTags: MAX_TAGS, ctx: "حفظ النفس والأهل والمال protection dua (not sustenance)" },
     { ids: [684], mustInclude: ["الذرية"], ctx: "آداب الختان" },
     { ids: [8, 9, 404, 425, 426, 441, 446], mustInclude: ["الصباح والمساء"], ctx: "صلاة الصبح / طلوع الشمس / طلوع الفجر / غروب الشمس" },
     // Round 41: devotional tagger precision (positional prayer clauses, تعلم ethics) & recall (#390, #220, #282, #95, #410, #373, #434)
@@ -3118,7 +3119,12 @@ export function validateShelfConsistency(datasets) {
     { ids: [479, 480, 686, 687, 688], mustInclude: ["الاستخارة"], mustExclude: ["التفاؤل"], ctx: "Istikhara-only entries" },
     { ids: [685], mustInclude: ["التفاؤل"], mustExclude: ["الاستخارة"], ctx: "Tafa'ul-only entry" },
     { ids: [614], mustExclude: ["إبطال السحر"], ctx: "body-only sorcery bleed guard" },
-    { ids: [213, 228, 230, 233, 249, 250, 264, 265, 266, 270, 285, 287, 327, 375, 379, 380, 381], mustInclude: ["الزيارة"], ctx: "topical الزيارة outside الزيارات" }
+    { ids: [213, 228, 230, 233, 249, 250, 264, 265, 266, 270, 285, 287, 327, 375, 379, 380, 381], mustInclude: ["الزيارة"], ctx: "topical الزيارة outside الزيارات" },
+    // Round 56: composite occasion Imam bleed guard (#702) and morning-evening recall (#52, #306, #428, #429, #432, #433)
+    { ids: [702], forbidTagSet: IMAM_TAG_SET, forbidLabel: "any Ma'sum tag", ctx: "composite Eid al-Fitr occasion entry" },
+    { ids: [115, 116], mustInclude: ["النبي محمد"], ctx: "composite Mab'ath title Imam preserved" },
+    { ids: [205], mustInclude: ["فاطمة الزهراء"], ctx: "composite Fatimah birth title Imam preserved" },
+    { ids: [52, 306, 428, 429, 432, 433], mustInclude: ["الصباح والمساء"], ctx: "morning-evening window/trigger/label recall" }
   ];
 
   for (const rule of TAG_REGRESSION_RULES) {
@@ -3200,8 +3206,8 @@ export function validateShelfConsistency(datasets) {
   }
   assert(!homeById.has(438), "ID 438 (أدعية سجدة الشكر): must be omitted from mafatih_home_index.json (reachable via end-of-reading link on #435/#436/#437)");
   assert(fullById.get(561)?.home_section === "bedtime" && homeById.get(561)?.home_section === "bedtime", "ID 561: must retain home_section='bedtime'");
-  assert(fullById.get(562)?.home_section === "bedtime" && homeById.get(562)?.home_section === "bedtime", "ID 562 (night-waking dua): must carry home_section='bedtime'");
-  assert(fullById.get(562)?.execution_window?.start_anchor === "isha" && fullById.get(562)?.execution_window?.end_anchor === "next_fajr", "ID 562: must use isha -> next_fajr anchors");
+  assert(fullById.get(562)?.home_section === undefined && homeById.get(562)?.home_section === undefined, "ID 562 (night-waking dua): must not carry home_section='bedtime'");
+  assert(fullById.get(562)?.execution_window?.start_anchor === "midnight" && fullById.get(562)?.execution_window?.end_anchor === "next_fajr", "ID 562: must use midnight -> next_fajr anchors");
   assert(fullById.get(578)?.execution_window?.trigger_position === "during", "ID 578: must declare trigger_position='during'");
 
   // Home index must stay lean (no category; tags present only when non-empty)
@@ -3274,7 +3280,7 @@ export function validateShelfConsistency(datasets) {
     // Debt, Suhur, sleep/insomnia, fever, awdhat, fear, short-root, proclitics, distress
     { queries: ["قضاء الدين", "أداء الدين", "الديون", "الدين", "المديون"], exactIds: expectedDebtIds, mustExclude: [473, 672] },
     { q: "السحور", minCount: 8, mustInclude: [140, 141, 142, 144, 145], mustExclude: [56, 58, 135, 136, 146, 208] },
-    { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 10, mustInclude: [561, 562], mustExclude: [441, 442, 443, 445, 446] },
+    { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 9, mustInclude: [561], mustExclude: [441, 442, 443, 445, 446, 562] },
     { q: "الحمى", exactIds: [525, 526, 527, 528, 529, 530, 531, 532] },
     { q: "العوذات", mustExclude: [351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 600, 601, 605] },
     { q: "الخوف", exactIds: [72, 500, 583, 586, 587, 589, 590] },
@@ -3482,9 +3488,32 @@ export function validateShelfConsistency(datasets) {
     { q: "فك السحر", sorted: true, exactIds: [543, 544], firstId: 543 },
     { q: "دعاء لفك السحر", sorted: true, exactIds: [544] },
     { q: "وجع الضرس", sorted: true, exactCount: 3, mustInclude: [514, 515, 516] },
-    { q: "ما بين الطلوعين", sorted: true, exactCount: 2, mustInclude: [404, 410] },
-    { q: "ما بين الغروب", sorted: true, minCount: 4, mustInclude: [442, 6, 441] }
+    { q: "ما بين الطلوعين", sorted: true, exactCount: 2, firstId: 410, mustInclude: [404, 410] },
+    { q: "ما بين الغروب", sorted: true, minCount: 4, mustInclude: [442, 6, 441] },
+    // Round 56: literal > synonym tier separation, devotional bridges, proclitic للسحر, الحسن protection, weekday prefix
+    { q: "العافية", sorted: true, minCount: 10, mustInclude: [507, 508] },
+    { q: "دعاء التوبة", sorted: true, firstId: 371, mustInclude: [371, 351] },
+    { q: "الإمام المهدي", sorted: true, minCount: 10, mustInclude: [303, 76, 294] },
+    { q: "المريض", sorted: true, firstId: 509, mustInclude: [509, 508] },
+    { q: "السور والآيات", sorted: true, minCount: 20, firstId: 662, mustInclude: [662, 668] },
+    { q: "دعاء للسحر", sorted: true, exactIds: [543, 544], firstId: 543, mustExclude: [364, 142, 365, 141, 144, 145] },
+    { q: "للسحر", sorted: true, exactIds: [543, 544], firstId: 543, mustExclude: [364, 142, 365, 141, 144, 145] },
+    { queries: ["المسبحة", "بالمسبحة"], sorted: true, firstId: 479, mustInclude: [479] },
+    { queries: ["الصلاة على النبي", "الصلاة على محمد"], sorted: true, firstId: 314, mustInclude: [314, 120, 148] },
+    { q: "صلاة الاستغاثة بالبتول", sorted: true, exactIds: [496] },
+    { q: "دعاء على الظالم", sorted: true, exactIds: [252, 500], mustInclude: [252, 500] },
+    { q: "دعاء الإمام الحسن", sorted: true, minCount: 2, mustInclude: [450], mustExclude: [580] },
+    { q: "زيارة الإمام الحسن", sorted: true, minCount: 4, mustInclude: [44, 272, 293] }
   ];
+  // Round 56 relative ordering checks (literal vs synonym tiers & weekday prefix)
+  const afiyahIds = runSortedSearchIds("العافية");
+  assert(afiyahIds.indexOf(507) !== -1 && afiyahIds.indexOf(508) !== -1 && afiyahIds.indexOf(507) < afiyahIds.indexOf(508), `Query "العافية" must rank #507 ahead of #508, got ${JSON.stringify(afiyahIds.slice(0, 8))}`);
+  const mahdiIds = runSortedSearchIds("الإمام المهدي");
+  assert(mahdiIds.indexOf(303) < mahdiIds.indexOf(294) && mahdiIds.indexOf(76) < mahdiIds.indexOf(294), `Query "الإمام المهدي" must rank #303 and #76 ahead of #294, got ${JSON.stringify(mahdiIds.slice(0, 8))}`);
+  const hasanZiyarahIds = runSortedSearchIds("زيارة الإمام الحسن");
+  assert(hasanZiyarahIds.indexOf(44) !== -1 && hasanZiyarahIds.indexOf(272) !== -1 && hasanZiyarahIds.indexOf(44) < hasanZiyarahIds.indexOf(272), `Query "زيارة الإمام الحسن" must rank #44 ahead of #272, got ${JSON.stringify(hasanZiyarahIds)}`);
+  const hasanNameIds = runSortedSearchIds("أبو الحسن");
+  assert(hasanNameIds.includes(38) && hasanNameIds.includes(272), `Query "أبو الحسن" must still match #38 and #272, got ${JSON.stringify(hasanNameIds)}`);
   const surahQadrIds = runSortedSearchIds("سورة القدر");
   assert(surahQadrIds.includes(664) && surahQadrIds.indexOf(664) < surahQadrIds.indexOf(388), `Query "سورة القدر" must rank #664 above single-token surahs, got ${JSON.stringify(surahQadrIds)}`);
   const ashuraIds = runSortedSearchIds("عاشوراء");
@@ -3527,7 +3556,7 @@ export function validateShelfConsistency(datasets) {
     ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
     ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
-    ["صلاة", "الصلاة", { exactCount: 135 }],
+    ["صلاة", "الصلاة", { exactCount: 134 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],
