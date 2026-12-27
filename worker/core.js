@@ -1219,10 +1219,26 @@ async function dispatchDueSchedules(env, {
   cryptoImpl = globalThis.crypto,
   maxSubrequests = MAX_SUBREQUESTS_PER_INVOCATION
 } = {}) {
+  const createSummary = (configured, queried = 0) => ({
+    configured,
+    queried,
+    sent: 0,
+    failed: 0,
+    retried: 0,
+    expired: 0,
+    waitsMs: []
+  });
+  const makeOutcome = (id, status, errorMessage = null, sentAtUtc = null) => ({
+    id,
+    status,
+    sentAtUtc,
+    errorMessage
+  });
+
   const db = env?.DB;
   const serviceAccount = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
   if (!db || !serviceAccount) {
-    return { configured: false, queried: 0, sent: 0, failed: 0, retried: 0, expired: 0, waitsMs: [] };
+    return createSummary(false);
   }
 
   const minuteStartSec = Math.floor(scheduledTimeMs / 60_000) * 60;
@@ -1234,27 +1250,18 @@ async function dispatchDueSchedules(env, {
     claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec })
   );
   if (!claimed.length) {
-    return { configured: true, queried: 0, sent: 0, failed: 0, retried: 0, expired: 0, waitsMs: [] };
+    return createSummary(true);
   }
 
   const groups = groupSchedulesBySecond(claimed);
-  let sent = 0;
-  let failed = 0;
-  let retried = 0;
-  let expired = 0;
-  const waitsMs = [];
+  const summary = createSummary(true, claimed.length);
 
   const preCheckMs = nowFn();
   const activeGroups = [];
   const preExpiredOutcomes = [];
   const buildExpiredOutcomes = group => group.items.map(item => {
-    expired++;
-    return {
-      id: item.id,
-      status: "failed",
-      sentAtUtc: null,
-      errorMessage: "Expired before dispatch"
-    };
+    summary.expired++;
+    return makeOutcome(item.id, "failed", "Expired before dispatch");
   });
   for (const group of groups) {
     if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
@@ -1264,20 +1271,10 @@ async function dispatchDueSchedules(env, {
     }
   }
 
-  if (preExpiredOutcomes.length) {
-    await markScheduleOutcomes(db, preExpiredOutcomes);
-  }
+  await markScheduleOutcomes(db, preExpiredOutcomes);
 
   if (!activeGroups.length) {
-    return {
-      configured: true,
-      queried: claimed.length,
-      sent: 0,
-      failed: 0,
-      retried: 0,
-      expired,
-      waitsMs
-    };
+    return summary;
   }
 
   const budget = createSubrequestBudget(maxSubrequests);
@@ -1306,7 +1303,7 @@ async function dispatchDueSchedules(env, {
 
     if (delayMs > 0) {
       const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
-      waitsMs.push(boundedWait);
+      summary.waitsMs.push(boundedWait);
       await sleepFn(boundedWait);
     }
 
@@ -1315,21 +1312,13 @@ async function dispatchDueSchedules(env, {
         currentAccessToken = await accessTokenPromise;
       } catch (tokenErr) {
         const errMsg = String(tokenErr?.message || tokenErr || "OAuth2 token acquisition failed").slice(0, 240);
-        const releaseOutcomes = [];
-        for (let g = groupIdx; g < activeGroups.length; g++) {
-          for (const item of activeGroups[g].items) {
-            retried++;
-            releaseOutcomes.push({
-              id: item.id,
-              status: "pending",
-              sentAtUtc: null,
-              errorMessage: errMsg
-            });
-          }
-        }
-        if (releaseOutcomes.length) {
-          await markScheduleOutcomes(db, releaseOutcomes);
-        }
+        const releaseOutcomes = activeGroups.slice(groupIdx).flatMap(g =>
+          g.items.map(item => {
+            summary.retried++;
+            return makeOutcome(item.id, "pending", errMsg);
+          })
+        );
+        await markScheduleOutcomes(db, releaseOutcomes);
         break;
       }
     }
@@ -1355,11 +1344,16 @@ async function dispatchDueSchedules(env, {
 
     if (unauthorizedIndices.length > 0 && !tokenRefreshed) {
       tokenRefreshed = true;
-      if (!budget.canConsume(1)) {
-        const budgetErr = createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh");
-        for (const idx of unauthorizedIndices) {
-          dispatchResults[idx] = { status: "rejected", reason: budgetErr };
+      const rejectIndices = (indices, reason) => {
+        for (const idx of indices) {
+          dispatchResults[idx] = { status: "rejected", reason };
         }
+      };
+      if (!budget.canConsume(1)) {
+        rejectIndices(
+          unauthorizedIndices,
+          createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
+        );
       } else {
         try {
           currentAccessToken = await getFcmAccessToken(serviceAccount, {
@@ -1380,15 +1374,13 @@ async function dispatchDueSchedules(env, {
             }
           }
           if (skippedIndices.length > 0) {
-            const budgetErr = createBudgetExhaustedError("Subrequest budget exhausted before 401 retry");
-            for (const idx of skippedIndices) {
-              dispatchResults[idx] = { status: "rejected", reason: budgetErr };
-            }
+            rejectIndices(
+              skippedIndices,
+              createBudgetExhaustedError("Subrequest budget exhausted before 401 retry")
+            );
           }
         } catch (refreshErr) {
-          for (const idx of unauthorizedIndices) {
-            dispatchResults[idx] = { status: "rejected", reason: refreshErr };
-          }
+          rejectIndices(unauthorizedIndices, refreshErr);
         }
       }
     }
@@ -1400,13 +1392,8 @@ async function dispatchDueSchedules(env, {
       const item = group.items[i];
       const res = dispatchResults[i];
       if (res.status === "fulfilled") {
-        sent++;
-        groupOutcomes.push({
-          id: item.id,
-          status: "sent",
-          sentAtUtc: dispatchedAtSec,
-          errorMessage: null
-        });
+        summary.sent++;
+        groupOutcomes.push(makeOutcome(item.id, "sent", null, dispatchedAtSec));
       } else {
         const status = Number(res.reason?.status) || 0;
         const isLocalValidationError = Boolean(res.reason?.isValidationError);
@@ -1418,39 +1405,19 @@ async function dispatchDueSchedules(env, {
         const stillFresh = (nowAfterDispatchMs - item.fire_at_utc * 1000) < MAX_STALE_SEC * 1000;
         const errMsg = String(res.reason?.message || res.reason || "FCM send failed").slice(0, 240);
         if (isRetryable && stillFresh) {
-          retried++;
-          groupOutcomes.push({
-            id: item.id,
-            status: "pending",
-            sentAtUtc: null,
-            errorMessage: errMsg
-          });
+          summary.retried++;
+          groupOutcomes.push(makeOutcome(item.id, "pending", errMsg));
         } else {
-          failed++;
-          groupOutcomes.push({
-            id: item.id,
-            status: "failed",
-            sentAtUtc: null,
-            errorMessage: errMsg
-          });
+          summary.failed++;
+          groupOutcomes.push(makeOutcome(item.id, "failed", errMsg));
         }
       }
     }
 
-    if (groupOutcomes.length) {
-      await markScheduleOutcomes(db, groupOutcomes);
-    }
+    await markScheduleOutcomes(db, groupOutcomes);
   }
 
-  return {
-    configured: true,
-    queried: claimed.length,
-    sent,
-    failed,
-    retried,
-    expired,
-    waitsMs
-  };
+  return summary;
 }
 
 /**
