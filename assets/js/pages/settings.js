@@ -1,5 +1,5 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
-import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, getRequiredDetailBuckets } from "../state.js";
+import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, getRequiredDetailBuckets, getManifestDetailBuckets, getKnownDetailBuckets } from "../state.js";
 import { normalizeQadaLedger } from "../qada-schema.js";
 import { $$, bindEl, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
 import "../astro-engine.js";
@@ -316,26 +316,49 @@ bindEl("#settingsResetDisplayBtn", "onclick", () => {
 });
 const settingsOpenBackupBtnEl = bindEl("#settingsOpenBackupBtn", "onclick", () => openBackupModal(settingsOpenBackupBtnEl, { initialTab: "export" }));
 
-const DEFAULT_DETAIL_BUCKET_COUNT = 29;
-
-function getManifestDetailBuckets(manifest = state.catalogManifest) {
-  if (!manifest?.files || typeof manifest.files !== "object") return [];
-  const buckets = [];
-  const re = /^details\/chunk_(\d+)\.json$/;
-  for (const key of Object.keys(manifest.files)) {
-    const m = re.exec(key);
-    if (m) buckets.push(Number(m[1]));
+async function ensureOfflinePackBucketsLoaded() {
+  const existing = getKnownDetailBuckets();
+  if (existing.length > 0) return existing;
+  if (!state.dataLoaded && getManifestDetailBuckets(state.catalogManifest).length === 0) {
+    const manifest = await loadCatalogManifest().catch(() => null);
+    if (manifest) state.catalogManifest = manifest;
   }
-  return buckets.sort((a, b) => a - b);
+  return getKnownDetailBuckets();
 }
 
-function getKnownDetailBuckets() {
-  const fromCatalog = getRequiredDetailBuckets();
-  if (fromCatalog.length > 0) return fromCatalog;
-  const fromManifest = getManifestDetailBuckets();
-  if (fromManifest.length > 0) return fromManifest;
-  const count = state.offlinePack?.totalBuckets > 0 ? state.offlinePack.totalBuckets : DEFAULT_DETAIL_BUCKET_COUNT;
-  return Array.from({ length: count }, (_, i) => i);
+let offlinePackProgressHandle = null;
+let offlinePackProgressUsesRaf = false;
+
+function cancelScheduledOfflinePackRender() {
+  if (offlinePackProgressHandle === null) return;
+  if (offlinePackProgressUsesRaf) {
+    cancelRaf(offlinePackProgressHandle);
+  } else {
+    clearTimer(offlinePackProgressHandle);
+  }
+  offlinePackProgressHandle = null;
+  offlinePackProgressUsesRaf = false;
+}
+
+function flushOfflineLibraryCardRender() {
+  cancelScheduledOfflinePackRender();
+  renderOfflineLibraryCard();
+}
+
+function scheduleOfflineLibraryCardRender() {
+  if (offlinePackProgressHandle !== null) return;
+  const run = () => {
+    offlinePackProgressHandle = null;
+    offlinePackProgressUsesRaf = false;
+    renderOfflineLibraryCard();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    offlinePackProgressUsesRaf = true;
+    offlinePackProgressHandle = requestAnimationFrame(run);
+  } else {
+    offlinePackProgressUsesRaf = false;
+    offlinePackProgressHandle = setTimeout(run, 16);
+  }
 }
 
 const SETTINGS_RETURN_SECTIONS = Object.freeze({
@@ -417,13 +440,19 @@ function renderOfflineLibraryCard() {
   const pack = state.offlinePack;
   const isDownloading = Boolean(pack.downloading);
   const buckets = getKnownDetailBuckets();
-  const total = buckets.length || pack.totalBuckets || DEFAULT_DETAIL_BUCKET_COUNT;
-  const cachedCount = Math.min(total, pack.cachedBuckets ? pack.cachedBuckets.size : 0);
+  const total = buckets.length || pack.totalBuckets || 0;
+  const cachedCount = total > 0
+    ? Math.min(total, pack.cachedBuckets ? pack.cachedBuckets.size : 0)
+    : (pack.cachedBuckets ? pack.cachedBuckets.size : 0);
   const pct = total > 0 ? Math.round((cachedCount / total) * 100) : 0;
   const isReady = pack.probed && total > 0 && cachedCount >= total;
 
   if (progWrap) {
-    progWrap.setAttribute("aria-valuemax", String(total));
+    if (total > 0) {
+      progWrap.setAttribute("aria-valuemax", String(total));
+    } else {
+      progWrap.removeAttribute("aria-valuemax");
+    }
     progWrap.setAttribute("aria-valuenow", String(cachedCount));
   }
   if (progBar) {
@@ -522,11 +551,7 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
     return offlinePackProbePromise;
   }
   const run = (async () => {
-    if (fetchManifest && !state.dataLoaded && !state.catalogManifest) {
-      const manifest = await loadCatalogManifest().catch(() => null);
-      if (manifest) state.catalogManifest = manifest;
-    }
-    const buckets = getKnownDetailBuckets();
+    const buckets = await ensureOfflinePackBucketsLoaded();
     const inspected = await inspectCachedBuckets(buckets);
     offlinePackInspectionSnapshot = {
       buckets: [...buckets],
@@ -538,7 +563,7 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
     state.offlinePack.totalBuckets = buckets.length;
     state.offlinePack.cachedBuckets = new Set(inspected.cachedBuckets);
     state.offlinePack.probed = true;
-    renderOfflineLibraryCard();
+    flushOfflineLibraryCardRender();
   })();
   offlinePackProbePromise = run;
   try {
@@ -597,9 +622,20 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
   pack.cancelled = false;
   const controller = new AbortController();
   pack.abortController = controller;
-  renderOfflineLibraryCard();
+  flushOfflineLibraryCardRender();
   try {
-    const initialBuckets = getKnownDetailBuckets();
+    const initialBuckets = await ensureOfflinePackBucketsLoaded();
+    if (controller.signal.aborted) {
+      pack.downloading = false;
+      pack.abortController = null;
+      pack.error = false;
+      pack.cancelled = true;
+      flushOfflineLibraryCardRender();
+      return;
+    }
+    if (initialBuckets.length > 0) {
+      pack.totalBuckets = initialBuckets.length;
+    }
     let preInspected = null;
     if (
       offlinePackInspectionSnapshot &&
@@ -619,7 +655,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
       buckets,
       ...(pre ? { preInspected: pre } : {}),
       signal: controller.signal,
-      onProgress: renderOfflineLibraryCard
+      onProgress: scheduleOfflineLibraryCardRender
     });
     let res;
     if (!state.dataLoaded) {
@@ -652,17 +688,17 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
     if (res.complete) {
       pack.error = false;
       pack.cancelled = false;
-      renderOfflineLibraryCard();
+      flushOfflineLibraryCardRender();
       toast("أصبحت المكتبة كاملة جاهزة للقراءة دون إنترنت");
       announceStatus("تم تحميل جميع حزم المكتبة للقراءة دون إنترنت");
     } else if (res.aborted) {
       pack.error = false;
       pack.cancelled = true;
-      renderOfflineLibraryCard();
+      flushOfflineLibraryCardRender();
     } else {
       pack.error = res.failed.length > 0;
       pack.cancelled = false;
-      renderOfflineLibraryCard();
+      flushOfflineLibraryCardRender();
       if (res.failed.length > 0) {
         toast("تعذر إكمال بعض الحزم. يمكنك الاستئناف لاحقاً");
       }
@@ -672,7 +708,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
     pack.downloading = false;
     pack.abortController = null;
     pack.error = true;
-    renderOfflineLibraryCard();
+    flushOfflineLibraryCardRender();
     toast("تعذر إكمال تحميل المكتبة دون إنترنت");
   }
 });

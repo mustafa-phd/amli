@@ -864,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=123";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=124";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3540,6 +3540,29 @@ function getRequiredDetailBuckets(items = state.data) {
   return Array.from(buckets).sort((a, b) => a - b);
 }
 
+function getManifestDetailBuckets(manifest = state.catalogManifest) {
+  if (!manifest?.files || typeof manifest.files !== "object") return [];
+  const buckets = [];
+  const re = /^details\/chunk_(\d+)\.json$/;
+  for (const key of Object.keys(manifest.files)) {
+    const m = re.exec(key);
+    if (m) buckets.push(Number(m[1]));
+  }
+  return buckets.sort((a, b) => a - b);
+}
+
+function getKnownDetailBuckets() {
+  const fromCatalog = getRequiredDetailBuckets(state.data);
+  if (fromCatalog.length > 0) return fromCatalog;
+  const fromManifest = getManifestDetailBuckets(state.catalogManifest);
+  if (fromManifest.length > 0) return fromManifest;
+  return [];
+}
+
+function isAbortErr(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError");
+}
+
 // --- Lightweight Collection & Reading-Progress Primitives (keeps collections-prefs.js lazy on aml.html) ---
 const STATE_ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -3680,6 +3703,9 @@ export {
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
   getRequiredDetailBuckets,
+  getManifestDetailBuckets,
+  getKnownDetailBuckets,
+  isAbortErr,
   normalizePositiveIntIds,
   normalizeCollectionsList,
   isItemInCollectionsLight,
