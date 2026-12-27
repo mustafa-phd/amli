@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=135";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=135";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=136";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=136";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -124,12 +124,31 @@ function runWithOverlaysCss(fn) {
 
 const SW_REGISTER_FALLBACK_MS = 4000;
 const SW_WARM_VER = (OVERLAYS_CSS_HREF.match(/\?v=(\d+)/) || [])[1] || "1";
+const _hadSwCtrl = typeof navigator !== "undefined" && Boolean(navigator.serviceWorker?.controller);
+let _swUpAt = 0, _swReload = false;
+function reloadForSwVersion(v) {
+  if (!_hadSwCtrl || _swReload || !v || v === SW_WARM_VER || !window?.location?.reload) return;
+  try { if (sessionStorage.getItem("amli_sw_rv") === v) return; sessionStorage.setItem("amli_sw_rv", v); } catch { return; }
+  _swReload = true; window.location.reload();
+}
 const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem("amli_sw_warm") === SW_WARM_VER; } catch { return false; } };
 function isConstrainedConnection() {
   const conn = typeof navigator !== "undefined" ? navigator.connection : null;
   return Boolean(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
 }
+function bindSwUpdateLifecycle(reg) {
+  if (!reg) return;
+  const skip = w => { try { w?.postMessage?.({ type: "SKIP_WAITING" }); } catch {} };
+  if (reg.waiting) skip(reg.waiting);
+  reg.addEventListener?.("updatefound", () => { const w = reg.installing; w?.addEventListener?.("statechange", () => { if (w.state === "installed" && navigator.serviceWorker?.controller) skip(w); }); });
+  if (typeof document !== "undefined" && typeof reg.update === "function") document.addEventListener?.("visibilitychange", () => {
+    const t = Date.now();
+    if (document.visibilityState !== "visible" || navigator.onLine === false || t - _swUpAt < 60000) return;
+    _swUpAt = t; Promise.resolve(reg.update()).catch(() => {});
+  });
+}
 function scheduleSecondaryRouteWarmup(reg) {
+  bindSwUpdateLifecycle(reg);
   if (typeof navigator === "undefined" || isConstrainedConnection() || isSwWarmed()) return;
   const postWarm = sw => {
     if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection() || isSwWarmed()) return;
@@ -179,7 +198,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       fallbackTid = clearTimer(fallbackTid);
       cancelPostPaint?.();
       cancelPostPaint = null;
-      navigator.serviceWorker.register("sw.js").then(scheduleSecondaryRouteWarmup).catch(() => {});
+      _swUpAt = Date.now();
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(scheduleSecondaryRouteWarmup).catch(() => {});
     };
     cancelPostPaint = schedulePostPaintIdleWork(registerSw, 2000, 120);
     fallbackTid = setTimeout(registerSw, SW_REGISTER_FALLBACK_MS);
@@ -343,6 +363,8 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
     } else if (d?.type === "PUSH_SUBSCRIPTION_ROTATED") {
       if (typeof lazyHooks.reconcileRotatedPushSubscription === "function") lazyHooks.reconcileRotatedPushSubscription(d);
       else reconcileRotatedPushFallback(d);
+    } else if (d?.type === "SW_ACTIVATED") {
+      reloadForSwVersion(String(d.version || ""));
     }
   });
 }
