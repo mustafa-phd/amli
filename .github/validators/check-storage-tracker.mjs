@@ -192,20 +192,32 @@ function sumMap(obj) {
   return QADA_CATEGORY_IDS.reduce((acc, id) => acc + (obj?.[id] || 0), 0);
 }
 
+const withGlobals = (globals, fn) => withMockEnv({ globals }, fn);
+const withIdbEnv = (indexedDB, fn) => withGlobals({ indexedDB }, fn);
+const withTrackerEnv = ({ document, localStorage, clearAlertSchedule = false, extraCleanup = null }, fn) => withMockEnv(
+  {
+    preset: "tracker",
+    globals: { document, localStorage },
+    ...(clearAlertSchedule ? { clearAlertSchedule: true } : {}),
+    cleanup() {
+      extraCleanup?.();
+      try { dismissToast(); } catch {}
+    }
+  },
+  fn
+);
+
 export async function validateTracker() {
   const { errors, assert } = createAssert();
 
   const ls1 = createMockStorage();
   const { doc: trackerDoc, byId } = createMockDocument({ presets: ["snack", "tracker"], elements: TRACKER_DOM_ELEMENTS });
-  await withMockEnv(
+  await withTrackerEnv(
     {
-      preset: "tracker",
-      globals: { document: trackerDoc, localStorage: ls1 },
+      document: trackerDoc,
+      localStorage: ls1,
       clearAlertSchedule: true,
-      cleanup() {
-        worshipCache.key = "";
-        try { dismissToast(); } catch {}
-      }
+      extraCleanup: () => { worshipCache.key = ""; }
     },
     async () => {
     const ls = ls1;
@@ -610,14 +622,8 @@ export async function validateTracker() {
   {
   const ls2 = createMockStorage();
   const { byId, doc } = createMockDocument({ presets: ["snack", "tracker"], elements: QADA_DOM_ELEMENTS });
-  await withMockEnv(
-    {
-      preset: "tracker",
-      globals: { document: doc, localStorage: ls2 },
-      cleanup() {
-        try { dismissToast(); } catch {}
-      }
-    },
+  await withTrackerEnv(
+    { document: doc, localStorage: ls2 },
     async () => {
     const ls = ls2;
 
@@ -772,7 +778,7 @@ export async function validateTracker() {
   // Part 3: Qada ledger reset & undo
   {
   const ls = createMockStorage();
-  withMockEnv({ globals: { localStorage: ls } }, () => {
+  withGlobals({ localStorage: ls }, () => {
 
     // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings
     const populated = createEmptyQadaLedger({
@@ -1082,6 +1088,20 @@ export async function validateBackupUnified() {
       globals: { sessionStorage: ss }
     },
     async () => {
+    const readLsJson = (key, fallback = null) => {
+      const raw = ls.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    };
+    const makeBackupEnvelope = (data, extra = {}) =>
+      validateAndNormalizeBackupEnvelope({ app: "amli", schemaVersion: 1, ...extra, data });
+    const restoreValidated = (validated, mode = "replace", { rehydrate = true } = {}) => {
+      applyBackupRestore(validated, mode);
+      if (rehydrate) rehydrateAppStateAfterImport();
+      return validated;
+    };
+    const restoreBackupData = (data, mode = "merge", { rehydrate = true, extra = {} } = {}) =>
+      restoreValidated(makeBackupEnvelope(data, extra), mode, { rehydrate });
+    const LONDON_LOC = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "catalog" };
 
     // 1. Allowlist & export check
     assert(BACKUP_ALLOWED_KEYS.includes(QADA_LEDGER_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_qada_ledger");
@@ -1093,16 +1113,11 @@ export async function validateBackupUnified() {
     assert(!BACKUP_ALLOWED_KEYS.includes("mafatih_daily_log"), "Obsolete mafatih_daily_log must not be in BACKUP_ALLOWED_KEYS");
 
     // Older backup envelopes containing obsolete mafatih_recent_reads / mafatih_daily_log import cleanly
-    const legacyObsoleteValidated = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      exportedAt: "2026-12-13T12:00:00Z",
-      data: {
-        mafatih_recent_reads: [{ id: 10, updatedAt: 1700000000000 }],
-        mafatih_daily_log: { "1448-07-01": { fajr: { done: 1, total: 1 } } },
-        mafatih_theme: "dark"
-      }
-    });
+    const legacyObsoleteValidated = makeBackupEnvelope({
+      mafatih_recent_reads: [{ id: 10, updatedAt: 1700000000000 }],
+      mafatih_daily_log: { "1448-07-01": { fajr: { done: 1, total: 1 } } },
+      mafatih_theme: "dark"
+    }, { exportedAt: "2026-12-13T12:00:00Z" });
     assert(legacyObsoleteValidated.data.mafatih_theme === "dark", "Valid keys must survive alongside obsolete keys");
     assert(!Object.hasOwn(legacyObsoleteValidated.data, "mafatih_recent_reads"), "Obsolete mafatih_recent_reads must be omitted during normalization");
     assert(!Object.hasOwn(legacyObsoleteValidated.data, "mafatih_daily_log"), "Obsolete mafatih_daily_log must be omitted during normalization");
@@ -1187,14 +1202,7 @@ export async function validateBackupUnified() {
     assert(normValidated.data[RECENT_SEARCHES_KEY].length === 8, `Recent searches should cap at 8, got ${normValidated.data[RECENT_SEARCHES_KEY].length}`);
 
     // 3. Replace mode clears omitted Qada, timer filters, and recent searches + rehydrates + rollback undo
-    const minimalBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      exportedAt: "2026-12-13T12:00:00Z",
-      data: { mafatih_theme: "light" }
-    });
-    applyBackupRestore(minimalBackup, "replace");
-    rehydrateAppStateAfterImport();
+    const minimalBackup = restoreBackupData({ mafatih_theme: "light" }, "replace", { extra: { exportedAt: "2026-12-13T12:00:00Z" } });
     assert(ls.getItem(QADA_LEDGER_KEY) === null, "Replace mode must clear mafatih_qada_ledger when omitted");
     assert(ls.getItem(TIMER_FILTERS_STORAGE_KEY) === null, "Replace mode must clear mafatih_timer_filters_v1 when omitted");
     assert(ls.getItem(RECENT_SEARCHES_KEY) === null, "Replace mode must clear mafatih_recent_searches_v1 when omitted");
@@ -1261,8 +1269,7 @@ export async function validateBackupUnified() {
           }
         },
         () => {
-          applyBackupRestore(minimalBackup, "replace");
-          rehydrateAppStateAfterImport();
+          restoreValidated(minimalBackup, "replace");
 
           // Queue debounced post-restore mutations across all worship-history queues and tasbih state
           syncStationToWorshipHistory(testDayKey, "dhuhr", { done: true, steps: ["dhuhr"] });
@@ -1311,8 +1318,7 @@ export async function validateBackupUnified() {
           withMockEnv(
             { coreHooks: { flushPendingTasbihPersistence: undefined } },
             () => {
-              applyBackupRestore(minimalBackup, "replace");
-              rehydrateAppStateAfterImport();
+              restoreValidated(minimalBackup, "replace");
               state.tasbih.presetId = "salawat";
               state.tasbih.count = 19;
               markTasbihDirtyFields("presetId", "count");
@@ -1335,34 +1341,20 @@ export async function validateBackupUnified() {
     }
 
     // 4. Merge mode safety: empty incoming Qada preserves local non-empty balances
-    const emptyQadaBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [QADA_LEDGER_KEY]: createEmptyQadaLedger({ reconciledDates: ["1448-07-02"] })
-      }
-    });
-    applyBackupRestore(emptyQadaBackup, "merge");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({ [QADA_LEDGER_KEY]: createEmptyQadaLedger({ reconciledDates: ["1448-07-02"] }) }, "merge");
     assert(getQadaTotalCount(state.qadaLedger) === 36, "Merge with empty incoming Qada must preserve local non-empty Qada balances");
     assert(state.qadaLedger.reconciledDates.includes("1448-07-02") && state.qadaLedger.reconciledDates.includes("1448-07-01"), "Merge must union reconciledDates");
 
     // Merge with non-empty incoming Qada does NOT double-count and records pre-merge snapshot
-    const nonEmptyMergeBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [QADA_LEDGER_KEY]: createEmptyQadaLedger({
-          counts: { subh: 5, dhuhr: 5, asr: 5, maghrib: 5, isha: 5, fasting: 2 },
-          baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, fasting: 5 },
-          dailyPace: 3,
-          reconciledDates: ["1448-07-03"]
-        }),
-        [RECENT_SEARCHES_KEY]: ["دعاء الجوشن", "دعاء الندبة", "زيارة آل ياسين", "دعاء العهد", "دعاء الصباح", "دعاء التوسل", "دعاء كميل"]
-      }
-    });
-    applyBackupRestore(nonEmptyMergeBackup, "merge");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({
+      [QADA_LEDGER_KEY]: createEmptyQadaLedger({
+        counts: { subh: 5, dhuhr: 5, asr: 5, maghrib: 5, isha: 5, fasting: 2 },
+        baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, fasting: 5 },
+        dailyPace: 3,
+        reconciledDates: ["1448-07-03"]
+      }),
+      [RECENT_SEARCHES_KEY]: ["دعاء الجوشن", "دعاء الندبة", "زيارة آل ياسين", "دعاء العهد", "دعاء الصباح", "دعاء التوسل", "دعاء كميل"]
+    }, "merge");
     assert(state.qadaLedger.counts.subh === 5, `Merge must not double-count Qada (expected subh=5, got ${state.qadaLedger.counts.subh})`);
     assert(state.qadaLedger.recentLog.length >= 1 && state.qadaLedger.recentLog[state.qadaLedger.recentLog.length - 1].type === "backup_merge", "Merge must record pre-merge snapshot in recentLog");
     assert(state.recentSearches.length === 8, `Merged recent searches should deduplicate and cap at 8, got ${state.recentSearches.length}`);
@@ -1390,28 +1382,10 @@ export async function validateBackupUnified() {
     }));
 
     // 4b-i. Legacy location + calc merge over existing unified record (including unbounded adjustments)
-    const legacyLocCalcBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [LOCATION_STORAGE_KEY]: {
-          lat: 51.5074,
-          lng: -0.1278,
-          cityAr: "لندن",
-          countryAr: "المملكة المتحدة",
-          tz: "Europe/London",
-          source: "catalog"
-        },
-        [CALC_SETTINGS_KEY]: {
-          method: "Jafari",
-          highLatitudeRule: "TwilightAngle",
-          madhab: "Shafi",
-          adjustments: { fajr: 45, maghrib: -120 }
-        }
-      }
-    });
-    applyBackupRestore(legacyLocCalcBackup, "merge");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({
+      [LOCATION_STORAGE_KEY]: LONDON_LOC,
+      [CALC_SETTINGS_KEY]: { method: "Jafari", highLatitudeRule: "TwilightAngle", madhab: "Shafi", adjustments: { fajr: 45, maghrib: -120 } }
+    }, "merge");
     assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London",
       `Legacy-over-unified merge must update active location to London/Europe/London, got ${state.location.cityAr}/${state.location.tz}`);
     assert(state.calcSettings.method === "Jafari" && state.calcSettings.highLatitudeRule === "TwilightAngle",
@@ -1420,9 +1394,9 @@ export async function validateBackupUnified() {
       `Legacy-over-unified merge must preserve unbounded minute adjustments (got fajr=${state.calcSettings.adjustments.fajr}, maghrib=${state.calcSettings.adjustments.maghrib})`);
     assert(state.onlineGeocodingEnabled === false,
       "Legacy-over-unified merge must preserve existing onlineGeocodingEnabled=false");
-    const syncedUnifiedAfterLegacy = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "null");
-    const syncedLegacyLocAfterLegacy = JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "null");
-    const syncedLegacyCalcAfterLegacy = JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null");
+    const syncedUnifiedAfterLegacy = readLsJson(LOCATION_SETTINGS_KEY);
+    const syncedLegacyLocAfterLegacy = readLsJson(LOCATION_STORAGE_KEY);
+    const syncedLegacyCalcAfterLegacy = readLsJson(CALC_SETTINGS_KEY);
     assert(syncedUnifiedAfterLegacy?.cityAr === "لندن" && syncedUnifiedAfterLegacy?.tz === "Europe/London" && syncedUnifiedAfterLegacy?.method === "Jafari" && syncedUnifiedAfterLegacy?.onlineGeocodingEnabled === false,
       "Legacy-over-unified merge must reconcile and write mafatih_location_settings");
     assert(syncedLegacyLocAfterLegacy?.cityAr === "لندن" && syncedLegacyLocAfterLegacy?.tz === "Europe/London",
@@ -1442,89 +1416,45 @@ export async function validateBackupUnified() {
       `Rollback must restore Baghdad/Asia/Baghdad, got ${state.location.cityAr}/${state.location.tz}`);
     assert(state.calcSettings.method === "Tehran",
       `Rollback must restore calc method Tehran, got ${state.calcSettings.method}`);
-    assert(JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "{}").cityAr === "بغداد" &&
-      JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "{}").cityAr === "بغداد" &&
-      JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "{}").method === "Tehran",
+    assert(readLsJson(LOCATION_SETTINGS_KEY, {}).cityAr === "بغداد" &&
+      readLsJson(LOCATION_STORAGE_KEY, {}).cityAr === "بغداد" &&
+      readLsJson(CALC_SETTINGS_KEY, {}).method === "Tehran",
       "Rollback must restore mafatih_location_settings, mafatih_location, and mafatih_calc_settings");
 
     // 4b-iii. Partial unified merge preserves untouched sibling location and calc fields
-    const partialUnifiedBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [LOCATION_SETTINGS_KEY]: {
-          version: 1,
-          onlineGeocodingEnabled: true
-        }
-      }
-    });
-    applyBackupRestore(partialUnifiedBackup, "merge");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({ [LOCATION_SETTINGS_KEY]: { version: 1, onlineGeocodingEnabled: true } }, "merge");
     assert(state.onlineGeocodingEnabled === true,
       "Partial unified merge must update onlineGeocodingEnabled=true");
     assert(state.location.cityAr === "بغداد" && state.location.tz === "Asia/Baghdad",
       `Partial unified merge must preserve existing location Baghdad, got ${state.location.cityAr}/${state.location.tz}`);
     assert(state.calcSettings.method === "Tehran",
       `Partial unified merge must preserve existing calc method Tehran, got ${state.calcSettings.method}`);
-    const unifiedAfterPartial = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "{}");
+    const unifiedAfterPartial = readLsJson(LOCATION_SETTINGS_KEY, {});
     assert(unifiedAfterPartial.cityAr === "بغداد" && unifiedAfterPartial.method === "Tehran" && unifiedAfterPartial.onlineGeocodingEnabled === true,
       "Partial unified merge must keep sibling location and calc fields in mafatih_location_settings");
 
     // 4b-iv. Incoming unified fields take precedence over incoming legacy keys for same field group while omitted group falls back to incoming legacy
-    const mixedUnifiedLegacyBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [LOCATION_SETTINGS_KEY]: {
-          version: 1,
-          method: "Karachi"
-        },
-        [LOCATION_STORAGE_KEY]: {
-          lat: 51.5074,
-          lng: -0.1278,
-          cityAr: "لندن",
-          countryAr: "المملكة المتحدة",
-          tz: "Europe/London",
-          source: "catalog"
-        },
-        [CALC_SETTINGS_KEY]: {
-          method: "Jafari"
-        }
-      }
-    });
-    applyBackupRestore(mixedUnifiedLegacyBackup, "merge");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({
+      [LOCATION_SETTINGS_KEY]: { version: 1, method: "Karachi" },
+      [LOCATION_STORAGE_KEY]: LONDON_LOC,
+      [CALC_SETTINGS_KEY]: { method: "Jafari" }
+    }, "merge");
     assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London",
       "Omitted location in incoming unified record must fall back to incoming legacy mafatih_location");
     assert(state.calcSettings.method === "Karachi",
       `Incoming unified method must take precedence over incoming legacy mafatih_calc_settings (got ${state.calcSettings.method})`);
 
     // 4b-iva. Replace-mode restore of unified-only backup mirrors LOCATION_SETTINGS_KEY, LOCATION_STORAGE_KEY, and CALC_SETTINGS_KEY
-    const unifiedOnlyReplaceBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: {
-        [LOCATION_SETTINGS_KEY]: {
-          version: 1,
-          lat: 31.9996,
-          lng: 44.3148,
-          cityAr: "النجف",
-          countryAr: "العراق",
-          tz: "Asia/Baghdad",
-          source: "catalog",
-          onlineGeocodingEnabled: false,
-          method: "Tehran",
-          highLatitudeRule: "recommended",
-          madhab: "Shafi",
-          adjustments: { fajr: 12, maghrib: -5 }
-        }
+    restoreBackupData({
+      [LOCATION_SETTINGS_KEY]: {
+        version: 1, lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad",
+        source: "catalog", onlineGeocodingEnabled: false, method: "Tehran",
+        highLatitudeRule: "recommended", madhab: "Shafi", adjustments: { fajr: 12, maghrib: -5 }
       }
-    });
-    applyBackupRestore(unifiedOnlyReplaceBackup, "replace");
-    rehydrateAppStateAfterImport();
-    const repUnified = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "null");
-    const repLegacyLoc = JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "null");
-    const repLegacyCalc = JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null");
+    }, "replace");
+    const repUnified = readLsJson(LOCATION_SETTINGS_KEY);
+    const repLegacyLoc = readLsJson(LOCATION_STORAGE_KEY);
+    const repLegacyCalc = readLsJson(CALC_SETTINGS_KEY);
     assert(repUnified?.cityAr === "النجف" && repUnified?.method === "Tehran" && repUnified?.onlineGeocodingEnabled === false,
       "Replace-mode unified-only restore must write normalized mafatih_location_settings");
     assert(repLegacyLoc?.cityAr === "النجف" && repLegacyLoc?.tz === "Asia/Baghdad",
@@ -1538,28 +1468,21 @@ export async function validateBackupUnified() {
     const seededLegacyCoords = JSON.stringify(BAGHDAD_LOCATION);
     ls.setItem(LEGACY_COORDS_KEY, seededLegacyCoords);
     ls.setItem(LEGACY_COORDS_SOURCE_KEY, "manual");
-    const noLocCalcReplaceBackup = validateAndNormalizeBackupEnvelope({
-      app: "amli",
-      schemaVersion: 1,
-      data: { mafatih_theme: "dark" }
-    });
-    applyBackupRestore(noLocCalcReplaceBackup, "replace");
-    rehydrateAppStateAfterImport();
+    restoreBackupData({ mafatih_theme: "dark" }, "replace");
     assert(ls.getItem(LOCATION_SETTINGS_KEY) === null && ls.getItem(LOCATION_STORAGE_KEY) === null && ls.getItem(CALC_SETTINGS_KEY) === null && ls.getItem(LEGACY_COORDS_KEY) === null && ls.getItem(LEGACY_COORDS_SOURCE_KEY) === null, "Replace-mode restore omitting location/calc keys must leave primary and legacy coordinate keys cleared (null)");
     assert(state.coords === null && state.locationStatus === "failed", `Replace-mode restore without location must leave coords=null and locationStatus='failed' (got coords=${JSON.stringify(state.coords)}, status=${state.locationStatus})`);
     // Restore previous Najaf/Tehran state + legacy coords via rollback
     assert(restorePreRestoreSnapshot() === true, "Rollback after omitted-group replace restore must succeed");
-    assert(JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null")?.method === "Tehran", "Rollback must restore mirrored mafatih_calc_settings");
+    assert(readLsJson(CALC_SETTINGS_KEY)?.method === "Tehran", "Rollback must restore mirrored mafatih_calc_settings");
     assert(ls.getItem(LEGACY_COORDS_KEY) === seededLegacyCoords && ls.getItem(LEGACY_COORDS_SOURCE_KEY) === "manual", "Rollback must restore pre-restore LEGACY_COORDS_KEY and LEGACY_COORDS_SOURCE_KEY");
     assert(state.locationStatus === "resolved", `Rollback of valid location must preserve locationStatus='resolved' (got ${state.locationStatus})`);
 
     // Standalone Qada replace restore must preserve legacy coordinate keys
-    const standaloneQadaReplace = validateAndNormalizeBackupEnvelope({
+    restoreValidated(validateAndNormalizeBackupEnvelope({
       version: 1,
       exportedAt: new Date().toISOString(),
       ...createEmptyQadaLedger({ counts: { subh: 2 }, sameBaselines: true })
-    });
-    applyBackupRestore(standaloneQadaReplace, "replace");
+    }), "replace", { rehydrate: false });
     assert(ls.getItem(LEGACY_COORDS_KEY) === seededLegacyCoords && ls.getItem(LEGACY_COORDS_SOURCE_KEY) === "manual", "Standalone Qada replace restore must preserve LEGACY_COORDS_KEY and LEGACY_COORDS_SOURCE_KEY");
     assert(restorePreRestoreSnapshot() === true, "Rollback after standalone Qada replace restore must succeed");
 
@@ -1579,16 +1502,10 @@ export async function validateBackupUnified() {
           stateKeys: ["locationStatus"]
         },
         () => {
-          const legacyDefaultBackup = validateAndNormalizeBackupEnvelope({
-            app: "amli",
-            schemaVersion: 1,
-            data: {
-              mafatih_theme: "dark",
-              [LOCATION_STORAGE_KEY]: { lat: 31.8359, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "default" }
-            }
-          });
-          applyBackupRestore(legacyDefaultBackup, "replace");
-          rehydrateAppStateAfterImport();
+          restoreBackupData({
+            mafatih_theme: "dark",
+            [LOCATION_STORAGE_KEY]: { lat: 31.8359, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "default" }
+          }, "replace");
           assert(state.coords === null, "Legacy 'default' replace restore must not resurrect coordinates");
           assert(state.locationStatus === "failed", `Legacy 'default' replace restore must set locationStatus='failed' (got ${state.locationStatus})`);
           assert(locDocEl.dataset.locResolving === undefined, `Legacy 'default' replace restore must clear dataset.locResolving (got ${locDocEl.dataset.locResolving})`);
@@ -1821,7 +1738,7 @@ export async function validateBackupUnified() {
     // 9c & 9c-2. shareBackupText & shareQadaBackupText: descriptive Arabic header + AMLI1 code, clipboard fallback, and round-trip decode
     const runShareScenario = async ({ label, header, invoke, onShared }) => {
       const sharedPayloads = [];
-      await withMockEnv({ globals: { navigator: { share: async p => { sharedPayloads.push(p); } } } }, async () => {
+      await withGlobals({ navigator: { share: async p => { sharedPayloads.push(p); } } }, async () => {
         const res = await invoke();
         assert(res.method === "share", `Expected ${label} method 'share', got ${res.method}`);
         assert(sharedPayloads.length === 1, `${label} must invoke navigator.share once`);
@@ -1831,7 +1748,7 @@ export async function validateBackupUnified() {
         await onShared(res, text);
       });
       const copiedTexts = [];
-      await withMockEnv({ globals: { navigator: { clipboard: { writeText: async t => { copiedTexts.push(t); } } } } }, async () => {
+      await withGlobals({ navigator: { clipboard: { writeText: async t => { copiedTexts.push(t); } } } }, async () => {
         const res = await invoke();
         assert(res.method === "copy", `Expected ${label} fallback method 'copy', got ${res.method}`);
         assert(copiedTexts.length === 1 && copiedTexts[0].includes(header) && copiedTexts[0].includes("AMLI1:"), `${label} fallback must copy descriptive Arabic header + AMLI1 code`);
@@ -1880,13 +1797,7 @@ export async function validateBackupUnified() {
     const idbMock = createMockIndexedDB();
     const idb = idbMock.state;
 
-    await withMockEnv(
-      {
-        globals: {
-          indexedDB: idbMock.indexedDB
-        }
-      },
-      async () => {
+    await withIdbEnv(idbMock.indexedDB, async () => {
         let autoSyncWritten = "";
         let requestPermCalled = false;
         let queryPermCount = 0;
@@ -1985,21 +1896,16 @@ export async function validateBackupUnified() {
     );
 
     // 9b. Direct behavioral checks on shared createCachedIdbOpener helper
-    await withMockEnv(
-      { globals: { indexedDB: undefined } },
-      async () => {
-        const noIdbOpener = createCachedIdbOpener({ name: "unit_no_idb", version: 1, stores: ["s1"] });
-        assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener.hasCached() must be false initially");
-        assert(await noIdbOpener.open() === null, "createCachedIdbOpener.open() must resolve null when indexedDB is unavailable");
-        assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener must not cache when indexedDB is unavailable");
-      }
-    );
+    await withIdbEnv(undefined, async () => {
+      const noIdbOpener = createCachedIdbOpener({ name: "unit_no_idb", version: 1, stores: ["s1"] });
+      assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener.hasCached() must be false initially");
+      assert(await noIdbOpener.open() === null, "createCachedIdbOpener.open() must resolve null when indexedDB is unavailable");
+      assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener must not cache when indexedDB is unavailable");
+    });
     {
       const unitIdb = createMockIndexedDB({ openMode: "throw", trackStores: true });
       const u = unitIdb.state;
-      await withMockEnv(
-        { globals: { indexedDB: unitIdb.indexedDB } },
-        async () => {
+      await withIdbEnv(unitIdb.indexedDB, async () => {
           const opener = createCachedIdbOpener({ name: "unit_shared_idb", version: 2, stores: ["catalog", "details"] });
 
           // Sync throw must resolve null without caching failed promise
@@ -3005,7 +2911,7 @@ async function runCrossTabSyncChecks(assert) {
     const origClearTimeout = globalThis.clearTimeout;
     const rolloverScheduledDelays = [];
     let mockTimerSeq = 1000;
-    const setActivePageConfigForTest = cfg => withMockEnv({ globals: { document: undefined } }, () => bootPage(cfg));
+    const setActivePageConfigForTest = cfg => withGlobals({ document: undefined }, () => bootPage(cfg));
     withMockEnv(
       {
         globals: {

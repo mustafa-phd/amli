@@ -204,7 +204,7 @@ function createMockAudioClass(options = {}) {
 }
 
 function createMockAudioContextClass(options = {}) {
-  const { initialState, onResume, onOscillatorStart, onFrequencySet } = options;
+  const { initialState, keepSuspended = false, asyncResume = false, onResume, onCreateOscillator, onOscillatorStart, onFrequencySet } = options;
   return class MockAudioContext {
     constructor() {
       if (initialState !== undefined) this.state = initialState;
@@ -213,10 +213,17 @@ function createMockAudioContextClass(options = {}) {
     }
     resume() {
       if (typeof onResume === "function") onResume(this);
-      if (this.state === "suspended") this.state = "running";
+      if (asyncResume) {
+        return Promise.resolve().then(() => {
+          if (!keepSuspended && this.state === "suspended") this.state = "running";
+          if (typeof options.onResumeResolved === "function") options.onResumeResolved(this);
+        });
+      }
+      if (!keepSuspended && this.state === "suspended") this.state = "running";
       return Promise.resolve();
     }
     createOscillator() {
+      if (typeof onCreateOscillator === "function") onCreateOscillator(this);
       return {
         type: "sine",
         frequency: {
@@ -237,6 +244,90 @@ function createMockAudioContextClass(options = {}) {
   };
 }
 
+function installMockAudio(setGlobal, options = {}, { href = "https://amli.local/index.html", attachToWindow = false } = {}) {
+  const AudioClass = typeof options === "function" ? options : createMockAudioClass(options);
+  setGlobal("Audio", AudioClass);
+  if (attachToWindow && globalThis.window) globalThis.window.Audio = AudioClass;
+  else setGlobal("window", { location: { href }, Audio: AudioClass });
+  return AudioClass;
+}
+
+function installMockAudioContext(setGlobal, options = {}, { href = "https://amli.local/index.html", attachToWindow = false } = {}) {
+  const AudioCtxClass = typeof options === "function" ? options : createMockAudioContextClass(options);
+  setGlobal("AudioContext", AudioCtxClass);
+  if (attachToWindow && globalThis.window) globalThis.window.AudioContext = AudioCtxClass;
+  else setGlobal("window", { location: { href }, AudioContext: AudioCtxClass });
+  return AudioCtxClass;
+}
+
+function makeMockMp3Response(url, label = "mock-mp3", extra = {}) {
+  return {
+    ok: true,
+    status: 200,
+    url,
+    ...extra,
+    clone() { return this; },
+    async blob() { return new Blob([label], { type: "audio/mpeg" }); }
+  };
+}
+
+function applyCityState(coords, cityAr, countryAr, tz, opts = {}) {
+  state.coords = { ...coords };
+  state.location = { ...coords, cityAr, countryAr, tz, source: opts.source || "manual" };
+  if (opts.cityTimeZone !== undefined) state.cityTimeZone = opts.cityTimeZone;
+  else if (opts.withCityTimeZone) state.cityTimeZone = tz;
+  if (opts.calcSettings !== undefined) {
+    state.calcSettings = opts.calcSettings === "default"
+      ? { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) } }
+      : opts.calcSettings;
+  }
+  if (opts.firedToday !== undefined) state.firedToday = opts.firedToday;
+  if (opts.clearStorage) opts.clearStorage.clear();
+  if (opts.alertPrefs !== undefined) state.alertPrefs = opts.savePrefs ? saveAlertPrefs(opts.alertPrefs) : opts.alertPrefs;
+  if (opts.hijriOffset !== undefined) state.hijriOffset = opts.hijriOffset;
+  if (opts.showShuruq !== undefined) state.showShuruq = opts.showShuruq;
+  if (opts.showAsrFadila !== undefined) state.showAsrFadila = opts.showAsrFadila;
+  if (opts.showIshaOpt !== undefined) state.showIshaOpt = opts.showIshaOpt;
+  if (opts.clearWorshipCache) worshipCache.key = "";
+}
+
+async function runSwScheduleCheck(schedule, nowMs, { origin = "https://amli.app", checkOpts } = {}) {
+  const { store, shownNotifs, seedCache, result: checkFn } = loadSwSandbox(SW_SOURCE, {
+    origin,
+    evalSuffix: ";checkScheduledAlertsInSw;"
+  });
+  const cache = await seedCache("amli-alerts-v2", [
+    [`${origin}/__prayer_schedule__.json`, jsonResponse(schedule)]
+  ]);
+  const firedCount = checkOpts ? await checkFn(nowMs, checkOpts) : await checkFn(nowMs);
+  const shown = shownNotifs.map(n => ({ title: n.title, ...n.opts, opts: n.opts }));
+  return { firedCount, shown, shownNotifs, store, cache, checkFn };
+}
+
+
+function createSwPushScenario({ origin = "https://amli.example", clients, clientIds, ...rest } = {}) {
+  const clientMsgs = new Map();
+  let resolvedClients = clients;
+  if (!resolvedClients && Array.isArray(clientIds)) {
+    resolvedClients = clientIds.map(spec => {
+      const c = typeof spec === "string" ? { id: spec } : spec;
+      const msgs = [];
+      clientMsgs.set(c.id, msgs);
+      return {
+        url: `${origin}/`,
+        focus: async function () { return this; },
+        ...c,
+        postMessage(m) { msgs.push(m); }
+      };
+    });
+  }
+  const sw = loadSwSandbox(SW_SOURCE, {
+    origin,
+    ...(resolvedClients ? { clients: resolvedClients } : {}),
+    ...rest
+  });
+  return { ...sw, sw, clientMsgs };
+}
 
 const buildCoreSlice = now => {
   worshipCache.key = "";
@@ -832,11 +923,7 @@ async function validateAlertsAudio() {
     state.firedToday = {};
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), dhuhr: true, soundMode: "off" });
     let offAudioCalls = 0;
-    const OffAudio = createMockAudioClass({
-      onPlay: () => { offAudioCalls++; return Promise.resolve(); }
-    });
-    setGlobal("Audio", OffAudio);
-    setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: OffAudio });
+    installMockAudio(setGlobal, { onPlay: () => { offAudioCalls++; return Promise.resolve(); } });
     deleteGlobal("Notification");
     checkFn(now, stations);
     await new Promise(r => origSetTimeout(r, 10));
@@ -849,7 +936,7 @@ async function validateAlertsAudio() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "adhan_najaf" });
     let rejectOnce = true;
     let adhanGesturePlays = 0;
-    const RejectingAudio = createMockAudioClass({
+    installMockAudio(setGlobal, {
       onPlay: () => {
         if (rejectOnce) {
           rejectOnce = false;
@@ -859,8 +946,6 @@ async function validateAlertsAudio() {
         return Promise.resolve();
       }
     });
-    setGlobal("Audio", RejectingAudio);
-    setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: RejectingAudio });
     const blockedRes = await playAdhanClip("adhan_najaf", { fromUserGesture: false, stationName: "صلاة الظهر" });
     assert(blockedRes.reason === "autoplay-blocked", "playAdhanClip must return autoplay-blocked on Audio.play rejection");
     assert(dom.byId.get("adhanBanner").hidden === false, "#adhanBanner must remain visible on autoplay block");
@@ -883,13 +968,11 @@ async function validateAlertsAudio() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "soft" });
     let chimeOscStarts = 0;
     let ctxResumes = 0;
-    const MockSuspendedAudioContext = createMockAudioContextClass({
+    installMockAudioContext(setGlobal, {
       initialState: "suspended",
       onResume: () => { ctxResumes++; },
       onOscillatorStart: () => { chimeOscStarts++; }
     });
-    setGlobal("AudioContext", MockSuspendedAudioContext);
-    setGlobal("window", { location: { href: "https://amli.local/index.html" }, AudioContext: MockSuspendedAudioContext });
     const chimeBlocked = playAlertChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
     assert(chimeBlocked === false, "playAlertChime must return false when AudioContext is suspended without user gesture");
     assert(dom.byId.get("adhanBanner").hidden === false, "#adhanBanner must appear when chime is autoplay-blocked");
@@ -939,23 +1022,12 @@ async function validateAlertsAudio() {
       stopAdhanPlayback();
       state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "adhan_najaf" });
 
-      const setMockAudio = AudioClass => {
-        setGlobal("Audio", AudioClass);
-        setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: AudioClass });
-      };
-      const makeMp3Res = (url, label = "mock-mp3", extra = {}) => ({
-        ok: true,
-        status: 200,
-        url,
-        ...extra,
-        clone() { return this; },
-        async blob() { return new Blob([label], { type: "audio/mpeg" }); }
-      });
+      const setMockAudio = opts => installMockAudio(setGlobal, opts);
 
       let fetchCalls = 0;
       const mainCaches = createMockCaches({ stateful: true });
       setGlobal("caches", mainCaches.caches);
-      setGlobal("fetch", async url => { fetchCalls++; return makeMp3Res(url); });
+      setGlobal("fetch", async url => { fetchCalls++; return makeMockMp3Response(url); });
 
       const bannerEl = dom.byId.get("adhanBanner");
       let rectReadCount = 0;
@@ -988,14 +1060,14 @@ async function validateAlertsAudio() {
       assert(fetchCalls === 1 && mainCaches.stats.put === 1, `Fallback cacheAdhanClip (no SW cache) must fetch and cache clip once (fetch=${fetchCalls}, put=${mainCaches.stats.put})`);
 
       // 7a-ii. When Service Worker populates amli-audio-v2 during audio.play(), deferred cacheAdhanClip hits cache and skips fetch()
-      setMockAudio(createMockAudioClass({
+      setMockAudio({
         onPlay: inst => {
           syncPlayCalls++;
           lastAudioSrc = inst.src;
-          mainCaches.store.get("amli-audio-v2")?.set(inst.src, makeMp3Res(inst.src, "sw-cached-mp3"));
+          mainCaches.store.get("amli-audio-v2")?.set(inst.src, makeMockMp3Response(inst.src, "sw-cached-mp3"));
           return Promise.resolve();
         }
-      }));
+      });
       const swPlayPromise = playAdhanClipDirect("adhan_hijaz", { fromUserGesture: true, stationName: "صلاة الفجر" });
       assert(syncPlayCalls === 2, `playAdhanClip must call audio.play() synchronously when SW caches clip (got ${syncPlayCalls})`);
       const swPlayRes = await swPlayPromise;
@@ -1027,7 +1099,7 @@ async function validateAlertsAudio() {
       const emptyCaches = createMockCaches({ stateful: true });
       setGlobal("caches", emptyCaches.caches);
       setGlobal("fetch", async () => { networkErrorFetchCalls++; return { ok: false, status: 503 }; });
-      setMockAudio(createMockAudioClass({ onPlay: () => Promise.reject(new Error("NetworkError")) }));
+      setMockAudio({ onPlay: () => Promise.reject(new Error("NetworkError")) });
       const uncachedFailRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة المغرب" });
       assert(emptyCaches.stats.open === 1, `New globalThis.caches instance must open once (got ${emptyCaches.stats.open})`);
       assert(networkErrorFetchCalls === 0, `Non-autoplay NetworkError must skip cacheAdhanClip and avoid extra fetch() (got ${networkErrorFetchCalls})`);
@@ -1036,7 +1108,7 @@ async function validateAlertsAudio() {
 
       // 7e. Non-autoplay online error with cached clip falls back to cached playback without calling fetch()
       let fallbackCalls = 0;
-      setMockAudio(createMockAudioClass({ onPlay: () => (++fallbackCalls === 1 ? Promise.reject(new Error("NetworkError")) : Promise.resolve()) }));
+      setMockAudio({ onPlay: () => (++fallbackCalls === 1 ? Promise.reject(new Error("NetworkError")) : Promise.resolve()) });
       setGlobal("caches", mainCaches.caches);
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
       assert(cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0, `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`);
@@ -1044,11 +1116,10 @@ async function validateAlertsAudio() {
       // 7f. Unactivated pre-flight gate & NotAllowedError autoplay-blocked branch issue 0 fetches until user taps Play
       let autoplayFetchCalls = 0;
       let autoplayAudioCtorCalls = 0;
-      setGlobal("fetch", async url => { autoplayFetchCalls++; return makeMp3Res(url, "mock-mashhad"); });
-      const AutoplayBlockedAudio = createMockAudioClass({
+      setGlobal("fetch", async url => { autoplayFetchCalls++; return makeMockMp3Response(url, "mock-mashhad"); });
+      const AutoplayBlockedAudio = setMockAudio({
         onPlay: () => { autoplayAudioCtorCalls++; return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })); }
       });
-      setMockAudio(AutoplayBlockedAudio);
 
       // 7f-1: Unactivated browser (userActivation.hasBeenActive === false) skips Audio construction & fetch completely
       const playBtnEl = dom.byId.get("adhanBannerPlayBtn");
@@ -1083,10 +1154,10 @@ async function validateAlertsAudio() {
       setGlobal("caches", swCaches.caches);
       setGlobal("fetch", async url => {
         swControlledFetchCalls++;
-        return makeMp3Res(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
+        return makeMockMp3Response(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
       });
       let swAudioPlayCalls = 0;
-      setMockAudio(createMockAudioClass({ onPlay: () => { swAudioPlayCalls++; return Promise.resolve(); } }));
+      setMockAudio({ onPlay: () => { swAudioPlayCalls++; return Promise.resolve(); } });
 
       const swOnlineRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
       for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -1191,12 +1262,10 @@ async function validateAlertsAudio() {
     async ({ setGlobal, dom }) => {
       const playedSrcs = [];
       let pauseCount = 0;
-      const FakeAudio = createMockAudioClass({
+      installMockAudio(setGlobal, {
         onCreate: (_audio, src) => { playedSrcs.push(src); },
         onPause: () => { pauseCount++; }
-      });
-      setGlobal("Audio", FakeAudio);
-      globalThis.window.Audio = FakeAudio;
+      }, { attachToWindow: true });
       const a11yStatusEl = document.createElement("div");
       a11yStatusEl.id = "a11yStatus";
       document.body.appendChild(a11yStatusEl);
@@ -1233,12 +1302,10 @@ async function validateAlertsAudio() {
 
       // Distinct frequencies played for Prayer vs Dua tones via AudioContext
       const recordedFreqs = [];
-      const FakeAudioCtx = createMockAudioContextClass({
+      installMockAudioContext(setGlobal, {
         initialState: "running",
         onFrequencySet: f => recordedFreqs.push(f)
-      });
-      setGlobal("AudioContext", FakeAudioCtx);
-      globalThis.window.AudioContext = FakeAudioCtx;
+      }, { attachToWindow: true });
 
       recordedFreqs.length = 0;
       const prayerPlayed = playAlertChime("prayer", { fromUserGesture: true });
@@ -1630,10 +1697,7 @@ async function validateAlertsSchedule() {
       serviceWorker: createMockServiceWorker({ reg: swReg })
     });
 
-    const setCity = (coords, cityAr, countryAr, tz) => {
-      state.coords = coords;
-      state.location = { ...coords, cityAr, countryAr, tz, source: "manual" };
-    };
+    const setCity = (coords, cityAr, countryAr, tz, opts = {}) => applyCityState(coords, cityAr, countryAr, tz, opts);
     const buildAndSync = (now) => {
       worshipCache.key = "";
       const st = buildWorshipStations(now);
@@ -1659,11 +1723,10 @@ async function validateAlertsSchedule() {
     state.previewDate = null;
     state.mafatih = [];
     state.hijriDayBuckets = null;
-    setCity({ lat: 40.7128, lng: -74.006 }, "نيويورك", "الولايات المتحدة", "America/New_York");
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-    state.firedToday = {};
-    ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" });
+    setCity({ lat: 40.7128, lng: -74.006 }, "نيويورك", "الولايات المتحدة", "America/New_York", {
+      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: true,
+      alertPrefs: { ...normalizeAlertPrefs({}), nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" }
+    });
 
     const nyRef = new Date("2026-03-09T04:00:00Z");
     const nyPrevTimes = PrayerTiming.computePrayerTimes(state.coords, PrayerTiming.shiftCalendarDate(nyRef, -1, "America/New_York"), state.calcSettings, { timeZone: "America/New_York" });
@@ -1700,10 +1763,10 @@ async function validateAlertsSchedule() {
     assert(Boolean(swLayl3), `NY DST layl+5m01s: SW payload must include next night 2026-03-09-layl (got ${JSON.stringify(payload3?.stations.filter(s => s.id === "layl").map(s => s.tag))})`);
 
     // 2. Late-night 23:56 alert cross-midnight deduplication (no duplicate at 00:00:05)
-    ls.clear();
-    state.firedToday = {};
-    setCity({ lat: 59.9139, lng: 10.7522 }, "أوسلو", "النرويج", "Europe/Oslo");
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), isha: true, soundMode: "adhan_najaf" });
+    setCity({ lat: 59.9139, lng: 10.7522 }, "أوسلو", "النرويج", "Europe/Oslo", {
+      firedToday: {}, clearStorage: ls, savePrefs: true,
+      alertPrefs: { ...normalizeAlertPrefs({}), isha: true, soundMode: "adhan_najaf" }
+    });
     const fakeStations = [{ id: "isha", name: "صلاة العشاء", time: new Date("2026-06-21T21:56:00Z"), endTime: new Date("2026-06-21T23:30:00Z") }];
     osNotifCalls = 0;
     audioPlayCalls = 0;
@@ -1717,9 +1780,10 @@ async function validateAlertsSchedule() {
 
     // 3. Post-sunset SW payload tag parity (tomorrow's prayers carry tomorrow's civil date)
     state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: true, fastRecommended: true, nightPrayerBeforeNawafil: false };
-    state.coords = { ...BAGHDAD_COORDS };
-    state.location = { ...BAGHDAD_LOCATION };
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), imsak: true, subh: true, dhuhr: true, asr: true, maghrib: true, isha: true, midnight: true });
+    setCity(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+      savePrefs: true,
+      alertPrefs: { ...normalizeAlertPrefs({}), imsak: true, subh: true, dhuhr: true, asr: true, maghrib: true, isha: true, midnight: true }
+    });
     const baghdadEvening = new Date("2026-06-21T17:30:00Z");
     const { payload: eveningPayload } = buildAndSync(baghdadEvening);
     assert(eveningPayload && eveningPayload.dayKey === "2026-06-21", `Expected Baghdad evening dayKey=2026-06-21, got ${eveningPayload?.dayKey}`);
@@ -1781,10 +1845,10 @@ async function validateAlertsSchedule() {
     }
 
     // 8. DST fall-back / two consecutive Islamic nights' nocturnal alerts on the same civil date (v186)
-    setCity({ lat: 39.7684, lng: -86.1581 }, "إنديانابوليس", "الولايات المتحدة", "America/Indiana/Indianapolis");
-    state.firedToday = {};
-    ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" });
+    setCity({ lat: 39.7684, lng: -86.1581 }, "إنديانابوليس", "الولايات المتحدة", "America/Indiana/Indianapolis", {
+      firedToday: {}, clearStorage: ls, savePrefs: true,
+      alertPrefs: { ...normalizeAlertPrefs({}), enabled: true, nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" }
+    });
     const night1Layl = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.nightPrayer;
     const night2Layl = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.nightPrayer;
     assert(TzDate.getCivilDateKey(night1Layl, "America/Indiana/Indianapolis") === "2026-11-01" && TzDate.getCivilDateKey(night2Layl, "America/Indiana/Indianapolis") === "2026-11-01", "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 nightPrayer on civil date 2026-11-01");
@@ -1833,12 +1897,10 @@ async function validateAlertsSchedule() {
     // 10. High-latitude Reykjavik summer solstice (prevSunset after civil midnight) includes all 5 obligatory prayers for today
     const reykjavikCoords = { lat: 64.1466, lng: -21.9426 };
     const reykjavikTz = "Atlantic/Reykjavik";
-    setCity(reykjavikCoords, "ريكيافيك", "آيسلندا", reykjavikTz);
-    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-    state.firedToday = {};
-    ls.clear();
     const REYKJAVIK_BASE_PREFS = { ...normalizeAlertPrefs({}), enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, preAlertMinutes: 0, soundMode: "chime" };
-    state.alertPrefs = saveAlertPrefs(REYKJAVIK_BASE_PREFS);
+    setCity(reykjavikCoords, "ريكيافيك", "آيسلندا", reykjavikTz, {
+      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: true, alertPrefs: REYKJAVIK_BASE_PREFS
+    });
     const reykjavikSolstice = new Date("2026-06-21T00:01:00Z");
     const reykjavikPrevDay = PrayerTiming.computePrayerTimes(reykjavikCoords, { year: 2026, month: 6, day: 20 }, state.calcSettings, { timeZone: reykjavikTz });
     assert(reykjavikPrevDay.pt.sunset > reykjavikSolstice, `Reykjavik solstice test requires prevSunset after 2026-06-21T00:01:00Z (got ${reykjavikPrevDay.pt.sunset.toISOString()})`);
@@ -2466,26 +2528,13 @@ async function validateAlertsSchedule() {
 
         // Per-station sunset-anchored excused filtering, SW delivery, preSig invalidation, and 1 Hz caching
         const baghdadCoords = { ...BAGHDAD_COORDS };
-        state.coords = baghdadCoords;
-        state.location = { ...BAGHDAD_LOCATION };
-        state.cityTimeZone = BAGHDAD_TZ;
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-        state.hijriOffset = 0;
-        state.showAsrFadila = true;
-        state.showIshaOpt = true;
-        state.alertPrefs = { ...samplePrefs, nightPrayer: false, extraStations: false };
+        const applyBaghdad = (opts = {}) => applyCityState(baghdadCoords, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, { withCityTimeZone: true, ...opts });
+        applyBaghdad({
+          calcSettings: "default", hijriOffset: 0, showAsrFadila: true, showIshaOpt: true,
+          alertPrefs: { ...samplePrefs, nightPrayer: false, extraStations: false }
+        });
 
-        const runSwCheck = async (schedule, nowMs) => {
-          const shown = [];
-          const { store, result: fn } = loadSwSandbox(swSrc, {
-            origin: "https://amli.app",
-            onShowNotification(title, opts) { shown.push({ title, ...opts }); },
-            evalSuffix: ";checkScheduledAlertsInSw;"
-          });
-          const schedCache = await store.caches.open("amli-alerts-v2");
-          await schedCache.put("https://amli.app/__prayer_schedule__.json", new Response(JSON.stringify(schedule), { headers: { "Content-Type": "application/json" } }));
-          return { firedCount: await fn(nowMs), shown };
-        };
+        const runSwCheck = (schedule, nowMs) => runSwScheduleCheck(schedule, nowMs);
 
         const daytimeNow = new Date("2026-12-17T09:00:00Z");
         const dayDKey = coreHooks.getIslamicDayKey(daytimeNow);
@@ -2534,12 +2583,10 @@ async function validateAlertsSchedule() {
 
         for (const [label, refNow] of [["daytime", daytimeNow], ["pre-Fajr", new Date("2026-12-17T01:00:00Z")]]) {
           const winKey = coreHooks.getCivilWorshipDayKey(refNow);
-          state.coords = baghdadCoords;
-          state.location = { ...BAGHDAD_LOCATION };
-          state.cityTimeZone = BAGHDAD_TZ;
-          state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) } };
-          state.hijriOffset = 0; state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
-          state.alertPrefs = { enabled: true, preAlertMinutes: 10, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
+          applyBaghdad({
+            calcSettings: "default", hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true,
+            alertPrefs: { enabled: true, preAlertMinutes: 10, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: false }
+          });
           state.worshipHistory = { [winKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
           setExcusedPauseActive(false, refNow);
           const winCore = buildCoreSlice(refNow);
@@ -2565,17 +2612,16 @@ async function validateAlertsSchedule() {
           const prevSubh = findNextDay(withIshaPayload, "subh");
           const adjFajrPayload = await runPreSigStep("calcSettings.adjustments.fajr", () => { state.calcSettings = { ...state.calcSettings, adjustments: { ...(state.calcSettings.adjustments || {}), fajr: 7 } }; }, pl => { const ns = findNextDay(pl, "subh"); return Boolean(prevSubh && ns && ns.timeMs === prevSubh.timeMs + 7 * 60 * 1000); }, true);
           const nextSubh = findNextDay(adjFajrPayload, "subh");
-          const najafPayload = await runPreSigStep("same-timezone coord change", () => { state.coords = { lat: 31.9996, lng: 44.3148 }; state.location = { lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }; }, pl => { const ns = findNextDay(pl, "subh"); return Boolean(ns && ns.timeMs !== nextSubh.timeMs); }, true);
+          const najafPayload = await runPreSigStep("same-timezone coord change", () => { applyCityState({ lat: 31.9996, lng: 44.3148 }, "النجف", "العراق", "Asia/Baghdad"); }, pl => { const ns = findNextDay(pl, "subh"); return Boolean(ns && ns.timeMs !== nextSubh.timeMs); }, true);
           const prevAsr = findNextDay(najafPayload, "asr");
           await runPreSigStep("showAsrFadila toggle", () => { state.showAsrFadila = false; }, pl => { const na = findNextDay(pl, "asr"); return Boolean(prevAsr && na && na.timeMs !== prevAsr.timeMs); }, true);
         }
 
         // J4: scheduleNextStationAlert next-day fallback parity
-        state.coords = baghdadCoords;
-        state.location = { ...BAGHDAD_LOCATION };
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-        state.showAsrFadila = true; state.showIshaOpt = true; state.showShuruq = false; worshipCache.key = "";
-        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: true };
+        applyBaghdad({
+          calcSettings: "default", showAsrFadila: true, showIshaOpt: true, showShuruq: false, clearWorshipCache: true,
+          alertPrefs: { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: true }
+        });
         let ashuraEve = null;
         for (let d = 0; d < 365; d++) {
           const probe = new Date(Date.UTC(2026, 0, 1 + d, 9, 0, 0));
@@ -2597,15 +2643,11 @@ async function validateAlertsSchedule() {
         assert(nextPostExcuse && (nextPostExcuse.id === "subh" || nextPostExcuse.id === "imsak"), "scheduleNextStationAlert must fall back to next-day post-excuse Subh/Imsak");
 
         // J4b: Pre-Fajr excused day with shuruq enabled must evaluate pre-Fajr same-day alerts so foreground matches SW
-        const tehranCoords = { lat: 35.6892, lng: 51.389 };
         const preFajrTehran = new Date("2026-06-15T01:30:00+03:30");
-        state.coords = tehranCoords;
-        state.location = { lat: 35.6892, lng: 51.389, cityAr: "طهران", countryAr: "إيران", tz: "Asia/Tehran", source: "manual" };
-        state.cityTimeZone = "Asia/Tehran";
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-        state.hijriOffset = 0;
-        state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
-        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, nawafil: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
+        applyCityState({ lat: 35.6892, lng: 51.389 }, "طهران", "إيران", "Asia/Tehran", {
+          withCityTimeZone: true, calcSettings: "default", hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true,
+          alertPrefs: { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, nawafil: false, nightPrayer: false, extraStations: false, hijriOccasions: false }
+        });
         setExcusedPauseActive(false, preFajrTehran);
         worshipCache.key = "";
         const preFajrExcusedKey = coreHooks.getCivilWorshipDayKey(preFajrTehran);
@@ -2633,12 +2675,9 @@ async function validateAlertsSchedule() {
             WorshipSchedule.buildCoreWorshipStations = origBuildCoreCheck;
           }
         }
-        state.coords = baghdadCoords;
-        state.location = { ...BAGHDAD_LOCATION };
-        state.cityTimeZone = BAGHDAD_TZ;
+        applyBaghdad({ clearWorshipCache: true });
         state.worshipHistory = { [eveningCivilKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         state.alertPrefs.shuruq = false;
-        worshipCache.key = "";
 
         assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
         state.alertPrefs.enabled = false;
@@ -2762,11 +2801,8 @@ async function validateAlertsSchedule() {
               cleanup() { syncScheduleToServiceWorker(daytimeNow, [], true); }
             },
             async () => {
-              state.coords = baghdadCoords;
-              state.cityTimeZone = "Asia/Baghdad";
-              state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+              applyBaghdad({ calcSettings: "default", firedToday: {} });
               setExcusedPauseActive(false, dhuhrPlus2m);
-              state.firedToday = {};
               storage.map.delete(FIRED_ALERTS_KEY);
               invalidateStorageCacheKey(FIRED_ALERTS_KEY);
               rehydrateFiredAlertsFromStorage(dhuhrPlus2m, { replace: true });
@@ -2879,12 +2915,10 @@ async function validateAlertsSchedule() {
         };
 
         state.activeTab = "times";
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-        state.hijriOffset = 0;
         state.locationStatus = "ready";
-        state.location = { ...baghdadIp };
-        state.coords = { lat: baghdadIp.lat, lng: baghdadIp.lng };
-        state.cityTimeZone = baghdadIp.tz;
+        applyCityState({ lat: baghdadIp.lat, lng: baghdadIp.lng }, baghdadIp.cityAr, baghdadIp.countryAr, baghdadIp.tz, {
+          source: "ip", withCityTimeZone: true, calcSettings: "default", hijriOffset: 0
+        });
         state.renderedTabs = { times: true, tracker: false };
         state.dirtyTabs = {};
 
@@ -2962,19 +2996,11 @@ async function validateAlertsSchedule() {
         { id: "hijri_occ_1", name: "مناسبة فائتة", timeMs: nowMs - 35 * 60000, tag: `${dayKey}-occ-1`, formattedTime: "12:05 م", isHijriOccasion: true, alertKind: "dua", url: "/?focus=daily-deeds" },
         { id: "dhuhr-pre-10", name: "صلاة الظهر", timeMs: nowMs - 38 * 60000, tag: `${dayKey}-dhuhr-pre-10`, formattedTime: "12:02 م", isPreAlert: true, baseStationId: "dhuhr", alertKind: "prayer" }
       ];
-      const { store, shownNotifs: shown, seedCache, result: checkFn } = loadSwSandbox(swSrc, {
-        origin: "https://amli.app",
-        evalSuffix: ";checkScheduledAlertsInSw;"
-      });
-      const cache = await seedCache("amli-alerts-v2", [
-        ["https://amli.app/__prayer_schedule__.json", jsonResponse({
-          dayKey,
-          validDayKeys: [dayKey],
-          catchupMs: 5 * 60000,
-          stations
-        })]
-      ]);
-      const firstCount = await checkFn(nowMs, { lateMs: 15 * 60000, backgroundSync: true });
+      const { firedCount: firstCount, shownNotifs: shown, cache, checkFn } = await runSwScheduleCheck(
+        { dayKey, validDayKeys: [dayKey], catchupMs: 5 * 60000, stations },
+        nowMs,
+        { checkOpts: { lateMs: 15 * 60000, backgroundSync: true } }
+      );
       const summaryNotif = shown.find(n => n.opts?.data?.isOverflowSummary === true);
       const individualTags = shown.filter(n => !n.opts?.data?.isOverflowSummary).map(n => n.opts?.tag);
       assert(
@@ -2996,7 +3022,7 @@ async function validateAlertsSchedule() {
 
     // R47-2: Web Push deedsList batch: 3 deeds -> 3 individual /aml?id=<id>; 8 deeds -> 3 individual + 1 summary, all 8 marked fired
     {
-      const { store, shownNotifs: shown, result: handlePush } = loadSwSandbox(swSrc, {
+      const { store, shownNotifs: shown, result: handlePush } = createSwPushScenario({
         origin: "https://amli.app",
         evalSuffix: ";handleIncomingPush;"
       });
@@ -3104,7 +3130,7 @@ async function validateAlertsSchedule() {
     // R47-4: Secondary-page SYNC_PRAYER_SCHEDULE preserves cached timed deeds when state.data is empty,
     // clears them when extraStations/enabled is false, and invalidates on contextFingerprint mismatch
     {
-      const sw = loadSwSandbox(SW_SOURCE, { origin: "https://amli.app" });
+      const sw = createSwPushScenario({ origin: "https://amli.app" });
       assert(typeof (sw.listeners.get("message") || [])[0] === "function", "sw.js must register message listener");
       const sendMsg = payload => sw.dispatchMessage(payload);
       const { store } = sw;
@@ -3193,8 +3219,7 @@ async function validateAlertsSchedule() {
       // notificationclose: Adhan broadcasts STOP_ADHAN without opening/focusing; pre-alert, deed, occasion are no-ops
       const closeActions = [];
       let closeOpened = 0;
-      const closeSandbox = loadSwSandbox(SW_SOURCE, {
-        origin: "https://amli.example",
+      const closeSandbox = createSwPushScenario({
         clients: [createMockSwClient("https://amli.example/", closeActions, { navPrefix: "nav:" })],
         onOpenWindow: async () => { closeOpened++; }
       });
@@ -3228,26 +3253,15 @@ async function validateAlertsSchedule() {
         URL.revokeObjectURL = u => { revokedUrls.push(u); };
         try {
           const offlineCache = {
-            async match() {
-              return { ok: true, status: 200, clone() { return this; }, async blob() { return new Blob(["mp3"]); } };
-            },
+            async match() { return makeMockMp3Response("blob:amli-offline-test", "mp3"); },
             async keys() { return []; },
             async delete() { return false; }
           };
           setGlobal("caches", { async open() { return offlineCache; } });
-          class FailingOfflineAudio {
-            constructor(src) {
-              this.src = src;
-              this.paused = true;
-              this.onended = null;
-              this.onerror = null;
-              lastCreatedAudio = this;
-            }
-            play() { return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })); }
-            pause() { this.paused = true; }
-          }
-          setGlobal("Audio", FailingOfflineAudio);
-          setGlobal("window", { location: { href: "https://amli.local/" }, Audio: FailingOfflineAudio });
+          installMockAudio(setGlobal, {
+            onCreate: inst => { inst.onended = null; inst.onerror = null; lastCreatedAudio = inst; },
+            onPlay: () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }))
+          }, { href: "https://amli.local/" });
           const offRes = await playAdhanClipDirect("adhan_najaf", { allowNetwork: false, stationName: "صلاة المغرب" });
           const banner = doc.querySelector("#adhanBanner");
           assert(
@@ -3262,15 +3276,13 @@ async function validateAlertsSchedule() {
           state.alertPrefs = { ...normalizeAlertPrefs({}), soundMode: "prayer", prayerTone: "prayer" };
           let resumeCalls = 0;
           let oscCalls = 0;
-          class SuspendedAudioCtx {
-            constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
-            resume() { resumeCalls++; return Promise.resolve(); }
-            createOscillator() { oscCalls++; return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
-            createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
-          }
           lazyHooks._sharedAudioCtx = null;
-          setGlobal("AudioContext", SuspendedAudioCtx);
-          globalThis.window.AudioContext = SuspendedAudioCtx;
+          installMockAudioContext(setGlobal, {
+            initialState: "suspended",
+            keepSuspended: true,
+            onResume: () => { resumeCalls++; },
+            onCreateOscillator: () => { oscCalls++; }
+          }, { attachToWindow: true });
           const coldTriggerRes = await handlePlayAdhanTrigger("dhuhr", "صلاة الظهر", { alertKind: "prayer" });
           assert(
             coldTriggerRes.played === false && coldTriggerRes.reason === "blocked" && resumeCalls === 0 && oscCalls === 0,
@@ -3279,22 +3291,17 @@ async function validateAlertsSchedule() {
 
           // playAlertChime with fromUserGesture awaits ctx.resume() before scheduling notes
           let resumeResolved = false;
-          class ResumableAudioCtx {
-            constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
-            resume() {
-              resumeCalls++;
-              return Promise.resolve().then(() => { this.state = "running"; resumeResolved = true; });
-            }
-            createOscillator() {
+          lazyHooks._sharedAudioCtx = null;
+          installMockAudioContext(setGlobal, {
+            initialState: "suspended",
+            asyncResume: true,
+            onResume: () => { resumeCalls++; },
+            onResumeResolved: () => { resumeResolved = true; },
+            onCreateOscillator: () => {
               assert(resumeResolved === true, "R47-6 playAlertChime must await ctx.resume() before creating oscillators");
               oscCalls++;
-              return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
             }
-            createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
-          }
-          lazyHooks._sharedAudioCtx = null;
-          setGlobal("AudioContext", ResumableAudioCtx);
-          globalThis.window.AudioContext = ResumableAudioCtx;
+          }, { attachToWindow: true });
           const resumedPlayed = await playAlertChime("prayer", { fromUserGesture: true });
           assert(
             resumedPlayed === true && oscCalls > 0,
@@ -3304,14 +3311,12 @@ async function validateAlertsSchedule() {
           // Synchronous AudioContext unlock in core-app.js before lazyHooks.unlockAlertAudio is bound
           const savedUnlockHook = lazyHooks.unlockAlertAudio;
           let syncResumeCalls = 0;
-          class SyncGestureCtx {
-            constructor() { this.state = "suspended"; }
-            resume() { syncResumeCalls++; this.state = "running"; return Promise.resolve(); }
-          }
           lazyHooks.unlockAlertAudio = null;
           lazyHooks._sharedAudioCtx = null;
-          setGlobal("AudioContext", SyncGestureCtx);
-          globalThis.window.AudioContext = SyncGestureCtx;
+          const SyncGestureCtx = installMockAudioContext(setGlobal, {
+            initialState: "suspended",
+            onResume: () => { syncResumeCalls++; }
+          }, { attachToWindow: true });
           try {
             const syncOk = unlockAlertAudio();
             assert(
@@ -3809,6 +3814,8 @@ export async function validateWebPush() {
     fisToken = "fis-auth-test",
     fcmToken = "fcm-token-test",
     accessToken = "ya29.test",
+    oauthTokenPrefix = null,
+    failFirstBearerAuth = false,
     strictThis = true,
     onRequest = null,
     onFis = null,
@@ -3817,29 +3824,40 @@ export async function validateWebPush() {
     onFcmSend = null,
     onBatchAdd = null,
     onBatchRemove = null
-  } = {}) => function mockFcmFetch(url, opts) {
-    if (strictThis && this !== globalThis) throw new TypeError("Illegal invocation");
-    if (onRequest) onRequest(url, opts);
-    const u = String(url);
-    if (u.includes("firebaseinstallations.googleapis.com")) {
-      return Promise.resolve(onFis ? onFis(u, opts) : jsonResponse({ authToken: { token: fisToken } }));
-    }
-    if (u.includes("fcmregistrations.googleapis.com")) {
-      return Promise.resolve(onFcmReg ? onFcmReg(u, opts) : jsonResponse({ token: fcmToken }));
-    }
-    if (u.includes("oauth2.googleapis.com")) {
-      return Promise.resolve(onOAuth ? onOAuth(u, opts) : jsonResponse({ access_token: accessToken, expires_in: 3600 }));
-    }
-    if (u.includes("messages:send")) {
-      return Promise.resolve(onFcmSend ? onFcmSend(opts?.body ? JSON.parse(opts.body) : null, u, opts) : jsonResponse({ name: "ok" }));
-    }
-    if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
-      return Promise.resolve(onBatchAdd ? onBatchAdd(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
-    }
-    if (u.includes("iid.googleapis.com/iid/v1:batchRemove")) {
-      return Promise.resolve(onBatchRemove ? onBatchRemove(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
-    }
-    return Promise.resolve(new Response("Not Found", { status: 404 }));
+  } = {}) => {
+    let oauthCalls = 0;
+    const mockFcmFetch = function mockFcmFetch(url, opts) {
+      if (strictThis && this !== globalThis) throw new TypeError("Illegal invocation");
+      if (onRequest) onRequest(url, opts);
+      const u = String(url);
+      if (u.includes("firebaseinstallations.googleapis.com")) {
+        return Promise.resolve(onFis ? onFis(u, opts) : jsonResponse({ authToken: { token: fisToken } }));
+      }
+      if (u.includes("fcmregistrations.googleapis.com")) {
+        return Promise.resolve(onFcmReg ? onFcmReg(u, opts) : jsonResponse({ token: fcmToken }));
+      }
+      if (u.includes("oauth2.googleapis.com")) {
+        oauthCalls++;
+        if (onOAuth) return Promise.resolve(onOAuth(u, opts, oauthCalls));
+        const tok = oauthTokenPrefix ? `${oauthTokenPrefix}-${oauthCalls}` : accessToken;
+        return Promise.resolve(jsonResponse({ access_token: tok, expires_in: 3600 }));
+      }
+      if (failFirstBearerAuth && oauthTokenPrefix && opts?.headers?.authorization === `Bearer ${oauthTokenPrefix}-1`) {
+        return Promise.resolve(new Response("Unauthorized", { status: 401 }));
+      }
+      if (u.includes("messages:send")) {
+        return Promise.resolve(onFcmSend ? onFcmSend(opts?.body ? JSON.parse(opts.body) : null, u, opts) : jsonResponse({ name: "ok" }));
+      }
+      if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+        return Promise.resolve(onBatchAdd ? onBatchAdd(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
+      }
+      if (u.includes("iid.googleapis.com/iid/v1:batchRemove")) {
+        return Promise.resolve(onBatchRemove ? onBatchRemove(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    };
+    mockFcmFetch.getOAuthCalls = () => oauthCalls;
+    return mockFcmFetch;
   };
 
   const baghdadPre = precomputeBaghdad({ preOffsets: [10], startDate, horizonDays: 14 });
@@ -5048,6 +5066,71 @@ export async function validateWebPush() {
     ctxOrOpts
   );
 
+  const createWorkerD1Fixture = async ({
+    d1Opts,
+    envOverrides,
+    useRawServiceAccount = false,
+    initSchema = false,
+    buckets = [],
+    subscribers = [],
+    schedules = []
+  } = {}) => {
+    const db = createMockD1(d1Opts);
+    if (initSchema) await ensureD1Schema(db);
+    for (const b of buckets) seedBucket(db, b);
+    for (const [bid, tok, ts] of subscribers) {
+      db.insertBucketSubscriber(bid, await hashSubscriberToken(serviceAccountObj.private_key, tok), ts);
+    }
+    for (const s of schedules) db.insertSchedule(makeBaghdadRow(s));
+    const env = {
+      ...workerdEnv,
+      ...(useRawServiceAccount ? { FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson } : {}),
+      DB: db,
+      ...envOverrides
+    };
+    return {
+      db,
+      env,
+      postSubscribe: (body, ctx) => postSubscribe(body, env, ctx),
+      postUnsubscribe: body => workerHandler.fetch(makePushRequest("/api/push/unsubscribe", body), env),
+      getPendingCount: bid => getSchedules(db).filter(r => r.bucket_id === bid && r.status === "pending").length
+    };
+  };
+  const createWorkerPushBridge = (env, { fcmFetch, onSubscribeResponse } = {}) => {
+    let passFetches = 0;
+    const baseFcmFetch = typeof fcmFetch === "function"
+      ? (url, opts) => { passFetches++; return fcmFetch(url, opts); }
+      : createMockFcmFetch({
+          strictThis: false,
+          ...fcmFetch,
+          onRequest: (url, opts) => { passFetches++; fcmFetch?.onRequest?.(url, opts); }
+        });
+    return async (url, init) => {
+      const u = String(url);
+      if (u === "/api/push/config") {
+        return workerHandler.fetch(new Request("https://amli.app/api/push/config"), env);
+      }
+      if (u === "/api/push/subscribe") {
+        passFetches = 0;
+        const resp = await withMockFetch(baseFcmFetch, () =>
+          workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", { method: "POST", headers: init.headers, body: init.body }), env)
+        );
+        if (onSubscribeResponse) {
+          const j = await resp.clone().json();
+          onSubscribeResponse(resp, j, passFetches);
+        }
+        return resp;
+      }
+      if (u === "/api/push/unsubscribe") {
+        passFetches = 0;
+        return withMockFetch(baseFcmFetch, () =>
+          workerHandler.fetch(new Request("https://amli.app/api/push/unsubscribe", { method: "POST", headers: init.headers, body: init.body }), env)
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+  };
+
   const workerdAddedTopics = [];
   const workerdRemovedTopics = [];
   await withMockFetch(
@@ -5240,42 +5323,33 @@ export async function validateWebPush() {
       assert(dupWarmRes.status === 200 && waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count === 2, `Duplicate subscribe from existing subscriber must keep subscriber_count=2 (got ${waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count})`);
 
       // Concurrent cold subscribes from two distinct subscribers for the same new bucket must both succeed with subscriber_count=2
-      const concDb = createMockD1();
-      const concEnv = { ...workerdEnv, DB: concDb };
-      const concBody1 = JSON.stringify({
-        coords: { lat: 35.68, lng: 139.65 },
-        timezone: "Asia/Tokyo",
-        fcmToken: "fcm-token-conc-1"
-      });
-      const concBody2 = JSON.stringify({
-        coords: { lat: 35.68, lng: 139.65 },
-        timezone: "Asia/Tokyo",
-        fcmToken: "fcm-token-conc-2"
-      });
+      const concFix = await createWorkerD1Fixture();
+      const { db: concDb } = concFix;
       const [c1, c2] = await Promise.all([
-        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody1), concEnv),
-        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody2), concEnv)
+        concFix.postSubscribe({ coords: { lat: 35.68, lng: 139.65 }, timezone: "Asia/Tokyo", calcSettings: undefined, fcmToken: "fcm-token-conc-1" }),
+        concFix.postSubscribe({ coords: { lat: 35.68, lng: 139.65 }, timezone: "Asia/Tokyo", calcSettings: undefined, fcmToken: "fcm-token-conc-2" })
       ]);
       const cj1 = await c1.json();
       const cj2 = await c2.json();
       assert(c1.status === 200 && c2.status === 200 && cj1.bucketId === cj2.bucketId && concDb.buckets.get(cj1.bucketId)?.subscriber_count === 2, `Concurrent cold subscribes must both succeed with subscriber_count=2 (s1=${c1.status}, s2=${c2.status}, count=${concDb.buckets.get(cj1.bucketId)?.subscriber_count})`);
 
       // Failed FCM registration must return 502 and execute 0 D1 writes
-      const failDb = createMockD1();
+      const failFix = await createWorkerD1Fixture();
+      const { db: failDb } = failFix;
       await withMockFetch(
         createMockFcmFetch({
           accessToken: "ya29.fail",
           onFis: () => new Response("upstream error", { status: 500 })
         }),
         async () => {
-          const failRes = await postSubscribe({
+          const failRes = await failFix.postSubscribe({
             coords: { lat: 33.32, lng: 44.37 },
             calcSettings: undefined,
             subscription: {
               endpoint: "https://fcm.googleapis.com/fcm/send/fail-check",
               keys: { p256dh: "k1", auth: "a1" }
             }
-          }, { ...workerdEnv, DB: failDb }, mockCtx);
+          }, mockCtx);
           assert(failRes.status === 502 && failDb.stats.batchCalls === 0 && failDb.buckets.size === 0 && failDb.schedules.size === 0, `Failed FCM registration must return 502 and execute 0 D1 writes (status=${failRes.status}, batches=${failDb.stats.batchCalls}, buckets=${failDb.buckets.size})`);
         }
       );
@@ -5841,7 +5915,7 @@ export async function validateWebPush() {
   }
 
   // 7. Service Worker push handler (display, dedup, excused mute, /api/ fetch bypass)
-  const swSandbox = loadSwSandbox(SW_SOURCE, { origin: "https://example.com" });
+  const swSandbox = createSwPushScenario({ origin: "https://example.com" });
   const { shownNotifs } = swSandbox;
   assert(typeof swSandbox.listeners.get("push")?.[0] === "function", "sw.js must register a 'push' event listener");
 
@@ -5983,7 +6057,7 @@ export async function validateWebPush() {
   {
     const retryCalls = [];
     let failMode = "actions-only";
-    const retrySandbox = loadSwSandbox(SW_SOURCE, {
+    const retrySandbox = createSwPushScenario({
       origin: "https://example.com",
       onShowNotification: (title, opts) => {
         retryCalls.push({ title, opts });
@@ -6039,18 +6113,11 @@ export async function validateWebPush() {
     assert(retriedOk === true && retryCalls.length === 1, `Subsequent push with same tag after transient failure must NOT be suppressed by ALERT_FIRED_KEY (ok=${retriedOk}, calls=${retryCalls.length})`);
 
     // Case C: Adhan push immediately broadcasts PLAY_ADHAN to open same-origin window clients, and notificationclick sends fromUserGesture:true
-    const adhanClientMsgs = [];
-    const adhanSandbox = loadSwSandbox(SW_SOURCE, {
+    const adhanSandbox = createSwPushScenario({
       origin: "https://amli.app",
-      clients: [
-        {
-          id: "open-tab-1",
-          url: "https://amli.app/",
-          focus: async () => ({ id: "open-tab-1", url: "https://amli.app/", postMessage: m => adhanClientMsgs.push(m) }),
-          postMessage: m => adhanClientMsgs.push(m)
-        }
-      ]
+      clientIds: ["open-tab-1"]
     });
+    const adhanClientMsgs = adhanSandbox.clientMsgs.get("open-tab-1");
     const adhanPushOk = await adhanSandbox.dispatchPush(makePushPayload({
       title: "صلاة المغرب — إعمالي",
       body: "حان الآن وقت صلاة المغرب (05:15 م)",
@@ -6205,11 +6272,10 @@ export async function validateWebPush() {
   // Fallback push tag without raw.tag must be YYYY-MM-DD- prefixed (survives pruneFiredMap),
   // ALERT_FIRED must be broadcast to open clients, and pushsubscriptionchange must autonomously recover
   {
-    const swBroadcasts = [];
     const subChangeFetches = [];
-    const rotSandbox = loadSwSandbox(SW_SOURCE, {
+    const rotSandbox = createSwPushScenario({
       origin: "https://example.com",
-      clients: [{ url: "https://example.com/", postMessage: m => swBroadcasts.push(m), focus: async () => {} }],
+      clientIds: ["rot-tab"],
       fetchImpl: async (url, opts) => {
         const u = String(url);
         subChangeFetches.push({ url: u, method: opts?.method || "GET", body: opts?.body ? JSON.parse(opts.body) : null });
@@ -6224,6 +6290,7 @@ export async function validateWebPush() {
         return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
       }
     });
+    const swBroadcasts = rotSandbox.clientMsgs.get("rot-tab");
 
     // Fallback tag prefix + ALERT_FIRED broadcast
     await rotSandbox.dispatchPush({
@@ -6240,7 +6307,7 @@ export async function validateWebPush() {
     );
 
     // Thrown exception inside push handler must still display silent fallback notification
-    const errSandbox = loadSwSandbox(SW_SOURCE, { origin: "https://example.com" });
+    const errSandbox = createSwPushScenario({ origin: "https://example.com" });
     errSandbox.context.handleIncomingPush = async () => { throw new Error("Simulated handleIncomingPush failure"); };
     await errSandbox.dispatchPush({ title: "t", tag: "2026-12-25-err" });
     assert(
@@ -6999,38 +7066,33 @@ export async function validateWebPush() {
       );
 
       // Concurrent /api/push/subscribe with different preAlertMinutes preserves both offsets & MAX(1,...) floor without decrementing unverified previousBucketId
-      const concMergeDb = createMockD1();
       const victimId = "000000000000dead";
-      seedBucket(concMergeDb, {
-        bucket_id: victimId,
-        lat: 33.3,
-        lng: 44.4,
-        calc_settings_json: "{}",
-        schedule_through_utc: "2027-01-20",
-        created_at_utc: prioSec,
-        updated_at_utc: prioSec,
-        last_active_utc: prioSec
+      const concMergeFix = await createWorkerD1Fixture({
+        buckets: [{
+          bucket_id: victimId, lat: 33.3, lng: 44.4, calc_settings_json: "{}",
+          schedule_through_utc: "2027-01-20", created_at_utc: prioSec, updated_at_utc: prioSec, last_active_utc: prioSec
+        }]
       });
+      const { db: concMergeDb } = concMergeFix;
       await withMockFetch(
         createMockFcmFetch({ accessToken: "ya29.cm" }),
         async () => {
           resetFcmTokenCache();
-          const envMerge = { ...workerdEnv, DB: concMergeDb };
           const [r5, r15] = await Promise.all([
-            postSubscribe({
+            concMergeFix.postSubscribe({
               coords: { lat: 33.32, lng: 44.37 },
               calcSettings: undefined,
               fcmToken: "tok-c5",
               previousBucketId: victimId,
               alertPrefs: { enabled: true, fajr: true, preAlertMinutes: 5 }
-            }, envMerge),
-            postSubscribe({
+            }),
+            concMergeFix.postSubscribe({
               coords: { lat: 33.32, lng: 44.37 },
               calcSettings: undefined,
               fcmToken: "tok-c15",
               previousBucketId: victimId,
               alertPrefs: { enabled: true, fajr: true, preAlertMinutes: 15 }
-            }, envMerge)
+            })
           ]);
           const j5 = await r5.json();
           const mergedBucket = concMergeDb.buckets.get(j5.bucketId);
@@ -7244,12 +7306,12 @@ export async function validateWebPush() {
     assert(typeof ensureD1Schema === "function", "worker/core.js must export ensureD1Schema");
 
     // 11a. Legacy D1 schema missing hijri_offset & fasting_type auto-migrates cleanly end-to-end
-    const legacyDb = createMockD1({ legacySchema: true });
+    const legacyFix = await createWorkerD1Fixture({ d1Opts: { legacySchema: true } });
+    const { db: legacyDb, env: legacyEnv } = legacyFix;
     assert(
       !legacyDb.bucketColumns.has("hijri_offset") && !legacyDb.scheduleColumns.has("fasting_type"),
       "Legacy mock D1 must start without hijri_offset and fasting_type columns"
     );
-    const legacyEnv = { ...workerdEnv, DB: legacyDb };
     await withMockFetch(
       createMockFcmFetch({
         accessToken: "ya29.legacy-mig",
@@ -7258,7 +7320,7 @@ export async function validateWebPush() {
       }),
       async () => {
         resetFcmTokenCache();
-        const subRes = await postSubscribe({
+        const subRes = await legacyFix.postSubscribe({
           coords: { lat: 32.0, lng: 44.3 },
           calcSettings: undefined,
           hijriOffset: 1,
@@ -7266,7 +7328,7 @@ export async function validateWebPush() {
             endpoint: "https://fcm.googleapis.com/fcm/send/legacy-mig",
             keys: { ...TEST_PUSH_KEYS }
           }
-        }, legacyEnv);
+        });
         const subJson = await subRes.json();
         assert(
           subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 2 && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1,
@@ -7277,15 +7339,12 @@ export async function validateWebPush() {
         const schemaDirectAfterSub = legacyDb.stats.schemaDirectCalls;
 
         // Subsequent unsubscribe, dispatch, and replenish on the same db instance must reuse WeakMap cache (0 extra schema queries)
-        const unsubRes = await workerHandler.fetch(
-          makePushRequest("/api/push/unsubscribe", {
-            fcmToken: subJson.fcmToken,
-            topics: subJson.topics,
-            bucketId: subJson.bucketId,
-            bucketProof: subJson.bucketProof
-          }),
-          legacyEnv
-        );
+        const unsubRes = await legacyFix.postUnsubscribe({
+          fcmToken: subJson.fcmToken,
+          topics: subJson.topics,
+          bucketId: subJson.bucketId,
+          bucketProof: subJson.bucketProof
+        });
         const unsubJson = await unsubRes.json();
         assert(unsubRes.status === 200 && unsubJson.ok === true, `Unsubscribe on auto-migrated DB must succeed (status=${unsubRes.status})`);
 
@@ -7898,25 +7957,22 @@ export async function validateWebPush() {
       tightDb.close();
 
       // (d) POST /api/push/subscribe + ctx.waitUntil tail with 4 pre-offsets uses < 15 D1 queries
-      const subBudgetDb = createMockD1();
+      const subBudgetFix = await createWorkerD1Fixture({
+        buckets: [{
+          bucket_id: baghdadBucketId, pre_offsets_json: "[5,10,15]", schedule_through_utc: null,
+          created_at_utc: bulkSec - 86400, updated_at_utc: bulkSec - 86400, last_active_utc: bulkSec
+        }]
+      });
+      const { db: subBudgetDb } = subBudgetFix;
       const subTailPromises = [];
       await withMockFetch(
         createMockFcmFetch({ accessToken: "ya29.sub-budget", fisToken: "fis-sub-budget", fcmToken: "fcm-sub-budget" }),
         async () => {
           resetFcmTokenCache();
-          // Seed existing bucket with 3 offsets [5, 10, 15] so subscribing with preAlertMinutes=30 triggers full 4-offset recompute
-          seedBucket(subBudgetDb, {
-            bucket_id: baghdadBucketId,
-            pre_offsets_json: "[5,10,15]",
-            schedule_through_utc: null,
-            created_at_utc: bulkSec - 86400,
-            updated_at_utc: bulkSec - 86400,
-            last_active_utc: bulkSec
-          });
-          const subRes = await postSubscribe({
+          const subRes = await subBudgetFix.postSubscribe({
             alertPrefs: { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 30 },
             subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/sub-budget", keys: { ...TEST_PUSH_KEYS } }
-          }, { ...workerdEnv, DB: subBudgetDb }, { now: bulkNow, waitUntil(p) { subTailPromises.push(p); } });
+          }, { now: bulkNow, waitUntil(p) { subTailPromises.push(p); } });
           assert(subRes.status === 200, `Subscribe with 4 pre-offsets must return 200 (got ${subRes.status})`);
           await Promise.all(subTailPromises);
           assert(
@@ -8198,24 +8254,23 @@ export async function validateWebPush() {
         `Cold replenishAndCleanupSchedules on migrated DB must run 0 schema batches (batches=${coldReplenishDb.stats.schemaBatchCalls}, direct=${coldReplenishDb.stats.schemaDirectCalls})`
       );
 
-      const coldSubDb = createMockD1();
-      const coldUnsubDb = createMockD1();
+      const coldSubFix = await createWorkerD1Fixture();
+      const coldUnsubFix = await createWorkerD1Fixture();
+      const { db: coldSubDb } = coldSubFix;
+      const { db: coldUnsubDb } = coldUnsubFix;
       await withMockFetch(
         createMockFcmFetch({ accessToken: "ya29.cold-lazy", fisToken: "fis-cold-lazy", fcmToken: "fcm-cold-lazy" }),
         async () => {
           resetFcmTokenCache();
-          const coldSubRes = await postSubscribe({
+          const coldSubRes = await coldSubFix.postSubscribe({
             subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/cold-lazy", keys: { ...TEST_PUSH_KEYS } }
-          }, { ...workerdEnv, DB: coldSubDb });
+          });
           assert(
             coldSubRes.status === 200 && coldSubDb.stats.schemaBatchCalls === 0 && coldSubDb.stats.schemaDirectCalls === 0,
             `Cold /api/push/subscribe on migrated DB must run 0 schema batches (status=${coldSubRes.status}, batches=${coldSubDb.stats.schemaBatchCalls})`
           );
 
-          const coldUnsubRes = await workerHandler.fetch(
-            makePushRequest("/api/push/unsubscribe", { fcmToken: "fcm-cold-lazy", topics: [], bucketId: baghdadBucketId }),
-            { ...workerdEnv, DB: coldUnsubDb }
-          );
+          const coldUnsubRes = await coldUnsubFix.postUnsubscribe({ fcmToken: "fcm-cold-lazy", topics: [], bucketId: baghdadBucketId });
           assert(
             coldUnsubRes.status === 200 && coldUnsubDb.stats.schemaBatchCalls === 0 && coldUnsubDb.stats.schemaDirectCalls === 0,
             `Cold /api/push/unsubscribe on migrated DB must run 0 schema batches (status=${coldUnsubRes.status}, batches=${coldUnsubDb.stats.schemaBatchCalls})`
@@ -8430,12 +8485,14 @@ export async function validateWebPush() {
 
       // 17d. SW MARK_PRAYER_FIRED sibling broadcast, PUSH_CONTEXT_KEY dedup (incl. restart), and recommended fasting defensive coalescing
       {
-        const clientMsgs = { tab1: [], tab2: [] };
-        const mockClients = [
-          { id: "tab1", url: "https://amli.app/", postMessage: m => clientMsgs.tab1.push(m) },
-          { id: "tab2", url: "https://amli.app/settings", postMessage: m => clientMsgs.tab2.push(m) }
-        ];
-        const sw1 = loadSwSandbox(SW_SOURCE, { origin: "https://amli.app", clients: mockClients });
+        const sw1 = createSwPushScenario({
+          origin: "https://amli.app",
+          clientIds: [
+            { id: "tab1", url: "https://amli.app/" },
+            { id: "tab2", url: "https://amli.app/settings" }
+          ]
+        });
+        const clientMsgs = { tab1: sw1.clientMsgs.get("tab1"), tab2: sw1.clientMsgs.get("tab2") };
 
         // MARK_PRAYER_FIRED broadcasts ALERT_FIRED to sibling client (excluding sender)
         await sw1.dispatchMessage(
@@ -8459,7 +8516,7 @@ export async function validateWebPush() {
         assert(sw1.store.stats.put - putsBefore === 1, `SW SYNC_PUSH_CONTEXT must skip duplicate writes (expected 1 put, got ${sw1.store.stats.put - putsBefore})`);
 
         // Fresh SW isolate (restart) sharing the same CacheStorage reads cached PUSH_CONTEXT_KEY and skips identical write
-        const sw2 = loadSwSandbox(SW_SOURCE, { origin: "https://amli.app", store: sw1.store });
+        const sw2 = createSwPushScenario({ origin: "https://amli.app", store: sw1.store });
         await sw2.dispatchMessage({ type: "SYNC_PUSH_CONTEXT", context: samplePushCtx });
         assert(sw1.store.stats.put - putsBefore === 1, `Restarted SW must compare against CacheStorage and skip identical PUSH_CONTEXT_KEY write (puts=${sw1.store.stats.put - putsBefore})`);
 
@@ -8803,7 +8860,6 @@ export async function validateWebPush() {
 
         // 18b-1. Resumable 2-pass bucket migration (25 adds + 25 removes + cold OAuth2 = 51 > 45) via client syncWebPushSubscription -> real Worker
         {
-          const migR55Db = createMockD1();
           const allCatsPrefs = normalizeAlertPrefs({
             enabled: true,
             fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true,
@@ -8813,43 +8869,18 @@ export async function validateWebPush() {
           const oldBucketId = baghdadBucketId;
           const oldTopics = resolveSubscribedTopics(oldBucketId, allCatsPrefs, { excusedMuted: false, fastRecommended: true }).topics;
           assert(oldTopics.length === 25, `All categories + preAlertMinutes=10 + fastRecommended must yield 25 topics (got ${oldTopics.length})`);
-          seedBucket(migR55Db, { bucket_id: oldBucketId, subscriber_count: 1 });
-          migR55Db.insertBucketSubscriber(
-            oldBucketId,
-            await hashSubscriberToken(serviceAccountObj.private_key, "fcm-tok-mig-r55")
-          );
-          migR55Db.insertSchedule(makeBaghdadRow({
-            bucket_id: oldBucketId,
-            tag: "r55-old-pending",
-            fire_at_utc: Math.floor(Date.now() / 1000) + 3600
-          }));
+          const { db: migR55Db, env: migEnv } = await createWorkerD1Fixture({
+            useRawServiceAccount: true,
+            buckets: [{ bucket_id: oldBucketId, subscriber_count: 1 }],
+            subscribers: [[oldBucketId, "fcm-tok-mig-r55"]],
+            schedules: [{ bucket_id: oldBucketId, tag: "r55-old-pending", fire_at_utc: Math.floor(Date.now() / 1000) + 3600 }]
+          });
           const oldProof = await signBucketProof(serviceAccountObj.private_key, oldBucketId, "fcm-tok-mig-r55");
-
-          const migEnv = {
-            DB: migR55Db,
-            FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson,
-            VAPID_PUBLIC_KEY: TEST_VAPID_KEY,
-            FIREBASE_WEB_API_KEY: "AIzaSyMockWebApiKey1234567890",
-            FIREBASE_APP_ID: "1:1234567890:web:abcdef123456"
-          };
 
           const addedAll = [];
           const removedAll = [];
           const subscribeStatuses = [];
-          let passFetches = 0;
           let maxFetchesInAnyPass = 0;
-
-          const mockIidFetch = async (url, opts) => {
-            passFetches++;
-            const u = String(url);
-            if (u.includes("oauth2.googleapis.com")) {
-              return jsonResponse({ access_token: "ya29.mig-r55", expires_in: 3600 });
-            }
-            const bodyObj = opts?.body ? JSON.parse(opts.body) : {};
-            if (u.includes("batchAdd")) addedAll.push(bodyObj.to);
-            if (u.includes("batchRemove")) removedAll.push(bodyObj.to);
-            return jsonResponse({ results: [{}] });
-          };
 
           const mockReg = createMockPushReg({
             endpoint: "https://fcm.googleapis.com/fcm/send/mig-r55-ep",
@@ -8857,44 +8888,31 @@ export async function validateWebPush() {
           });
 
           await withPushWorshipEnv({ reg: mockReg, fetch: async () => jsonResponse({}) }, async () => {
-            const setStoredPush = val => {
-              globalThis.localStorage.setItem(PUSH_STATE_STORAGE_KEY, JSON.stringify(val));
-              invalidateStorageCacheKey(PUSH_STATE_STORAGE_KEY);
-            };
-            resetPushClientSessionCache();
             resetFcmTokenCache();
-            state.coords = { lat: 31.9996, lng: 44.3148 }; // Najaf (new bucket)
-            state.location = { cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad" };
-            state.cityTimeZone = "Asia/Baghdad";
-            state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
-            state.alertPrefs = allCatsPrefs;
+            applyCityState({ lat: 31.9996, lng: 44.3148 }, "النجف", "العراق", "Asia/Baghdad", {
+              withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS }, alertPrefs: allCatsPrefs
+            });
             state.timerFilters = { fastRecommended: true };
             state.excusedPauseActive = false;
             state.worshipHistory = {};
-            setStoredPush({
+            seedStoredPushState({
               fcmToken: "fcm-tok-mig-r55",
               bucketId: oldBucketId,
               bucketProof: oldProof,
               topics: oldTopics,
               sig: buildPushSyncSignature(BAGHDAD_COORDS, "Asia/Baghdad", state.calcSettings, allCatsPrefs, 0, false, true),
               endpoint: "https://fcm.googleapis.com/fcm/send/mig-r55-ep",
-              vapidPublicKey: TEST_VAPID_KEY,
-              updatedAt: Date.now()
+              vapidPublicKey: TEST_VAPID_KEY
             });
 
-            const workerFetch = async (url, init) => {
-              const u = String(url);
-              if (u === "/api/push/config") {
-                return workerHandler.fetch(new Request("https://amli.app/api/push/config"), migEnv);
-              }
-              if (u === "/api/push/subscribe") {
-                passFetches = 0;
-                const resp = await withMockFetch(mockIidFetch, () =>
-                  workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", { method: "POST", headers: init.headers, body: init.body }), migEnv)
-                );
+            const workerFetch = createWorkerPushBridge(migEnv, {
+              fcmFetch: {
+                accessToken: "ya29.mig-r55",
+                onBatchAdd: bodyObj => { addedAll.push(bodyObj.to); return jsonResponse({ results: [{}] }); },
+                onBatchRemove: bodyObj => { removedAll.push(bodyObj.to); return jsonResponse({ results: [{}] }); }
+              },
+              onSubscribeResponse: (resp, j, passFetches) => {
                 if (passFetches > maxFetchesInAnyPass) maxFetchesInAnyPass = passFetches;
-                const clone = resp.clone();
-                const j = await clone.json();
                 subscribeStatuses.push({ status: resp.status, syncComplete: j.syncComplete });
                 if (j.syncComplete === false) {
                   assert(
@@ -8902,10 +8920,8 @@ export async function validateWebPush() {
                     "Incomplete Pass 1 must defer D1 bucket upsert & old bucket decrement"
                   );
                 }
-                return resp;
               }
-              return new Response("Not Found", { status: 404 });
-            };
+            });
 
             const migRes = await syncWebPushSubscription({ force: false, fetchImpl: workerFetch });
             const oldBucketAfter = migR55Db.buckets.get(oldBucketId);
@@ -8928,27 +8944,15 @@ export async function validateWebPush() {
             // 18b-2. Full forceTopicSync (all categories enabled, 52 ops) unsubscribes ALL trailing stale pre-alert topics across 2 passes
             const forceRemovedAll = [];
             const forcePasses = [];
-            const forceWorkerFetch = async (url, init) => {
-              const u = String(url);
-              if (u === "/api/push/config") {
-                return workerHandler.fetch(new Request("https://amli.app/api/push/config"), migEnv);
-              }
-              if (u === "/api/push/subscribe") {
-                passFetches = 0;
-                const resp = await withMockFetch(async (iUrl, iOpts) => {
-                  passFetches++;
-                  const iu = String(iUrl);
-                  if (iu.includes("oauth2.googleapis.com")) return jsonResponse({ access_token: "ya29.force-r55", expires_in: 3600 });
-                  const b = iOpts?.body ? JSON.parse(iOpts.body) : {};
-                  if (iu.includes("batchRemove")) forceRemovedAll.push(b.to);
-                  return jsonResponse({ results: [{}] });
-                }, () => workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", { method: "POST", headers: init.headers, body: init.body }), migEnv));
-                const j = await resp.clone().json();
+            const forceWorkerFetch = createWorkerPushBridge(migEnv, {
+              fcmFetch: {
+                accessToken: "ya29.force-r55",
+                onBatchRemove: b => { forceRemovedAll.push(b.to); return jsonResponse({ results: [{}] }); }
+              },
+              onSubscribeResponse: (resp, j, passFetches) => {
                 forcePasses.push({ status: resp.status, syncComplete: j.syncComplete, fetches: passFetches });
-                return resp;
               }
-              return new Response("Not Found", { status: 404 });
-            };
+            });
             const forceRes = await syncWebPushSubscription({ force: true, fetchImpl: forceWorkerFetch });
             const expectedStaleAll = resolveStaleDisabledTopics(migRes.bucketId, new Set(forceRes.topics || []));
             const missingStale = expectedStaleAll.filter(t => !forceRemovedAll.includes(`/topics/${t}`));
@@ -8962,18 +8966,12 @@ export async function validateWebPush() {
 
             // 18b-3. HTTP 401 from FCM IID triggers single forceRefresh OAuth2 call and succeeds on subscribe & unsubscribe
             resetFcmTokenCache();
-            let sub401Oauth = 0;
-            const sub401Res = await withMockFetch(async (u, opts) => {
-              const s = String(u);
-              if (s.includes("oauth2.googleapis.com")) {
-                sub401Oauth++;
-                return jsonResponse({ access_token: `ya29.iid401-${sub401Oauth}`, expires_in: 3600 });
-              }
-              if (opts?.headers?.authorization === "Bearer ya29.iid401-1") {
-                return new Response("Unauthorized", { status: 401 });
-              }
-              return jsonResponse({ results: [{}] });
-            }, () => postSubscribe({
+            const sub401Fetch = createMockFcmFetch({
+              strictThis: false,
+              oauthTokenPrefix: "ya29.iid401",
+              failFirstBearerAuth: true
+            });
+            const sub401Res = await withMockFetch(sub401Fetch, () => postSubscribe({
               coords: { lat: 33.3152, lng: 44.3661 },
               fcmToken: "fcm-tok-401-sub",
               previousTopics: [],
@@ -8981,129 +8979,93 @@ export async function validateWebPush() {
             }, migEnv));
             const sub401Json = await sub401Res.json();
             assert(
-              sub401Res.status === 200 && sub401Json.ok === true && sub401Oauth === 2,
-              `HTTP 401 from FCM IID on /api/push/subscribe must refresh OAuth2 token once and succeed (status=${sub401Res.status}, oauth=${sub401Oauth})`
+              sub401Res.status === 200 && sub401Json.ok === true && sub401Fetch.getOAuthCalls() === 2,
+              `HTTP 401 from FCM IID on /api/push/subscribe must refresh OAuth2 token once and succeed (status=${sub401Res.status}, oauth=${sub401Fetch.getOAuthCalls()})`
             );
 
             // 18b-4. Unverified / forged /api/push/unsubscribe leaves D1 subscriber_count & pending schedules untouched;
             //        verified /api/push/unsubscribe atomically decrements & deletes empty-bucket pending schedules, with 401 recovery
-            const unsubCheckDb = createMockD1();
-            seedBucket(unsubCheckDb, { bucket_id: oldBucketId, subscriber_count: 1 });
-            unsubCheckDb.insertBucketSubscriber(
-              oldBucketId,
-              await hashSubscriberToken(serviceAccountObj.private_key, "fcm-tok-unsub-r55")
-            );
-            unsubCheckDb.insertSchedule(makeBaghdadRow({
-              bucket_id: oldBucketId,
-              tag: "r55-unsub-pending",
-              fire_at_utc: Math.floor(Date.now() / 1000) + 7200
-            }));
-            const unsubEnv = { ...migEnv, DB: unsubCheckDb };
+            const unsubFix = await createWorkerD1Fixture({
+              useRawServiceAccount: true,
+              buckets: [{ bucket_id: oldBucketId, subscriber_count: 1 }],
+              subscribers: [[oldBucketId, "fcm-tok-unsub-r55"]],
+              schedules: [{ bucket_id: oldBucketId, tag: "r55-unsub-pending", fire_at_utc: Math.floor(Date.now() / 1000) + 7200 }]
+            });
+            const { db: unsubCheckDb } = unsubFix;
             const validUnsubProof = await signBucketProof(serviceAccountObj.private_key, oldBucketId, "fcm-tok-unsub-r55");
 
-            // Missing proof
-            const noProofRes = await withMockFetch(async () => jsonResponse({ results: [{}] }), () =>
-              workerHandler.fetch(makePushRequest("/api/push/unsubscribe", {
-                fcmToken: "fcm-tok-unsub-r55",
-                topics: [`amli_${oldBucketId}_subh`],
-                bucketId: oldBucketId
-              }), unsubEnv)
+            // Missing proof & forged proof
+            const noProofRes = await withMockFetch(createMockFcmFetch({ strictThis: false }), () =>
+              unsubFix.postUnsubscribe({ fcmToken: "fcm-tok-unsub-r55", topics: [`amli_${oldBucketId}_subh`], bucketId: oldBucketId })
             );
-            // Forged proof
-            const badProofRes = await withMockFetch(async () => jsonResponse({ results: [{}] }), () =>
-              workerHandler.fetch(makePushRequest("/api/push/unsubscribe", {
-                fcmToken: "fcm-tok-unsub-r55",
-                topics: [`amli_${oldBucketId}_subh`],
-                bucketId: oldBucketId,
-                bucketProof: "forged-invalid-proof"
-              }), unsubEnv)
+            const badProofRes = await withMockFetch(createMockFcmFetch({ strictThis: false }), () =>
+              unsubFix.postUnsubscribe({ fcmToken: "fcm-tok-unsub-r55", topics: [`amli_${oldBucketId}_subh`], bucketId: oldBucketId, bucketProof: "forged-invalid-proof" })
             );
             assert(
               noProofRes.status === 200 && badProofRes.status === 200 &&
               unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count === 1 &&
-              getSchedules(unsubCheckDb).filter(r => r.bucket_id === oldBucketId && r.status === "pending").length === 1,
+              unsubFix.getPendingCount(oldBucketId) === 1,
               "Unverified or forged /api/push/unsubscribe must leave subscriber_count and pending schedules unchanged"
             );
 
             // Valid proof + simulated 401 OAuth2 recovery
             resetFcmTokenCache();
-            let unsub401Oauth = 0;
             const unsubBatchesBefore = unsubCheckDb.stats.batchCalls;
-            const okUnsubRes = await withMockFetch(async (u, opts) => {
-              const s = String(u);
-              if (s.includes("oauth2.googleapis.com")) {
-                unsub401Oauth++;
-                return jsonResponse({ access_token: `ya29.unsub401-${unsub401Oauth}`, expires_in: 3600 });
-              }
-              if (opts?.headers?.authorization === "Bearer ya29.unsub401-1") {
-                return new Response("Unauthorized", { status: 401 });
-              }
-              return jsonResponse({ results: [{}] });
-            }, () =>
-              workerHandler.fetch(makePushRequest("/api/push/unsubscribe", {
+            const unsub401Fetch = createMockFcmFetch({
+              strictThis: false,
+              oauthTokenPrefix: "ya29.unsub401",
+              failFirstBearerAuth: true
+            });
+            const okUnsubRes = await withMockFetch(unsub401Fetch, () =>
+              unsubFix.postUnsubscribe({
                 fcmToken: "fcm-tok-unsub-r55",
                 topics: [`amli_${oldBucketId}_subh`, `amli_${oldBucketId}_dhuhr`],
                 bucketId: oldBucketId,
                 bucketProof: validUnsubProof
-              }), unsubEnv)
+              })
             );
             assert(
               okUnsubRes.status === 200 &&
-              unsub401Oauth === 2 &&
+              unsub401Fetch.getOAuthCalls() === 2 &&
               unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count === 0 &&
-              getSchedules(unsubCheckDb).filter(r => r.bucket_id === oldBucketId && r.status === "pending").length === 0 &&
+              unsubFix.getPendingCount(oldBucketId) === 0 &&
               unsubCheckDb.stats.batchCalls - unsubBatchesBefore === 1,
-              `Verified /api/push/unsubscribe must recover 401, decrement subscriber_count to 0, and atomically delete empty-bucket pending schedules in 1 batch (oauth=${unsub401Oauth}, count=${unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count})`
+              `Verified /api/push/unsubscribe must recover 401, decrement subscriber_count to 0, and atomically delete empty-bucket pending schedules in 1 batch (oauth=${unsub401Fetch.getOAuthCalls()}, count=${unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count})`
             );
 
             // 18b-4b. Replay resistance: 5x /api/push/unsubscribe replays and 3x previousBucketProof replays cannot drain shared buckets;
             //         zero raw fcmToken stored in D1; 60-day stale membership pruning keeps subscriber_count accurate
             {
-              const replayDb = createMockD1();
               const replayNow = new Date("2026-12-25T12:00:00Z");
               const replayNowSec = Math.floor(replayNow.getTime() / 1000);
-              const replayEnv = { ...migEnv, DB: replayDb };
               const sharedBid = oldBucketId;
-              seedBucket(replayDb, {
-                bucket_id: sharedBid,
-                subscriber_count: 5,
-                schedule_through_utc: "2027-01-20",
-                created_at_utc: replayNowSec - 86400,
-                updated_at_utc: replayNowSec - 86400,
-                last_active_utc: replayNowSec
-              });
-              for (let i = 1; i <= 5; i++) {
-                replayDb.insertBucketSubscriber(
-                  sharedBid,
-                  await hashSubscriberToken(serviceAccountObj.private_key, `fcm-shared-user-${i}`),
-                  replayNowSec
-                );
-              }
-              for (let i = 0; i < 10; i++) {
-                replayDb.insertSchedule(makeBaghdadRow({
+              const replayFix = await createWorkerD1Fixture({
+                useRawServiceAccount: true,
+                buckets: [{
                   bucket_id: sharedBid,
-                  tag: `replay-shared-${i}`,
-                  fire_at_utc: replayNowSec + 3600 + i * 60
-                }));
-              }
+                  subscriber_count: 5,
+                  schedule_through_utc: "2027-01-20",
+                  created_at_utc: replayNowSec - 86400,
+                  updated_at_utc: replayNowSec - 86400,
+                  last_active_utc: replayNowSec
+                }],
+                subscribers: Array.from({ length: 5 }, (_, i) => [sharedBid, `fcm-shared-user-${i + 1}`, replayNowSec]),
+                schedules: Array.from({ length: 10 }, (_, i) => ({ bucket_id: sharedBid, tag: `replay-shared-${i}`, fire_at_utc: replayNowSec + 3600 + i * 60 }))
+              });
+              const { db: replayDb } = replayFix;
 
               // 5 replays of verified /api/push/unsubscribe from user 1 must decrement 5 -> 4 once and preserve all 10 pending schedules
               const attackerToken = "fcm-shared-user-1";
               const attackerProof = await signBucketProof(serviceAccountObj.private_key, sharedBid, attackerToken);
-              await withMockFetch(async () => jsonResponse({ results: [{}] }), async () => {
+              await withMockFetch(createMockFcmFetch({ strictThis: false }), async () => {
                 for (let attempt = 0; attempt < 5; attempt++) {
-                  const r = await workerHandler.fetch(makePushRequest("/api/push/unsubscribe", {
-                    fcmToken: attackerToken,
-                    topics: [],
-                    bucketId: sharedBid,
-                    bucketProof: attackerProof
-                  }), replayEnv);
+                  const r = await replayFix.postUnsubscribe({ fcmToken: attackerToken, topics: [], bucketId: sharedBid, bucketProof: attackerProof });
                   assert(r.status === 200, `Replay unsubscribe #${attempt + 1} must return 200`);
                 }
               });
               assert(
                 replayDb.buckets.get(sharedBid)?.subscriber_count === 4 &&
-                getSchedules(replayDb).filter(r => r.bucket_id === sharedBid && r.status === "pending").length === 10 &&
+                replayFix.getPendingCount(sharedBid) === 10 &&
                 replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length === 4,
                 `5x unsubscribe replays must decrement shared bucket only once (5->4) and preserve all pending schedules (count=${replayDb.buckets.get(sharedBid)?.subscriber_count}, members=${replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length})`
               );
@@ -9116,7 +9078,7 @@ export async function validateWebPush() {
                 async () => {
                   resetFcmTokenCache();
                   for (let attempt = 0; attempt < 3; attempt++) {
-                    const r = await postSubscribe({
+                    const r = await replayFix.postSubscribe({
                       fcmToken: switcherToken,
                       previousBucketId: sharedBid,
                       previousBucketProof: switcherProof,
@@ -9125,7 +9087,7 @@ export async function validateWebPush() {
                       timezone: "Asia/Baghdad",
                       calcSettings: { method: "Jafari" },
                       alertPrefs: { enabled: true, fajr: true }
-                    }, replayEnv, { now: replayNow });
+                    }, { now: replayNow });
                     assert(r.status === 200, `Replay subscribe previousBucketProof #${attempt + 1} must return 200`);
                   }
                 }
@@ -9133,7 +9095,7 @@ export async function validateWebPush() {
               const allMemberHashes = replayDb.bucketSubscribers.map(r => r.subscriber_hash);
               assert(
                 replayDb.buckets.get(sharedBid)?.subscriber_count === 3 &&
-                getSchedules(replayDb).filter(r => r.bucket_id === sharedBid && r.status === "pending").length === 10 &&
+                replayFix.getPendingCount(sharedBid) === 10 &&
                 allMemberHashes.every(h => !h.includes("fcm-shared-user")),
                 `3x previousBucketProof replays must decrement shared bucket only once (4->3), preserve schedules, and store only HMAC hashes (count=${replayDb.buckets.get(sharedBid)?.subscriber_count})`
               );
@@ -9152,15 +9114,14 @@ export async function validateWebPush() {
             }
 
             // 18b-5. Client partial-502 preserves stored.bucketId & stored.bucketProof; unsubscribeWebPush sends bucketProof
-            setStoredPush({
+            seedStoredPushState({
               fcmToken: "tok-keep-proof",
               bucketId: oldBucketId,
               bucketProof: oldProof,
               topics: [`amli_${oldBucketId}_subh`],
               sig: "stale-sig",
               endpoint: "https://fcm.googleapis.com/fcm/send/mig-r55-ep",
-              vapidPublicKey: TEST_VAPID_KEY,
-              updatedAt: Date.now()
+              vapidPublicKey: TEST_VAPID_KEY
             });
             const partial502Res = await syncWebPushSubscription({
               force: false,
@@ -9197,11 +9158,10 @@ export async function validateWebPush() {
 
             // 18c. Web Push excusedMuted scoped strictly to continuous pause (single-day excused stays excusedMuted:false)
             resetPushClientSessionCache();
-            state.coords = BAGHDAD_COORDS;
-            state.location = { cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ };
-            state.cityTimeZone = BAGHDAD_TZ;
-            state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
-            state.alertPrefs = normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 });
+            applyCityState(BAGHDAD_COORDS, "بغداد", "العراق", BAGHDAD_TZ, {
+              withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS },
+              alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 })
+            });
             state.excusedPauseActive = false;
             const todayIsoKey = coreHooks.getIslamicDayKey(new Date());
             state.worshipHistory = { [todayIsoKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
@@ -9214,15 +9174,14 @@ export async function validateWebPush() {
 
             // Legacy cached ex1 signature with pause off must auto-resync with excusedMuted: false
             const legacyEx1Sig = defaultSigSingleDay.replace("|ex0|", "|ex1|");
-            setStoredPush({
+            seedStoredPushState({
               fcmToken: "tok-ex-recover",
               bucketId: baghdadBucketId,
               bucketProof: "proof-ex-recover",
               topics: [],
               sig: legacyEx1Sig,
               endpoint: "https://fcm.googleapis.com/fcm/send/mig-r55-ep",
-              vapidPublicKey: TEST_VAPID_KEY,
-              updatedAt: Date.now()
+              vapidPublicKey: TEST_VAPID_KEY
             });
             const exPayloads = [];
             const exFetch = createPushApiFetch({
@@ -9335,11 +9294,10 @@ export async function validateWebPush() {
               }
 
               // SW mute state: handleNotifDisableClick + CLEAR_PUSH_CONTEXT (in-flight & offline-unsubscribe) + checkScheduledAlertsInSw + re-enable
-              const muteClientMsgs = [];
-              const muteSw = loadSwSandbox(SW_SOURCE, {
-                origin: "https://amli.example",
-                clients: [{ id: "c-mute", url: "https://amli.example/", focused: true, visibilityState: "visible", postMessage(m) { muteClientMsgs.push(m); } }]
+              const muteSw = createSwPushScenario({
+                clientIds: [{ id: "c-mute", focused: true, visibilityState: "visible" }]
               });
+              const muteClientMsgs = muteSw.clientMsgs.get("c-mute");
               const maghribPush = { ...makePushPayload(), fireAtUtc: String(Math.floor(Date.UTC(2026, 11, 25, 14, 0, 0) / 1000)) };
               // Seed enabled schedule + push context, then disable via handleNotifDisableClick flow (SYNC_PRAYER_SCHEDULE disabled -> CLEAR_PUSH_CONTEXT)
               await muteSw.dispatchMessage({
@@ -9365,18 +9323,17 @@ export async function validateWebPush() {
               );
 
               // CLEAR_PUSH_CONTEXT arriving when ALERT_SCHEDULE_KEY is missing or still enabled must write a minimal enabled:false marker
-              const earlyClearSw = loadSwSandbox(SW_SOURCE, {
-                origin: "https://amli.example",
-                clients: [{ id: "c-early", url: "https://amli.example/", focused: true, postMessage(m) { muteClientMsgs.push(m); } }]
+              const earlyClearSw = createSwPushScenario({
+                clientIds: [{ id: "c-early", focused: true }]
               });
+              const earlyClientMsgs = earlyClearSw.clientMsgs.get("c-early");
               await earlyClearSw.dispatchMessage({ type: "CLEAR_PUSH_CONTEXT" });
-              muteClientMsgs.length = 0;
               await earlyClearSw.dispatchPush(maghribPush);
               const earlyMuted = earlyClearSw.shownNotifs[earlyClearSw.shownNotifs.length - 1];
               assert(
                 earlyMuted?.opts?.tag === "2026-12-25-alerts-disabled-muted" &&
                 earlyMuted?.opts?.silent === true &&
-                muteClientMsgs.filter(m => m?.type === "PLAY_ADHAN").length === 0,
+                earlyClientMsgs.filter(m => m?.type === "PLAY_ADHAN").length === 0,
                 `CLEAR_PUSH_CONTEXT with absent ALERT_SCHEDULE_KEY must still mute incoming pushes silently (got ${JSON.stringify(earlyMuted)})`
               );
 
@@ -9452,15 +9409,9 @@ export async function validateWebPush() {
             {
               // Single-client election: focused > visible > first open
               const runElectionCase = async (clientsSpec) => {
-                const received = new Map(clientsSpec.map(c => [c.id, []]));
-                const clients = clientsSpec.map(c => ({
-                  ...c,
-                  url: "https://amli.example/",
-                  postMessage(m) { received.get(c.id).push(m); }
-                }));
-                const sw = loadSwSandbox(SW_SOURCE, { origin: "https://amli.example", clients });
+                const { sw, clientMsgs } = createSwPushScenario({ clientIds: clientsSpec });
                 await sw.dispatchPush(makePushPayload());
-                return received;
+                return clientMsgs;
               };
               const focusedMap = await runElectionCase([
                 { id: "t1", focused: false, visibilityState: "hidden" },
@@ -9495,16 +9446,9 @@ export async function validateWebPush() {
               );
 
               // Cross-tab STOP_ADHAN relay excludes sender client
-              const relayLog = { a: [], b: [], c: [] };
-              const relaySw = loadSwSandbox(SW_SOURCE, {
-                origin: "https://amli.example",
-                clients: [
-                  { id: "a", url: "https://amli.example/", postMessage(m) { relayLog.a.push(m); } },
-                  { id: "b", url: "https://amli.example/", postMessage(m) { relayLog.b.push(m); } },
-                  { id: "c", url: "https://amli.example/", postMessage(m) { relayLog.c.push(m); } }
-                ]
-              });
+              const relaySw = createSwPushScenario({ clientIds: ["a", "b", "c"] });
               await relaySw.dispatchMessage({ type: "STOP_ADHAN" }, { source: { id: "b" } });
+              const relayLog = Object.fromEntries(relaySw.clientMsgs);
               assert(
                 relayLog.a.some(m => m.type === "STOP_ADHAN") &&
                 relayLog.b.length === 0 &&
@@ -9539,12 +9483,10 @@ export async function validateWebPush() {
                   let audioCreated = 0;
                   const playDeferred = createDeferred();
                   let lastAudio = null;
-                  const DeferredAudio = createMockAudioClass({
+                  installMockAudio(setGlobal, {
                     onCreate(inst) { audioCreated++; lastAudio = inst; },
                     onPlay() { return playDeferred.promise; }
-                  });
-                  setGlobal("Audio", DeferredAudio);
-                  globalThis.window.Audio = DeferredAudio;
+                  }, { attachToWindow: true });
 
                   const capturedGen = (lazyHooks._adhanGen || 0) + 1;
                   lazyHooks._adhanGen = capturedGen + 1; // superseded by stopAdhanPlayback
@@ -9656,14 +9598,12 @@ export async function validateWebPush() {
                   const shownNotifs = [];
                   installMockNotification({ permission: "granted", onConstruct: (title, opts) => shownNotifs.push({ title, ...opts }) });
                   setGlobal("navigator", { serviceWorker: createMockServiceWorker({ controller: null }) });
-                  state.coords = { ...BAGHDAD_COORDS };
-                  state.location = { ...BAGHDAD_LOCATION };
-                  state.cityTimeZone = BAGHDAD_TZ;
-                  state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-                  state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "off", fajr: true, dhuhr: true, maghrib: true });
+                  applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+                    withCityTimeZone: true, calcSettings: "default", firedToday: {},
+                    alertPrefs: normalizeAlertPrefs({ enabled: true, soundMode: "off", fajr: true, dhuhr: true, maghrib: true })
+                  });
                   state.stations = [];
                   state.stationsDayKey = null;
-                  state.firedToday = {};
                   state.worshipHistory = {};
 
                   const origTick = coreHooks.tickWorshipClock;
@@ -9692,12 +9632,9 @@ export async function validateWebPush() {
 
               // Regression 2: SW background push rotation continuation loop + partial state persistence & client reconciliation
               {
-                const rotatedBroadcasts = [];
-                const swClients = [{ id: "c1", url: "https://amli.example/", postMessage(m) { rotatedBroadcasts.push(m); } }];
                 let subscribeCalls = 0;
-                const swPartial = loadSwSandbox(SW_SOURCE, {
-                  origin: "https://amli.example",
-                  clients: swClients,
+                const swPartial = createSwPushScenario({
+                  clientIds: ["c1"],
                   evalSuffix: ";handlePushSubscriptionChange;",
                   fetchImpl: async (url, init) => {
                     const u = String(url);
@@ -9718,6 +9655,7 @@ export async function validateWebPush() {
                     return jsonResponse({ ok: false }, 404);
                   }
                 });
+                const rotatedBroadcasts = swPartial.clientMsgs.get("c1");
                 const pushCache = await swPartial.store.caches.open("amli-alerts-v2");
                 await pushCache.put("https://amli.example/__push_context__.json", new Response(JSON.stringify({
                   fcmToken: "tok-rot-old",
@@ -9766,11 +9704,9 @@ export async function validateWebPush() {
                       if (String(url).includes("/api/push/subscribe")) { syncTriggered = true; return jsonResponse({ ok: true, fcmToken: "tok-rot-new", bucketId: "b-rot", bucketProof: "proof-rot", appliedTopics: ["t-1"], syncComplete: true }); }
                       return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
                     });
-                    state.coords = { ...BAGHDAD_COORDS };
-                    state.location = { ...BAGHDAD_LOCATION };
-                    state.cityTimeZone = BAGHDAD_TZ;
-                    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-                    state.alertPrefs = normalizeAlertPrefs({ enabled: true });
+                    applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+                      withCityTimeZone: true, calcSettings: "default", alertPrefs: normalizeAlertPrefs({ enabled: true })
+                    });
                     reconcileRotatedPushSubscription({ fcmToken: "tok-rot-new", bucketId: "b-rot", bucketProof: "proof-rot", topics: ["t-1"], syncComplete: false });
                     const stBefore = getStoredWebPushState();
                     assert(stBefore && stBefore.sig === "" && stBefore.updatedAt === 0 && stBefore.fcmToken === "tok-rot-new", `reconcileRotatedPushSubscription(syncComplete:false) must clear sig/updatedAt (got ${JSON.stringify(stBefore)})`);
@@ -9783,12 +9719,10 @@ export async function validateWebPush() {
 
               // Regression 3: Weekly active-topic refresh split (sweepStaleTopics:false vs true) + Pass-2 bestEffortRemoveTopics isolation
               {
-                const splitDb = createMockD1();
-                await ensureD1Schema(splitDb);
+                const splitFix = await createWorkerD1Fixture({ useRawServiceAccount: true, initSchema: true });
                 resetFcmTokenCache();
                 const iidCalls = [];
                 let bestEffortFails = false;
-                const splitEnv = { ...migEnv, DB: splitDb };
                 const baseBody = {
                   subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/split-sub", keys: { p256dh: "p", auth: "a" } },
                   fcmToken: "tok-split-1",
@@ -9797,39 +9731,33 @@ export async function validateWebPush() {
                   calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
                   alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, asr: false, isha: false, shuruq: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false })
                 };
-                await withMockEnv({ globalKeys: ["fetch"] }, async ({ setGlobal }) => {
-                  setGlobal("fetch", async (url, init) => {
-                    const u = String(url);
-                    if (u.includes("oauth2.googleapis.com")) return jsonResponse({ access_token: "ya29.split", expires_in: 3600 });
-                    if (u.includes("iid.googleapis.com/iid/v1:batchRemove") && bestEffortFails) return new Response("err", { status: 500 });
-                    if (u.includes("iid.googleapis.com")) {
-                      iidCalls.push({ url: u, body: init?.body ? JSON.parse(init.body) : null });
+                await withMockFetch(
+                  createMockFcmFetch({
+                    strictThis: false,
+                    accessToken: "ya29.split",
+                    onBatchAdd: (body, u) => { iidCalls.push({ url: u, body }); return jsonResponse({ results: [{}] }); },
+                    onBatchRemove: (body, u) => {
+                      if (bestEffortFails) return new Response("err", { status: 500 });
+                      iidCalls.push({ url: u, body });
                       return jsonResponse({ results: [{}] });
                     }
-                    return jsonResponse({ ok: true });
-                  });
-                  // Weekly active-topic refresh (sweepStaleTopics: false) must NOT remove stale disabled topics
-                  iidCalls.length = 0;
-                  const resWeekly = await workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ...baseBody, forceTopicSync: true, sweepStaleTopics: false })
-                  }), splitEnv);
-                  const weeklyJson = await resWeekly.json();
-                  const weeklyRemoves = iidCalls.filter(c => c.url.includes("batchRemove"));
-                  assert(resWeekly.status === 200 && weeklyJson.syncComplete === true && weeklyRemoves.length === 0, `sweepStaleTopics:false must only refresh active topics with 0 batchRemove calls (status=${resWeekly.status}, removes=${weeklyRemoves.length})`);
+                  }),
+                  async () => {
+                    // Weekly active-topic refresh (sweepStaleTopics: false) must NOT remove stale disabled topics
+                    iidCalls.length = 0;
+                    const resWeekly = await splitFix.postSubscribe({ ...baseBody, forceTopicSync: true, sweepStaleTopics: false });
+                    const weeklyJson = await resWeekly.json();
+                    const weeklyRemoves = iidCalls.filter(c => c.url.includes("batchRemove"));
+                    assert(resWeekly.status === 200 && weeklyJson.syncComplete === true && weeklyRemoves.length === 0, `sweepStaleTopics:false must only refresh active topics with 0 batchRemove calls (status=${resWeekly.status}, removes=${weeklyRemoves.length})`);
 
-                  // Explicit Pass 2 with bestEffortRemoveTopics failing must still return 200 OK (not 502)
-                  bestEffortFails = true;
-                  iidCalls.length = 0;
-                  const resPass2 = await workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ...baseBody, forceTopicSync: false, previousTopics: weeklyJson.topics, bestEffortRemoveTopics: ["amli_stale_best_effort_1"] })
-                  }), splitEnv);
-                  const pass2Json = await resPass2.json();
-                  assert(resPass2.status === 200 && pass2Json.ok === true, `Best-effort remove failure on Pass 2 must remain non-fatal 200 OK (status=${resPass2.status}, body=${JSON.stringify(pass2Json)})`);
-                });
+                    // Explicit Pass 2 with bestEffortRemoveTopics failing must still return 200 OK (not 502)
+                    bestEffortFails = true;
+                    iidCalls.length = 0;
+                    const resPass2 = await splitFix.postSubscribe({ ...baseBody, forceTopicSync: false, previousTopics: weeklyJson.topics, bestEffortRemoveTopics: ["amli_stale_best_effort_1"] });
+                    const pass2Json = await resPass2.json();
+                    assert(resPass2.status === 200 && pass2Json.ok === true, `Best-effort remove failure on Pass 2 must remain non-fatal 200 OK (status=${resPass2.status}, body=${JSON.stringify(pass2Json)})`);
+                  }
+                );
               }
 
               // Regression 4: Multi-tab Adhan playback bus (BroadcastChannel + localStorage lease), decode-error handling & alertKind propagation
@@ -9867,11 +9795,9 @@ export async function validateWebPush() {
                       delete: async k => { deletedCacheKey = k; return true; }
                     })
                   });
-                  const DecodeErrAudio = createMockAudioClass({
+                  installMockAudio(setGlobal, {
                     onPlay() { const e = new Error("Unable to decode audio data"); e.name = "NotSupportedError"; return Promise.reject(e); }
-                  });
-                  setGlobal("Audio", DecodeErrAudio);
-                  globalThis.window.Audio = DecodeErrAudio;
+                  }, { attachToWindow: true });
                   const decodeRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: false, allowNetwork: false, stationName: "صلاة الفجر" });
                   assert(
                     decodeRes?.played === false && decodeRes?.reason === "decode-error" && deletedCacheKey !== null && banner.hidden === true,
@@ -9879,14 +9805,7 @@ export async function validateWebPush() {
                   );
 
                   // Suspended playAlertChime("soft", { alertKind: "dua" }) must propagate dataset.alertKind="dua" onto #adhanBannerPlayBtn
-                  class SuspendedAudioContext {
-                    constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
-                    resume() { return Promise.resolve(); }
-                    createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
-                    createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
-                  }
-                  setGlobal("AudioContext", SuspendedAudioContext);
-                  globalThis.window.AudioContext = SuspendedAudioContext;
+                  installMockAudioContext(setGlobal, { initialState: "suspended", keepSuspended: true }, { attachToWindow: true });
                   lazyHooks._sharedAudioCtx = null;
                   playAlertChime("soft", { alertKind: "dua", stationName: "دعاء الصباح" });
                   await flushMicrotasks();
