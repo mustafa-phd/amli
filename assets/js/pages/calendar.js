@@ -4,7 +4,7 @@ import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport } fro
 import { isDesktopViewport } from "../state.js";
 import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick } from "../ui-helpers.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged } from "../state.js";
-import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore } from "../ui-helpers.js";
+import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -135,8 +135,25 @@ function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState 
   }
 }
 
+const searchCatsDropdown = createDismissibleDropdown({
+  getTrigger: () => getSearchAccordionElements("cats").toggleBtn,
+  getPanel: () => getSearchAccordionElements("cats").panel,
+  getContainer: () => getSearchAccordionElements("cats").section,
+  onAfterOpen: () => {
+    const { section } = getSearchAccordionElements("cats");
+    section?.classList.remove("is-collapsed");
+  },
+  onAfterClose: () => {
+    const { section } = getSearchAccordionElements("cats");
+    section?.classList.add("is-collapsed");
+  },
+  focusTrigger: trigger => focusElementSafely(trigger),
+  handleDocumentEscape: true
+});
+
 function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
-  setSearchDisclosureOpen("cats", isOpen, { restoreFocus, useSafeFocus: true });
+  if (isOpen) searchCatsDropdown.open();
+  else searchCatsDropdown.close({ restoreFocus });
 }
 
 function applySearchAccordionState(key, isOpen) {
@@ -167,43 +184,17 @@ function initSearchAccordions() {
     if (catsToggle.dataset) catsToggle.dataset.dropdownBound = "1";
     catsToggle.addEventListener("click", e => {
       if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-      const nextOpen = catsToggle.getAttribute("aria-expanded") !== "true";
-      setSearchCatsDropdownOpen(nextOpen);
+      searchCatsDropdown.toggle();
     });
-    catsToggle.addEventListener("keydown", e => {
-      if (e.key === "Escape" && catsToggle.getAttribute("aria-expanded") === "true") {
-        e.preventDefault();
-        e.stopPropagation();
-        setSearchCatsDropdownOpen(false, { restoreFocus: true });
-      }
-    });
+    searchCatsDropdown.bindEscapeOn(catsToggle, { onlyWhenOpen: true });
   }
   if (catsPanel && !catsPanel.dataset?.dropdownBound) {
     if (catsPanel.dataset) catsPanel.dataset.dropdownBound = "1";
-    catsPanel.addEventListener("keydown", e => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setSearchCatsDropdownOpen(false, { restoreFocus: true });
-      }
-    });
+    searchCatsDropdown.bindEscapeOn(catsPanel);
   }
-  if (!searchCatsDropdownGlobalBound && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  if (!searchCatsDropdownGlobalBound) {
     searchCatsDropdownGlobalBound = true;
-    const onOutsideCatsInteraction = e => {
-      const { section, panel } = getSearchAccordionElements("cats");
-      if (!panel || panel.hidden) return;
-      if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
-      setSearchCatsDropdownOpen(false);
-    };
-    document.addEventListener("click", onOutsideCatsInteraction);
-    document.addEventListener("focusin", e => { onOutsideCatsInteraction(e); });
-    document.addEventListener("keydown", e => {
-      if (e.key !== "Escape") return;
-      const { panel } = getSearchAccordionElements("cats");
-      if (!panel || panel.hidden) return;
-      setSearchCatsDropdownOpen(false, { restoreFocus: true });
-    });
+    searchCatsDropdown.bindGlobalDismiss();
   }
   setSearchCatsDropdownOpen(false);
   syncSearchAccordionsToViewport();

@@ -4,7 +4,6 @@ import {
   coreHooks,
   lazyHooks,
   ALERT_PREFS_KEY,
-  FIRED_ALERTS_KEY,
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
@@ -12,7 +11,6 @@ import {
   safeGetStorageItem,
   readLocalStorageJson,
   writeLocalStorageJson,
-  invalidateStorageCacheKey,
   notifyBackupDataChanged,
   loadTimerFilters
 } from "./state.js";
@@ -349,22 +347,6 @@ function reconcileRotatedWebPushState(msg, { onAccepted = null, resolveSig = nul
   return true;
 }
 
-function mergeSwFiredAlertTagsFallback(tags) {
-  if (!Array.isArray(tags) || !tags.length) return;
-  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
-  const existing = readLocalStorageJson(FIRED_ALERTS_KEY, {});
-  const next = (existing && typeof existing === "object" && !Array.isArray(existing)) ? { ...existing } : {};
-  if (!state.firedToday || typeof state.firedToday !== "object") state.firedToday = {};
-  let changed = false;
-  for (let i = 0; i < tags.length; i++) {
-    const tag = typeof tags[i] === "string" ? tags[i].trim() : "";
-    if (!tag) continue;
-    if (!state.firedToday[tag]) { state.firedToday[tag] = true; changed = true; }
-    if (!next[tag]) { next[tag] = true; changed = true; }
-  }
-  if (changed) writeLocalStorageJson(FIRED_ALERTS_KEY, next);
-}
-
 if (!state.alertPrefs) state.alertPrefs = loadAlertPrefs();
 coreHooks.normalizeAlertPrefs = normalizeAlertPrefs;
 coreHooks.buildSwAlertScheduleBase = buildSwAlertScheduleBase;
@@ -377,7 +359,6 @@ export {
   VALID_PRE_ALERT_MINUTES,
   AUTO_SYNC_ALERT_KEYS,
   normalizeAlertPrefs,
-  buildSwAlertPrefs,
   buildSwAlertScheduleBase,
   loadAlertPrefs,
   autoEnableAlertsForOptionalOptions,
@@ -389,6 +370,5 @@ export {
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
   buildWebPushStateRecord,
-  reconcileRotatedWebPushState,
-  mergeSwFiredAlertTagsFallback
+  reconcileRotatedWebPushState
 };

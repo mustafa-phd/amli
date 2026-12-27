@@ -1,7 +1,7 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
 import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
-import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey } from "./ui-helpers.js";
+import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
@@ -342,37 +342,29 @@ function syncActivePresetProgressToMap(tasbih = state.tasbih) {
   return map;
 }
 
+const tasbihDropdown = createDismissibleDropdown({
+  getTrigger: () => getTasbihSurfaceRefs()?.presetSelect || $("#tasbihPresetSelect"),
+  getPanel: () => getTasbihSurfaceRefs()?.presetMenu || $("#tasbihPresetMenu"),
+  getContainer: () => $("#tasbihSelectWrap"),
+  onBeforeOpen: () => syncTasbihPresetMenu(getTasbihSurfaceRefs()),
+  onAfterOpen: menu => {
+    isTasbihDropdownOpen = true;
+    focusEl(menu.querySelector?.('[aria-current="true"]') || menu.querySelector?.(".tasbih-dropdown-item"), { preventScroll: true });
+  },
+  onAfterClose: () => { isTasbihDropdownOpen = false; },
+  focusTrigger: trigger => focusEl(trigger, { preventScroll: true })
+});
+
 function closeTasbihDropdown({ restoreFocus = false } = {}) {
-  const menu = $("#tasbihPresetMenu");
-  const trigger = $("#tasbihPresetSelect");
-  const wasOpen = Boolean(menu && !menu.hidden);
-  if (menu) menu.hidden = true;
-  if (trigger) trigger.setAttribute("aria-expanded", "false");
-  isTasbihDropdownOpen = false;
-  if (wasOpen && restoreFocus) focusEl(trigger, { preventScroll: true });
+  tasbihDropdown.close({ restoreFocus });
 }
 
 function openTasbihDropdown() {
-  const refs = getTasbihSurfaceRefs();
-  const menu = refs?.presetMenu || $("#tasbihPresetMenu");
-  const trigger = refs?.presetSelect || $("#tasbihPresetSelect");
-  if (!menu || !trigger) return false;
-  syncTasbihPresetMenu(refs);
-  menu.hidden = false;
-  trigger.setAttribute("aria-expanded", "true");
-  isTasbihDropdownOpen = true;
-  focusEl(menu.querySelector?.('[aria-current="true"]') || menu.querySelector?.(".tasbih-dropdown-item"), { preventScroll: true });
-  return true;
+  return tasbihDropdown.open();
 }
 
 function toggleTasbihDropdown() {
-  const menu = $("#tasbihPresetMenu");
-  if (!menu) return false;
-  if (!menu.hidden) {
-    closeTasbihDropdown({ restoreFocus: true });
-    return false;
-  }
-  return openTasbihDropdown();
+  return tasbihDropdown.toggle({ restoreFocusOnClose: true });
 }
 
 function closeTasbihSubModalByKey(key, { restoreFocus = false, fallbackFocus = null } = {}) {
@@ -1820,16 +1812,7 @@ function bindTasbihModalControls() {
   }
 }
 
-if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  const onOutsideDropdownInteraction = e => {
-    if (!isTasbihDropdownOpen) return;
-    const wrap = $("#tasbihSelectWrap");
-    if (wrap && e.target && wrap.contains?.(e.target)) return;
-    closeTasbihDropdown({ restoreFocus: false });
-  };
-  document.addEventListener("click", onOutsideDropdownInteraction);
-  document.addEventListener("focusin", onOutsideDropdownInteraction);
-}
+tasbihDropdown.bindGlobalDismiss();
 
 function openTasbihInTracker(presetId) {
   closeHeaderPopovers();

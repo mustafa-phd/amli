@@ -459,28 +459,47 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   }
 
   const rawQuery = showToolbar && filterState.query ? filterState.query : "";
-  const compiledQuery = rawQuery ? compileHomeDeedQuery(rawQuery, () => {
-    const stillOpen = !stationId || !ctx.worshipRenderState?.openDrawers || ctx.worshipRenderState.openDrawers.has(stationId);
-    if (!stillOpen) return;
-    if (panelEl && panelEl.hidden) return;
-    if (listEl && listEl.isConnected === false) return;
-    const curRaw = typeof filterState.query === "string" ? filterState.query.trim() : "";
-    if (!curRaw || curRaw !== compiledQuery.rawQuery) return;
-    populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
-  }) : null;
-  const normQuery = compiledQuery ? compiledQuery.normQuery : "";
   const remainingOnly = showToolbar && Boolean(filterState.remainingOnly);
-
-  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = ShellDomMod.filterDeedsAndFormatStatus(allDeeds, {
-    dateKey,
-    getDeedId: getDrawerDeedId,
-    getItemProgress,
+  const filterOpts = {
+    rawQuery,
     remainingOnly,
-    query: normQuery,
+    dateKey,
     scopeLabel: "في هذا الوقت",
     emptyRemainingMsg: "أتممت جميع أعمال هذا الوقت.",
-    matchesDeed: compiledQuery ? (deed => matchesHomeDeedQuery(deed, compiledQuery, "drawer")) : null
-  });
+    getDeedId: getDrawerDeedId,
+    queryScope: "drawer",
+    compileQuery: compileHomeDeedQuery,
+    matchDeed: matchesHomeDeedQuery,
+    onUpgrade: compiledQuery => {
+      const stillOpen = !stationId || !ctx.worshipRenderState?.openDrawers || ctx.worshipRenderState.openDrawers.has(stationId);
+      if (!stillOpen) return;
+      if (panelEl && panelEl.hidden) return;
+      if (listEl && listEl.isConnected === false) return;
+      const curRaw = typeof filterState.query === "string" ? filterState.query.trim() : "";
+      if (!compiledQuery || !curRaw || curRaw !== compiledQuery.rawQuery) return;
+      populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
+    }
+  };
+  const { normQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = typeof ctx.filterHomeDeedsWithQuery === "function"
+    ? ctx.filterHomeDeedsWithQuery(allDeeds, filterOpts)
+    : (() => {
+      let compiled = null;
+      if (rawQuery) compiled = compileHomeDeedQuery(rawQuery, () => filterOpts.onUpgrade(compiled));
+      const nq = compiled ? compiled.normQuery : "";
+      return {
+        normQuery: nq,
+        ...ShellDomMod.filterDeedsAndFormatStatus(allDeeds, {
+          dateKey,
+          getDeedId: getDrawerDeedId,
+          getItemProgress,
+          remainingOnly,
+          query: nq,
+          scopeLabel: filterOpts.scopeLabel,
+          emptyRemainingMsg: filterOpts.emptyRemainingMsg,
+          matchesDeed: compiled ? (deed => matchesHomeDeedQuery(deed, compiled, "drawer")) : null
+        })
+      };
+    })();
 
   if (visibleDeeds.length === 0) {
     const drawerEmptyMode = emptyMode || (normQuery ? "search" : (remainingOnly ? "rem" : "empty"));
@@ -592,17 +611,9 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         const r = row._refs;
         r.deed = deed;
         r.triggerBtn = triggerBtn;
-        r.btn.classList.toggle("is-done", done);
-        ShellDomMod.syncDeedCompletionStatus(r.btn, done);
+        syncDrawerItemCompletion(r.btn, done, r);
         if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
         if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
-        if (done && !r.doneIcon) {
-          r.doneIcon = cloneDrawerDoneIcon();
-          r.btn.insertBefore(r.doneIcon, r.btn.firstChild);
-        } else if (!done && r.doneIcon) {
-          r.doneIcon.remove();
-          r.doneIcon = null;
-        }
       } else {
         const titleEl = el("span", { class: "w-drawer-item-title" }, titleStr);
         const metaEl = el("span", { class: "w-drawer-item-meta" }, metaStr);
@@ -786,7 +797,7 @@ function expandUntimedShelf({ scroll = false } = {}, ctx = {}) {
   return true;
 }
 
-export function findOccasionTimedStationWrap(phase) {
+function findOccasionTimedStationWrap(phase) {
   const container = $("#worshipSections");
   if (!container) return null;
   const wraps = Array.from(container.querySelectorAll(".w-card-wrap[data-station-id]"));
@@ -826,7 +837,7 @@ export function findOccasionTimedStationWrap(phase) {
   return candidates[0];
 }
 
-export function openAndScrollStationDrawer(candidate, ctx = {}) {
+function openAndScrollStationDrawer(candidate, ctx = {}) {
   const { worshipRenderState } = ctx;
   if (!candidate || !candidate.wrap) return false;
   const { wrap, sid, isStandaloneTimed } = candidate;
@@ -1235,6 +1246,24 @@ export function renderWorshipLocationEmpty(container, ctx = {}) {
   }
 }
 
+function syncDrawerItemCompletion(btn, done, rowRefs = null) {
+  btn.classList.toggle("is-done", done);
+  ShellDomMod.syncDeedCompletionStatus(btn, done);
+  const existingIc = rowRefs ? rowRefs.doneIcon : btn.querySelector(".w-drawer-item-done-ic");
+  if (done && !existingIc) {
+    const iconEl = cloneDrawerDoneIcon();
+    btn.insertBefore(iconEl, btn.firstChild);
+    if (rowRefs) rowRefs.doneIcon = iconEl;
+    return true;
+  }
+  if (!done && existingIc) {
+    existingIc.remove();
+    if (rowRefs) rowRefs.doneIcon = null;
+    return true;
+  }
+  return false;
+}
+
 export function refreshWorshipProgressUI(ctx = {}) {
   const {
     worshipRenderState,
@@ -1242,6 +1271,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
     getMemoizedFilteredSchedule,
     renderDailySummary,
     buildCardFootHtml,
+    syncWorshipCardProgressState,
     syncDrawerToggleSummary,
     getDrawerFilterState,
     buildDrawerSig
@@ -1267,19 +1297,21 @@ export function refreshWorshipProgressUI(ctx = {}) {
     const st = stationMap.get(itemId);
     const card = $(".w-card", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
-    if (card) card.dataset.totalSteps = String(totalSteps);
     const prog = getItemProgress(dateKey, itemId);
-    wrap.classList.toggle("is-done", prog.done);
     const meta = wrap._meta;
     const refs = wrap._refs;
-    if (card) {
-      card.classList.toggle("is-done", prog.done);
-      const foot = $(".card-prog-foot", card);
-      if (foot) {
-        const cardMode = meta?.mode || (wrap.classList.contains("ended-fixed") ? "ended" : wrap.classList.contains("active-now") ? "active" : "upcoming");
-        const sectionMode = meta?.sectionMode || cardMode;
-        const nextFootHtml = buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog);
-        if (!refs || refs.lastFootHtml !== nextFootHtml) {
+    const foot = card ? $(".card-prog-foot", card) : null;
+    const cardMode = meta?.mode || (wrap.classList.contains("ended-fixed") ? "ended" : wrap.classList.contains("active-now") ? "active" : "upcoming");
+    const sectionMode = meta?.sectionMode || cardMode;
+    const nextFootHtml = foot ? buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog) : "";
+    if (typeof syncWorshipCardProgressState === "function") {
+      syncWorshipCardProgressState(wrap, card, foot, refs, { totalSteps, progDone: prog.done, footHtml: nextFootHtml });
+    } else {
+      wrap.classList.toggle("is-done", prog.done);
+      if (card) {
+        card.classList.toggle("is-done", prog.done);
+        card.dataset.totalSteps = String(totalSteps);
+        if (foot && (!refs || refs.lastFootHtml !== nextFootHtml)) {
           foot.innerHTML = nextFootHtml;
           if (refs) refs.lastFootHtml = nextFootHtml;
         }
@@ -1300,18 +1332,8 @@ export function refreshWorshipProgressUI(ctx = {}) {
           refs.drawerList.querySelectorAll(".w-drawer-item[data-item-id]").forEach(btn => {
             const dId = btn.dataset.itemId;
             const dDone = dId ? getItemProgress(dateKey, dId).done : false;
-            btn.classList.toggle("is-done", dDone);
-            ShellDomMod.syncDeedCompletionStatus(btn, dDone);
-            const existingIc = btn.querySelector(".w-drawer-item-done-ic");
             const rowRefs = btn.parentElement && btn.parentElement._refs;
-            if (dDone && !existingIc) {
-              const iconEl = cloneDrawerDoneIcon();
-              btn.insertBefore(iconEl, btn.firstChild);
-              if (rowRefs) rowRefs.doneIcon = iconEl;
-              refs.drawerList._renderSig = "";
-            } else if (!dDone && existingIc) {
-              existingIc.remove();
-              if (rowRefs) rowRefs.doneIcon = null;
+            if (syncDrawerItemCompletion(btn, dDone, rowRefs)) {
               refs.drawerList._renderSig = "";
             }
           });

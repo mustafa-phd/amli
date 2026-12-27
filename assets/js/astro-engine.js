@@ -315,71 +315,58 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 
   const shouldClampSeventh = params.highLatitudeRule !== HighLatitudeRule.SeventhOfTheNight || Math.abs(lat) > 48;
 
-  let fajrMs;
-  if (params.moonsighting) {
-    const seasonalFajrMs = sunriseMs - moonsightingSeasonalMins(lat, year, month, day, true) * MS_MIN;
-    const astroFajrH = params.fajrAngle > 0
-      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
-      : NaN;
-    const rawFajrMs = Number.isFinite(astroFajrH)
-      ? Math.max(dayStartMs + astroFajrH * MS_HR, seasonalFajrMs)
-      : seasonalFajrMs;
-    fajrMs = Math.min(sunriseMs, Math.max(rawFajrMs, sunriseMs - prevNightMs * 0.5));
-  } else {
-    const fajrH = params.fajrAngle > 0
-      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.fajrAngle, true, transitH)
-      : sunriseH;
-    const safeFajrMs = sunriseMs - prevNightMs * highLatPortion(params.highLatitudeRule, params.fajrAngle);
-    if (Number.isFinite(fajrH)) {
-      const astroFajrMs = dayStartMs + fajrH * MS_HR;
-      if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.fajrAngle > 0) {
-        const clampedFajrMs = Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs));
-        const midPrevDec = solarCoordinates(julianDay(year, month, day, transitH - 12)).declination;
-        const weight = twilightBlendWeight(effLat, midPrevDec, params.fajrAngle);
-        fajrMs = Math.min(sunriseMs, clampedFajrMs + (astroFajrMs - clampedFajrMs) * weight);
-      } else {
-        fajrMs = shouldClampSeventh
-          ? Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs))
-          : Math.min(sunriseMs, astroFajrMs);
-      }
-    } else {
-      fajrMs = safeFajrMs;
+  const solveTwilightMs = ({ isMorning, angle, anchorMs, anchorH, nightSpanMs, midHourOffset }) => {
+    const dir = isMorning ? -1 : 1;
+    const clamp = isMorning
+      ? (val, limit) => Math.min(anchorMs, Math.max(val, limit))
+      : (val, limit) => Math.max(anchorMs, Math.min(val, limit));
+    if (params.moonsighting) {
+      const seasonalMs = anchorMs + dir * moonsightingSeasonalMins(lat, year, month, day, isMorning) * MS_MIN;
+      const astroH = angle > 0
+        ? solveAltitudeUtcHours(year, month, day, effLat, lng, -angle, isMorning, transitH)
+        : NaN;
+      const rawMs = Number.isFinite(astroH)
+        ? (isMorning ? Math.max(dayStartMs + astroH * MS_HR, seasonalMs) : Math.min(dayStartMs + astroH * MS_HR, seasonalMs))
+        : seasonalMs;
+      return clamp(rawMs, anchorMs + dir * nightSpanMs * 0.5);
     }
-  }
+    const h = angle > 0
+      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -angle, isMorning, transitH)
+      : anchorH;
+    const safeMs = anchorMs + dir * nightSpanMs * highLatPortion(params.highLatitudeRule, angle);
+    if (!Number.isFinite(h)) return safeMs;
+    const astroMs = dayStartMs + h * MS_HR;
+    if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && angle > 0) {
+      const clampedMs = clamp(astroMs, safeMs);
+      const midDec = solarCoordinates(julianDay(year, month, day, transitH + midHourOffset)).declination;
+      const weight = twilightBlendWeight(effLat, midDec, angle);
+      const blended = clampedMs + (astroMs - clampedMs) * weight;
+      return isMorning ? Math.min(anchorMs, blended) : Math.max(anchorMs, blended);
+    }
+    return shouldClampSeventh
+      ? clamp(astroMs, safeMs)
+      : (isMorning ? Math.min(anchorMs, astroMs) : Math.max(anchorMs, astroMs));
+  };
 
-  let ishaMs;
-  if (params.ishaInterval > 0) {
-    ishaMs = sunsetMs + params.ishaInterval * MS_MIN;
-  } else if (params.moonsighting) {
-    const seasonalIshaMs = sunsetMs + moonsightingSeasonalMins(lat, year, month, day, false) * MS_MIN;
-    const astroIshaH = params.ishaAngle > 0
-      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
-      : NaN;
-    const rawIshaMs = Number.isFinite(astroIshaH)
-      ? Math.min(dayStartMs + astroIshaH * MS_HR, seasonalIshaMs)
-      : seasonalIshaMs;
-    ishaMs = Math.max(sunsetMs, Math.min(rawIshaMs, sunsetMs + nightMs * 0.5));
-  } else {
-    const ishaH = params.ishaAngle > 0
-      ? solveAltitudeUtcHours(year, month, day, effLat, lng, -params.ishaAngle, false, transitH)
-      : sunsetH;
-    const safeIshaMs = sunsetMs + nightMs * highLatPortion(params.highLatitudeRule, params.ishaAngle);
-    if (Number.isFinite(ishaH)) {
-      const astroIshaMs = dayStartMs + ishaH * MS_HR;
-      if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.ishaAngle > 0) {
-        const clampedIshaMs = Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs));
-        const midNextDec = solarCoordinates(julianDay(year, month, day, transitH + 12)).declination;
-        const weight = twilightBlendWeight(effLat, midNextDec, params.ishaAngle);
-        ishaMs = Math.max(sunsetMs, clampedIshaMs + (astroIshaMs - clampedIshaMs) * weight);
-      } else {
-        ishaMs = shouldClampSeventh
-          ? Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs))
-          : Math.max(sunsetMs, astroIshaMs);
-      }
-    } else {
-      ishaMs = safeIshaMs;
-    }
-  }
+  const fajrMs = solveTwilightMs({
+    isMorning: true,
+    angle: params.fajrAngle,
+    anchorMs: sunriseMs,
+    anchorH: sunriseH,
+    nightSpanMs: prevNightMs,
+    midHourOffset: -12
+  });
+
+  let ishaMs = params.ishaInterval > 0
+    ? sunsetMs + params.ishaInterval * MS_MIN
+    : solveTwilightMs({
+      isMorning: false,
+      angle: params.ishaAngle,
+      anchorMs: sunsetMs,
+      anchorH: sunsetH,
+      nightSpanMs: nightMs,
+      midHourOffset: 12
+    });
 
   let maghribMs;
   if (params.maghribAngle > 0) {
