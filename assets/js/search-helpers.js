@@ -383,7 +383,7 @@ const SEARCH_SYNONYM_GROUPS = [
   ["الانجاب", ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "العقيقة"]],
   ["الاولاد", ["الذرية", "ولدها", "العقيقة"]],
   ["دفع البلاء", ["دفع البلاء", "البلاء"]],
-  [["ابطال السحر", "فك السحر"], ["إبطال السحر", "دفع السحر"]],
+  [["ابطال السحر", "فك السحر", "للسحر"], ["إبطال السحر", "دفع السحر"]],
   ["دفع السحر", ["دفع السحر", "إبطال السحر"]],
   [["وقت السحر", "السحور"], ["وقت السحر", "أسحار رمضان"]],
   ["اسحار رمضان", ["أسحار رمضان", "وقت السحر"]],
@@ -443,7 +443,11 @@ const SEARCH_SYNONYM_GROUPS = [
   ["الخروج من البيت", ["الخروج من المنزل"]],
   [["دعاء الافطار", "عند الافطار"], ["الإفطار"]],
   ["المعوذتان", ["المعوذتين"]],
-  [["استخاره بالسبحه", "استخاره بالمسبحه", "السبحه"], ["الاستخارة بالتسبيح"]],
+  [["استخاره بالسبحه", "استخاره بالمسبحه", "السبحه", "المسبحه"], ["الاستخارة بالتسبيح"]],
+  ["البتول", ["فاطمة الزهراء"]],
+  ["دعاء علي الظالم", ["المظلوم", "الظالم"]],
+  ["الظالم", ["الظالم", "المظلوم"]],
+  [["الصلاه علي النبي", "الصلاه علي محمد"], ["صلوات على النبي", "الصلاة على النبي"]],
   ["الهي عظم البلاء", ["عظم البلاء"]],
   [["دعاء كميل بن زياد", "كميل بن زياد"], ["دعاء كميل"]],
   ["مقبره", ["القبور", "قبور المؤمنين", "أهل القبور"]],
@@ -497,7 +501,7 @@ const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
 
 const searchArWordRegexCache = new Map();
 const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام", "الحسن"]);
 const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
@@ -591,6 +595,8 @@ function getTokenSynonymCandidates(tok) {
   return cands;
 }
 
+const DEFINITE_ONLY_SYNONYM_KEYS = new Set(["الصلاه علي النبي", "الصلاه علي محمد"]);
+
 function lookupMultiWordSynonyms(parts, idx, prefix) {
   const cands = getTokenSynonymCandidates(parts[idx]);
   const isLast = idx === parts.length - 1;
@@ -598,6 +604,9 @@ function lookupMultiWordSynonyms(parts, idx, prefix) {
     const phrase = prefix ? `${prefix} ${cands[i]}` : cands[i];
     if (isLast) {
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, phrase)) {
+        if (DEFINITE_ONLY_SYNONYM_KEYS.has(phrase) && !normalizeArQueryProclitic(parts[0]).startsWith("ال")) {
+          continue;
+        }
         return { key: phrase, syns: SEARCH_QUERY_SYNONYMS[phrase] };
       }
     } else {
@@ -745,7 +754,7 @@ function isExpandedQuerySpec(querySpec) {
   return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
 }
 
-const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي"]);
+const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي", "للسحر"]);
 const OTHER_IMAM_ALI_FOLLOWERS = new Set(["رضا", "هادي", "نقي", "سجاد", "زين", "بن"]);
 
 function isOtherImamAliFollower(nextTok) {
@@ -964,9 +973,16 @@ function shouldUseSpecificGlobalHaystack(querySpec) {
   return true;
 }
 
+const SAHAR_DAWN_TAG_RE = /(?:^|[\s،.:؛()«»\-/])(?:وقت السحر|اسحار رمضان)(?=$|[\s،.:؛()«»\-/])/;
+const ARABIC_WEEKDAY_PREFIX_RE = /^يوم (?:الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)\s+/;
+
 function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
+  if (querySpec.hasProcliticSorcery) {
+    const fullHay = typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "";
+    if (SAHAR_DAWN_TAG_RE.test(fullHay) && !/ابطال السحر/.test(fullHay)) return false;
+  }
   const wantSpecific = typeof querySpec.useSpecificGlobal === "boolean"
     ? querySpec.useSpecificGlobal
     : shouldUseSpecificGlobalHaystack(querySpec);
@@ -1012,22 +1028,13 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
     ? querySpec.queryNorm
     : (Array.isArray(querySpec.tokens) ? querySpec.tokens.join(" ") : "");
   if (queryNorm && titleNorm === queryNorm) return 4;
-  if (querySpec.phraseStrings) {
-    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      if (titleNorm === querySpec.phraseStrings[i]) return 4;
-    }
-  }
   const hasProcliticSorcery = typeof querySpec.hasProcliticSorcery === "boolean"
     ? querySpec.hasProcliticSorcery
     : Boolean(queryNorm && /(?:^|\s)للسحر(?=$|\s)/.test(queryNorm));
   const isSaharDawnTitle = hasProcliticSorcery && /(?:^|\s)السحر(?=$|\s)/.test(titleNorm) && !/(?:ابطال|دفع)\s+السحر/.test(titleNorm);
-  if (!isSaharDawnTitle && queryNorm && queryNorm.includes(" ") && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
-  if (querySpec.phraseStrings) {
-    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      const p = querySpec.phraseStrings[i];
-      if (p.includes(" ") && matchesArPrefix(titleNorm, p)) return 3.5;
-    }
-  }
+  const titleWithoutWeekday = titleNorm.replace(ARABIC_WEEKDAY_PREFIX_RE, "");
+  const hasWeekdayPrefix = titleWithoutWeekday !== titleNorm;
+  const matchesPrefixWithWeekday = phrase => matchesArPrefix(titleNorm, phrase) || (hasWeekdayPrefix && matchesArPrefix(titleWithoutWeekday, phrase));
   const firstTok = typeof querySpec.firstTok === "string"
     ? querySpec.firstTok
     : (Array.isArray(querySpec.tokens) && querySpec.tokens.length >= 2 ? querySpec.tokens[0] : "");
@@ -1035,23 +1042,59 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
     ? querySpec.hasLeadingType
     : isLeadingDevotionalTypeToken(firstTok);
   const titleStartsWithLeadType = hasLeadingType && matchesArPrefix(titleNorm, firstTok);
-  const rank = isSaharDawnTitle ? 0.5 : titleMatchRankExpanded(titleNorm, querySpec);
-  if (!isSaharDawnTitle && titleStartsWithLeadType && rank === 2) {
-    return titleNorm.startsWith("الزياره المطلقه ") ? 3.75 : 3.25;
-  }
-  let hasEmbeddedPhrase = Boolean(!isSaharDawnTitle && queryNorm && matchesArWord(titleNorm, queryNorm));
-  if (!hasEmbeddedPhrase && querySpec.phraseStrings) {
+  const literalRank = isSaharDawnTitle ? 0.5 : titleMatchRank(titleNorm, querySpec.tokens);
+  const expandedRank = isSaharDawnTitle ? 0.5 : titleMatchRankExpanded(titleNorm, querySpec);
+
+  // Interleaved literal > equivalent-synonym tiers (keeping exact self-title tier at 4)
+  if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) {
-        hasEmbeddedPhrase = true;
-        break;
+      if (titleNorm === querySpec.phraseStrings[i]) return 3.9;
+    }
+  }
+  if (!isSaharDawnTitle && titleStartsWithLeadType && titleNorm.startsWith("الزياره المطلقه ")) {
+    if (literalRank === 2) return 3.75;
+    if (expandedRank === 2) return 3.65;
+  }
+  if (!isSaharDawnTitle && queryNorm && queryNorm.includes(" ") && matchesPrefixWithWeekday(queryNorm)) {
+    return 3.5;
+  }
+  if (querySpec.phraseStrings) {
+    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
+      const p = querySpec.phraseStrings[i];
+      if (p.includes(" ") && matchesPrefixWithWeekday(p)) {
+        return literalRank > 0 ? 3.45 : 3.4;
       }
     }
   }
-  if (hasEmbeddedPhrase) {
+  if (!isSaharDawnTitle && titleStartsWithLeadType && literalRank === 2) {
+    return 3.25;
+  }
+  if (!isSaharDawnTitle && titleStartsWithLeadType && expandedRank === 2) {
+    return 3.15;
+  }
+  if (!isSaharDawnTitle && queryNorm && matchesArWord(titleNorm, queryNorm)) {
     return hasLeadingType && !titleStartsWithLeadType ? 2.5 : 3;
   }
-  return rank;
+  if (querySpec.phraseStrings) {
+    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
+      if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) {
+        return hasLeadingType && !titleStartsWithLeadType ? 2.3 : (literalRank > 0 ? 2.85 : 2.8);
+      }
+    }
+  }
+  if (!isSaharDawnTitle && literalRank === 2) {
+    return 2;
+  }
+  if (!isSaharDawnTitle && expandedRank === 2) {
+    return 1.75;
+  }
+  if (!isSaharDawnTitle && literalRank === 1) {
+    return 1;
+  }
+  if (!isSaharDawnTitle && expandedRank === 1) {
+    return 0.75;
+  }
+  return isSaharDawnTitle ? 0.5 : 0;
 }
 
 const SECONDARY_TITLE_VARIANT_RE = /(?:^|\s)(?:غير المعروفه|المختصره?)(?=$|\s)|^دعاء في اعمال\s/;

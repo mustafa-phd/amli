@@ -502,6 +502,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   const titleNorm = getItemNormField(it, "_normTitle", "title");
   // نافلة الصبح تتبع محطة «نافلة الفجر» لا محطة صلاة الصبح
   if (titleNorm.includes("نافله صلاه الصبح") || titleNorm.includes("نافله الصبح")) return "nafila_fajr";
+  // دعاء بعد الفراغ من صلاة الزوال يتبع محطة «نافلة الظهر» لا صلاة الظهر المفروضة (مع إبقاء صلاة زوال يوم الجمعة على جدولها الأسبوعي)
+  if (titleNorm.includes("صلاه الزوال")) return "nafila_dhuhr";
   // صلاة الوصية تُستخرج كبطاقة مستقلة ضمن مجموعة صلاة المغرب (تحت صلاة المغرب ونافلتها)
   if (titleNorm === "صلاه الوصيه") return "standalone_timed";
   const ew = it && it.execution_window;
@@ -1045,8 +1047,11 @@ function isTaqibatDeed(deed) {
   } else {
     const ew = raw && raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;
     const pos = ew && typeof ew.trigger_position === "string" ? ew.trigger_position.trim() : "";
-    if (pos === "during" || pos === "before") {
+    const typeNorm = raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "");
+    if (pos === "during") {
       result = false;
+    } else if (pos === "before") {
+      result = typeNorm === "تعقيبات";
     } else if (pos === "after") {
       result = Array.isArray(ew.prayer_triggers)
         && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
@@ -1058,7 +1063,7 @@ function isTaqibatDeed(deed) {
     ) {
       result = false;
     } else {
-      result = (raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "")).includes("تعقيب")
+      result = typeNorm.includes("تعقيب")
         || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب");
     }
   }

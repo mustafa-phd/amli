@@ -1532,7 +1532,13 @@ const IMAM_PATTERNS = [
  * Excludes `citations`, `book`, and `main`.
  */
 export function deriveImamTags(item) {
-  let working = normArSearch(`${item?.title || ""} ${item?.about || ""}`);
+  const titleNorm = normArSearch(item?.title || "");
+  const isCompositeOccasionTitle =
+    getCanonicalShelf(item) === "أعمال ومناسك" &&
+    /^اعمال\s+(?:يوم|ليله)(?:\s|$)/.test(titleNorm);
+  let working = isCompositeOccasionTitle
+    ? titleNorm
+    : normArSearch(`${item?.title || ""} ${item?.about || ""}`);
   if (!working) return [];
 
   for (const excl of IMAM_EXCLUSION_PATTERNS) {
@@ -1704,7 +1710,10 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   if (hasArWord(topicalText, "الدين|الديون") || /قضاء الدين|اداء الدين/.test(topicalText)) {
     tags.push("قضاء الدين", "الفرج");
   }
-  if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه|المال")) {
+  if (
+    hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه") ||
+    /زياده\s+(?:العلم\s+و)?المال/.test(topicalText)
+  ) {
     tags.push("الرزق");
   }
   const distressText = topicalText.replace(/ر[ؤو]يه اهل البلاء|كلمات الفرج/g, " ");
@@ -1764,7 +1773,17 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   }
 
   // Morning & Evening
-  if (/الصباح والمساء|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
+  const ewLabelNorm = normArSearch(ew?.label_ar || "");
+  const ewTriggers = Array.isArray(ew?.prayer_triggers) ? ew.prayer_triggers : [];
+  const hasFajrToSunriseSpan = ew?.start_anchor === "fajr" && ew?.end_anchor === "sunrise" && ewTriggers.length === 0;
+  const hasFajrOrFajrMaghribTriggers = ewTriggers.length > 0 && ewTriggers.includes("fajr") && ewTriggers.every(p => p === "fajr" || p === "maghrib");
+  if (
+    /الصباح والمساء|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) ||
+    hasArWord(topicalText, "الصباح|المساء") ||
+    /الصباح والمساء|بعد صلاه الصبح|بعد صلاه الفجر|بين الطلوعين/.test(ewLabelNorm) ||
+    hasFajrToSunriseSpan ||
+    hasFajrOrFajrMaghribTriggers
+  ) {
     tags.push("الصباح والمساء");
   }
 
@@ -1887,8 +1906,6 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   }
   if (hasArWord(titleAbout, "وضوء|الوضوء")) {
     tags.push("الوضوء");
-  } else if (hasArWord(titleAbout, "طهاره|الطهاره") || (hasArWord(titleNorm, "غسل|الغسل") && !isDeathTopicEntry(item))) {
-    tags.push("الطهارة");
   }
 
   // Ethics / Etiquette (exclude illness/death shelves and ritual-procedure entries)
