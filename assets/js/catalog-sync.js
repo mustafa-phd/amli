@@ -280,7 +280,7 @@ function markIdbWarm(key) {
   if (typeof safeSetStorageItem === "function") safeSetStorageItem(key, "1");
 }
 
-function runIdbReadOnlyRequest(db, storeName, createRequest, mapResult, fallbackValue = null) {
+function runIdbReadOnlyRequest(db, storeName, createRequest, mapResult, fallbackValue = null, onError = null) {
   return new Promise(resolve => {
     try {
       const tx = db.transaction(storeName, "readonly");
@@ -294,12 +294,13 @@ function runIdbReadOnlyRequest(db, storeName, createRequest, mapResult, fallback
       req.onerror = () => resolve(fallbackValue);
       tx.onabort = () => resolve(fallbackValue);
     } catch {
+      onError?.();
       resolve(fallbackValue);
     }
   });
 }
 
-function runIdbReadWriteTx(db, storeName, onStore) {
+function runIdbReadWriteTx(db, storeName, onStore, onError = null) {
   return new Promise(resolve => {
     try {
       const tx = db.transaction(storeName, "readwrite");
@@ -309,6 +310,7 @@ function runIdbReadWriteTx(db, storeName, onStore) {
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     } catch {
+      onError?.();
       resolve(false);
     }
   });
@@ -821,6 +823,8 @@ export {
   fetchCachedDetailChunk,
   runAbortablePool,
   createCachedIdbOpener,
+  runIdbReadOnlyRequest,
+  runIdbReadWriteTx,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
   resolveDeedByIdForUrl,

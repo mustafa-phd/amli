@@ -547,6 +547,11 @@ function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus
 const INITIAL_LOCATION = readSavedLocation();
 const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
 
+const TIMER_FILTER_KEYS = Object.freeze([
+  "nightPrayer", "nawafil", "taqibat", "adhkar",
+  "fastObligatory", "fastRecommended", "nightPrayerBeforeNawafil"
+]);
+
 function normalizeTimerFilters(raw) {
   const src = isPlainRecord(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
@@ -710,7 +715,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=139";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=140";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1139,6 +1144,57 @@ function getSavedReadingProgressLight(itemId) {
   return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
 }
 
+function buildLocationPayload(loc) {
+  if (!loc) return null;
+  return {
+    lat: Number(loc.lat),
+    lng: Number(loc.lng),
+    cityAr: loc.cityAr || "",
+    countryAr: loc.countryAr || "",
+    tz: typeof loc.tz === "string" ? loc.tz.trim() : "",
+    source: loc.source || "manual"
+  };
+}
+
+function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
+  const out = { version: 1 };
+  if (loc) Object.assign(out, loc);
+  if (typeof onlineGeocodingEnabled === "boolean") out.onlineGeocodingEnabled = onlineGeocodingEnabled;
+  if (calc) {
+    const { method, customAngles, highLatitudeRule, madhab, adjustments } = calc;
+    Object.assign(out, { method, customAngles, highLatitudeRule, madhab, adjustments });
+  }
+  return Object.keys(out).length > 1 ? out : null;
+}
+
+function writeUnifiedLocationSettings(partial) {
+  if (typeof localStorage === "undefined") return null;
+  const next = { version: 1, ...readLocalStorageJson(LOCATION_SETTINGS_KEY, {}, { plainObject: true }), ...partial };
+  writeLocalStorageJson(LOCATION_SETTINGS_KEY, next);
+  return next;
+}
+
+function normalizeWorshipStationProgress(rec) {
+  if (!rec) return { done: false, steps: [] };
+  if (rec === true) return { done: true, steps: [] };
+  return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
+}
+
+function computeNextStepProgress(prev, stepIndex, checked, totalSteps) {
+  const stepSet = new Set(prev.done && !prev.steps.length ? Array.from({ length: totalSteps }, (_, i) => i) : prev.steps);
+  if (checked) stepSet.add(stepIndex);
+  else stepSet.delete(stepIndex);
+  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
+  const done = totalSteps > 0 && steps.length >= totalSteps;
+  return { done, steps, justCompleted: !prev.done && done, value: (!done && !steps.length) ? null : { done, steps } };
+}
+
+function computeToggleCompleteAllProgress(prev, totalSteps) {
+  if (prev.done) return { done: false, steps: [], value: null };
+  const steps = Array.from({ length: totalSteps }, (_, i) => i);
+  return { done: true, steps, value: { done: true, steps } };
+}
+
 export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
@@ -1225,6 +1281,7 @@ export {
   hydrateSavedLocationState,
   WORSHIP_TOGGLES,
   TIMER_FILTERS_STORAGE_KEY,
+  TIMER_FILTER_KEYS,
   normalizeTimerFilters,
   loadTimerFilters,
   createDefaultTasbihState,
@@ -1262,6 +1319,12 @@ export {
   getManifestDetailBuckets,
   getKnownDetailBuckets,
   isAbortErr,
+  buildLocationPayload,
+  buildUnifiedLocationSettingsRecord,
+  writeUnifiedLocationSettings,
+  normalizeWorshipStationProgress,
+  computeNextStepProgress,
+  computeToggleCompleteAllProgress,
   normalizePositiveIntIds,
   normalizeCollectionsList,
   isItemInCollectionsLight,

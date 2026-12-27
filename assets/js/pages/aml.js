@@ -3,7 +3,7 @@ import * as TasbihStateMod from "../tasbih-state.js";
 import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../shell-dom.js";
 import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
 import { syncSavedDeedMetaCache } from "../saved-deed-meta.js";
-import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "../ui-helpers.js";
+import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers } from "../ui-helpers.js";
 import {
   bootPage,
   ensureDeedSharedCss,
@@ -298,25 +298,21 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
 const readerPrepCheckedSteps = new Set();
 
 function syncReaderGuideChecklistUI(container, totalSteps) {
-  if (!container) return;
-  const progText = $(".dlg-prog-text", container);
-  if (progText) progText.textContent = `${readerPrepCheckedSteps.size}/${totalSteps}`;
-  syncChecklistAccordionSteps(container, idx => readerPrepCheckedSteps.has(idx));
+  syncChecklistProgressUI(container, {
+    checkedCount: readerPrepCheckedSteps.size,
+    totalSteps,
+    isStepChecked: idx => readerPrepCheckedSteps.has(idx)
+  });
 }
 
 function bindReaderGuideChecklistHandlers(container, totalSteps) {
-  if (!container) return;
-  bindChecklistAccordionToggles(container);
-  $$(".acc-check", container).forEach(btn => {
-    btn.disabled = false;
-    btn.removeAttribute("aria-disabled");
-    btn.onclick = () => {
-      const stepIndex = parseInt(btn.dataset.stepIndex, 10);
-      if (Number.isNaN(stepIndex)) return;
+  bindChecklistStepHandlers(container, {
+    isPreview: false,
+    onToggleStep: stepIndex => {
       if (readerPrepCheckedSteps.has(stepIndex)) readerPrepCheckedSteps.delete(stepIndex);
       else readerPrepCheckedSteps.add(stepIndex);
       syncReaderGuideChecklistUI(container, totalSteps);
-    };
+    }
   });
 }
 
@@ -1691,8 +1687,7 @@ export {
   renderReaderArabicSegmentsHtml,
   renderReaderItemContent,
   openItemReader,
-  refreshActiveReaderOnVisible,
-  resetTransientReaderUiOnLeave
+  refreshActiveReaderOnVisible
 };
 
 // --- Page entry (aml.html) ---

@@ -353,8 +353,10 @@ function mountHeroClock(heroWrap) {
     }
   };
 
-  locPill.onclick = () => openLocationModal(locPill);
-  bindModalWarmup(locPill, "location");
+  if (locPill) {
+    locPill.onclick = () => openLocationModal(locPill);
+    bindModalWarmup(locPill, "location");
+  }
   if (timetableBtn) {
     timetableBtn.onclick = () => openMonthlyTimetableModal({ triggerEl: timetableBtn });
     bindModalWarmup(timetableBtn, "timetable");
@@ -363,10 +365,8 @@ function mountHeroClock(heroWrap) {
     qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
     bindModalWarmup(qiblaBtn, "qibla");
   }
-  bigCard.onclick = () => openHeroEntry(worshipRenderState.big, bigCard);
-  miniBtn.onclick = () => openHeroEntry(worshipRenderState.small, miniBtn);
-  if (stickyMainBtn) {
-    stickyMainBtn.onclick = () => openHeroEntry(worshipRenderState.big, stickyMainBtn);
+  for (const [btn, key] of [[bigCard, "big"], [miniBtn, "small"], [stickyMainBtn, "big"]]) {
+    if (btn) btn.onclick = () => openHeroEntry(worshipRenderState[key], btn);
   }
 
   worshipRenderState.heroRefs = {
@@ -884,11 +884,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   for (const node of [wrap, refs.card]) {
     node.classList.toggle("active-now", isActive);
     node.classList.toggle("ended-fixed", isEnded);
-    node.classList.toggle("is-done", progDone);
   }
   if (isActive) refs.card.setAttribute("aria-current", "time");
   else refs.card.removeAttribute("aria-current");
-  refs.card.dataset.totalSteps = String(totalSteps);
+  syncWorshipCardProgressState(wrap, refs.card, refs.footEl, refs, { totalSteps, progDone, footHtml });
 
   setTextIfChanged(refs.nameEl, st.name);
   setTextIfChanged(refs.kindEl, st.kind || "");
@@ -909,11 +908,6 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     refs.timeBadgeEl.remove();
     refs.timeBadgeEl = null;
     refs.timeTextNode = null;
-  }
-
-  if (refs.lastFootHtml !== footHtml) {
-    refs.footEl.innerHTML = footHtml;
-    refs.lastFootHtml = footHtml;
   }
 
   // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
@@ -958,6 +952,59 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   refs.cardSig = cardSig;
   refs.lastAttachedDeeds = attachedDeeds;
   return wrap;
+}
+
+function syncWorshipCardProgressState(wrap, card, footEl, refs, { totalSteps, progDone, footHtml }) {
+  wrap.classList.toggle("is-done", progDone);
+  if (card) {
+    card.classList.toggle("is-done", progDone);
+    card.dataset.totalSteps = String(totalSteps);
+  }
+  if (footEl && (!refs || refs.lastFootHtml !== footHtml)) {
+    footEl.innerHTML = footHtml;
+    if (refs) refs.lastFootHtml = footHtml;
+  }
+}
+
+function filterHomeDeedsWithQuery(deeds, {
+  rawQuery = "",
+  remainingOnly = false,
+  dateKey,
+  scopeLabel,
+  emptyRemainingMsg,
+  getDeedId = null,
+  queryScope = "shelf",
+  compileQuery = null,
+  matchDeed = null,
+  onUpgrade = null
+} = {}) {
+  let compiled = null;
+  if (rawQuery && typeof compileQuery === "function") {
+    compiled = compileQuery(rawQuery, () => onUpgrade?.(compiled));
+  }
+  const normQuery = compiled ? compiled.normQuery : (rawQuery ? normArSearch(rawQuery) : "");
+  const fallbackTokens = !compiled && normQuery ? normQuery.split(" ").filter(Boolean) : null;
+  const result = ShellDomMod.filterDeedsAndFormatStatus(deeds, {
+    dateKey,
+    ...(getDeedId ? { getDeedId } : {}),
+    getItemProgress,
+    remainingOnly,
+    query: normQuery,
+    scopeLabel,
+    emptyRemainingMsg,
+    matchesDeed: compiled && typeof matchDeed === "function"
+      ? (deed => matchDeed(deed, compiled, queryScope))
+      : (fallbackTokens && fallbackTokens.length
+        ? (deed => {
+          const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
+          for (let i = 0; i < fallbackTokens.length; i++) {
+            if (!hay.includes(fallbackTokens[i])) return false;
+          }
+          return true;
+        })
+        : null)
+  });
+  return { normQuery, ...result };
 }
 
 function getDrawerDeedId(deed) {
@@ -1329,38 +1376,21 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
   const rawShelfQuery = showShelfToolbar && shelfFilter.query ? shelfFilter.query : "";
   const interactionsMod = timesInteractionsLoader.get();
-  let compiledShelfQuery = null;
-  if (rawShelfQuery && interactionsMod && typeof interactionsMod.compileHomeDeedQuery === "function") {
-    compiledShelfQuery = interactionsMod.compileHomeDeedQuery(rawShelfQuery, () => {
-      if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
-      const curRaw = typeof shelfFilter.query === "string" ? shelfFilter.query.trim() : "";
-      if (!curRaw || curRaw !== compiledShelfQuery.rawQuery) return;
-      syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
-    });
-  }
-  const shelfQuery = compiledShelfQuery
-    ? compiledShelfQuery.normQuery
-    : (rawShelfQuery ? normArSearch(rawShelfQuery) : "");
-  const shelfFallbackTokens = !compiledShelfQuery && shelfQuery ? shelfQuery.split(" ").filter(Boolean) : null;
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
-  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = ShellDomMod.filterDeedsAndFormatStatus(isLoadingShell ? [] : anytimeDeeds, {
-    dateKey,
-    getItemProgress,
+  const { normQuery: shelfQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = filterHomeDeedsWithQuery(isLoadingShell ? [] : anytimeDeeds, {
+    rawQuery: rawShelfQuery,
     remainingOnly: shelfRemainingOnly,
-    query: shelfQuery,
+    dateKey,
     scopeLabel: "في أعمال اليوم",
     emptyRemainingMsg: "أتممت جميع أعمال ومناسبات اليوم.",
-    matchesDeed: deed => {
-      if (compiledShelfQuery && interactionsMod && typeof interactionsMod.matchesHomeDeedQuery === "function") {
-        return interactionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf");
-      }
-      if (shelfFallbackTokens && shelfFallbackTokens.length) {
-        const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
-        for (let i = 0; i < shelfFallbackTokens.length; i++) {
-          if (!hay.includes(shelfFallbackTokens[i])) return false;
-        }
-      }
-      return true;
+    queryScope: "shelf",
+    compileQuery: interactionsMod ? (q, onReady) => interactionsMod.compileHomeDeedQuery(q, onReady) : null,
+    matchDeed: interactionsMod ? (d, q, s) => interactionsMod.matchesHomeDeedQuery(d, q, s) : null,
+    onUpgrade: compiledShelfQuery => {
+      if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
+      const curRaw = typeof shelfFilter.query === "string" ? shelfFilter.query.trim() : "";
+      if (!compiledShelfQuery || !curRaw || curRaw !== compiledShelfQuery.rawQuery) return;
+      syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
     }
   });
   const deedSig = isLoadingShell
@@ -2512,6 +2542,8 @@ function getTimesInteractionsCtx() {
     getDrawerDeedId,
     getDrawerFilterState,
     buildCardFootHtml,
+    syncWorshipCardProgressState,
+    filterHomeDeedsWithQuery,
     syncDrawerToggleSummary,
     buildDrawerSig,
     transitionContainerSafely,

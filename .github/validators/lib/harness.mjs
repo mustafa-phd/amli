@@ -1800,7 +1800,7 @@ export function createFakeDateClass(nowOrGetter, { hasInstance = false } = {}) {
   return FakeDate;
 }
 
-export async function seedMockCache(cachesApi, cacheName, entries) {
+async function seedMockCache(cachesApi, cacheName, entries) {
   const cache = await cachesApi.open(cacheName);
   const pairs = Array.isArray(entries) ? entries : Object.entries(entries || {});
   for (const [key, res] of pairs) {

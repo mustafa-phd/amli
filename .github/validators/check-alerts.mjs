@@ -116,9 +116,7 @@ import {
   signBucketProof,
   signGoogleServiceAccountJwt,
   trimRowsToCivilDayBudget,
-  updateFcmTopicSubscriptions,
-  verifyBucketProof,
-  withD1SchemaRecovery
+  updateFcmTopicSubscriptions
 } from "../../worker/core.js";
 import {
   TIMED_DEEDS_CATALOG,
