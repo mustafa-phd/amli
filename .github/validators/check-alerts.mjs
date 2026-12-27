@@ -30,6 +30,7 @@ import {
 } from "../../assets/js/alert-rules.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
+  bootPage,
   isIosSafariBrowser,
   unlockAlertAudio,
   playAlertChime,
@@ -9627,6 +9628,57 @@ export async function validateWebPush() {
                     coreHooks.tickWorshipClock = origTick;
                     scheduleNextStationAlert(new Date(), []);
                   }
+                }
+              );
+
+              // Regression 1b: Secondary-page syncPageLiveState gates cold unactivated alert sync until first user interaction (while preserving granted-permission scheduling)
+              await withMockEnv(
+                {
+                  globals: { setTimeout: null, clearTimeout: null, requestAnimationFrame: null, cancelAnimationFrame: null, Notification: null, navigator: null, document: null, window: null },
+                  state: ["activeTab", "alertPrefs", "coords", "location", "locationStatus", "stations", "stationsDayKey", "worshipHistory", "renderedTabs", "dirtyTabs"],
+                  coreHooks: ["runForegroundAlertCycleFromState"]
+                },
+                async ({ setGlobal }) => {
+                  const runSecondaryBootCase = ({ perm, soundMode, hasBeenActive, fireInteraction = false }) => {
+                    const queuedTimers = [];
+                    let timerSeq = 0;
+                    setGlobal("setTimeout", (fn, ms) => { const id = ++timerSeq; queuedTimers.push({ id, fn, ms }); return id; });
+                    setGlobal("clearTimeout", () => {});
+                    setGlobal("requestAnimationFrame", undefined);
+                    setGlobal("cancelAnimationFrame", undefined);
+                    const { doc } = createMockDocument();
+                    doc.readyState = "complete";
+                    const win = {
+                      location: { protocol: "file:", pathname: "/settings.html", href: "file:///settings.html", search: "", hash: "" },
+                      addEventListener: () => {},
+                      removeEventListener: () => {}
+                    };
+                    setGlobal("document", doc);
+                    setGlobal("window", win);
+                    installMockNotification({ permission: perm, windowObj: win });
+                    setGlobal("navigator", { userActivation: { hasBeenActive } });
+                    state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode, stationSoundModes: {} });
+                    let cycleCalls = 0;
+                    coreHooks.runForegroundAlertCycleFromState = () => { cycleCalls++; return []; };
+                    bootPage({ pageId: "settings", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
+                    const callsOnBoot = cycleCalls;
+                    if (fireInteraction) {
+                      queuedTimers.length = 0;
+                      doc.dispatch("pointerdown");
+                      for (const next of queuedTimers.splice(0)) next.fn();
+                    }
+                    return { callsOnBoot, callsAfterInteraction: cycleCalls };
+                  };
+
+                  const coldDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, fireInteraction: true });
+                  assert(coldDefault.callsOnBoot === 0, `Cold unactivated /settings with default permission must skip runForegroundAlertCycleFromState on boot (got ${coldDefault.callsOnBoot})`);
+                  assert(coldDefault.callsAfterInteraction === 1, `Cold /settings must trigger runForegroundAlertCycleFromState once after first user interaction (got ${coldDefault.callsAfterInteraction})`);
+
+                  const activeDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: true });
+                  assert(activeDefault.callsOnBoot === 1, `Activated /settings with active audio must run runForegroundAlertCycleFromState on boot (got ${activeDefault.callsOnBoot})`);
+
+                  const coldGranted = runSecondaryBootCase({ perm: "granted", soundMode: "off", hasBeenActive: false });
+                  assert(coldGranted.callsOnBoot === 1, `Cold unactivated /settings with granted permission must still run runForegroundAlertCycleFromState on boot (got ${coldGranted.callsOnBoot})`);
                 }
               );
 
