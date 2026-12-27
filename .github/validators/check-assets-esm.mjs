@@ -1195,8 +1195,10 @@ const VERSIONED_HTML_PAGES = [
   { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: [] }
 ];
 const NO_CACHE = "public, max-age=0, must-revalidate";
+const NO_STORE = "no-cache, no-store, must-revalidate";
 const REQUIRED_CACHE_CONTROL_RULES = [
-  ...["/", "/index.html", "/calendar.html", "/library.html", "/tracker.html", "/settings.html", "/aml.html", "/calendar", "/library", "/tracker", "/settings", "/aml", "/sw.js", "/manifest.json", "/assets/css/*", "/assets/js/*", "/data/*"].map(p => [p, NO_CACHE]),
+  ...["/", "/index.html", "/calendar.html", "/library.html", "/tracker.html", "/settings.html", "/aml.html", "/calendar", "/library", "/tracker", "/settings", "/aml", "/manifest.json", "/assets/css/*", "/assets/js/*", "/data/*"].map(p => [p, NO_CACHE]),
+  ["/sw.js", NO_STORE],
   ["/assets/fonts/*", "public, max-age=31536000, immutable"],
   ["/assets/audio/*", "public, max-age=2592000"],
   ["/assets/icons/*", "public, max-age=2592000"]
@@ -2242,26 +2244,45 @@ export async function validateSwCacheSafety() {
       message: "sw.js must fall back to cached unversioned JS when offline"
     });
 
-    // 2d. Online: HTML navigation (tracker.html) is cache-first: the cached copy is served instantly with 0 network fetches and 0 cache rewrites
+    // 2d. Online: HTML navigation (tracker.html) is network-first with { cache: 'no-cache' } so deploys take effect immediately,
+    //     updating cache on same-version HTML and falling back cleanly to cached HTML when offline.
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
     await activeCache.put("./tracker.html", htmlRes("<html>cached-tracker</html>"));
     await assertSwFetch(navHtmlUrl, {
-      expectedDelta: 0,
-      expectedBody: "<html>cached-tracker</html>",
-      message: "sw.js must serve cached HTML cache-first without network refetch"
+      options: { mode: "navigate" },
+      expectedDelta: 1,
+      expectedCacheInit: "no-cache",
+      expectedBody: `fresh:${navHtmlUrl}`,
+      message: "sw.js must fetch HTML navigation network-first with { cache: 'no-cache' } when online"
     });
-    const stillCachedNav = await activeCache.match("./tracker.html");
-    const stillCachedNavBody = stillCachedNav ? await stillCachedNav.clone().text() : "";
-    assert(stillCachedNavBody === "<html>cached-tracker</html>", `sw.js must keep cached HTML intact without background overwrite (cache has ${stillCachedNavBody})`);
+    const updatedNav = await activeCache.match("./tracker.html");
+    const updatedNavBody = updatedNav ? await updatedNav.clone().text() : "";
+    assert(updatedNavBody === `fresh:${navHtmlUrl}`, `sw.js must update cached HTML after same-version network-first navigation (cache has ${updatedNavBody})`);
     await assertSwFetch(navHtmlUrl, {
       offline: true,
-      expectedBody: "<html>cached-tracker</html>",
+      options: { mode: "navigate" },
+      expectedBody: `fresh:${navHtmlUrl}`,
       message: "sw.js must serve cached HTML on navigation when offline"
     });
 
-    // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS switches to network-first (bypassing stale vN cache) while still falling back offline
+    // 2d-ii. Activate broadcasts SW_ACTIVATED with CACHE_VERSION and SKIP_WAITING message calls self.skipWaiting()
+    {
+      const postedMsgs = [];
+      let skipWaitingCalls = 0;
+      const lifecycleSw = createSw();
+      lifecycleSw.context.self.clients.matchAll = async () => [{ url: `${ORIGIN}/`, postMessage(m) { postedMsgs.push(m); } }];
+      lifecycleSw.context.self.skipWaiting = () => { skipWaitingCalls++; return Promise.resolve(); };
+      await lifecycleSw.dispatchEvent("activate");
+      assert(postedMsgs.some(m => m?.type === "SW_ACTIVATED" && String(m.version) === String(cacheVer)), `sw.js activate must broadcast SW_ACTIVATED with version ${cacheVer} (got ${JSON.stringify(postedMsgs)})`);
+      await lifecycleSw.dispatchMessage({ type: "SKIP_WAITING" });
+      assert(skipWaitingCalls === 1, `sw.js SKIP_WAITING message must call self.skipWaiting() (got ${skipWaitingCalls})`);
+    }
+
+    // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS and non-detail JSON data switch to network-first (bypassing stale vN cache) while still falling back offline
     const staleStateUrl = `${ORIGIN}/assets/js/state.js`;
+    const staleHomeDataUrl = `${ORIGIN}/data/mafatih_home_index.json`;
     await activeCache.put(staleStateUrl, mkRes(`stale:state:v${cacheVer}`, JS_CT));
+    await activeCache.put(staleHomeDataUrl, mkRes(`stale:home:v${cacheVer}`, "application/json"));
     const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
     await assertSwFetch(nextVerAssetUrl, {
       expectedBody: `fresh:${nextVerAssetUrl}`,
@@ -2271,10 +2292,20 @@ export async function validateSwCacheSafety() {
       expectedBody: `fresh:${staleStateUrl}`,
       message: `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online`
     });
+    await assertSwFetch(staleHomeDataUrl, {
+      expectedCacheInit: "no-cache",
+      expectedBody: `fresh:${staleHomeDataUrl}`,
+      message: `sw.js must serve fresh network JSON data after observing newer ?v=${cacheVer + 1} asset online`
+    });
     await assertSwFetch(staleStateUrl, {
       offline: true,
       expectedBody: `stale:state:v${cacheVer}`,
       message: "sw.js must still fall back to cached state.js when offline during upgrade"
+    });
+    await assertSwFetch(staleHomeDataUrl, {
+      offline: true,
+      expectedBody: `stale:home:v${cacheVer}`,
+      message: "sw.js must still fall back to cached JSON data when offline during upgrade"
     });
 
     // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
@@ -3000,9 +3031,6 @@ export async function validateSwCacheSafety() {
       ["./calendar.html", htmlRes("<html>cached-calendar</html>")],
       ["./aml.html", htmlRes("<html>cached-aml</html>")]
     ]);
-    let nav404CachePutCalls = 0;
-    const origNav404Put = nav404Cache.put.bind(nav404Cache);
-    nav404Cache.put = async (...args) => { nav404CachePutCalls++; return origNav404Put(...args); };
     const dispatchNavigate = async url => {
       const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = nav404Sandbox.dispatchFetch(url, { mode: "navigate", preloadResponse: Promise.resolve(undefined) });
       const res = responsePromise ? await responsePromise : null;
@@ -3017,21 +3045,23 @@ export async function validateSwCacheSafety() {
     const indexAfterUnknown = await nav404Cache.match("./index.html");
     assert((indexAfterUnknown ? await indexAfterUnknown.clone().text() : "") === "<html>cached-index</html>", "Unknown navigations must not overwrite cached ./index.html");
 
-    for (const [knownPath, expectedCached] of [["/", "<html>cached-index</html>"], ["/calendar", "<html>cached-calendar</html>"], ["/aml?id=10", "<html>cached-aml</html>"]]) {
-      nav404Offline = false; nav404NetworkCalls = 0; nav404CachePutCalls = 0;
+    for (const knownPath of ["/", "/calendar", "/aml?id=10"]) {
+      const expectedFresh = `<html>net:${ORIGIN}${knownPath}</html>`;
+      nav404Offline = false; nav404NetworkCalls = 0;
+      const putsBefore = nav404Sandbox.store.stats.put;
       const onlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
       const onlineBody = onlineKnown.res ? await onlineKnown.res.clone().text() : "";
-      assert(onlineKnown.respondWithCalled && onlineKnown.res?.status === 200 && onlineBody === expectedCached && nav404NetworkCalls === 0 && nav404CachePutCalls === 0, `Known cached navigation ${knownPath} must serve cache-first with 0 network fetches and 0 cache.put rewrites`);
+      assert(onlineKnown.respondWithCalled && onlineKnown.res?.status === 200 && onlineBody === expectedFresh && nav404NetworkCalls === 1 && (nav404Sandbox.store.stats.put - putsBefore) === 1, `Known navigation ${knownPath} must fetch fresh HTML network-first and refresh cache`);
       nav404Offline = true;
       const offlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
       const offlineBody = offlineKnown.res ? await offlineKnown.res.clone().text() : "";
-      assert(offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody === expectedCached, `Known cached navigation ${knownPath} must serve cached page offline`);
+      assert(offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody === expectedFresh, `Known cached navigation ${knownPath} must serve cached page offline`);
     }
 
     nav404Offline = true;
     const offlineMiss = await dispatchNavigate(`${ORIGIN}/tracker`);
     const offlineMissBody = offlineMiss.res ? await offlineMiss.res.clone().text() : "";
-    assert(offlineMiss.respondWithCalled && offlineMiss.res?.status === 200 && offlineMissBody === "<html>cached-index</html>", "Offline cache miss on known route /tracker must fall back to ./index.html");
+    assert(offlineMiss.respondWithCalled && offlineMiss.res?.status === 200 && offlineMissBody === `<html>net:${ORIGIN}/</html>`, "Offline cache miss on known route /tracker must fall back to ./index.html");
   }
 
   // 7. Behavioral verification: clearOfflineLibraryPack() deletes DETAIL_CACHE_NAME cleanly without posting CLEAR_DETAIL_MEMO.
@@ -4918,7 +4948,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
-  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/, [/"adhan-audio":\s*\{[^}]*overlay:\s*1/, 'LAZY_REGISTRY["adhan-audio"] must not set overlay: 1 so /settings cold boot avoids overlays.min.css'], [/_bindLazy\("adhan-audio",\s*"[^"]*\bisAdhanClipCached\b/, "core-app.js must export isAdhanClipCached directly from state.js instead of _bindLazy"], [/_bindLazy\("catalog-sync",\s*"[^"]*\binspectCachedBuckets\b/, "core-app.js must implement inspectCachedBuckets directly instead of _bindLazy"]], mustMatch: [[/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/, "core-app.js must gate navigator.serviceWorker.register('sw.js') on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup"], /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
+  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/, [/"adhan-audio":\s*\{[^}]*overlay:\s*1/, 'LAZY_REGISTRY["adhan-audio"] must not set overlay: 1 so /settings cold boot avoids overlays.min.css'], [/_bindLazy\("adhan-audio",\s*"[^"]*\bisAdhanClipCached\b/, "core-app.js must export isAdhanClipCached directly from state.js instead of _bindLazy"], [/_bindLazy\("catalog-sync",\s*"[^"]*\binspectCachedBuckets\b/, "core-app.js must implement inspectCachedBuckets directly instead of _bindLazy"]], mustMatch: [[/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("\.\/sw\.js",\s*\{\s*updateViaCache:\s*"none"\s*\}\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/, "core-app.js must gate navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }) on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup"], [/function reloadForSwVersion\([\s\S]*?amli_sw_rv[\s\S]*?window\.location\.reload\(\)/, "core-app.js must guard SW_ACTIVATED reload with version check and sessionStorage loop prevention"], [/function bindSwUpdateLifecycle\(reg\)[\s\S]*?SKIP_WAITING[\s\S]*?visibilitychange[\s\S]*?reg\.update\(\)/, "core-app.js must nudge waiting workers with SKIP_WAITING and trigger throttled reg.update() on visibilitychange"], /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
   { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
   { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
