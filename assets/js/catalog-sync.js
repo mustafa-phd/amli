@@ -1,6 +1,6 @@
 // Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
 import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets, isAbortErr } from "./state.js";
-import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getHijriDateKey } from "./core-app.js";
+import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
   MAFATIH_IDB_HOME_CATALOG_KEY,
@@ -1070,7 +1070,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
   const rv = $("#readerView");
   if (!rv || rv.hidden) return;
   const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
-  const dateKey = state.activeReader.dateKey || getHijriDateKey(state.hijri);
+  const dateKey = state.activeReader.dateKey || getCivilWorshipDayKey();
   if (typeof lazyHooks.renderReaderItemContent === "function") {
     lazyHooks.renderReaderItemContent(baseItem, detail, dateKey);
   } else if (typeof coreHooks.loadReaderModule === "function") {

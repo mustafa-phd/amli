@@ -40,6 +40,8 @@ import {
   escapeHtml,
   getHijriDateKey,
   getIslamicDayKey,
+  getCivilWorshipDayKey,
+  resolveCivilHijriDate,
   syncHijriRollover,
   renderProgressBadgeHtml,
   buildAccessibleButtonLabel,
@@ -69,11 +71,16 @@ import WorshipSchedule, {
   getStationTotalSteps
 } from "../worship-engine.js";
 
-function openTimesDeed(rawItem, { triggerEl = null } = {}) {
+function getTimesStationsDayKey(now = new Date()) {
+  return `${getCivilWorshipDayKey(now)}|${getIslamicDayKey(now)}`;
+}
+
+function openTimesDeed(rawItem, { triggerEl = null, dateObj = null } = {}) {
   if (!rawItem) return;
+  const effDateObj = dateObj || resolveCivilHijriDate();
   const tasbihPresetId = StateMod.getDedicatedTasbihPresetId(rawItem);
   if (tasbihPresetId) {
-    const dateKey = getHijriDateKey(state.hijri);
+    const dateKey = getHijriDateKey(effDateObj) || getCivilWorshipDayKey();
     const itemId = "m-" + rawItem.id;
     const rawSteps = Array.isArray(rawItem.steps) ? rawItem.steps : [];
     const totalSteps = getAccordionItems(rawSteps, { includeWudu: true, wuduFirst: true }).length;
@@ -90,7 +97,7 @@ function openTimesDeed(rawItem, { triggerEl = null } = {}) {
     });
     return;
   }
-  openItemReader(rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
+  openItemReader(rawItem, { dateObj: effDateObj, triggerEl, from: "times" });
 }
 
 const timesInteractionsLoader = createLazyModuleLoader(() => import("./times-interactions.js"));
@@ -308,7 +315,7 @@ function scheduleDeferredLocationReflow() {
   worshipBootState.pendingDeferredLocationReflow = true;
   if (hasResolvedLocation() && !worshipBootState.barrierActive) {
     const now = new Date();
-    state.stationsDayKey = getIslamicDayKey(now);
+    state.stationsDayKey = getTimesStationsDayKey(now);
     state.stations = buildWorshipStations(now);
     const coreStations = getCoreStations();
     updateHeroClock(now, coreStations);
@@ -682,7 +689,7 @@ function getRawAnytimeDeeds(stations = state.stations) {
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
-  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
+  const dateKey = getCivilWorshipDayKey(now);
   const list = Array.isArray(stations) ? stations : [];
   const total = list.length;
   let completed = 0;
@@ -1345,7 +1352,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     return shelf;
   }
 
-  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
+  const dateKey = getCivilWorshipDayKey();
   const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
   const rawShelfQuery = showShelfToolbar && shelfFilter.query ? shelfFilter.query : "";
@@ -1684,7 +1691,7 @@ function renderWorshipSections(now, stations) {
   const {
     filters, filterSig, rawCoreStations, rawStandaloneTimed, rawGroupedMafatih, rawAnytimeDeeds, filtered
   } = getMemoizedFilteredSchedule(stations, state.timerFilters);
-  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
+  const dateKey = getCivilWorshipDayKey(now);
 
   if (
     isSectionsFastGuardValid(fastGuard, nowMs, dataLoadedFlag) &&
@@ -2202,7 +2209,7 @@ function renderWorshipTimes() {
   cancelDeferredSecondaryPass();
   clearDeferredLocationReflowState();
   const now = new Date();
-  state.stationsDayKey = getIslamicDayKey(now);
+  state.stationsDayKey = getTimesStationsDayKey(now);
   state.stations = buildWorshipStations(now);
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
@@ -2237,7 +2244,7 @@ function tickWorshipClock() {
   const nowMs = now.getTime();
   if (worshipBootState.pendingDeferredLocationReflow) {
     const hijriRolled = syncHijriRollover(now);
-    const dayKey = getIslamicDayKey(now);
+    const dayKey = getTimesStationsDayKey(now);
     if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
       state.stationsDayKey = dayKey;
       state.stations = buildWorshipStations(now);
@@ -2262,7 +2269,7 @@ function tickWorshipClock() {
     return;
   }
   const hijriRolled = syncHijriRollover(now);
-  const dayKey = getIslamicDayKey(now);
+  const dayKey = getTimesStationsDayKey(now);
   if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
     renderWorshipTimes();
     return;

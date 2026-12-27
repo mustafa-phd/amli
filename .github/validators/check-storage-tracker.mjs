@@ -41,6 +41,7 @@ import {
   addHijriDays,
   addHijriDateKeyDays,
   computeAutoHijriDate,
+  resolveCivilHijriDate,
   computeWorshipStreaks,
   dismissToast,
   fmtTime,
@@ -214,7 +215,7 @@ export async function validateTracker() {
     state.hijriOffset = 0;
 
     const fixedNow = new Date();
-    const todayHijri = computeAutoHijriDate(fixedNow);
+    const todayHijri = resolveCivilHijriDate(fixedNow);
     const todayKey = getHijriDateKey(todayHijri);
     const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
     const minDateKey = getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)));
@@ -519,8 +520,8 @@ export async function validateTracker() {
 
       renderTrackerChecklist(preFajrNow);
       const getPrayerBtnHtml = id => byId.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === id)?.innerHTML || "";
-      assert(getPrayerBtnHtml("maghrib").includes(prevMaghribFmt), `Pre-Fajr #trackerObligatoryGrid must show previous evening Maghrib (${prevMaghribFmt})`);
-      assert(getPrayerBtnHtml("isha").includes(prevIshaFmt), `Pre-Fajr #trackerObligatoryGrid must show previous evening Isha (${prevIshaFmt})`);
+      assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Pre-Fajr #trackerObligatoryGrid must show current civil day Maghrib (${currMaghribFmt})`);
+      assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Pre-Fajr #trackerObligatoryGrid must show current civil day Isha (${currIshaFmt})`);
       assert(isWorshipCacheValid(postFajrNow) === false, "isWorshipCacheValid must return false after crossing Fajr");
 
       renderTrackerChecklist(postFajrNow);
@@ -564,8 +565,8 @@ export async function validateTracker() {
         assert(laPrevMag !== laCurrMag, `LA DST spring-forward requires prev (${laPrevMag}) and curr (${laCurrMag}) Maghrib to differ`);
 
         renderTrackerChecklist(laPreFajr);
-        assert(getPrayerBtnHtml("maghrib").includes(laPrevMag), `Standalone LA DST pre-Fajr must show previous PST Maghrib (${laPrevMag})`);
-        assert(getPrayerBtnHtml("isha").includes(laPrevIsha), `Standalone LA DST pre-Fajr must show previous PST Isha (${laPrevIsha})`);
+        assert(getPrayerBtnHtml("maghrib").includes(laCurrMag), `Standalone LA DST pre-Fajr must show current civil day PDT Maghrib (${laCurrMag})`);
+        assert(getPrayerBtnHtml("isha").includes(laCurrIsha), `Standalone LA DST pre-Fajr must show current civil day PDT Isha (${laCurrIsha})`);
         assert(isTrackerPrayerTimesFresh(laPreFajr) === true, "Standalone isTrackerPrayerTimesFresh must return true before Fajr");
         assert(isTrackerPrayerTimesFresh(laPostFajr) === false, "Standalone isTrackerPrayerTimesFresh must return false after crossing Fajr on DST morning");
 
@@ -579,8 +580,8 @@ export async function validateTracker() {
         state.cityTimeZone = "Europe/London";
 
         renderTrackerChecklist(preFajrNow);
-        assert(getPrayerBtnHtml("maghrib").includes(prevMaghribFmt), `Standalone London pre-Fajr must show previous evening Maghrib (${prevMaghribFmt})`);
-        assert(getPrayerBtnHtml("isha").includes(prevIshaFmt), `Standalone London pre-Fajr must show previous evening Isha (${prevIshaFmt})`);
+        assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Standalone London pre-Fajr must show current civil day Maghrib (${currMaghribFmt})`);
+        assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Standalone London pre-Fajr must show current civil day Isha (${currIshaFmt})`);
         assert(isTrackerPrayerTimesFresh(postFajrNow) === false, "Standalone London isTrackerPrayerTimesFresh must return false after crossing Fajr");
 
         renderTrackerChecklist(postFajrNow);

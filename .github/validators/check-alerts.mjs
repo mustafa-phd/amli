@@ -675,7 +675,7 @@ async function validateAlertsAudio() {
                 futureMaghrib(),
                 ...builtStations.filter(s => s && s.id !== "dhuhr" && s.id !== "maghrib")
               ];
-              state.stationsDayKey = getIslamicDayKey(nowRef);
+              state.stationsDayKey = `${coreHooks.getCivilWorshipDayKey(nowRef)}|${getIslamicDayKey(nowRef)}`;
               Object.assign(worshipCache, { validFromMs: Date.now() - 60 * 1000, nextTransitionMs: Date.now() + 60 * 60 * 1000, coreStations: null, alertSpecials: null, nextBaseTimes: null });
 
               scheduleDeferredAlertSync();
@@ -1692,7 +1692,7 @@ async function validateAlertsSchedule() {
     const { payload: eveningPayload } = buildAndSync(baghdadEvening);
     assert(eveningPayload && eveningPayload.dayKey === "2026-06-21", `Expected Baghdad evening dayKey=2026-06-21, got ${eveningPayload?.dayKey}`);
     for (const id of ["imsak", "subh", "dhuhr", "asr"]) {
-      const item = eveningPayload?.stations.find(s => s.id === id && !s.isPreAlert);
+      const item = eveningPayload?.stations.find(s => s.id === id && !s.isPreAlert && s.timeMs > baghdadEvening.getTime());
       assert(Boolean(item), `Post-sunset SW payload missing station '${id}'`);
       if (item) {
         const expectedDay = TzDate.getCivilDateKey(new Date(item.timeMs), "Asia/Baghdad");
@@ -2462,11 +2462,10 @@ async function validateAlertsSchedule() {
         const dayCore = buildCoreSlice(daytimeNow);
         const dayAlerts = buildAlertStations(daytimeNow, dayCore);
         const dayAlertIds = dayAlerts.map(s => s.id);
-        assert(!dayAlertIds.includes("subh") && !dayAlertIds.includes("dhuhr") && !dayAlertIds.includes("asr") && !dayAlertIds.includes("imsak"), `Daytime excused mode must mute daytime obligatory stations & imsak (got ${JSON.stringify(dayAlertIds)})`);
-        assert(dayAlertIds.includes("maghrib") && dayAlertIds.includes("maghrib-pre-10") && dayAlertIds.includes("isha") && dayAlertIds.includes("isha-pre-10"), "Daytime single-day excused mode must retain tonight's Maghrib/Isha and pre-alerts");
+        assert(!dayAlertIds.includes("subh") && !dayAlertIds.includes("dhuhr") && !dayAlertIds.includes("asr") && !dayAlertIds.includes("maghrib") && !dayAlertIds.includes("isha") && !dayAlertIds.includes("imsak"), `Daytime excused mode must mute all civil-day obligatory stations & imsak (got ${JSON.stringify(dayAlertIds)})`);
 
         const dayPayload = buildSwSchedulePayload(daytimeNow, dayCore, dayAlerts);
-        assert(Array.isArray(dayPayload.excusedWindows) && dayPayload.excusedWindows.length === 1 && dayPayload.excusedWindows[0][0] < dayPayload.excusedWindows[0][1], `Daytime excused SW payload must include sunset-anchored excusedWindows (got ${JSON.stringify(dayPayload.excusedWindows)})`);
+        assert(Array.isArray(dayPayload.excusedWindows) && dayPayload.excusedWindows.length === 1 && dayPayload.excusedWindows[0][0] < dayPayload.excusedWindows[0][1] && daytimeNow.getTime() >= dayPayload.excusedWindows[0][0] && daytimeNow.getTime() < dayPayload.excusedWindows[0][1], `Daytime excused SW payload must include civil-day excusedWindows covering daytimeNow (got ${JSON.stringify(dayPayload.excusedWindows)})`);
         const tomorrowOblig = dayPayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id));
         assert(dayPayload.excusedPauseActive === false && tomorrowOblig.length === 5, `SW payload must expose excusedPauseActive=false and 5 tomorrow obligatory alerts (got ${tomorrowOblig.length})`);
         for (const st of tomorrowOblig) {
@@ -2478,14 +2477,13 @@ async function validateAlertsSchedule() {
         assert((await runSwCheck(legacyPayload, tomorrowOblig[0].timeMs + 1000)).firedCount === 0, "SW must mute legacy payload with excusedMuted:true and no excusedPauseActive");
 
         const postSunsetNow = new Date("2026-12-17T16:00:00Z");
-        const eveningIslamicKey = coreHooks.getIslamicDayKey(postSunsetNow);
-        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        const eveningCivilKey = coreHooks.getCivilWorshipDayKey(postSunsetNow);
+        state.worshipHistory = { [eveningCivilKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         setExcusedPauseActive(false, { now: postSunsetNow });
         const eveCore = buildCoreSlice(postSunsetNow);
         const evePayload = buildSwSchedulePayload(postSunsetNow, eveCore);
-        assert(Array.isArray(evePayload.excusedWindows) && evePayload.excusedWindows.length === 1 && postSunsetNow.getTime() >= evePayload.excusedWindows[0][0] && postSunsetNow.getTime() < evePayload.excusedWindows[0][1], `Post-sunset excused SW payload must include active sunset-anchored window covering postSunsetNow (got ${JSON.stringify(evePayload.excusedWindows)})`);
-        assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["imsak", "subh", "dhuhr", "asr"].includes(s.id)).length === 0, "Post-sunset excused day must omit tomorrow pre-sunset obligatory alerts");
-        assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["maghrib", "isha"].includes(s.id)).length === 2, "Post-sunset excused day must keep tomorrow evening maghrib & isha");
+        assert(Array.isArray(evePayload.excusedWindows) && evePayload.excusedWindows.length === 1 && postSunsetNow.getTime() >= evePayload.excusedWindows[0][0] && postSunsetNow.getTime() < evePayload.excusedWindows[0][1], `Post-sunset excused SW payload must include active civil-day window covering postSunsetNow (got ${JSON.stringify(evePayload.excusedWindows)})`);
+        assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id)).length === 5, "Post-sunset excused civil day must retain all 5 tomorrow obligatory alerts");
 
         // J3 & J3b: preSig invalidation on excusedPauseActive, alertPrefs, calcSettings, coords, showAsrFadila
         const postedMsgs = [];
@@ -2496,14 +2494,14 @@ async function validateAlertsSchedule() {
         setExcusedPauseActive(false, daytimeNow);
         worshipCache.key = "";
         const p1 = syncScheduleToServiceWorker(daytimeNow, dayCore, true);
-        assert(p1 && p1.excusedPauseActive === false && p1.stations.some(s => s.id === "maghrib"), "Initial non-pause sync must include Maghrib");
+        assert(p1 && p1.excusedPauseActive === false && p1.stations.some(s => s.id === "subh" && s.tag.startsWith("2026-12-18-")), "Initial non-pause sync must include tomorrow's Subh");
         setExcusedPauseActive(true, daytimeNow);
         const p2 = syncScheduleToServiceWorker(daytimeNow, dayCore, false);
         await Promise.resolve();
         assert(p2.excusedPauseActive === true && p2.stations.filter(s => ["imsak", "subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id)).length === 0 && postedMsgs.length >= 2 && postedMsgs[postedMsgs.length - 1].schedule.excusedPauseActive === true, "Non-forced sync after toggling excusedPauseActive must invalidate preSig and post updated schedule");
 
         for (const [label, refNow] of [["daytime", daytimeNow], ["pre-Fajr", new Date("2026-12-17T01:00:00Z")]]) {
-          const winKey = coreHooks.getIslamicDayKey(refNow);
+          const winKey = coreHooks.getCivilWorshipDayKey(refNow);
           state.coords = baghdadCoords;
           state.location = { ...BAGHDAD_LOCATION };
           state.cityTimeZone = BAGHDAD_TZ;
@@ -2559,12 +2557,12 @@ async function validateAlertsSchedule() {
           assert(nextScheduled && nextScheduled.id === "hijri_occ_1_10", "scheduleNextStationAlert must schedule next-day Ashura under excused pause");
         }
         setExcusedPauseActive(false, postSunsetNow);
-        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        state.worshipHistory = { [eveningCivilKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         state.alertPrefs.hijriOccasions = false;
         state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: false, fastRecommended: false, nightPrayerBeforeNawafil: false };
         worshipCache.key = "";
         const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
-        assert(nextPostExcuse && (nextPostExcuse.id === "maghrib" || nextPostExcuse.id === "iftar"), "scheduleNextStationAlert must fall back to next-day post-excuse Maghrib/Iftar");
+        assert(nextPostExcuse && (nextPostExcuse.id === "subh" || nextPostExcuse.id === "imsak"), "scheduleNextStationAlert must fall back to next-day post-excuse Subh/Imsak");
 
         // J4b: Pre-Fajr excused day with shuruq enabled must evaluate pre-Fajr same-day alerts so foreground matches SW
         const tehranCoords = { lat: 35.6892, lng: 51.389 };
@@ -2578,7 +2576,7 @@ async function validateAlertsSchedule() {
         state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, nawafil: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
         setExcusedPauseActive(false, preFajrTehran);
         worshipCache.key = "";
-        const preFajrExcusedKey = coreHooks.getIslamicDayKey(preFajrTehran);
+        const preFajrExcusedKey = coreHooks.getCivilWorshipDayKey(preFajrTehran);
         state.worshipHistory = { [preFajrExcusedKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         worshipCache.key = "";
         const preFajrCore = buildWorshipStations(preFajrTehran).filter(s => s?.isCore);
@@ -2606,7 +2604,7 @@ async function validateAlertsSchedule() {
         state.coords = baghdadCoords;
         state.location = { ...BAGHDAD_LOCATION };
         state.cityTimeZone = BAGHDAD_TZ;
-        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        state.worshipHistory = { [eveningCivilKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         state.alertPrefs.shuruq = false;
         worshipCache.key = "";
 
@@ -2636,7 +2634,7 @@ async function validateAlertsSchedule() {
           assert(storageGetCount === 0 && civilDayBuildCount === 0, `Normal 1 Hz ticks must perform 0 storage reads & 0 civil-day builds (reads=${storageGetCount}, builds=${civilDayBuildCount})`);
 
           setExcusedPauseActive(false, postSunsetNow);
-          state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+          state.worshipHistory = { [eveningCivilKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
           const excCore = buildCoreSlice(postSunsetNow);
           civilDayBuildCount = 0; lastScheduledCb = null;
           runForegroundAlertCycle(postSunsetNow, excCore, { syncSw: false });

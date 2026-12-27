@@ -696,7 +696,18 @@ function isGenericFullNightWindow(startAnchor, endAnchor) {
   return startAnchor === "sunset" && endAnchor === "next_fajr";
 }
 
-function derivePeriodicScheduleMeta(ew) {
+function isDailyNocturnalEveWindow(ew, item = null) {
+  if (!ew || typeof ew !== "object") return false;
+  if (ew.start_anchor === "isha" && ew.end_anchor === "next_fajr") return true;
+  if (ew.start_anchor === "midnight" && ew.end_anchor === "next_fajr") {
+    const title = normArSearch(item?.title || "");
+    const isSalatAlLayl = /صلاه\s+(?:الليل|الوتر|وتر|الشفع|التهجد)|نافله\s+الليل|(?:في|بعد)\s+(?:سجده|قنوت|ركوع)\s+صلاه\s+(?:الليل|الوتر|وتر)/.test(title);
+    return !isSalatAlLayl;
+  }
+  return false;
+}
+
+function derivePeriodicScheduleMeta(ew, item = null) {
   if (!ew || typeof ew !== "object") return null;
   if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
     const anchor = EW_ANCHOR_TO_SCHEDULE_ANCHOR[ew.prayer_triggers[0]] || "dhuhr";
@@ -707,6 +718,9 @@ function derivePeriodicScheduleMeta(ew) {
   }
   if (hasMaghribToIshaNightWindow(ew)) {
     return { mode: "timed", anchor: "maghrib" };
+  }
+  if (isDailyNocturnalEveWindow(ew, item)) {
+    return { mode: "timed", anchor: "eve_deeds" };
   }
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
     for (const w of ew.windows) {
@@ -780,11 +794,20 @@ function buildDerivedArtifacts(fullItems) {
       item.schedule_mode !== "excluded" &&
       (ew.recurrence === "annual" || ew.recurrence === "monthly")
     ) {
-      const derivedSchedule = derivePeriodicScheduleMeta(ew);
+      const derivedSchedule = derivePeriodicScheduleMeta(ew, item);
       if (derivedSchedule) {
         item.schedule_mode = derivedSchedule.mode;
         item.schedule_anchor = derivedSchedule.anchor;
       }
+    } else if (
+      !isNonPracticeNote &&
+      item.schedule_mode !== "excluded" &&
+      item.home_section !== "purpose_specific" &&
+      (ew.recurrence === "daily" || ew.recurrence === "weekly") &&
+      isDailyNocturnalEveWindow(ew, item)
+    ) {
+      item.schedule_mode = "timed";
+      item.schedule_anchor = "eve_deeds";
     }
 
     if (!isNonPracticeNote && Array.isArray(item.calendar_rules)) {

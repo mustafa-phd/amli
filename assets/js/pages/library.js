@@ -10,6 +10,8 @@ import {
   toast,
   escapeHtml,
   getHijriDateKey,
+  getCivilWorshipDayKey,
+  resolveCivilHijriDate,
   getItemProgress,
   renderProgressBadgeHtml,
   isStructuralNote,
@@ -44,8 +46,8 @@ import * as CollectionsPrefs from "../collections-prefs.js";
 
 function createLibCard(it, showShelf = false, dateObj = null, options = null) {
   const itemId = "m-" + it.id;
-  const resolveDateObj = () => dateObj || state.hijri;
-  const dateKey = getHijriDateKey(resolveDateObj());
+  const resolveDateObj = () => dateObj || resolveCivilHijriDate();
+  const dateKey = dateObj ? getHijriDateKey(dateObj) : getCivilWorshipDayKey();
   const nonActionable = isStructuralNote(it) || isReferenceNote(it);
   const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
   const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
@@ -1267,7 +1269,7 @@ function renderLibraryTab(options = {}) {
     }
 
     const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
-    const cacheScopeKey = `${colScopeKey}|${getHijriDateKey(state.hijri) || ""}`;
+    const cacheScopeKey = `${colScopeKey}|${getCivilWorshipDayKey() || ""}`;
     if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
       invalidateLibraryCardCache();
       libraryCardCacheScope = cacheScopeKey;

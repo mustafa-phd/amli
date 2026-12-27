@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=133";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=133";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=134";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=134";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -530,6 +530,19 @@ function resolveHijriDate(now) {
   if (isValidDateObj(now)) return addHijriDays(computeAutoHijriDate(now), offset);
   return state.hijri && state.hijri.year ? state.hijri : addHijriDays(computeAutoHijriDate(new Date()), offset);
 }
+function resolveCivilHijriDate(now) {
+  const ref = isValidDateObj(now) ? now : new Date();
+  const base = computeAutoHijriDate(ref, 0);
+  if (base) return addHijriDays(base, getHijriOffset());
+  return resolveHijriDate(ref);
+}
+function getCivilWorshipDayKey(now) {
+  const ref = isValidDateObj(now) ? now : new Date();
+  const h = resolveCivilHijriDate(ref);
+  const hk = h ? getHijriDateKey(h) : "";
+  if (hk) return hk;
+  return TzDate.getCivilDateKey(ref, getActiveTimeZone());
+}
 
 function _fallbackReadWorshipHistory() {
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") {
@@ -538,7 +551,7 @@ function _fallbackReadWorshipHistory() {
   return state.worshipHistory;
 }
 function _fallbackGetItemProgress(dateKey, itemId) {
-  const key = (typeof dateKey === "string" && dateKey) || getIslamicDayKey();
+  const key = (typeof dateKey === "string" && dateKey) || getCivilWorshipDayKey();
   const canonId = resolveCanonicalItemId(itemId);
   if (!key || !canonId) return { done: false, steps: [] };
   const st = _fallbackReadWorshipHistory()[key]?.stations;
@@ -552,7 +565,7 @@ function _fallbackWriteStation(key, canonId, val, now) {
   _loadLazy("worship-history").then(m => m.syncStationToWorshipHistory(key, canonId, val, now)).catch(() => {});
 }
 function _fallbackSetStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
-  const key = (typeof dateKey === "string" && dateKey) || getIslamicDayKey(now), canonId = resolveCanonicalItemId(itemId);
+  const key = (typeof dateKey === "string" && dateKey) || getCivilWorshipDayKey(now), canonId = resolveCanonicalItemId(itemId);
   if (!key || !canonId) return { done: false, steps: [], justCompleted: false };
   const prev = _fallbackGetItemProgress(key, canonId);
   const s = new Set(prev.done && !prev.steps.length ? Array.from({ length: totalSteps }, (_, i) => i) : prev.steps);
@@ -563,7 +576,7 @@ function _fallbackSetStepChecked(dateKey, itemId, stepIndex, checked, totalSteps
   return { done, steps, justCompleted: !prev.done && done };
 }
 function _fallbackToggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
-  const key = (typeof dateKey === "string" && dateKey) || getIslamicDayKey(now), canonId = resolveCanonicalItemId(itemId);
+  const key = (typeof dateKey === "string" && dateKey) || getCivilWorshipDayKey(now), canonId = resolveCanonicalItemId(itemId);
   if (!key || !canonId) return { done: false, steps: [] };
   if (_fallbackGetItemProgress(key, canonId).done) { _fallbackWriteStation(key, canonId, null, now); return { done: false, steps: [] }; }
   const steps = Array.from({ length: totalSteps }, (_, i) => i);
@@ -1134,7 +1147,7 @@ function resetSharedModalState(flag = null) {
   if (typeof prevOnClose === "function") { try { prevOnClose(); } catch {} }
 }
 function syncProgressViews(dateKey) {
-  if (dateKey === getHijriDateKey(state.hijri)) {
+  if (dateKey === getCivilWorshipDayKey() || dateKey === getHijriDateKey(state.hijri)) {
     refreshWorshipProgressUI();
     state.renderedTabs.library ? renderLibraryTab() : (state.dirtyTabs.library = true);
   }
@@ -1798,7 +1811,7 @@ Object.assign(coreHooks, {
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, fetchItemDetailFromNetwork,
   isAnyOverlayOpen, cancelModalRequest, fetchItemDetail,
   openLocationModal, addHijriDateKeyDays, parseHijriDateKey, isLegacyGregorianDateKey,
-  isValidHijriDateKey, resolveHijriDate, getIslamicDayKey,
+  isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule
 });
@@ -1818,7 +1831,7 @@ export {
   bootPage, dayMatchCache, itemDetailCache, toast, dismissToast, applyTheme, applyContrast,
   closeHeaderPopovers, syncNotifBtnVisibility, syncNotifBtn, handleNotifBtnClick, formatApproxCoords, syncAlertPrefsUI, monthLen,
   addHijriDays, addHijriDateKeyDays, formatHijriDateAr, hijriToGregorian, getHijriDateKey, normalizeHijriOffset,
-  openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
+  openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey, resolveCivilHijriDate, getCivilWorshipDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
   buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
   getItemTemporalLabel, getItemSearchFields, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache,

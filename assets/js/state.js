@@ -914,7 +914,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=133";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=134";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1596,15 +1596,15 @@ function civilDateToUtcNoon(civilOrYear, month, day) {
   return new Date(Date.UTC(Number(civilOrYear), Number(month) - 1, Number(day), 12, 0, 0));
 }
 
-function civilDateToZonedNoon(civilOrDate, timeZone = "") {
+function civilDateToZonedHour(civilOrDate, hour, timeZone = "") {
   const civil = isCivilDateTuple(civilOrDate)
     ? civilOrDate
     : getCivilDate(civilOrDate, timeZone);
   const tz = normalizeTimeZone(timeZone);
   if (!tz) {
-    return new Date(civil.year, civil.month - 1, civil.day, 12, 0, 0);
+    return new Date(civil.year, civil.month - 1, civil.day, hour, 0, 0);
   }
-  const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
+  const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, hour, 0, 0);
   const offMin = getTzOffsetMinutes(guessMs, tz);
   if (offMin !== null) {
     const candMs = guessMs - offMin * 60000;
@@ -1628,6 +1628,14 @@ function civilDateToZonedNoon(civilOrDate, timeZone = "") {
     }
   } catch {}
   return new Date(guessMs);
+}
+
+function civilDateToZonedNoon(civilOrDate, timeZone = "") {
+  return civilDateToZonedHour(civilOrDate, 12, timeZone);
+}
+
+function civilDateToZonedMidnight(civilOrDate, timeZone = "") {
+  return civilDateToZonedHour(civilOrDate, 0, timeZone);
 }
 
 function shiftCalendarDate(date = new Date(), deltaDays = 0, timeZone = "") {
@@ -1695,6 +1703,7 @@ const TzDate = {
   shiftCivilDate,
   civilDateToUtcNoon,
   civilDateToZonedNoon,
+  civilDateToZonedMidnight,
   shiftCalendarDate,
   getZonedClockParts,
   formatArabicClockTime

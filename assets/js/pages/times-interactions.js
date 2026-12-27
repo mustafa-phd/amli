@@ -8,7 +8,7 @@ import {
   fmtTime,
   fmtTimeWithSeconds,
   getHijriDateKey,
-  getIslamicDayKey,
+  getCivilWorshipDayKey,
   showModal,
   resetSharedModalState,
   closeDlgSourcePopover,
@@ -420,7 +420,7 @@ const DRAWER_CHUNK_SIZE = 6;
 const DRAWER_FRAME_BUDGET_MS = 6;
 
 export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
-  dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
+  dateKey = getCivilWorshipDayKey(),
   stationId = "",
   announce = false
 } = {}, ctx = {}) {
@@ -1137,14 +1137,14 @@ export function getStationGuide(station) {
   };
 }
 
-export async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+export async function openStationModal(st, { dateObj = null, triggerEl = null } = {}) {
   const [dm] = await Promise.all([
     loadDeedModalModule(),
     ensureOverlaysCss(),
     ensureDeedSharedCss()
   ]);
   resetSharedModalState();
-  const dateKey = getHijriDateKey(dateObj || state.hijri);
+  const dateKey = dateObj ? getHijriDateKey(dateObj) : (st?.id === "eve_deeds" ? (getHijriDateKey(state.hijri) || getCivilWorshipDayKey()) : getCivilWorshipDayKey());
   const includeWudu = shouldIncludeWuduForStation(st);
   const guide = getStationGuide(st);
   const steps = Array.isArray(guide?.steps) && guide.steps.length
@@ -1245,7 +1245,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
     getDrawerFilterState,
     buildDrawerSig
   } = ctx;
-  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
+  const dateKey = getCivilWorshipDayKey();
   let activeCoreStations;
   if (typeof getMemoizedFilteredSchedule === "function") {
     activeCoreStations = getMemoizedFilteredSchedule().filtered.coreStations;
