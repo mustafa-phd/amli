@@ -914,7 +914,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=135";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=136";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3602,6 +3602,86 @@ function getStoredWebPushState() {
   };
 }
 
+function buildWebPushStateRecord({
+  fcmToken = "",
+  bucketId = "",
+  bucketProof = "",
+  topics = [],
+  sig = "",
+  endpoint = "",
+  vapidPublicKey = "",
+  updatedAt = 0
+} = {}) {
+  return {
+    fcmToken: typeof fcmToken === "string" ? fcmToken : "",
+    bucketId: typeof bucketId === "string" ? bucketId : "",
+    ...(typeof bucketProof === "string" && bucketProof ? { bucketProof } : {}),
+    topics: Array.isArray(topics) ? topics.filter(t => typeof t === "string" && t) : [],
+    sig: typeof sig === "string" ? sig : "",
+    ...(typeof endpoint === "string" && endpoint ? { endpoint } : {}),
+    ...(typeof vapidPublicKey === "string" && vapidPublicKey ? { vapidPublicKey } : {}),
+    updatedAt: Number(updatedAt) || 0
+  };
+}
+
+function reconcileRotatedWebPushState(msg, { onAccepted = null, resolveSig = null } = {}) {
+  if (!msg || typeof msg !== "object" || typeof msg.fcmToken !== "string" || !msg.fcmToken) return false;
+  const stored = getStoredWebPushState();
+  const isIncomplete = msg.syncComplete === false;
+  const rawUpdatedAt = Number(msg.updatedAt) || 0;
+  const msgUpdatedAt = isIncomplete ? 0 : (rawUpdatedAt || Date.now());
+  if (!isIncomplete && stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return false;
+  if (isIncomplete && rawUpdatedAt > 0 && stored?.updatedAt && stored.updatedAt > rawUpdatedAt) return false;
+  if (typeof onAccepted === "function") onAccepted();
+  const rawTopics = isIncomplete
+    ? (Array.isArray(msg.appliedTopics) ? msg.appliedTopics : (Array.isArray(msg.topics) ? msg.topics : []))
+    : (Array.isArray(msg.topics) ? msg.topics : []);
+  const nextState = buildWebPushStateRecord({
+    fcmToken: msg.fcmToken,
+    bucketId: typeof msg.bucketId === "string" && (msg.bucketId || !isIncomplete) ? msg.bucketId : (stored?.bucketId || ""),
+    bucketProof: (typeof msg.bucketProof === "string" && msg.bucketProof) ? msg.bucketProof : (stored?.bucketProof || ""),
+    topics: rawTopics,
+    sig: isIncomplete ? "" : (typeof resolveSig === "function" ? (resolveSig(msg) || "") : ""),
+    endpoint: (typeof msg.endpoint === "string" && msg.endpoint) ? msg.endpoint : (stored?.endpoint || ""),
+    vapidPublicKey: (typeof msg.vapidPublicKey === "string" && msg.vapidPublicKey) ? msg.vapidPublicKey : (stored?.vapidPublicKey || ""),
+    updatedAt: msgUpdatedAt
+  });
+  writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, nextState);
+  return true;
+}
+
+const ADHAN_LEASE_KEY = "amli_adhan_lease_v1";
+const ADHAN_LEASE_TTL_MS = 300000;
+function readAdhanLease() {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(ADHAN_LEASE_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object" || !(Number(d.expiresAt) > Date.now())) {
+      try { localStorage.removeItem(ADHAN_LEASE_KEY); } catch {}
+      return null;
+    }
+    return d;
+  } catch { return null; }
+}
+function writeAdhanLease(lease) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (!lease) { localStorage.removeItem(ADHAN_LEASE_KEY); return; }
+    const now = Number(lease.startedAt) || Date.now();
+    localStorage.setItem(ADHAN_LEASE_KEY, JSON.stringify({
+      tabId: lease.tabId || "",
+      playbackId: lease.playbackId || "",
+      label: lease.label || "",
+      clipId: lease.clipId || "",
+      stationName: lease.stationName || "",
+      startedAt: now,
+      expiresAt: now + ADHAN_LEASE_TTL_MS
+    }));
+  } catch {}
+}
+
 // --- Detail Bucket Helper (kept in state.js so catalog-sync.js stays lazy) ---
 function getRequiredDetailBuckets(items = state.data) {
   if (!Array.isArray(items) || !items.length) return [];
@@ -3749,6 +3829,22 @@ function getSavedReadingProgressLight(itemId) {
   return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
 }
 
+function mergeSwFiredAlertTagsFallback(tags) {
+  if (!Array.isArray(tags) || !tags.length) return;
+  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+  const existing = readLocalStorageJson(FIRED_ALERTS_KEY, {});
+  const next = (existing && typeof existing === "object" && !Array.isArray(existing)) ? { ...existing } : {};
+  if (!state.firedToday || typeof state.firedToday !== "object") state.firedToday = {};
+  let changed = false;
+  for (let i = 0; i < tags.length; i++) {
+    const tag = typeof tags[i] === "string" ? tags[i].trim() : "";
+    if (!tag) continue;
+    if (!state.firedToday[tag]) { state.firedToday[tag] = true; changed = true; }
+    if (!next[tag]) { next[tag] = true; changed = true; }
+  }
+  if (changed) writeLocalStorageJson(FIRED_ALERTS_KEY, next);
+}
+
 export {
   DETAIL_CACHE_NAME,
   MAFATIH_DETAIL_IDB_WARM_KEY,
@@ -3779,6 +3875,12 @@ export {
   resolvePrayerTriggerStartOffset,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
+  buildWebPushStateRecord,
+  reconcileRotatedWebPushState,
+  mergeSwFiredAlertTagsFallback,
+  ADHAN_LEASE_KEY,
+  readAdhanLease,
+  writeAdhanLease,
   getRequiredDetailBuckets,
   getManifestDetailBuckets,
   getKnownDetailBuckets,

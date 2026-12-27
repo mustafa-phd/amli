@@ -61,6 +61,7 @@ import {
   getAlertToneNotes,
   isAdhanPlaying,
   handlePlayAdhanTrigger,
+  handleRemoteAdhanPlaying,
   playAdhanClip as playAdhanClipDirect,
   cacheAdhanClip,
   isAdhanClipCached,
@@ -125,7 +126,10 @@ import {
 import * as workerEntryModule from "../../worker/index.js";
 import {
   PUSH_STATE_STORAGE_KEY,
-  getStoredWebPushState
+  getStoredWebPushState,
+  ADHAN_LEASE_KEY,
+  readAdhanLease,
+  writeAdhanLease
 } from "../../assets/js/state.js";
 import {
   PUSH_SYNC_SCHEMA_VERSION,
@@ -141,6 +145,8 @@ import {
   resetForegroundHydrationState,
   resetPushClientSessionCache,
   runForegroundAlertCycle,
+  runForegroundAlertCycleFromState,
+  scheduleNextStationAlert,
   saveFiredAlerts,
   syncWebPushSubscription,
   unsubscribeWebPush,
@@ -9612,6 +9618,262 @@ export async function validateWebPush() {
                   }
                 );
               }
+
+              // Regression 1: Secondary-page foreground alert scheduling & timer firing without coreHooks.tickWorshipClock
+              await withMockEnv(
+                {
+                  preset: "alerts",
+                  storage: true,
+                  dom: createNotificationMockDocument({ page: "library" }),
+                  globalKeys: ["window", "Notification", "navigator", "setTimeout", "clearTimeout"],
+                  state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "stations", "stationsDayKey", "firedToday", "worshipHistory"]
+                },
+                async ({ setGlobal }) => {
+                  const scheduledTimers = [];
+                  let seq = 0;
+                  setGlobal("setTimeout", (fn, ms) => { const id = ++seq; scheduledTimers.push({ id, fn, ms }); return id; });
+                  setGlobal("clearTimeout", () => {});
+                  const shownNotifs = [];
+                  installMockNotification({ permission: "granted", onConstruct: (title, opts) => shownNotifs.push({ title, ...opts }) });
+                  setGlobal("navigator", { serviceWorker: createMockServiceWorker({ controller: null }) });
+                  state.coords = { ...BAGHDAD_COORDS };
+                  state.location = { ...BAGHDAD_LOCATION };
+                  state.cityTimeZone = BAGHDAD_TZ;
+                  state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+                  state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "off", fajr: true, dhuhr: true, maghrib: true });
+                  state.stations = [];
+                  state.stationsDayKey = null;
+                  state.firedToday = {};
+                  state.worshipHistory = {};
+
+                  const origTick = coreHooks.tickWorshipClock;
+                  coreHooks.tickWorshipClock = undefined;
+                  try {
+                    const baseNow = new Date("2026-12-17T08:00:00Z");
+                    const dueList = await runForegroundAlertCycleFromState({ now: baseNow, syncSw: false });
+                    assert(Array.isArray(dueList), "runForegroundAlertCycleFromState must return an array on secondary pages");
+                    assert(scheduledTimers.length >= 1, `Secondary-page runForegroundAlertCycleFromState must arm nextStationAlertTimer when state.stations is empty (got ${scheduledTimers.length})`);
+
+                    // Simulate timer firing for an upcoming station without coreHooks.tickWorshipClock
+                    const nextDhuhr = new Date(Date.now() + 2000);
+                    const fakeStations = [{ id: "dhuhr", name: "صلاة الظهر", time: nextDhuhr }];
+                    scheduledTimers.length = 0;
+                    scheduleNextStationAlert(new Date(), fakeStations);
+                    assert(scheduledTimers.length === 1, `scheduleNextStationAlert must arm timer on secondary page (got ${scheduledTimers.length})`);
+                    await scheduledTimers[0].fn();
+                    await flushMicrotasks();
+                    assert(scheduledTimers.length >= 2, `Secondary-page timer expiration without tickWorshipClock must re-run runForegroundAlertCycleFromState and re-arm timer (got ${scheduledTimers.length})`);
+                  } finally {
+                    coreHooks.tickWorshipClock = origTick;
+                    scheduleNextStationAlert(new Date(), []);
+                  }
+                }
+              );
+
+              // Regression 2: SW background push rotation continuation loop + partial state persistence & client reconciliation
+              {
+                const rotatedBroadcasts = [];
+                const swClients = [{ id: "c1", url: "https://amli.example/", postMessage(m) { rotatedBroadcasts.push(m); } }];
+                let subscribeCalls = 0;
+                const swPartial = loadSwSandbox(SW_SOURCE, {
+                  origin: "https://amli.example",
+                  clients: swClients,
+                  evalSuffix: ";handlePushSubscriptionChange;",
+                  fetchImpl: async (url, init) => {
+                    const u = String(url);
+                    if (u.endsWith("/api/push/subscribe")) {
+                      subscribeCalls++;
+                      const body = JSON.parse(init.body);
+                      return jsonResponse({
+                        ok: true,
+                        fcmToken: "tok-rot-new",
+                        bucketId: "b-rot",
+                        bucketProof: "proof-rot",
+                        appliedTopics: body.previousTopics ? [...body.previousTopics, `t-${subscribeCalls}`] : [`t-${subscribeCalls}`],
+                        pendingAddTopics: ["t-remaining"],
+                        pendingRemoveTopics: [],
+                        syncComplete: false
+                      });
+                    }
+                    return jsonResponse({ ok: false }, 404);
+                  }
+                });
+                const pushCache = await swPartial.store.caches.open("amli-alerts-v2");
+                await pushCache.put("https://amli.example/__push_context__.json", new Response(JSON.stringify({
+                  fcmToken: "tok-rot-old",
+                  bucketId: "b-rot",
+                  bucketProof: "proof-old",
+                  topics: ["t-old"],
+                  coords: BAGHDAD_COORDS,
+                  tz: BAGHDAD_TZ,
+                  calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                  alertPrefs: normalizeAlertPrefs({ enabled: true })
+                }), { headers: { "Content-Type": "application/json" } }));
+                await swPartial.result({
+                  newSubscription: {
+                    endpoint: "https://fcm.googleapis.com/fcm/send/new-sub",
+                    toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/new-sub", keys: { p256dh: "p", auth: "a" } })
+                  },
+                  oldSubscription: null
+                });
+                assert(subscribeCalls === 3, `SW rotation continuation must cap at MAX_SW_ROTATION_SYNC_PASSES=3 (got ${subscribeCalls})`);
+                const savedCtxResp = await pushCache.match("https://amli.example/__push_context__.json");
+                const savedCtx = savedCtxResp ? await savedCtxResp.json() : null;
+                assert(
+                  savedCtx && savedCtx.syncComplete === false && savedCtx.sig === "" && savedCtx.updatedAt === 0 && Array.isArray(savedCtx.topics) && savedCtx.topics.length === 3,
+                  `Incomplete SW rotation must persist appliedTopics, sig="", updatedAt=0, syncComplete=false (got ${JSON.stringify(savedCtx)})`
+                );
+                const rotMsg = rotatedBroadcasts.find(m => m.type === "PUSH_SUBSCRIPTION_ROTATED");
+                assert(rotMsg && rotMsg.syncComplete === false && rotMsg.fcmToken === "tok-rot-new", `Incomplete SW rotation must broadcast PUSH_SUBSCRIPTION_ROTATED with syncComplete:false (got ${JSON.stringify(rotMsg)})`);
+
+                // Client reconcileRotatedPushSubscription with syncComplete:false must clear sig/updatedAt and trigger continuation
+                await withMockEnv(
+                  { preset: "alerts", storage: true, globalKeys: ["window", "Notification", "navigator", "fetch"], state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs"] },
+                  async ({ setGlobal }) => {
+                    resetPushClientSessionCache();
+                    const mockWin = { PushManager: class {}, location: { href: "https://amli.local/" } };
+                    setGlobal("window", mockWin);
+                    installMockNotification({ permission: "granted", windowObj: mockWin });
+                    let syncTriggered = false;
+                    const fakeSub = { endpoint: "https://fcm.googleapis.com/fcm/send/new-sub", toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/new-sub", keys: { p256dh: "p", auth: "a" } }) };
+                    setGlobal("navigator", {
+                      onLine: true,
+                      serviceWorker: createMockServiceWorker({
+                        reg: { pushManager: { getSubscription: async () => fakeSub, subscribe: async () => fakeSub } }
+                      })
+                    });
+                    setGlobal("fetch", async url => {
+                      if (String(url).includes("/api/push/subscribe")) { syncTriggered = true; return jsonResponse({ ok: true, fcmToken: "tok-rot-new", bucketId: "b-rot", bucketProof: "proof-rot", appliedTopics: ["t-1"], syncComplete: true }); }
+                      return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
+                    });
+                    state.coords = { ...BAGHDAD_COORDS };
+                    state.location = { ...BAGHDAD_LOCATION };
+                    state.cityTimeZone = BAGHDAD_TZ;
+                    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+                    state.alertPrefs = normalizeAlertPrefs({ enabled: true });
+                    reconcileRotatedPushSubscription({ fcmToken: "tok-rot-new", bucketId: "b-rot", bucketProof: "proof-rot", topics: ["t-1"], syncComplete: false });
+                    const stBefore = getStoredWebPushState();
+                    assert(stBefore && stBefore.sig === "" && stBefore.updatedAt === 0 && stBefore.fcmToken === "tok-rot-new", `reconcileRotatedPushSubscription(syncComplete:false) must clear sig/updatedAt (got ${JSON.stringify(stBefore)})`);
+                    await flushMicrotasks();
+                    await new Promise(r => realSetTimeout(r, 30));
+                    assert(syncTriggered === true, "reconcileRotatedPushSubscription(syncComplete:false) must trigger continuation syncWebPushSubscription");
+                  }
+                );
+              }
+
+              // Regression 3: Weekly active-topic refresh split (sweepStaleTopics:false vs true) + Pass-2 bestEffortRemoveTopics isolation
+              {
+                const splitDb = createMockD1();
+                await ensureD1Schema(splitDb);
+                resetFcmTokenCache();
+                const iidCalls = [];
+                let bestEffortFails = false;
+                const splitEnv = { ...migEnv, DB: splitDb };
+                const baseBody = {
+                  subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/split-sub", keys: { p256dh: "p", auth: "a" } },
+                  fcmToken: "tok-split-1",
+                  coords: BAGHDAD_COORDS,
+                  tz: BAGHDAD_TZ,
+                  calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                  alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, asr: false, isha: false, shuruq: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false })
+                };
+                await withMockEnv({ globalKeys: ["fetch"] }, async ({ setGlobal }) => {
+                  setGlobal("fetch", async (url, init) => {
+                    const u = String(url);
+                    if (u.includes("oauth2.googleapis.com")) return jsonResponse({ access_token: "ya29.split", expires_in: 3600 });
+                    if (u.includes("iid.googleapis.com/iid/v1:batchRemove") && bestEffortFails) return new Response("err", { status: 500 });
+                    if (u.includes("iid.googleapis.com")) {
+                      iidCalls.push({ url: u, body: init?.body ? JSON.parse(init.body) : null });
+                      return jsonResponse({ results: [{}] });
+                    }
+                    return jsonResponse({ ok: true });
+                  });
+                  // Weekly active-topic refresh (sweepStaleTopics: false) must NOT remove stale disabled topics
+                  iidCalls.length = 0;
+                  const resWeekly = await workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...baseBody, forceTopicSync: true, sweepStaleTopics: false })
+                  }), splitEnv);
+                  const weeklyJson = await resWeekly.json();
+                  const weeklyRemoves = iidCalls.filter(c => c.url.includes("batchRemove"));
+                  assert(resWeekly.status === 200 && weeklyJson.syncComplete === true && weeklyRemoves.length === 0, `sweepStaleTopics:false must only refresh active topics with 0 batchRemove calls (status=${resWeekly.status}, removes=${weeklyRemoves.length})`);
+
+                  // Explicit Pass 2 with bestEffortRemoveTopics failing must still return 200 OK (not 502)
+                  bestEffortFails = true;
+                  iidCalls.length = 0;
+                  const resPass2 = await workerHandler.fetch(new Request("https://amli.app/api/push/subscribe", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...baseBody, forceTopicSync: false, previousTopics: weeklyJson.topics, bestEffortRemoveTopics: ["amli_stale_best_effort_1"] })
+                  }), splitEnv);
+                  const pass2Json = await resPass2.json();
+                  assert(resPass2.status === 200 && pass2Json.ok === true, `Best-effort remove failure on Pass 2 must remain non-fatal 200 OK (status=${resPass2.status}, body=${JSON.stringify(pass2Json)})`);
+                });
+              }
+
+              // Regression 4: Multi-tab Adhan playback bus (BroadcastChannel + localStorage lease), decode-error handling & alertKind propagation
+              await withMockEnv(
+                {
+                  preset: "alerts",
+                  storage: true,
+                  dom: createNotificationMockDocument({ page: "library" }),
+                  globalKeys: ["window", "navigator", "Audio", "AudioContext", "caches", "URL"],
+                  state: ["alertPrefs"]
+                },
+                async ({ setGlobal }) => {
+                  setGlobal("navigator", { serviceWorker: createMockServiceWorker({ controller: null }) });
+                  setGlobal("window", { location: { href: "https://amli.local/library" } });
+                  state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+
+                  // Remote ADHAN_PLAYING shows banner on secondary tab without echoing STOP_ADHAN
+                  handleRemoteAdhanPlaying({ label: "صلاة الظهر", stationName: "صلاة الظهر", playbackId: "remote-1" });
+                  const banner = globalThis.document.getElementById("adhanBanner");
+                  const stopBtn = globalThis.document.getElementById("adhanStopBtn");
+                  assert(banner && !banner.hidden && stopBtn && !stopBtn.hidden, "handleRemoteAdhanPlaying must display #adhanBanner with stop button");
+
+                  // Storage event clearing ADHAN_LEASE_KEY hides banner even when SW controller is null
+                  writeAdhanLease({ label: "صلاة الظهر", stationName: "صلاة الظهر", tabId: "other-tab", playbackId: "remote-1" });
+                  assert(readAdhanLease()?.stationName === "صلاة الظهر", "writeAdhanLease/readAdhanLease must persist active lease");
+                  handleCrossTabStorageEvent({ key: ADHAN_LEASE_KEY, newValue: null });
+                  assert(banner.hidden === true, "Clearing ADHAN_LEASE_KEY via storage event must stop local/remote Adhan banner");
+
+                  // Cached-audio NotSupportedError (decode error) must delete corrupt cache entry and return reason:'decode-error' without showing autoplay retry banner
+                  let deletedCacheKey = null;
+                  setGlobal("URL", { createObjectURL: () => "blob:corrupt-adhan", revokeObjectURL: () => {} });
+                  setGlobal("caches", {
+                    open: async () => ({
+                      match: async () => ({ ok: true, blob: async () => new Blob(["corrupt"]) }),
+                      delete: async k => { deletedCacheKey = k; return true; }
+                    })
+                  });
+                  const DecodeErrAudio = createMockAudioClass({
+                    onPlay() { const e = new Error("Unable to decode audio data"); e.name = "NotSupportedError"; return Promise.reject(e); }
+                  });
+                  setGlobal("Audio", DecodeErrAudio);
+                  globalThis.window.Audio = DecodeErrAudio;
+                  const decodeRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: false, allowNetwork: false, stationName: "صلاة الفجر" });
+                  assert(
+                    decodeRes?.played === false && decodeRes?.reason === "decode-error" && deletedCacheKey !== null && banner.hidden === true,
+                    `Cached NotSupportedError must delete corrupt cache entry, hide banner, and return reason:'decode-error' (res=${JSON.stringify(decodeRes)}, deleted=${deletedCacheKey}, hidden=${banner.hidden})`
+                  );
+
+                  // Suspended playAlertChime("soft", { alertKind: "dua" }) must propagate dataset.alertKind="dua" onto #adhanBannerPlayBtn
+                  class SuspendedAudioContext {
+                    constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
+                    resume() { return Promise.resolve(); }
+                    createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+                    createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+                  }
+                  setGlobal("AudioContext", SuspendedAudioContext);
+                  globalThis.window.AudioContext = SuspendedAudioContext;
+                  lazyHooks._sharedAudioCtx = null;
+                  playAlertChime("soft", { alertKind: "dua", stationName: "دعاء الصباح" });
+                  await flushMicrotasks();
+                  const playBtn = globalThis.document.getElementById("adhanBannerPlayBtn");
+                  assert(playBtn && playBtn.dataset.alertKind === "dua", `Suspended dua chime fallback must store dataset.alertKind='dua' on #adhanBannerPlayBtn (got ${playBtn?.dataset?.alertKind})`);
+                }
+              );
             }
           });
         }

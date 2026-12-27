@@ -19,6 +19,7 @@ import {
   PRECOMPUTE_HORIZON_DAYS,
   DAILY_PUSH_STATION_COUNT,
   D1_REPLENISH_BATCH_STMTS,
+  MAX_SUBREQUESTS_PER_INVOCATION,
   buildBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -162,6 +163,7 @@ function buildTopicSyncResult({
   appliedTopics = [],
   pendingAddTopics = [],
   pendingRemoveTopics = [],
+  pendingBestEffortRemoveTopics = [],
   failedAdds = [],
   failedRemoves = []
 }) {
@@ -173,6 +175,7 @@ function buildTopicSyncResult({
     appliedTopics,
     pendingAddTopics,
     pendingRemoveTopics,
+    pendingBestEffortRemoveTopics,
     failedAdds,
     failedRemoves
   };
@@ -254,13 +257,25 @@ async function syncTopicsOrError({
       const batchCap = available === Infinity ? Infinity : Math.max(0, available - refreshReserve);
       const { addsToRun, pendingAdds, removesToRun, pendingRemoves } = sliceTopicBatch(batchAdd, batchRemove, batchCap);
 
+      const partitionPendingRemoves = list => {
+        const required = [];
+        const bestEffort = [];
+        for (const t of list) {
+          if (bestEffortSet.has(t)) bestEffort.push(t);
+          else required.push(t);
+        }
+        return { required, bestEffort };
+      };
+
       if (addsToRun.length === 0 && removesToRun.length === 0) {
+        const { required, bestEffort } = partitionPendingRemoves(pendingRemoves);
         return buildTopicSyncResult({
           ok: true,
-          syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
+          syncComplete: pendingAdds.length === 0 && required.length === 0 && bestEffort.length === 0,
           appliedTopics: [...baseTopics],
           pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: pendingRemoves
+          pendingRemoveTopics: required,
+          pendingBestEffortRemoveTopics: bestEffort
         });
       }
 
@@ -306,15 +321,17 @@ async function syncTopicsOrError({
       }
 
       const appliedTopics = Array.from(appliedSet);
+      const { required: pendingRequiredRemoves, bestEffort: pendingBestEffortRemoves } = partitionPendingRemoves(pendingRemoves);
       const hardFailedRemoves = failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
       const firstFailure = failedAdds[0] || hardFailedRemoves[0];
       if (!firstFailure) {
         return buildTopicSyncResult({
           ok: true,
-          syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
+          syncComplete: pendingAdds.length === 0 && pendingRequiredRemoves.length === 0 && pendingBestEffortRemoves.length === 0,
           appliedTopics,
           pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: pendingRemoves
+          pendingRemoveTopics: pendingRequiredRemoves,
+          pendingBestEffortRemoveTopics: pendingBestEffortRemoves
         });
       }
       return buildTopicSyncResult({
@@ -324,7 +341,8 @@ async function syncTopicsOrError({
         syncComplete: false,
         appliedTopics,
         pendingAddTopics: pendingAdds,
-        pendingRemoveTopics: pendingRemoves,
+        pendingRemoveTopics: pendingRequiredRemoves,
+        pendingBestEffortRemoveTopics: pendingBestEffortRemoves,
         failedAdds,
         failedRemoves: hardFailedRemoves
       });
@@ -350,15 +368,20 @@ async function syncTopicsOrError({
         const failedRemoves = [...probeSync.failedRemoves, ...restSync.failedRemoves];
         const pendingAddTopics = [...probeSync.pendingAddTopics, ...restSync.pendingAddTopics];
         const pendingRemoveTopics = [...probeSync.pendingRemoveTopics, ...restSync.pendingRemoveTopics];
+        const pendingBestEffortRemoveTopics = [
+          ...(probeSync.pendingBestEffortRemoveTopics || []),
+          ...(restSync.pendingBestEffortRemoveTopics || [])
+        ];
         const ok = failedAdds.length === 0 && failedRemoves.length === 0;
         topicSync = buildTopicSyncResult({
           ok,
           error: ok ? null : (probeSync.error || restSync.error),
           tokenInvalid: Boolean(probeSync.tokenInvalid || restSync.tokenInvalid),
-          syncComplete: ok && pendingAddTopics.length === 0 && pendingRemoveTopics.length === 0,
+          syncComplete: ok && pendingAddTopics.length === 0 && pendingRemoveTopics.length === 0 && pendingBestEffortRemoveTopics.length === 0,
           appliedTopics: restSync.appliedTopics,
           pendingAddTopics,
           pendingRemoveTopics,
+          pendingBestEffortRemoveTopics,
           failedAdds,
           failedRemoves
         });
@@ -461,6 +484,7 @@ async function handlePushSubscribe(request, env, {
   const prevTopicSet = new Set(prevTopics);
   const isFreshToken = !fcmToken;
   const forceTopicSync = body?.forceTopicSync === true;
+  const sweepStaleTopics = body?.sweepStaleTopics !== false;
   const addTopics = (isFreshToken || forceTopicSync)
     ? [...topics]
     : topics.filter(t => !prevTopicSet.has(t));
@@ -468,10 +492,18 @@ async function handlePushSubscribe(request, env, {
     ? []
     : Array.from(new Set(prevTopics.filter(t => !nextTopicSet.has(t))));
   const requiredRemoveSet = new Set(removeTopics);
-  const bestEffortRemoveTopics = (!isFreshToken && forceTopicSync)
-    ? resolveStaleDisabledTopics(bucketId, nextTopicSet).filter(t => !requiredRemoveSet.has(t))
+  const incomingBestEffortRemoves = Array.isArray(body?.bestEffortRemoveTopics)
+    ? body.bestEffortRemoveTopics.filter(isValidFcmTopic)
     : [];
-  const needsTopicSync = addTopics.length > 0 || removeTopics.length > 0 || bestEffortRemoveTopics.length > 0;
+  const bestEffortRemoveTopics = isFreshToken
+    ? []
+    : Array.from(new Set([
+        ...((forceTopicSync && sweepStaleTopics) ? resolveStaleDisabledTopics(bucketId, nextTopicSet) : []),
+        ...incomingBestEffortRemoves
+      ])).filter(t => !requiredRemoveSet.has(t) && !nextTopicSet.has(t));
+  const plannedTopicOps = addTopics.length + removeTopics.length + bestEffortRemoveTopics.length;
+  const needsTopicSync = plannedTopicOps > 0;
+  const skipInitialD1Read = plannedTopicOps > (MAX_SUBREQUESTS_PER_INVOCATION - 1);
 
   const budget = createSubrequestBudget();
   const budgetedFetch = budget.wrapFetch(fetchImpl);
@@ -480,7 +512,7 @@ async function handlePushSubscribe(request, env, {
   const db = cfg.db;
   const nowSec = Math.floor(now.getTime() / 1000);
   const dailyWindowEndSec = nowSec + SUBSCRIBE_DAILY_WINDOW_SEC;
-  const existingBucketPromise = settleAsync(() =>
+  const readExistingBucket = () => settleAsync(() =>
     withD1SchemaRecovery(db, () => {
       d1Budget.record(1);
       return db.prepare(
@@ -488,6 +520,7 @@ async function handlePushSubscribe(request, env, {
       ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, nowSec, bucketId).first();
     }, { d1Budget })
   );
+  const existingBucketPromise = skipInitialD1Read ? Promise.resolve(null) : readExistingBucket();
 
   const registerSubscription = () =>
     settleAsync(() =>
@@ -534,6 +567,7 @@ async function handlePushSubscribe(request, env, {
         addTopics,
         removeTopics,
         previousTopics: [],
+        useProbe: true,
         getAccessToken: (opts = {}) => {
           if (opts?.forceRefresh) return getBudgetedAccessToken(opts);
           if (!tokenRes.ok) throw tokenRes.error;
@@ -594,8 +628,12 @@ async function handlePushSubscribe(request, env, {
       fcmToken,
       appliedTopics: finalSyncOutcome.topicSync.appliedTopics,
       pendingAddTopics: finalSyncOutcome.topicSync.pendingAddTopics,
-      pendingRemoveTopics: finalSyncOutcome.topicSync.pendingRemoveTopics
+      pendingRemoveTopics: finalSyncOutcome.topicSync.pendingRemoveTopics,
+      pendingBestEffortRemoveTopics: finalSyncOutcome.topicSync.pendingBestEffortRemoveTopics || []
     });
+  }
+  if (!existingRes) {
+    existingRes = await readExistingBucket();
   }
 
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
