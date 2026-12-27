@@ -17,6 +17,8 @@ import TzDate, {
 import {
   hasHijriOccasionForPair,
   buildHijriOccasionNotificationPayload,
+  NAWAFIL_ALERT_STATION_IDS,
+  REMOVED_PUSH_STATION_IDS,
   PUSH_STATIONS,
   VALID_PRE_ALERT_OFFSETS,
   EXCUSED_MUTE_STATION_IDS,
@@ -28,7 +30,7 @@ const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
   st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"
 ).length;
 const OBLIGATORY_PRIORITY_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
-const NAFILAH_STATION_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+const NAFILAH_STATION_SET = new Set(NAWAFIL_ALERT_STATION_IDS);
 const utf8Encoder = new TextEncoder();
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
@@ -900,6 +902,46 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   return { topics: Array.from(topicSet), preAlertMinutes: preMins };
 }
 
+/**
+ * Computes all disabled or removed legacy topics for `bucketId` not present in `activeTopicSet`.
+ * Used during `forceTopicSync` so stale FCM subscriptions (e.g. disabled `layl`, removed `midnight`,
+ * or newly separated `nawafil`) are actively unsubscribed even when omitted from client `previousTopics`.
+ */
+function resolveStaleDisabledTopics(bucketId, activeTopicSet, preAlertMinutes = 0) {
+  if (!bucketId) return [];
+  const active = activeTopicSet instanceof Set ? activeTopicSet : new Set(activeTopicSet || []);
+  const preMins = VALID_PRE_ALERT_OFFSETS.includes(Number(preAlertMinutes))
+    ? Number(preAlertMinutes)
+    : 0;
+  const stale = new Set();
+  const addIfInactive = topic => {
+    if (topic && !active.has(topic)) stale.add(topic);
+  };
+  for (const st of PUSH_STATIONS) {
+    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
+    const topicStationId = st.topicStationId || st.id;
+    addIfInactive(buildTopicName(bucketId, topicStationId, 0));
+    if (preMins > 0 && allowPre) {
+      addIfInactive(buildTopicName(bucketId, topicStationId, preMins));
+    }
+    if (st.recTopicStationId) {
+      addIfInactive(buildTopicName(bucketId, st.recTopicStationId, 0));
+      if (preMins > 0 && allowPre) {
+        addIfInactive(buildTopicName(bucketId, st.recTopicStationId, preMins));
+      }
+    }
+  }
+  for (const removedId of REMOVED_PUSH_STATION_IDS) {
+    addIfInactive(buildTopicName(bucketId, removedId, 0));
+    if (removedId === "midnight") {
+      for (const offset of VALID_PRE_ALERT_OFFSETS) {
+        addIfInactive(buildTopicName(bucketId, removedId, offset));
+      }
+    }
+  }
+  return Array.from(stale);
+}
+
 function formatUtcFallbackHHMM(date) {
   const hh = String(date.getUTCHours()).padStart(2, "0");
   const mm = String(date.getUTCMinutes()).padStart(2, "0");
@@ -995,7 +1037,7 @@ function buildPushNotificationPayload(row) {
       deedTitle: typeof first?.t === "string" ? first.t : "",
       formattedTime: row.formatted_time || ""
     });
-    const slotMatch = /^deeds_slot_(.+?)(?:_p\d+)?$/.exec(stationId);
+    const slotMatch = /^deeds_slot_(?:(?:layl|nawafil)_)?(.+?)(?:_p\d+)?$/.exec(stationId);
     const slotKey = slotMatch ? slotMatch[1] : stationId;
     return {
       ...base,
@@ -1146,7 +1188,8 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
     WHERE id IN (
       SELECT id FROM push_schedules
       WHERE status = 'pending'
-        AND station_id != 'ghufayla'
+        AND station_id NOT IN ('ghufayla', 'midnight')
+        AND NOT (station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') AND topic LIKE '%_deeds')
         AND fire_at_utc >= ?
         AND fire_at_utc < ?
       ORDER BY fire_at_utc ASC,
@@ -1588,6 +1631,7 @@ export {
   computeBucketId,
   buildTopicName,
   resolveSubscribedTopics,
+  resolveStaleDisabledTopics,
   formatLocalTimeArabic,
   normalizePreOffsetsList,
   parsePreOffsetsJson,

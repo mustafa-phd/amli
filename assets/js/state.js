@@ -407,7 +407,7 @@ function clearTimer(id) {
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
-const ALERT_PREFS_DEFAULTS_VERSION = 4;
+const ALERT_PREFS_DEFAULTS_VERSION = 5;
 const DEFAULT_ALERT_PREFS = Object.freeze({
   defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
   enabled: true,
@@ -419,8 +419,8 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   isha: false,
   imsak: true,
   iftar: true,
-  midnight: false,
   nightPrayer: false,
+  nawafil: false,
   extraStations: true,
   hijriOccasions: true,
   preAlertMinutes: 0,
@@ -443,8 +443,8 @@ function normalizeStationSoundModes(raw) {
   return out;
 }
 
-const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
-const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations", "hijriOccasions"]);
+const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"];
+const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
 
 function normalizeUserMutedAlerts(raw) {
   const out = {};
@@ -484,11 +484,20 @@ function migrateLegacyAlertPrefs(raw) {
   const base = normalizeAlertPrefs(src);
   const canAutoEnable = base.enabled !== false;
   const muted = base.userMutedAlerts;
+  const explicitNawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
+  if (rawVer === 4) {
+    return normalizeAlertPrefs({
+      ...base,
+      defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
+      nawafil: explicitNawafil
+    });
+  }
   if (rawVer === 2 || rawVer === 3) {
     return normalizeAlertPrefs({
       ...base,
       defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
       ...(rawVer === 2 ? { imsak: true } : {}),
+      nawafil: explicitNawafil,
       extraStations: muted.extraStations ? false : (canAutoEnable ? true : base.extraStations),
       hijriOccasions: muted.hijriOccasions ? false : (canAutoEnable ? true : base.hijriOccasions)
     });
@@ -501,10 +510,10 @@ function migrateLegacyAlertPrefs(raw) {
     ...base,
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
     imsak: true,
-    midnight: false,
     shuruq: Boolean(canAutoEnable && homeShuruq && !muted.shuruq),
     asr: Boolean(canAutoEnable && homeAsr && !muted.asr),
     isha: Boolean(canAutoEnable && homeIsha && !muted.isha),
+    nawafil: explicitNawafil,
     extraStations: Boolean(canAutoEnable && !muted.extraStations),
     hijriOccasions: Boolean(canAutoEnable && !muted.hijriOccasions),
     nightPrayer: Boolean(canAutoEnable && (homeTimers.nightPrayer || homeTimers.nawafil) && !muted.nightPrayer)
@@ -864,7 +873,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=126";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=127";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;

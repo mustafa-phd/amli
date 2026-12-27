@@ -18,6 +18,7 @@ import TzDate, {
 } from "../assets/js/state.js";
 import {
   resolveHijriOccasionsForDay,
+  resolveTimedDeedAlertTarget,
   PUSH_STATIONS,
   visitTimedDeedTriggersForDay
 } from "../assets/js/alert-rules.js";
@@ -173,7 +174,7 @@ function serializeDeedSlotChunks(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
  * Precomputes upcoming prayer, deed, Hijri occasion, and pre-alert notification rows in UTC (exact second precision)
  * for a single bucket over `horizonDays` days starting from `startDayOffset` (default `0`).
  * When `startDayOffset === 0`, starts at `dayOffset = -1` so post-midnight subscriptions
- * include remaining ongoing-night stations (`midnight`, `layl`, etc.) from the prior civil day.
+ * include remaining ongoing-night stations (`layl`, etc.) from the prior civil day.
  */
 function precomputeBucketSchedules({
   bucketId,
@@ -348,11 +349,21 @@ function precomputeBucketSchedules({
             (item, fireMs, slotKeyInt) => {
               const exactFireSec = Math.round(fireMs / 1000);
               if (exactFireSec < minFireSec) return;
+              const target = resolveTimedDeedAlertTarget(item);
+              const compositeKey = `${target.topicStationId}:${slotKeyInt}`;
               if (!slots) slots = new Map();
-              let slot = slots.get(slotKeyInt);
+              let slot = slots.get(compositeKey);
               if (!slot) {
-                slot = { fireSec: exactFireSec, fireMs, seenIds: new Set([item.id]), deeds: [item] };
-                slots.set(slotKeyInt, slot);
+                slot = {
+                  slotKeyInt,
+                  topicStationId: target.topicStationId,
+                  slotPrefix: target.slotPrefix,
+                  fireSec: exactFireSec,
+                  fireMs,
+                  seenIds: new Set([item.id]),
+                  deeds: [item]
+                };
+                slots.set(compositeKey, slot);
               } else {
                 if (exactFireSec < slot.fireSec) {
                   slot.fireSec = exactFireSec;
@@ -366,15 +377,17 @@ function precomputeBucketSchedules({
             }
           );
           if (slots) {
-            const deedsTopic = buildTopicName(bucketId, "deeds", 0);
-            for (const [slotKeyInt, slot] of slots.entries()) {
+            for (const slot of slots.values()) {
+              const slotTopic = buildTopicName(bucketId, slot.topicStationId, 0);
               const chunks = serializeDeedSlotChunks(slot.deeds);
               const formattedTime = formatLocalTimeArabic(new Date(slot.fireMs), timezone);
               for (let c = 0; c < chunks.length; c++) {
-                const slotStationId = c === 0 ? `deeds_slot_${slotKeyInt}` : `deeds_slot_${slotKeyInt}_p${c + 1}`;
+                const slotStationId = c === 0
+                  ? `${slot.slotPrefix}${slot.slotKeyInt}`
+                  : `${slot.slotPrefix}${slot.slotKeyInt}_p${c + 1}`;
                 rows.push({
                   bucket_id: bucketId,
-                  topic: deedsTopic,
+                  topic: slotTopic,
                   station_id: slotStationId,
                   station_name: chunks[c],
                   is_pre_alert: 0,
