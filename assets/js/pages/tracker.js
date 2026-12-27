@@ -23,7 +23,7 @@ import {
   hijriToGregorian,
   getHijriDateKey,
   buildAccessibleButtonLabel,
-  getIslamicDayKey,
+  getCivilWorshipDayKey,
   fmtTime,
   getActiveTimeZone,
   escapeHtml,
@@ -36,7 +36,7 @@ const {
   toast,
   parseHijriDateKey,
   isValidHijriDateKey,
-  resolveHijriDate,
+  resolveCivilHijriDate,
   getItemProgress,
   toggleItemCompleteAll,
   getTodayWorshipDhikrStats,
@@ -48,7 +48,7 @@ const {
   "toast",
   "parseHijriDateKey",
   "isValidHijriDateKey",
-  "resolveHijriDate",
+  "resolveCivilHijriDate",
   "getItemProgress",
   "toggleItemCompleteAll",
   "getTodayWorshipDhikrStats",
@@ -91,8 +91,8 @@ const trackerStreaksMemo = {
 function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
   const rev = getWorshipHistoryStreakRevision();
   const keyCount = history && typeof history === "object" ? Object.keys(history).length : 0;
-  const todayHijri = resolveHijriDate(now);
-  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+  const todayHijri = resolveCivilHijriDate(now);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getCivilWorshipDayKey(now);
   const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   if (
     rev >= 0 &&
@@ -484,7 +484,7 @@ function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qa
   if (!normLedger.autoAccrualEnabled) {
     return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
   }
-  const todayHijri = resolveHijriDate(now);
+  const todayHijri = resolveCivilHijriDate(now);
   if (!todayHijri) {
     return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
   }
@@ -661,8 +661,8 @@ function syncQadaAccrualBannerOnly(now = new Date()) {
 }
 
 function resolveTrackerDateContext(now) {
-  const todayHijri = resolveHijriDate(now) || state.hijri;
-  const todayKey = (todayHijri && getHijriDateKey(todayHijri)) || getIslamicDayKey(now) || "";
+  const todayHijri = resolveCivilHijriDate(now) || state.hijri;
+  const todayKey = (todayHijri && getHijriDateKey(todayHijri)) || getCivilWorshipDayKey(now) || "";
   const maxOffset = Math.max(0, WORSHIP_HISTORY_MAX_DAYS - 1);
   const minHijri = todayHijri
     ? addHijriDays(todayHijri, -maxOffset)
@@ -1014,26 +1014,12 @@ function computeTrackerObligatoryTimes(now = new Date()) {
   const todayPt = (meta.boundaries && meta.boundaries.pt)
     ? meta.boundaries.pt
     : (AstroEngine.computeDaySchedule(state.coords, refNow, params, tzOpt)?.pt || {});
-  let eveningPt = todayPt;
-  let dayPt = todayPt;
-  if (meta.isPreFajr || meta.isBeforePrevSunset) {
-    const prevRef = TzDate.shiftCalendarDate(refNow, -1, meta.tz);
-    const prevSched = AstroEngine.computeDaySchedule(state.coords, prevRef, params, tzOpt);
-    if (prevSched && prevSched.pt) {
-      eveningPt = prevSched.pt;
-      if (meta.isBeforePrevSunset) dayPt = prevSched.pt;
-    }
-  } else if (meta.isAfterSunset) {
-    const tomorrowRef = TzDate.shiftCalendarDate(refNow, 1, meta.tz);
-    const tomorrowSched = AstroEngine.computeDaySchedule(state.coords, tomorrowRef, params, tzOpt);
-    if (tomorrowSched && tomorrowSched.pt) dayPt = tomorrowSched.pt;
-  }
   const times = {
-    subh: dayPt.fajr || null,
-    dhuhr: dayPt.dhuhr || null,
-    asr: (state.showAsrFadila ? dayPt.asr : dayPt.dhuhr) || null,
-    maghrib: eveningPt.maghrib || null,
-    isha: (state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib) || null
+    subh: todayPt.fajr || null,
+    dhuhr: todayPt.dhuhr || null,
+    asr: (state.showAsrFadila ? todayPt.asr : todayPt.dhuhr) || null,
+    maghrib: todayPt.maghrib || null,
+    isha: (state.showIshaOpt ? todayPt.isha : todayPt.maghrib) || null
   };
   trackerPrayerTimesCache.key = meta.key;
   trackerPrayerTimesCache.times = times;
@@ -1159,7 +1145,7 @@ function renderTrackerChecklist(now) {
       if (obBadge) syncObligatoryBadge(OBLIGATORY_PRAYER_IDS.filter(id => getItemProgress(hijriKey, id).done).length);
       if (!patchTrackerHistoryCellInPlace(hijriKey, refNow)) renderTrackerHistory(refNow);
       syncQadaAccrualBannerOnly(refNow);
-      if (hijriKey === getHijriDateKey(state.hijri)) coreHooks.refreshWorshipProgressUI?.();
+      if (hijriKey === getCivilWorshipDayKey()) coreHooks.refreshWorshipProgressUI?.();
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
       toast(isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`);
     };
@@ -1434,7 +1420,7 @@ function schedulePostPaintExcusedAlertSync() {
 
 function applyExcusedPauseToggleUI(syncNow) {
   const dateCtx = resolveTrackerDateContext(syncNow);
-  const todayKey = dateCtx.todayKey || getHijriDateKey(state.hijri) || getIslamicDayKey(syncNow);
+  const todayKey = dateCtx.todayKey || getCivilWorshipDayKey(syncNow);
   if (dateCtx.isAtToday) {
     const dayExcused = isWorshipDayExcused(state.worshipHistory, dateCtx.activeDateKey);
     syncTrackerExcusedStateUI($("#trackerChecklistCard"), dayExcused);
@@ -1447,7 +1433,7 @@ function applyExcusedPauseToggleUI(syncNow) {
     if (!state.renderedTabs?.library) state.dirtyTabs.library = true;
     if (!state.renderedTabs?.calendar) state.dirtyTabs.calendar = true;
   }
-  if (todayKey === getHijriDateKey(state.hijri)) {
+  if (todayKey === getCivilWorshipDayKey(syncNow)) {
     coreHooks.refreshWorshipProgressUI?.();
   }
 }

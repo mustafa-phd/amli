@@ -43,6 +43,12 @@ function computeShiftedHijriDate(date, dayShift, tz, hijriOffset = getHijriOffse
 }
 
 function getFallbackIslamicDayKey(refTime = null) {
+  if (TzDate.isValidDateObj(refTime) && typeof coreHooks.getCivilWorshipDayKey === "function") {
+    return coreHooks.getCivilWorshipDayKey(refTime) || "";
+  }
+  if (typeof coreHooks.getCivilWorshipDayKey === "function") {
+    return coreHooks.getCivilWorshipDayKey() || "";
+  }
   if (TzDate.isValidDateObj(refTime) && typeof coreHooks.getIslamicDayKey === "function") {
     return coreHooks.getIslamicDayKey(refTime) || "";
   }
@@ -667,12 +673,13 @@ function buildExcusedWindows(now, timezone) {
     if (!dayHijri) continue;
     const islamicKey = TzDate.formatCivilDateKey(dayHijri.year, dayHijri.month, dayHijri.day);
     if (!excusedKeys.has(islamicKey) && !isWorshipDayKeyExcused(islamicKey)) continue;
-    const dayBase = getBaseTimes(civilDate, undefined, timezone);
-    const endSunset = dayBase?.pt?.maghrib;
-    const startSunset = dayBase?.prevSunset || getBaseTimes(TzDate.shiftCalendarDate(civilDate, -1, timezone), undefined, timezone)?.pt?.maghrib;
-    if (!TzDate.isValidDateObj(startSunset) || !TzDate.isValidDateObj(endSunset)) continue;
-    const startMs = Math.round(startSunset.getTime() / 1000) * 1000;
-    const endMs = Math.round(endSunset.getTime() / 1000) * 1000;
+    const civil = TzDate.getCivilDate(civilDate, timezone);
+    const nextCivil = TzDate.shiftCivilDate(civil, 1);
+    const startMidnight = TzDate.civilDateToZonedMidnight(civil, timezone);
+    const endMidnight = TzDate.civilDateToZonedMidnight(nextCivil, timezone);
+    if (!TzDate.isValidDateObj(startMidnight) || !TzDate.isValidDateObj(endMidnight)) continue;
+    const startMs = Math.round(startMidnight.getTime() / 1000) * 1000;
+    const endMs = Math.round(endMidnight.getTime() / 1000) * 1000;
     if (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs) {
       windows.push([startMs, endMs]);
     }
@@ -1293,9 +1300,20 @@ function withAlertClaimLock(fn) {
 function checkStationNotifications(now, stations, prebuiltAlertStations = null, { isColdHydration = false, _swCacheHydrated = false } = {}) {
   const effectiveColdHydration = Boolean(isColdHydration || pendingColdHydration);
   pendingColdHydration = false;
-  const alertStations = Array.isArray(prebuiltAlertStations)
+  const baseAlertStations = Array.isArray(prebuiltAlertStations)
     ? prebuiltAlertStations
     : buildAlertStations(now, stations);
+  const nextFajr = worshipCache.nextBaseTimes?.pt?.fajr;
+  const prefsForNext = nextFajr ? getEffectiveAlertPrefs() : null;
+  const maxPreMs = (10 + Math.max(0, Number(prefsForNext?.preAlertMinutes) || 0)) * MIN_MS;
+  let alertStations = baseAlertStations;
+  if (TzDate.isValidDateObj(nextFajr) && nextFajr.getTime() - maxPreMs <= now.getTime() + ALERT_CATCHUP_MS) {
+    const nextOnly = collectUpcomingAlertStations(now, prefsForNext, getActiveTimeZone(), baseAlertStations, {
+      includeNextDay: true,
+      excusedMuted: isExcusedModeActiveForToday(now)
+    }).nextDayAlerts;
+    if (nextOnly.length) alertStations = [...baseAlertStations, ...nextOnly];
+  }
   if (effectiveColdHydration && !_swCacheHydrated && typeof caches !== "undefined" && typeof caches.open === "function") {
     hydrateFiredAlertsFromSwCache(now)
       .catch(() => 0)

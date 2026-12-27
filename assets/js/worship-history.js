@@ -9,16 +9,16 @@ const {
   isLegacyGregorianDateKey,
   isValidHijriDateKey,
   gregorianKeyToHijriKey,
-  resolveHijriDate,
-  getIslamicDayKey
+  resolveCivilHijriDate,
+  getCivilWorshipDayKey
 } = bindHooks([
   "addHijriDateKeyDays",
   "getHijriDateKey",
   "isLegacyGregorianDateKey",
   "isValidHijriDateKey",
   "gregorianKeyToHijriKey",
-  "resolveHijriDate",
-  "getIslamicDayKey"
+  "resolveCivilHijriDate",
+  "getCivilWorshipDayKey"
 ]);
 const resolveCanonicalItemId = (...args) => (
   typeof coreHooks.resolveCanonicalItemId === "function" ? coreHooks.resolveCanonicalItemId(...args) : args[0]
@@ -179,13 +179,13 @@ function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
   }
   if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
     if (dateKeyOrObj instanceof Date) {
-      return getIslamicDayKey(dateKeyOrObj);
+      return getCivilWorshipDayKey(dateKeyOrObj);
     }
     if (dateKeyOrObj.year && dateKeyOrObj.month && dateKeyOrObj.day) {
       return getHijriDateKey(dateKeyOrObj);
     }
   }
-  return getIslamicDayKey(now);
+  return getCivilWorshipDayKey(now);
 }
 
 function getProgressRecord(dateKey, itemId) {
@@ -312,7 +312,7 @@ function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shift
   if (!isPlainRecord(rawHistory)) return { history: {}, dirty: Boolean(rawHistory && typeof rawHistory === "object") };
   let cutoffKey = "";
   if (prune) {
-    const todayHijri = resolveHijriDate(now);
+    const todayHijri = resolveCivilHijriDate(now);
     if (todayHijri) {
       cutoffKey = getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)));
     }
@@ -563,7 +563,7 @@ function saveWorshipHistory(now, { forcePrune = false, skipStorageReadCheck = fa
   worshipHistoryPendingNow = undefined;
   clearPendingWorshipHistoryMutations();
   ensureWorshipHistoryObject();
-  const todayKey = getIslamicDayKey(now);
+  const todayKey = getCivilWorshipDayKey(now);
   if (forcePrune || !lastWorshipHistoryPruneDayKey || (todayKey && todayKey !== lastWorshipHistoryPruneDayKey)) {
     state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
     if (todayKey) lastWorshipHistoryPruneDayKey = todayKey;
@@ -668,7 +668,7 @@ function loadWorshipHistory(now) {
   bumpWorshipHistoryRevision();
   bumpWorshipHistoryStreakRevision();
   state.excusedPauseActive = readExcusedPauseActive();
-  const loadedDayKey = getIslamicDayKey(now);
+  const loadedDayKey = getCivilWorshipDayKey(now);
   let excusedMutated = false;
   if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
     excusedMutated = true;
@@ -726,7 +726,7 @@ function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
 
 function getTodayWorshipDhikrStats(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
-  const todayKey = getIslamicDayKey(now);
+  const todayKey = getCivilWorshipDayKey(now);
   const todayEntry = (todayKey && safeHist[todayKey]) || null;
   return {
     todayKey,
@@ -736,7 +736,7 @@ function getTodayWorshipDhikrStats(history = state.worshipHistory, now) {
 }
 
 function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = false } = {}) {
-  const dateKey = getIslamicDayKey(now);
+  const dateKey = getCivilWorshipDayKey(now);
   if (!dateKey) return createEmptyWorshipDay();
   const sessionDelta = typeof completedSession === "number"
     ? Math.trunc(completedSession)
@@ -839,8 +839,8 @@ function setWorshipDayExcused(dateKey, excused, now, options = null) {
   scheduleWorshipHistorySave(now);
   if (prevExcused !== nextExcused && options?.skipAlertSync !== true) {
     const syncNow = now instanceof Date ? now : new Date();
-    const todayHijri = resolveHijriDate(syncNow);
-    const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(syncNow);
+    const todayHijri = resolveCivilHijriDate(syncNow);
+    const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getCivilWorshipDayKey(syncNow);
     if (!todayKey || dateKey === todayKey) {
       coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: false });
     }
@@ -853,8 +853,8 @@ function setExcusedPauseActive(active, now, options = null) {
   const on = saveExcusedPauseActive(active);
   state.excusedPauseActive = on;
   const syncNow = now instanceof Date ? now : new Date();
-  const todayHijri = resolveHijriDate(syncNow);
-  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(syncNow);
+  const todayHijri = resolveCivilHijriDate(syncNow);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getCivilWorshipDayKey(syncNow);
   let dayChanged = false;
   if (todayKey) {
     const prevDayExcused = isWorshipDayExcused(state.worshipHistory, todayKey);
@@ -874,8 +874,8 @@ function setExcusedPauseActive(active, now, options = null) {
 
 function computeWorshipStreaks(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
-  const todayHijri = resolveHijriDate(now);
-  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+  const todayHijri = resolveCivilHijriDate(now);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getCivilWorshipDayKey(now);
   const isDayComplete = key => getWorshipDayObligatoryTotalDone(safeHist, key) >= getWorshipDayObligatoryTarget(key);
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
   const todayAllObligatory = isDayComplete(todayKey);

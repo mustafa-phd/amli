@@ -26,7 +26,7 @@ import {
 import { lookupDayBucketIds } from "./state.js";
 import {
   getIslamicDayContext,
-  getIslamicDayKey,
+  getCivilWorshipDayKey,
   monthLen,
   dismissToast,
   closeHeaderPopovers,
@@ -312,7 +312,7 @@ function buildActiveTasbihProgressSnapshot(tasbih = state.tasbih) {
   };
 }
 
-function getActiveTasbihTodayContribution(tasbih = state.tasbih, todayKey = getIslamicDayKey()) {
+function getActiveTasbihTodayContribution(tasbih = state.tasbih, todayKey = getCivilWorshipDayKey()) {
   const info = getTasbihStageInfo(tasbih);
   const totalCount = info.totalCount;
   if (totalCount <= 0) {
@@ -610,7 +610,7 @@ function restoreTasbihSnapshot(snapshot) {
   });
   const restoreDhikrCount = Number.isInteger(snapshot.removedDhikrCount) && snapshot.removedDhikrCount > 0 ? snapshot.removedDhikrCount : 0;
   const restoreSessions = Number.isInteger(snapshot.removedSessions) && snapshot.removedSessions > 0 ? snapshot.removedSessions : 0;
-  const todayKey = getIslamicDayKey();
+  const todayKey = getCivilWorshipDayKey();
   if ((restoreDhikrCount > 0 || restoreSessions > 0) && (!snapshot.removedDateKey || snapshot.removedDateKey === todayKey)) {
     const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
     const updatedDay = recordWorshipDhikr(restoreDhikrCount, restoreSessions, undefined, { flush: true });
@@ -854,7 +854,7 @@ function tapTasbih() {
     scheduleTasbihTapAnnouncement();
   }
 
-  const todayKey = getIslamicDayKey();
+  const todayKey = getCivilWorshipDayKey();
   if (todayKey) {
     if (state.tasbih.todayDateKey === todayKey) {
       state.tasbih.todayCount = (Number(state.tasbih.todayCount) || 0) + 1;
@@ -930,7 +930,7 @@ function undoTasbih() {
   } else {
     return;
   }
-  const todayKey = getIslamicDayKey();
+  const todayKey = getCivilWorshipDayKey();
   const attrKey = typeof state.tasbih.todayDateKey === "string" ? state.tasbih.todayDateKey : "";
   const isAttributedOtherDay = Boolean(attrKey && todayKey && attrKey !== todayKey);
   const hadTodayCount = Number.isInteger(state.tasbih.todayCount) && state.tasbih.todayCount > 0;
@@ -975,7 +975,7 @@ function resetTasbih() {
   hideTasbihResetConfirm({ restoreFocus: true });
   const hadProgress = hasActiveTasbihProgress(state.tasbih);
   if (!hadProgress) return;
-  const todayKey = getIslamicDayKey();
+  const todayKey = getCivilWorshipDayKey();
   const prevStats = getTodayWorshipDhikrStats(state.worshipHistory);
   const { removableCount, removableSessions } = getActiveTasbihTodayContribution(state.tasbih, todayKey);
   const actualRemovedCount = Math.min(prevStats.todayDhikrTotal, removableCount);

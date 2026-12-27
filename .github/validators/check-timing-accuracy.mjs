@@ -43,6 +43,9 @@ import {
   triggerBackgroundAlertSync,
   dismissToast,
   getHijriDateKey,
+  getIslamicDayKey,
+  resolveCivilHijriDate,
+  getCivilWorshipDayKey,
   getItemProgress,
   computeAutoHijriDate,
   monthLen,
@@ -729,9 +732,14 @@ function validateTimingWindows(datasets) {
       msg: (id, it, ew) => `ID ${id}: expected daily timed fajr+maghrib post-prayer schedule (got temporal=${JSON.stringify(it?.temporal)}, mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
     },
     {
-      ids: ["542", "561", "672", "674"], item: { schedule_mode: "anytime", schedule_anchor: null }, ew: { recurrence: "daily" },
+      ids: ["542"], item: { schedule_mode: "anytime", schedule_anchor: null }, ew: { recurrence: "daily" },
       check: (_it, ew) => !(Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length > 0),
       msg: (id, it, ew) => `ID ${id}: expected daily anytime schedule in أعمال اليوم (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["561", "672", "674"], item: { schedule_mode: "timed", schedule_anchor: "eve_deeds" }, ew: { recurrence: "daily", start_anchor: "isha", end_anchor: "next_fajr" },
+      check: (_it, ew) => !(Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length > 0),
+      msg: (id, it, ew) => `ID ${id}: expected daily timed nocturnal schedule in أعمال الليلة (eve_deeds) (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
     },
     {
       ids: ["431", "432"], item: { schedule_mode: "anytime" }, ew: { recurrence: "daily", start_anchor: "fajr", end_anchor: "sunrise" },
@@ -1050,17 +1058,21 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const { map: friIshaById } = buildSlice(ishaPlus20, { invalidate: true });
       for (const id of [444, 558, 559, 560, 561, 675, 696]) {
         const st = friIshaById.get(id);
-        assert(st && st.untimed === true && st.parentStationId === "anytime_daily", `Fix 6b: Bedtime ID ${id} must live in أعمال اليوم (anytime_daily), not isha`);
+        assert(st && st.untimed === false && st.parentStationId === "eve_deeds", `Fix 6b: Bedtime ID ${id} must live in أعمال الليلة (eve_deeds) as a timed nocturnal deed, not isha or anytime_daily (got parent=${st?.parentStationId}, untimed=${st?.untimed})`);
       }
 
-      // Fix 7: Upstream eve_deeds stays empty on ordinary nights while IDs 461 and 562 live in anytime_daily (أعمال اليوم)
+      // Fix 7: eve_deeds carries all 10 daily nocturnal deeds on ordinary nights (including 562), while 461 stays in anytime_daily
       const ordBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const afterMid = new Date(ordBase.sunnah.middleOfTheNight.getTime() + 30 * 60000);
       const { map: ordById } = buildSlice(afterMid, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
       const st461 = ordById.get(461);
       assert(st461 && st461.parentStationId !== "eve_deeds" && st461.parentStationId === "anytime_daily", `Fix 7: ordinary post-midnight item 461 must live in 'anytime_daily', not 'eve_deeds' (got ${JSON.stringify(st461?.parentStationId)})`);
       const eveList = worshipCache.groupedMafatih?.get("eve_deeds") || [];
-      assert(eveList.length === 0, `Fix 7: occasion-only eve_deeds must remain empty on an ordinary night (found ${eveList.length} items)`);
+      const eveIdSet = new Set(eveList.map(d => d?.rawItem?.id));
+      assert(eveList.length >= 10, `Fix 7: eve_deeds must include all daily nocturnal deeds on an ordinary night (found ${eveList.length} items)`);
+      for (const reqId of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) {
+        assert(eveIdSet.has(reqId), `Fix 7: daily nocturnal ID ${reqId} must appear in eve_deeds on an ordinary night`);
+      }
 
       const filteredWithLayl = WorshipSchedule.filterWorshipSchedule(
         worshipCache.coreStations,
@@ -1068,10 +1080,11 @@ async function validateDevotionalTimingAccuracy(datasets) {
         worshipCache.anytimeDeeds,
         { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true }
       );
-      assert(!filteredWithLayl.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: eve_deeds must stay hidden on an ordinary night when nightPrayer is true");
+      assert(filteredWithLayl.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: eve_deeds must be visible on an ordinary night when adhkar is enabled");
       assert(!filteredWithLayl.coreStations.some(s => s.id === "sahar"), "Fix 7: empty sahar must stay hidden on an ordinary night");
       const anytimeWithLaylIds = new Set((filteredWithLayl.anytimeDeeds || []).map(d => d.rawItem?.id));
-      assert(anytimeWithLaylIds.has(461) && anytimeWithLaylIds.has(562), "Fix 7: IDs 461 and 562 must appear in anytimeDeeds (أعمال اليوم)");
+      const eveWithLaylIds = new Set((filteredWithLayl.groupedMafatih.get("eve_deeds") || []).map(d => d.rawItem?.id));
+      assert(anytimeWithLaylIds.has(461) && eveWithLaylIds.has(562), "Fix 7: ID 461 must appear in anytimeDeeds and ID 562 must appear in eve_deeds");
 
       const filteredNoAdhkar = WorshipSchedule.filterWorshipSchedule(
         worshipCache.coreStations,
@@ -1106,8 +1119,9 @@ async function validateDevotionalTimingAccuracy(datasets) {
           }
         });
         const anytimeIds = new Set(filteredDef.anytimeDeeds.map(d => d?.rawItem?.id));
+        const eveIdsDef = new Set((filteredDef.groupedMafatih.get("eve_deeds") || []).map(d => d?.rawItem?.id));
         assert(anytimeIds.has(461), `Fix 7 (${tc.label}): ID 461 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
-        assert(anytimeIds.has(562), `Fix 7 (${tc.label}): ID 562 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
+        assert(eveIdsDef.has(562), `Fix 7 (${tc.label}): ID 562 must appear in أعمال الليلة (eve_deeds) under DEFAULT_TIMER_FILTERS`);
         for (const hiddenId of [364, 365, 445, 578, 446]) {
           assert(!visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId), `Fix 7 (${tc.label}): hidden night-prayer/nafila ID ${hiddenId} must not appear under DEFAULT_TIMER_FILTERS`);
         }
@@ -3467,7 +3481,12 @@ async function validateFastingTaxonomy(datasets) {
         const afterStations = buildSlice(afterNow).stations;
         const imsakAfter = afterStations.find(s => s.id === "imsak");
         const iftarAfter = afterStations.find(s => s.id === "iftar");
-        assert(Boolean(imsakAfter && iftarAfter) && imsakAfter.time.getTime() > afterNow.getTime() && iftarAfter.time.getTime() > afterNow.getTime(), "After Maghrib the page must show tomorrow's imsak and iftar");
+        assert(Boolean(imsakAfter && iftarAfter) && imsakAfter.time.getTime() === ptR.fajr.getTime() - 10 * 60000 && iftarAfter.time.getTime() === ptR.maghrib.getTime(), "After Maghrib (before 12:00 AM) fasting stations must remain on the current civil day");
+        const afterMidnightNow = new Date("2027-02-15T21:05:00Z"); // 00:05 Baghdad next civil day
+        const nextDayStations = buildSlice(afterMidnightNow, { invalidate: true }).stations;
+        const imsakNext = nextDayStations.find(s => s.id === "imsak");
+        const iftarNext = nextDayStations.find(s => s.id === "iftar");
+        assert(Boolean(imsakNext && iftarNext) && imsakNext.time.getTime() > afterMidnightNow.getTime() && iftarNext.time.getTime() > afterMidnightNow.getTime(), "After 12:00 AM midnight the page must roll over to the new civil day's imsak and iftar");
         state.hijri = { year: 1448, month: 9, day: 8 };
         worshipCache.key = "";
       }
@@ -3804,7 +3823,8 @@ function validateDynamicStationAttachment(datasets) {
             { ids: DAILY_PRE_PRAYER_IDS, parent: "asr" },
             { ids: [433], parent: "subh", triggerPos: "after" },
             { ids: [404, 410], parent: "morning_deeds", standalone: false },
-            { ids: [461, ...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
+            { ids: [461], parent: "anytime_daily" },
+            { ids: [...BEDTIME_ISHA_IDS], parent: "eve_deeds" },
             { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
             { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
           ],
@@ -3838,7 +3858,8 @@ function validateDynamicStationAttachment(datasets) {
           now: t1920, hijri: null,
           rules: [
             { ids: [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS], parent: "maghrib" },
-            { ids: [...BEDTIME_ISHA_IDS, 461], parent: "anytime_daily" },
+            { ids: [461], parent: "anytime_daily" },
+            { ids: [...BEDTIME_ISHA_IDS], parent: "eve_deeds" },
             { ids: [441, 550, 9, 447, 448, 554, 556, 557], parent: "ghuroob", activeAt: t1920 },
             { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
           ],
@@ -3855,7 +3876,7 @@ function validateDynamicStationAttachment(datasets) {
             for (const id of [441, 550]) {
               const st = sl.map.get(id);
               const durMins = st ? Math.round((st.endTime.getTime() - st.time.getTime()) / 60000) : -1;
-              assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-22" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: expected paired next-day window`);
+              assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-21" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: must stay on current civil day (ended today) until 12:00 AM`);
             }
           }
         },
@@ -4365,7 +4386,7 @@ function validateDynamicStationAttachment(datasets) {
           assert(!stInGrace.some(s => s.id === "imsak" || s.id === "iftar"), `Iftar grace (${label}): must not show Monday fasting stations yet`);
           assert(worshipCache.nextTransitionMs <= mMs + IFTAR_GRACE_MS + 1 && !isWorshipCacheValid(graceEndPlus1) && getWorshipCacheKey(inGrace) !== getWorshipCacheKey(graceEndPlus1), `Iftar grace (${label}): must expire at maghrib+20m+1ms`);
           const stAfterGrace = buildWorshipStations(graceEndPlus1);
-          assert(stAfterGrace.some(s => s.id === "imsak") && stAfterGrace.some(s => s.id === "iftar"), `Iftar grace (${label}): must surface Monday imsak & iftar after expiry`);
+          assert(!stAfterGrace.some(s => s.id === "imsak" || s.id === "iftar"), `Iftar grace (${label}): Sunday evening after grace must NOT prematurely surface Monday fasting before 12:00 AM`);
           buildWorshipStations(postGrace);
           assert(worshipCache.validFromMs >= mMs + IFTAR_GRACE_MS + 1 && !isWorshipCacheValid(inGrace), `Iftar grace (${label}): backward jump into grace must invalidate`);
 
@@ -4667,6 +4688,100 @@ async function validateNormArMemoization(datasets) {
   };
 }
 
+function validateNightDeedsAndDayBoundaries(ds) {
+  const { errors, assert } = createAssert();
+  const { full, byId, buckets } = ds;
+  const DAILY_NOCTURNAL_IDS = [444, 558, 559, 560, 561, 562, 672, 674, 675, 696];
+
+  withFullCatalogWorshipEnv(
+    {
+      data: full,
+      dataById: byId,
+      hijriDayBuckets: buckets,
+      stateOverrides: { hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true },
+      stateKeys: ["hijri"]
+    },
+    () => {
+
+    // 1. Ordinary night (7 Safar 1448): eve_deeds must carry all 10 daily nocturnal deeds
+    const ordNight = new Date("2026-07-21T17:30:00Z"); // 20:30 Baghdad
+    const ordSlice = buildSlice(ordNight, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
+    const ordEve = ordSlice.grouped.get("eve_deeds") || [];
+    const ordEveIds = ordEve.map(d => d?.rawItem?.id);
+    assert(ordEve.length >= 10, `Night-deeds regression: ordinary night eve_deeds must have >= 10 deeds (got ${ordEve.length})`);
+    for (const id of DAILY_NOCTURNAL_IDS) {
+      assert(ordEveIds.includes(id), `Night-deeds regression: ordinary night eve_deeds missing daily nocturnal ID ${id}`);
+    }
+
+    // 2. Rajab night (2026-12-27 19:00 Baghdad = 19 Rajab 1448 night): must include 96, 103, 105 + 10 daily, sorted occasion -> daily
+    const rajabNight = new Date("2026-12-27T16:00:00Z"); // 19:00 Baghdad (post-Maghrib)
+    const rajabSlice = buildSlice(rajabNight, { hijri: null, invalidate: true });
+    const rajabEve = rajabSlice.grouped.get("eve_deeds") || [];
+    const rajabEveIds = rajabEve.map(d => d?.rawItem?.id);
+    assert(rajabEve.length >= 13, `Night-deeds regression: Rajab night eve_deeds must have >= 13 deeds (got ${rajabEve.length})`);
+    for (const id of [96, 103, 105, ...DAILY_NOCTURNAL_IDS]) {
+      assert(rajabEveIds.includes(id), `Night-deeds regression: Rajab night eve_deeds missing ID ${id}`);
+    }
+    const sortedRajabEve = WorshipSchedule.sortDrawerDeeds(rajabNight, rajabEve);
+    const firstDailyIdx = sortedRajabEve.findIndex(d => DAILY_NOCTURNAL_IDS.includes(d?.rawItem?.id));
+    for (const occId of [96, 103, 105]) {
+      const occIdx = sortedRajabEve.findIndex(d => d?.rawItem?.id === occId);
+      assert(occIdx >= 0 && occIdx < firstDailyIdx, `Night-deeds sorting: Rajab occasion ID ${occId} (idx=${occIdx}) must sort ahead of daily nocturnal deeds (firstDailyIdx=${firstDailyIdx})`);
+    }
+
+    // 3. Laylat al-Jumu'ah in Rajab (Thursday 2026-12-24 19:00 Baghdad = 16 Rajab night): occasion -> weekly -> daily
+    const jumuahRajabNight = new Date("2026-12-24T16:00:00Z");
+    const jumuahSlice = buildSlice(jumuahRajabNight, { hijri: null, invalidate: true });
+    const jumuahEve = WorshipSchedule.sortDrawerDeeds(jumuahRajabNight, jumuahSlice.grouped.get("eve_deeds") || []);
+    const jumuahEveIds = jumuahEve.map(d => d?.rawItem?.id);
+    assert(jumuahEve.length >= 17, `Night-deeds regression: Laylat al-Jumu'ah in Rajab must have >= 17 deeds (got ${jumuahEve.length})`);
+    for (const weeklyId of [18, 51, 499, 501]) {
+      assert(jumuahEveIds.includes(weeklyId), `Night-deeds regression: Laylat al-Jumu'ah missing weekly night ID ${weeklyId}`);
+    }
+    const minMonthIdx = Math.min(...[96, 103, 105].map(id => jumuahEveIds.indexOf(id)));
+    const maxMonthIdx = Math.max(...[96, 103, 105].map(id => jumuahEveIds.indexOf(id)));
+    const minWeeklyIdx = Math.min(...[18, 51, 499, 501].map(id => jumuahEveIds.indexOf(id)));
+    const maxWeeklyIdx = Math.max(...[18, 51, 499, 501].map(id => jumuahEveIds.indexOf(id)));
+    const minDailyIdx = Math.min(...DAILY_NOCTURNAL_IDS.map(id => jumuahEveIds.indexOf(id)));
+    assert(maxWeeklyIdx < minMonthIdx && maxMonthIdx < minDailyIdx, `Night-deeds sorting: expected weekly (${minWeeklyIdx}..${maxWeeklyIdx}) < monthly (${minMonthIdx}..${maxMonthIdx}) < daily (${minDailyIdx})`);
+
+    // 4. Strict day-boundary separation: post-Maghrib (19:00) vs post-midnight (00:05 AM)
+    const islamicAt1900 = computeAutoHijriDate(rajabNight);
+    const civilAt1900 = resolveCivilHijriDate(rajabNight);
+    assert(islamicAt1900.month === 7 && islamicAt1900.day === 19, `Day-boundary: Hijri date at 19:00 must roll at sunset to 19 Rajab (got ${islamicAt1900.month}-${islamicAt1900.day})`);
+    assert(civilAt1900.month === 7 && civilAt1900.day === 18, `Day-boundary: civil worship day at 19:00 must stay on 18 Rajab until 12:00 AM (got ${civilAt1900.month}-${civilAt1900.day})`);
+    assert(getIslamicDayKey(rajabNight) === "1448-07-19" && getCivilWorshipDayKey(rajabNight) === "1448-07-18", "Day-boundary: getIslamicDayKey and getCivilWorshipDayKey must diverge strictly between sunset and 12:00 AM");
+    for (const endedId of ["subh", "dhuhr", "asr", "ghuroob"]) {
+      const st = getStationById(rajabSlice.core, endedId);
+      assert(st && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-12-27" && st.endTime < rajabNight, `Day-boundary: ${endedId} at 19:00 must remain ended on 2026-12-27 (not flip to tomorrow)`);
+    }
+    for (const activeId of ["maghrib", "isha"]) {
+      const st = getStationById(rajabSlice.core, activeId);
+      assert(st && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-12-27", `Day-boundary: ${activeId} at 19:00 must remain on 2026-12-27`);
+    }
+    const eveCore1900 = getStationById(rajabSlice.core, "eve_deeds");
+    assert(eveCore1900 && rajabNight >= eveCore1900.time && rajabNight <= eveCore1900.endTime, "Day-boundary: eve_deeds must be active at 19:00");
+
+    const afterMidnight = new Date("2026-12-27T21:05:00Z"); // 00:05 Baghdad on 2026-12-28
+    const civilAt0005 = resolveCivilHijriDate(afterMidnight);
+    assert(civilAt0005.month === 7 && civilAt0005.day === 19 && getCivilWorshipDayKey(afterMidnight) === "1448-07-19", "Day-boundary: civil worship day must roll over at 12:00 AM to 19 Rajab");
+    const midnightSlice = buildSlice(afterMidnight, { hijri: null, invalidate: true });
+    for (const nextId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+      const st = getStationById(midnightSlice.core, nextId);
+      assert(st && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-12-28" && st.time > afterMidnight, `Day-boundary: ${nextId} at 00:05 AM must roll to 2026-12-28 upcoming`);
+    }
+    const eveCore0005 = getStationById(midnightSlice.core, "eve_deeds");
+    assert(eveCore0005 && afterMidnight >= eveCore0005.time && afterMidnight <= eveCore0005.endTime, "Day-boundary: eve_deeds must stay active past 12:00 AM until Fajr");
+  });
+
+  return {
+    name: "night-deeds-day-boundaries",
+    ok: errors.length === 0,
+    errors,
+    summary: "Night deeds (eve_deeds) completeness, specificity sorting (occasion -> weekly -> daily), and strict sunset vs 12:00 AM civil day-boundary separation verified"
+  };
+}
+
 export async function validateScheduleOccasions(datasets) {
   const ds = datasets ?? loadCoreDatasets();
   const parts = [
@@ -4676,7 +4791,8 @@ export async function validateScheduleOccasions(datasets) {
     validateOccasionNotificationRouting(ds),
     await validateFastingTaxonomy(ds),
     validateDynamicStationAttachment(ds),
-    await validateNormArMemoization(ds)
+    await validateNormArMemoization(ds),
+    validateNightDeedsAndDayBoundaries(ds)
   ];
   const errors = parts.flatMap(p => p.errors || []);
   return {

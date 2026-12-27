@@ -30,6 +30,7 @@ import {
   getItemSearchFields,
   precomputeSearchFields,
   addHijriDays,
+  resolveCivilHijriDate,
   getHijriDateKey,
   loadWorshipHistory,
   flushPendingTasbihPersistence,
@@ -3517,7 +3518,7 @@ function validateTasbihTapPerf() {
     };
 
     // Seed a realistic 90-day worshipHistory payload in localStorage
-    const todayHijri = { year: 1448, month: 7, day: 15 };
+    const todayHijri = resolveCivilHijriDate();
     state.hijri = { ...todayHijri };
     state.activeTab = "tracker";
     state.renderedTabs = { times: false, calendar: false, other: false, library: false, tracker: true };
