@@ -2,7 +2,7 @@
 import * as StateMod from "../state.js";
 import * as ShellDomMod from "../shell-dom.js";
 import { ALERT_CATCHUP_MS, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions, normalizeAlertPrefs } from "../alert-prefs.js";
-import { hasUserActivated, onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } from "../shell-dom.js";
+import { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } from "../shell-dom.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isViewportMinWidth, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
@@ -30,7 +30,8 @@ import {
   renderTrackerChecklist,
   getItemProgress,
   normArSearch,
-  getNotifPermission,
+  hasActiveAlertAudio,
+  shouldEagerLoadAlertSync,
   scheduleAfterFrameIdleWork
 } from "../core-app.js";
 
@@ -40,6 +41,7 @@ import WorshipSchedule, {
   getCachedBaseTimes,
   isWorshipCacheValid,
   buildWorshipStations,
+  warmWorshipCatalogIndexes,
   getStationTotalSteps
 } from "../worship-engine.js";
 
@@ -148,12 +150,62 @@ const worshipBootState = {
 };
 let deferredSecondaryPassTimerId = null;
 let deferredBaseWarmTimerId = null;
+let deferredCatalogWarmTimerId = null;
+let coldPaintTimerId = null;
+let coldPaintToken = 0;
+let coldPaintPending = false;
 
 function canDeferSecondaryRender() {
   return Boolean(typeof process === "undefined" && typeof setTimeout === "function");
 }
 function cancelDeferredSecondaryPass() {
   deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
+}
+function cancelPendingColdPaintSlice() {
+  coldPaintToken += 1;
+  coldPaintPending = false;
+  coldPaintTimerId = clearTimer(coldPaintTimerId);
+}
+function cancelPendingColdBootWork() {
+  cancelPendingColdPaintSlice();
+  deferredBaseWarmTimerId = clearTimer(deferredBaseWarmTimerId);
+  deferredCatalogWarmTimerId = clearTimer(deferredCatalogWarmTimerId);
+}
+function scheduleColdPaintSlice(fn) {
+  cancelPendingColdPaintSlice();
+  const token = coldPaintToken;
+  coldPaintPending = true;
+  const run = () => {
+    if (token !== coldPaintToken) return;
+    coldPaintPending = false;
+    coldPaintTimerId = null;
+    fn();
+  };
+  if (typeof globalThis !== "undefined" && globalThis.scheduler && typeof globalThis.scheduler.yield === "function") {
+    globalThis.scheduler.yield().then(run, () => {
+      if (token === coldPaintToken) coldPaintTimerId = setTimeout(run, 0);
+    });
+    return;
+  }
+  coldPaintTimerId = setTimeout(run, 0);
+}
+function scheduleIncrementalBaseTimesWarm() {
+  if (!canDeferSecondaryRender() || worshipCache.baseTimes || deferredBaseWarmTimerId !== null) return;
+  if (!hasResolvedLocation(state.location, state.coords)) return;
+  deferredBaseWarmTimerId = setTimeout(() => {
+    deferredBaseWarmTimerId = null;
+    if (hasResolvedLocation(state.location, state.coords) && !worshipCache.baseTimes) {
+      getCachedBaseTimes(new Date());
+    }
+  }, 0);
+}
+function scheduleIncrementalCatalogIndexWarm() {
+  if (!canDeferSecondaryRender() || deferredCatalogWarmTimerId !== null) return;
+  if (!state.dataLoaded) return;
+  deferredCatalogWarmTimerId = setTimeout(() => {
+    deferredCatalogWarmTimerId = null;
+    if (state.dataLoaded) warmWorshipCatalogIndexes();
+  }, 0);
 }
 
 const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
@@ -1577,7 +1629,7 @@ function getMemoizedCombinedTimedStations(rawCoreStations, rawStandaloneTimed) {
   return combined;
 }
 
-function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters) {
+function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters, onlyStationIds = null) {
   if (!groupedMafatih || typeof groupedMafatih.forEach !== "function") {
     return new Map();
   }
@@ -1607,6 +1659,19 @@ function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, 
     Array.isArray(rawGroupedMafatih.get("layl")) &&
     rawGroupedMafatih.get("layl").length > 0
   );
+
+  if (onlyStationIds && onlyStationIds.size >= 0) {
+    if (canReusePresorted && !mayHaveRelocatedLayl) {
+      return groupedMafatih;
+    }
+    const partialMap = new Map(groupedMafatih);
+    onlyStationIds.forEach(stationId => {
+      if (partialMap.has(stationId)) {
+        partialMap.set(stationId, WorshipSchedule.sortDrawerDeeds(now, partialMap.get(stationId)));
+      }
+    });
+    return partialMap;
+  }
 
   let sortedMap;
   if (canReusePresorted) {
@@ -1715,21 +1780,39 @@ function renderWorshipSections(now, stations) {
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
-  const sortedGroupedMafatih = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters);
-  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
-
   const { activeNow, upcoming, endedFixed } = WorshipSchedule.partitionStations(now, coreStations);
+
+  const isColdAtomicSwap = Boolean(
+    !worshipBootState.barrierActive && (
+      (container.dataset && (container.dataset.bootSkeleton === "1" || container.dataset.locEmpty === "1")) ||
+      container.childElementCount === 0
+    )
+  );
+  const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
+
+  let activeSortIds = null;
+  if (deferSecondary) {
+    activeSortIds = new Set(worshipRenderState.openDrawers);
+    for (let i = 0; i < activeNow.length; i++) {
+      if (activeNow[i] && activeNow[i].id) activeSortIds.add(activeNow[i].id);
+    }
+  }
+  const sortedGroupedMafatih = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters, activeSortIds);
+  const anytimeDeeds = deferSecondary
+    ? EMPTY_ATTACHED_DEEDS
+    : getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
+
   const groupSig = list => list.map(st => {
     const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d?.id != null ? String(d.id) : "")).join(";");
     const timeMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : "anytime";
     return `${st.id}@${timeMs}|${st.name}|${deedIds}`;
   }).join(",");
-  const nextSignature = `live:${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeDeeds.map(d => d.id).join(",")}`;
+  const nextSignature = `live:${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${deferSecondary ? "deferred" : anytimeDeeds.map(d => d.id).join(",")}`;
 
   const untimedWrap = $("#dailyUntimedWrap");
-  const expectUntimedVisible = anytimeDeeds.length > 0 || !dataLoadedFlag;
+  const expectUntimedVisible = deferSecondary ? true : (anytimeDeeds.length > 0 || !dataLoadedFlag);
   const untimedNeedsSync = Boolean(
-    untimedWrap && (
+    !deferSecondary && untimedWrap && (
       (expectUntimedVisible && (untimedWrap.hidden || !untimedWrap.querySelector(".anytime-shelf"))) ||
       (!expectUntimedVisible && !untimedWrap.hidden)
     )
@@ -1756,11 +1839,6 @@ function renderWorshipSections(now, stations) {
     return;
   }
 
-  const isColdAtomicSwap = Boolean(
-    (container.dataset && (container.dataset.bootSkeleton === "1" || container.dataset.locEmpty === "1")) ||
-    container.childElementCount === 0
-  );
-  const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
   if (!deferSecondary) renderDailySummary(coreStations, now);
 
   const existingWraps = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".w-card-wrap[data-station-id]", "stationId");
@@ -1823,11 +1901,11 @@ function renderWorshipSections(now, stations) {
     syncWorshipOptionsState();
   }
 
-  const populateSectionGrid = ({ g, grid }) => {
+  const populateSectionGrid = ({ g, grid }, sortedMap = sortedGroupedMafatih) => {
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
-      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, dateKey, sortedGroupedMafatih.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
+      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, dateKey, sortedMap.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
       const refs = wrap._refs;
       if (!refs || refs.lastIsObligatory !== isObligatory) {
         wrap.classList.toggle("is-obligatory-prayer", isObligatory);
@@ -1889,7 +1967,10 @@ function renderWorshipSections(now, stations) {
     let deferredIdx = 0;
     const flushNextDeferredGroup = () => {
       if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
-      if (deferredIdx < deferredGroupEntries.length) populateSectionGrid(deferredGroupEntries[deferredIdx++]);
+      if (deferredIdx < deferredGroupEntries.length) {
+        const fullSorted = deferSecondary ? getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters) : sortedGroupedMafatih;
+        populateSectionGrid(deferredGroupEntries[deferredIdx++], fullSorted);
+      }
       if (deferredIdx < deferredGroupEntries.length) setTimeout(flushNextDeferredGroup, 0);
     };
     setTimeout(flushNextDeferredGroup, 0);
@@ -1902,7 +1983,13 @@ function renderWorshipSections(now, stations) {
   worshipBootState.firstCardPaintDone = true;
   worshipRenderState.sectionsSignature = nextSignature;
   worshipBootState.pendingSecondaryWork = deferSecondary
-    ? () => { renderDailySummary(coreStations, now); renderDailyUntimedSidebar(anytimeDeeds); finalizeWorshipPaint(); }
+    ? () => {
+      const fullSorted = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters);
+      const deferredAnytime = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, fullSorted, coreStations);
+      renderDailySummary(coreStations, now);
+      renderDailyUntimedSidebar(deferredAnytime);
+      finalizeWorshipPaint();
+    }
     : null;
   if (!deferSecondary) finalizeWorshipPaint();
 
@@ -1924,25 +2011,6 @@ let deferredAlertBoundaryMs = Infinity;
 
 function clearDeferredAlertBoundaryTimer() {
   deferredAlertBoundaryTimer = clearTimer(deferredAlertBoundaryTimer);
-}
-
-function hasActiveAlertAudio(prefs) {
-  if (prefs.soundMode !== "off") return true;
-  const stationModes = prefs.stationSoundModes;
-  if (stationModes && typeof stationModes === "object") {
-    for (const mode of Object.values(stationModes)) {
-      if (mode && mode !== "off") return true;
-    }
-  }
-  return false;
-}
-
-function shouldEagerLoadAlertSync() {
-  const prefs = normalizeAlertPrefs(state.alertPrefs);
-  if (prefs.enabled === false) return false;
-  if (getNotifPermission() === "granted") return true;
-  if (hasActiveAlertAudio(prefs) && hasUserActivated()) return true;
-  return false;
 }
 
 function clearDeferredAlertTriggers() {
@@ -2168,6 +2236,7 @@ function runWorshipClockTickTail(now, nowMs, syncSections = false) {
 
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
+  cancelPendingColdPaintSlice();
   if (!hasResolvedLocation()) {
     const refs = ensureHeroClockMounted();
     const container = $("#worshipSections");
@@ -2198,12 +2267,7 @@ function renderWorshipTimes() {
     const container = $("#worshipSections");
     if (container) renderWorshipBootSkeleton(container);
     syncLocationUI();
-    if (!worshipCache.baseTimes && canDeferSecondaryRender() && deferredBaseWarmTimerId === null) {
-      deferredBaseWarmTimerId = setTimeout(() => {
-        deferredBaseWarmTimerId = null;
-        if (hasResolvedLocation() && !worshipCache.baseTimes) getCachedBaseTimes(new Date());
-      }, 0);
-    }
+    scheduleIncrementalBaseTimesWarm();
     refreshMonthlyTimetableIfOpen();
     if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
     return;
@@ -2228,20 +2292,32 @@ function renderWorshipTimes() {
     refreshMonthlyTimetableIfOpen();
     if (state.renderedTabs.tracker) renderTrackerChecklist(now);
   };
-  renderWorshipSections(now, state.stations);
-  if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
+  const completeColdOrWarmSections = () => {
+    renderWorshipSections(now, state.stations);
+    if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
+    if (!wasFirstPaint && canDeferSecondaryRender()) {
+      deferredSecondaryPassTimerId = setTimeout(() => {
+        deferredSecondaryPassTimerId = null;
+        runPostRenderSecondary();
+      }, 0);
+      return;
+    }
+    runPostRenderSecondary();
+  };
   if (!wasFirstPaint && canDeferSecondaryRender()) {
-    deferredSecondaryPassTimerId = setTimeout(() => {
-      deferredSecondaryPassTimerId = null;
-      runPostRenderSecondary();
-    }, 0);
+    if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
+    scheduleColdPaintSlice(() => {
+      if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
+      completeColdOrWarmSections();
+    });
     return;
   }
-  runPostRenderSecondary();
+  completeColdOrWarmSections();
 }
 
 function tickWorshipClock() {
   if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
+  if (coldPaintPending) return;
   const now = new Date();
   const nowMs = now.getTime();
   if (worshipBootState.pendingDeferredLocationReflow) {
@@ -2624,6 +2700,12 @@ function armWorshipBootBarrier(bootCtx) {
     });
   };
   const unifiedBootTask = blockingTasks.length === 1 ? blockingTasks[0] : Promise.all(blockingTasks);
+  if (blockingIpGeoTask && typeof blockingIpGeoTask.then === "function") {
+    blockingIpGeoTask.then(scheduleIncrementalBaseTimesWarm, () => {});
+  }
+  if (blockingCatalogTask && typeof blockingCatalogTask.then === "function") {
+    blockingCatalogTask.then(scheduleIncrementalCatalogIndexWarm, () => {});
+  }
   boundedWait(unifiedBootTask, BOOT_IP_BARRIER_MS).then(() => {
     if (!worshipBootState.barrierActive) return;
     worshipBootState.barrierActive = false;
@@ -2677,6 +2759,10 @@ bootPage({
     if (worshipBootState.pendingDeferredLocationReflow) {
       flushDeferredLocationReflow();
     }
+  },
+  onPageHide() {
+    cancelPendingColdBootWork();
+    cancelDeferredSecondaryPass();
   }
 });
 

@@ -2666,6 +2666,25 @@ function buildWorshipStations(now = new Date()) {
   return stations;
 }
 
+function warmWorshipCatalogIndexes() {
+  if (!Array.isArray(state.data) || state.data.length === 0) return false;
+  if (!(state.dataById instanceof Map) || state.dataById.size !== state.data.length) {
+    state.dataById = new Map(state.data.map(it => [it.id, it]));
+  }
+  const dailySource = Array.isArray(state.dailyItems) && state.dailyItems.length > 0
+    ? state.dailyItems
+    : (state.dailyItems = state.data.filter(it => {
+      if (!it || it.schedule_mode === "excluded") return false;
+      const rec = it.recurrence || (it.execution_window && it.execution_window.recurrence) || (it.temporal === "يومي / أوقات اليوم" ? "daily" : "anytime");
+      return rec === "daily";
+    }));
+  for (let i = 0; i < dailySource.length; i++) {
+    const it = dailySource[i];
+    if (it && it.schedule_mode !== "excluded") classifyWorshipItem(it);
+  }
+  return true;
+}
+
 function getStationTotalSteps(st) {
   if (!st) return 0;
   if (st.rawItem) return getItemAccordionCount(st.rawItem);
@@ -2682,6 +2701,7 @@ Object.assign(coreHooks, {
   invalidateWorshipCache,
   isWorshipCacheValid,
   buildWorshipStations,
+  warmWorshipCatalogIndexes,
   getStationTotalSteps
 });
 
@@ -2695,6 +2715,7 @@ export {
   classifyWorshipItem,
   resolveCurrentScheduleTimeContext,
   buildWorshipStations,
+  warmWorshipCatalogIndexes,
   getStationTotalSteps
 };
 

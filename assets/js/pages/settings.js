@@ -315,6 +315,7 @@ bindEl("#settingsResetDisplayBtn", "onclick", () => {
   notifySettingsStatus("تمت إعادة ضبط إعدادات المظهر والخط");
 });
 const settingsOpenBackupBtnEl = bindEl("#settingsOpenBackupBtn", "onclick", () => openBackupModal(settingsOpenBackupBtnEl, { initialTab: "export" }));
+bindModalWarmup(settingsOpenBackupBtnEl, "backup");
 
 async function ensureOfflinePackBucketsLoaded() {
   const existing = getKnownDetailBuckets();

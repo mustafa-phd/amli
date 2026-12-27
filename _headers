@@ -11,6 +11,7 @@
 # Pages, service worker, manifest, code and data: always revalidate (ETag => cheap 304), so a deploy is live at once.
 /
   Cache-Control: public, max-age=0, must-revalidate
+  Link: <https://get.geojs.io>; rel=preconnect; crossorigin
   Link: </assets/css/base.min.css?v=7d0f100b>; rel=preload; as=style
   Link: </assets/css/times.min.css?v=d1af446e>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
@@ -18,6 +19,7 @@
   Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
+  Link: <https://get.geojs.io>; rel=preconnect; crossorigin
   Link: </assets/css/base.min.css?v=7d0f100b>; rel=preload; as=style
   Link: </assets/css/times.min.css?v=d1af446e>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
