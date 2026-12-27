@@ -13,6 +13,7 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   pickValidSunset,
+  resolveCombinedPrayerStarts,
   DAY_MS,
   coreHooks
 } from "./state.js";
@@ -731,8 +732,12 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   if (TzDate.isValidDateObj(prevSunset) && now < prevSunset) {
     return now >= prevSunset.getTime() - 900000 ? 4.5 : 4;
   }
-  const asrStart = options.showAsrFadila ? pt.asr : pt.dhuhr;
-  const ishaStart = options.showIshaOpt ? pt.isha : pt.maghrib;
+  const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+    dayPt: pt,
+    eveningPt: pt,
+    showAsrFadila: Boolean(options.showAsrFadila),
+    showIshaOpt: Boolean(options.showIshaOpt)
+  });
   const ghuroobStartMs = TzDate.isValidDateObj(pt.sunset) ? pt.sunset.getTime() - 900000 : NaN;
 
   if (now < pt.fajr) {

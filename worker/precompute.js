@@ -13,6 +13,7 @@ import TzDate, {
   addHijriDays,
   resolveShiftedHijriCivilDate,
   computeShuruqStart,
+  resolveCombinedPrayerStarts,
   computeNafilahStartTimes,
   getFastingDayInfo
 } from "../assets/js/state.js";
@@ -239,7 +240,12 @@ function precomputeBucketSchedules({
         const fastingInfo = dayHijri
           ? getFastingDayInfo({ month: dayHijri.month, day: dayHijri.day, dow: civil.dow, daysInMonth: dayMonthLen })
           : null;
-        const ishaStart = effectiveShowIshaOpt ? schedule.pt.isha : schedule.pt.maghrib;
+        const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+          dayPt: schedule.pt,
+          eveningPt: schedule.pt,
+          showAsrFadila: effectiveShowAsrFadila,
+          showIshaOpt: effectiveShowIshaOpt
+        });
         const endOfNight = schedule.sunnah?.middleOfTheNight || null;
         const nafilahStarts = computeNafilahStartTimes({
           dayPt: schedule.pt,
@@ -260,6 +266,10 @@ function precomputeBucketSchedules({
             rawTime = computeShuruqStart(schedule.pt);
           } else if (st.source === "nafila") {
             rawTime = nafilahStarts[st.id] || null;
+          } else if (st.id === "asr") {
+            rawTime = asrStart;
+          } else if (st.id === "isha") {
+            rawTime = ishaStart;
           } else {
             const baseTime = (st.source === "pt" || st.source === "fasting")
               ? schedule.pt?.[st.prop]

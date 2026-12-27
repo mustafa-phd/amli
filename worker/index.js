@@ -123,6 +123,7 @@ async function syncTopicsOrError({
   bucketId,
   addTopics,
   removeTopics,
+  bestEffortRemoveTopics = [],
   previousTopics = [],
   getAccessToken,
   fetchImpl,
@@ -151,12 +152,22 @@ async function syncTopicsOrError({
     topicSync = buildFailure(err, previousTopics, addTopics, removeTopics);
   }
 
-  const runSync = async (batchAdd, batchRemove, baseTopics) => {
+  const runSync = async (batchAdd, batchRemove, baseTopics, batchBestEffortRemove = []) => {
     try {
+      const reqAddCount = new Set(batchAdd.filter(isValidFcmTopic)).size;
+      const reqRemoveSet = new Set(batchRemove.filter(isValidFcmTopic));
+      const bestEffortCandidates = Array.from(new Set(batchBestEffortRemove.filter(isValidFcmTopic)))
+        .filter(t => !reqRemoveSet.has(t));
+      const available = budget ? budget.remaining() : Infinity;
+      const bestEffortLimit = available === Infinity
+        ? bestEffortCandidates.length
+        : Math.max(0, available - reqAddCount - reqRemoveSet.size);
+      const bestEffortToRun = bestEffortCandidates.slice(0, bestEffortLimit);
+      const bestEffortSet = new Set(bestEffortToRun);
       const outcome = await updateFcmTopicSubscriptions({
         fcmToken,
         addTopics: batchAdd,
-        removeTopics: batchRemove,
+        removeTopics: [...reqRemoveSet, ...bestEffortToRun],
         accessToken,
         fetchImpl,
         budget
@@ -165,7 +176,9 @@ async function syncTopicsOrError({
       for (const t of outcome.removedTopics) appliedSet.delete(t);
       for (const t of outcome.addedTopics) appliedSet.add(t);
       const appliedTopics = Array.from(appliedSet);
-      const firstFailure = outcome.failedAdds[0] || outcome.failedRemoves[0];
+      const failedAdds = outcome.failedAdds;
+      const failedRemoves = outcome.failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
+      const firstFailure = failedAdds[0] || failedRemoves[0];
       if (!firstFailure) {
         return {
           ok: true,
@@ -180,8 +193,8 @@ async function syncTopicsOrError({
         error: new Error(firstFailure?.error || "Partial FCM topic sync failure"),
         tokenInvalid: Boolean(outcome.tokenInvalid),
         appliedTopics,
-        failedAdds: outcome.failedAdds,
-        failedRemoves: outcome.failedRemoves
+        failedAdds,
+        failedRemoves
       };
     } catch (err) {
       return buildFailure(err, baseTopics, batchAdd, batchRemove);
@@ -189,16 +202,19 @@ async function syncTopicsOrError({
   };
 
   if (!topicSync) {
-    if (useProbe && addTopics.length + removeTopics.length > 1) {
+    const totalOps = addTopics.length + removeTopics.length + bestEffortRemoveTopics.length;
+    if (useProbe && totalOps > 1) {
       const probeAdd = addTopics.length > 0 ? [addTopics[0]] : [];
-      const probeRemove = addTopics.length > 0 ? [] : [removeTopics[0]];
+      const probeRemove = addTopics.length === 0 && removeTopics.length > 0 ? [removeTopics[0]] : [];
+      const probeBestEffort = addTopics.length === 0 && removeTopics.length === 0 ? [bestEffortRemoveTopics[0]] : [];
       const restAdd = addTopics.length > 0 ? addTopics.slice(1) : [];
-      const restRemove = addTopics.length > 0 ? removeTopics : removeTopics.slice(1);
-      const probeSync = await runSync(probeAdd, probeRemove, previousTopics);
+      const restRemove = probeRemove.length > 0 ? removeTopics.slice(1) : removeTopics;
+      const restBestEffort = probeBestEffort.length > 0 ? bestEffortRemoveTopics.slice(1) : bestEffortRemoveTopics;
+      const probeSync = await runSync(probeAdd, probeRemove, previousTopics, probeBestEffort);
       if (probeSync.tokenInvalid) {
         topicSync = probeSync;
       } else {
-        const restSync = await runSync(restAdd, restRemove, probeSync.appliedTopics);
+        const restSync = await runSync(restAdd, restRemove, probeSync.appliedTopics, restBestEffort);
         const failedAdds = [...probeSync.failedAdds, ...restSync.failedAdds];
         const failedRemoves = [...probeSync.failedRemoves, ...restSync.failedRemoves];
         const ok = failedAdds.length === 0 && failedRemoves.length === 0;
@@ -212,7 +228,7 @@ async function syncTopicsOrError({
         };
       }
     } else {
-      topicSync = await runSync(addTopics, removeTopics, previousTopics);
+      topicSync = await runSync(addTopics, removeTopics, previousTopics, bestEffortRemoveTopics);
     }
   }
 
@@ -314,11 +330,12 @@ async function handlePushSubscribe(request, env, {
     : topics.filter(t => !prevTopicSet.has(t));
   const removeTopics = isFreshToken
     ? []
-    : Array.from(new Set([
-        ...prevTopics.filter(t => !nextTopicSet.has(t)),
-        ...(forceTopicSync ? resolveStaleDisabledTopics(bucketId, nextTopicSet, preAlertMinutes) : [])
-      ]));
-  const needsTopicSync = addTopics.length > 0 || removeTopics.length > 0;
+    : Array.from(new Set(prevTopics.filter(t => !nextTopicSet.has(t))));
+  const requiredRemoveSet = new Set(removeTopics);
+  const bestEffortRemoveTopics = (!isFreshToken && forceTopicSync)
+    ? resolveStaleDisabledTopics(bucketId, nextTopicSet).filter(t => !requiredRemoveSet.has(t))
+    : [];
+  const needsTopicSync = addTopics.length > 0 || removeTopics.length > 0 || bestEffortRemoveTopics.length > 0;
 
   const budget = createSubrequestBudget();
   const budgetedFetch = budget.wrapFetch(fetchImpl);
@@ -394,6 +411,7 @@ async function handlePushSubscribe(request, env, {
             fcmToken,
             addTopics,
             removeTopics,
+            bestEffortRemoveTopics,
             previousTopics: prevTopics,
             useProbe: true,
             allow410: true

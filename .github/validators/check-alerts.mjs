@@ -103,6 +103,7 @@ import {
   quantizeCoord,
   replenishAndCleanupSchedules,
   resetFcmTokenCache,
+  resolveStaleDisabledTopics,
   resolveSubscribedTopics,
   signBucketProof,
   signGoogleServiceAccountJwt,
@@ -2021,11 +2022,19 @@ async function validateAlertsSchedule() {
         time: new Date("2026-12-25T07:20:00+03:00"),
         rawItem: { id: 304, title: "دعاء الندبة", schedule_mode: "timed", execution_window: { recurrence: "weekly", weekdays: [5], start_anchor: "sunrise", end_anchor: "dhuhr" } }
       };
+      const sampleClockWasiyya = {
+        id: "m-503",
+        name: "صلاة الوصية",
+        isCore: false,
+        isStandaloneTimed: true,
+        time: new Date("2026-12-25T17:15:00+03:00"),
+        rawItem: { id: 503, title: "صلاة الوصية", schedule_mode: "timed", execution_window: { recurrence: "daily", start_anchor: "maghrib", end_anchor: "isha" } }
+      };
       const sampleGhufayla = { id: "ghufayla", name: "صلاة الغفيلة", isCore: true, time: new Date("2026-12-25T17:20:00+03:00") };
       const sampleNafilaMaghrib = { id: "nafila_maghrib", name: "نافلة المغرب", isCore: true, time: new Date("2026-12-25T17:12:00+03:00") };
       const sampleWatira = { id: "watira", name: "صلاة الوتيرة", isCore: true, time: new Date("2026-12-25T18:40:00+03:00") };
       const onList = collectAlertStationsFromList(
-        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti, sampleClockHour, sampleClockNudba],
+        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti, sampleClockHour, sampleClockNudba, sampleClockWasiyya],
         null,
         normalizeAlertPrefs({ enabled: true, extraStations: true, nawafil: false, preAlertMinutes: 10 }),
         { baseTimes: sampleAstro, civilDow: 5 }
@@ -2034,7 +2043,7 @@ async function validateAlertsSchedule() {
       const clockNudbaDeed = onList.find(s => s.isDeedAlert && s.deedId === 304);
       assert(
         !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar", "ghufayla", "nafila_maghrib", "watira"].includes(s.id)) &&
-        !onList.some(s => s.isDeedAlert && (s.deedId === 3 || s.deedId === 9)) &&
+        !onList.some(s => s.isDeedAlert && (s.deedId === 3 || s.deedId === 9 || s.deedId === 503)) &&
         Boolean(clockHourDeed) &&
         clockHourDeed.id === "deed_449" &&
         clockHourDeed.alertKind === "dua" &&
@@ -2044,33 +2053,41 @@ async function validateAlertsSchedule() {
         clockNudbaDeed.alertKind === "dua" &&
         clockNudbaDeed.url === "/aml?id=304" &&
         !onList.some(s => s.isPreAlert),
-        `collectAlertStationsFromList with extraStations=true, nawafil=false must include Clock standalone deeds (#449, #304) and exclude prayer-drawer deeds (#3, #9), coarse groups, ghufayla, and nawafil without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
+        `collectAlertStationsFromList with extraStations=true, nawafil=false must include Clock standalone deeds (#449, #304) and exclude prayer-drawer deeds (#3, #9), #503 (nawafil), coarse groups, ghufayla, and nawafil without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
       );
       const nawafilOnlyList = collectAlertStationsFromList(
-        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti],
+        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti, sampleClockWasiyya],
         null,
         normalizeAlertPrefs({ enabled: true, extraStations: false, nawafil: true, preAlertMinutes: 10 }),
         { baseTimes: sampleAstro, civilDow: 5 }
       );
+      const clockWasiyyaDeed = nawafilOnlyList.find(s => s.isDeedAlert && s.deedId === 503);
       assert(
         nawafilOnlyList.some(s => s.id === "nafila_maghrib") &&
         nawafilOnlyList.some(s => s.id === "watira") &&
+        Boolean(clockWasiyyaDeed) &&
+        clockWasiyyaDeed.alertPrefKey === "nawafil" &&
         !nawafilOnlyList.some(s => ["ghufayla", "deed_9", "deed_3_fajr"].includes(s.id)) &&
         !nawafilOnlyList.some(s => s.isPreAlert),
-        `collectAlertStationsFromList with nawafil=true, extraStations=false must include nafila_maghrib/watira and exclude ghufayla & regular timed deeds (got ${JSON.stringify(nawafilOnlyList.map(s => s.id))})`
+        `collectAlertStationsFromList with nawafil=true, extraStations=false must include nafila_maghrib/watira/#503 and exclude ghufayla & regular timed deeds (got ${JSON.stringify(nawafilOnlyList.map(s => s.id))})`
       );
-      // Timed deed category routing: layl deeds -> nightPrayer/layl, nafilah deeds -> nawafil/nawafil, regular deeds -> extraStations/deeds
-      for (const [title, expPref, expTopic] of [
-        ["صلاة الليل", "nightPrayer", "layl"],
-        ["تعقيبات صلاة الليل", "nightPrayer", "layl"],
-        ["نافلة المغرب", "nawafil", "nawafil"],
-        ["صلاة الليلة الأولى من كل شهر", "extraStations", "deeds"],
-        ["دعاء الصباح", "extraStations", "deeds"]
+      // Timed deed category routing: layl deeds -> nightPrayer/layl, nafilah deeds (including #503) -> nawafil/nawafil, regular deeds -> extraStations/deeds
+      for (const [input, expPref, expTopic, expPrefix] of [
+        ["صلاة الليل", "nightPrayer", "layl", "deeds_slot_layl_"],
+        ["تعقيبات صلاة الليل", "nightPrayer", "layl", "deeds_slot_layl_"],
+        ["نافلة المغرب", "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        ["صلاة الوصية", "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        [{ id: 503, title: "صلاة الوصية" }, "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        [{ id: "m-503", title: "عنوان مخصص" }, "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        [{ id: "deed_503", title: "عنوان مخصص" }, "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        [{ deedId: 503, name: "عنوان مخصص" }, "nawafil", "nawafil", "deeds_slot_nawafil_"],
+        ["صلاة الليلة الأولى من كل شهر", "extraStations", "deeds", "deeds_slot_"],
+        ["دعاء الصباح", "extraStations", "deeds", "deeds_slot_"]
       ]) {
-        const routed = resolveTimedDeedAlertTarget(title);
+        const routed = resolveTimedDeedAlertTarget(input);
         assert(
-          routed.prefKey === expPref && routed.topicStationId === expTopic,
-          `resolveTimedDeedAlertTarget("${title}") must route to ${expPref}/${expTopic} (got ${JSON.stringify(routed)})`
+          routed.prefKey === expPref && routed.topicStationId === expTopic && routed.slotPrefix === expPrefix,
+          `resolveTimedDeedAlertTarget(${JSON.stringify(input)}) must route to ${expPref}/${expTopic}/${expPrefix} (got ${JSON.stringify(routed)})`
         );
       }
       const coreWorship = WorshipSchedule.buildCoreWorshipStations({
@@ -3915,15 +3932,16 @@ export async function validateWebPush() {
     const legacyCoarseRows = deedsPre.rows.filter(r => ["morning_deeds", "ghuroob", "eve_deeds", "sahar"].includes(r.station_id));
     assert(
       deedSlotRows.length === 14 &&
-      regularDeedSlots.length === 14 &&
-      nawafilDeedSlots.length === 0 &&
+      regularDeedSlots.length === 13 &&
+      nawafilDeedSlots.length === 1 &&
+      JSON.parse(nawafilDeedSlots[0].station_name).some(d => d.id === 503) &&
       laylDeedSlots.length === 0 &&
       legacyCoarseRows.length === 0 &&
       deedSlotRows.every(r =>
-        r.topic === `amli_${baghdadBucketId}_deeds` &&
+        (r.topic === `amli_${baghdadBucketId}_deeds` || r.topic === `amli_${baghdadBucketId}_nawafil`) &&
         r.is_pre_alert === 0
       ),
-      `precomputeBucketSchedules must emit all 14 Clock standalone deeds_slot_* rows on Friday (12 day-hours + #304 + #503) and zero prayer/layl/coarse rows (slots=${deedSlotRows.length}, regular=${regularDeedSlots.length}, layl=${laylDeedSlots.length}, nawafil=${nawafilDeedSlots.length}, legacy=${legacyCoarseRows.length})`
+      `precomputeBucketSchedules must emit 13 regular Clock standalone deeds_slot_* rows (12 day-hours + #304) and 1 deeds_slot_nawafil_* row (#503) on Friday with zero prayer/layl/coarse rows (slots=${deedSlotRows.length}, regular=${regularDeedSlots.length}, layl=${laylDeedSlots.length}, nawafil=${nawafilDeedSlots.length}, legacy=${legacyCoarseRows.length})`
     );
     const forbiddenDrawerIds = new Set([3, 8, 408, 413, 436, 131, 104, 120, 141]);
     const forbiddenSlots = deedSlotRows.filter(r => {
@@ -5557,6 +5575,57 @@ export async function validateWebPush() {
           !staleRepairJson.topics.includes(`amli_${baghdadBucketId}_nawafil`),
           `forceTopicSync:true must actively unsubscribe stale disabled layl/midnight/nawafil topics even when previousTopics is empty (removes=${JSON.stringify(removedTopicPaths)})`
         );
+
+        // 7c) resolveStaleDisabledTopics enumerates all VALID_PRE_ALERT_OFFSETS in prioritized order & forceTopicSync sweeps 15->0 and 15->5 within 45 subrequests
+        const zeroPreActive = resolveSubscribedTopics(baghdadBucketId, { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 }).topics;
+        const staleForZeroPre = resolveStaleDisabledTopics(baghdadBucketId, new Set(zeroPreActive));
+        const idxInactiveBase = staleForZeroPre.indexOf(`amli_${baghdadBucketId}_layl`);
+        const idxRemovedMidnight = staleForZeroPre.indexOf(`amli_${baghdadBucketId}_midnight`);
+        const idxPrimaryPre15 = staleForZeroPre.indexOf(`amli_${baghdadBucketId}_subh_pre15`);
+        const idxRecPre15 = staleForZeroPre.indexOf(`amli_${baghdadBucketId}_imsak_rec_pre15`);
+        assert(
+          staleForZeroPre.includes(`amli_${baghdadBucketId}_subh_pre15`) &&
+          staleForZeroPre.includes(`amli_${baghdadBucketId}_dhuhr_pre15`) &&
+          staleForZeroPre.includes(`amli_${baghdadBucketId}_maghrib_pre15`) &&
+          staleForZeroPre.includes(`amli_${baghdadBucketId}_subh_pre5`) &&
+          staleForZeroPre.includes(`amli_${baghdadBucketId}_imsak_rec_pre15`) &&
+          idxInactiveBase >= 0 && idxInactiveBase < idxRemovedMidnight &&
+          idxRemovedMidnight < idxPrimaryPre15 && idxPrimaryPre15 < idxRecPre15,
+          `resolveStaleDisabledTopics must include all VALID_PRE_ALERT_OFFSETS ordered base -> removed -> primary pre -> rec pre (indices=${idxInactiveBase},${idxRemovedMidnight},${idxPrimaryPre15},${idxRecPre15})`
+        );
+
+        const { res: pre15To0Res, json: pre15To0Json, adds: pre15To0Adds, removes: pre15To0Removes } = await runIidSub({
+          fcmToken: forceReRegJson.fcmToken,
+          previousTopics: [],
+          forceTopicSync: true,
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 }
+        });
+        const pre15To0Paths = pre15To0Removes.map(r => (typeof r === "string" ? r : r?.to));
+        assert(
+          pre15To0Res.status === 200 && pre15To0Json.ok === true &&
+          pre15To0Adds.length + pre15To0Removes.length <= MAX_SUBREQUESTS_PER_INVOCATION &&
+          pre15To0Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre15`) &&
+          pre15To0Paths.includes(`/topics/amli_${baghdadBucketId}_dhuhr_pre15`) &&
+          pre15To0Paths.includes(`/topics/amli_${baghdadBucketId}_maghrib_pre15`),
+          `forceTopicSync 15->0 must return 200 within ${MAX_SUBREQUESTS_PER_INVOCATION} subrequests and unsubscribe _pre15 topics (status=${pre15To0Res.status}, total=${pre15To0Adds.length + pre15To0Removes.length})`
+        );
+
+        const { res: pre15To5Res, json: pre15To5Json, adds: pre15To5Adds, removes: pre15To5Removes } = await runIidSub({
+          fcmToken: forceReRegJson.fcmToken,
+          previousTopics: [],
+          forceTopicSync: true,
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 5 }
+        });
+        const pre15To5Paths = pre15To5Removes.map(r => (typeof r === "string" ? r : r?.to));
+        assert(
+          pre15To5Res.status === 200 && pre15To5Json.ok === true &&
+          pre15To5Adds.length + pre15To5Removes.length <= MAX_SUBREQUESTS_PER_INVOCATION &&
+          pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre15`) &&
+          pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_dhuhr_pre15`) &&
+          pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_maghrib_pre15`) &&
+          !pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre5`),
+          `forceTopicSync 15->5 must return 200 within ${MAX_SUBREQUESTS_PER_INVOCATION} subrequests, unsubscribe _pre15, and retain _pre5 (status=${pre15To5Res.status}, total=${pre15To5Adds.length + pre15To5Removes.length})`
+        );
         });
       }
 
@@ -5999,6 +6068,31 @@ export async function validateWebPush() {
       expectMuted: true,
       muteFlag: "prefMuted",
       msg: () => "SW push handler must suppress all push notifications when alertPrefs.enabled is false"
+    },
+    {
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, preAlertMinutes: 0, alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }, stations: [] },
+      payload: { title: "تذكير قبل صلاة الصبح — إعمالي", body: "اقترب وقت صلاة الصبح", tag: "2026-12-26-subh-pre-15-off", stationId: "subh", stationName: "صلاة الصبح", isPreAlert: "1", preAlertMinutes: "15", fireAtUtc: String(winStartSec + 31000) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress pre-alert push when schedule.preAlertMinutes is 0"
+    },
+    {
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, preAlertMinutes: 5, alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }, stations: [] },
+      payload: { title: "تذكير قبل صلاة الظهر — إعمالي", body: "اقترب وقت صلاة الظهر", tag: "2026-12-26-dhuhr-pre-15-mismatch", stationId: "dhuhr", stationName: "صلاة الظهر", isPreAlert: "1", preAlertMinutes: "15", fireAtUtc: String(winStartSec + 32000) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress pre-alert push when incoming offset (15) differs from schedule.preAlertMinutes (5)"
+    },
+    {
+      payload: { title: "تذكير قبل صلاة الظهر — إعمالي", body: "اقترب وقت صلاة الظهر", tag: "2026-12-26-dhuhr-pre-5-match", stationId: "dhuhr", stationName: "صلاة الظهر", isPreAlert: "1", preAlertMinutes: "5", fireAtUtc: String(winStartSec + 33000) },
+      expectMuted: false,
+      msg: () => "SW push handler must allow pre-alert push when incoming offset (5) matches schedule.preAlertMinutes (5)"
+    },
+    {
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, stations: [] },
+      payload: { title: "تذكير قبل صلاة العصر — إعمالي", body: "اقترب وقت صلاة العصر", tag: "2026-12-26-asr-pre-15-legacy", stationId: "asr", stationName: "صلاة العصر", isPreAlert: "1", preAlertMinutes: "15", fireAtUtc: String(winStartSec + 53000) },
+      expectMuted: false,
+      msg: () => "SW push handler must allow pre-alert push when legacy schedule omits preAlertMinutes"
     },
     {
       schedule: { dayKey: "2026-12-26", excusedPauseActive: false, stations: [] },
@@ -7932,6 +8026,15 @@ export async function validateWebPush() {
           ishaStart: io ? daySchedule.pt.isha : daySchedule.pt.maghrib,
           endOfNight: daySchedule.sunnah.middleOfTheNight
         });
+        const coreStations = WorshipSchedule.buildCoreWorshipStations({
+          pt: daySchedule.pt,
+          sunnah: daySchedule.sunnah,
+          now: nafDate,
+          showAsrFadila: af,
+          showIshaOpt: io
+        });
+        const expectedAsrSec = Math.round(coreStations.find(s => s.id === "asr").time.getTime() / 1000);
+        const expectedIshaSec = Math.round(coreStations.find(s => s.id === "isha").time.getTime() / 1000);
         const pre = precomputeBucketSchedules({
           bucketId: "naf_test",
           lat: 33.3,
@@ -7940,15 +8043,24 @@ export async function validateWebPush() {
           calcSettings: { method: "Jafari" },
           showAsrFadila: af,
           showIshaOpt: io,
+          preOffsets: [10],
           startDate: nafDate,
           horizonDays: 1
         });
-        const asrRow = pre.rows.find(r => r.tag === "2026-12-20-nafila_asr");
+        const nafAsrRow = pre.rows.find(r => r.tag === "2026-12-20-nafila_asr");
         const watiraRow = pre.rows.find(r => r.tag === "2026-12-20-watira");
+        const asrRow = pre.rows.find(r => r.tag === "2026-12-20-asr");
+        const asrPreRow = pre.rows.find(r => r.tag === "2026-12-20-asr-pre-10");
+        const ishaRow = pre.rows.find(r => r.tag === "2026-12-20-isha");
+        const ishaPreRow = pre.rows.find(r => r.tag === "2026-12-20-isha-pre-10");
         assert(
-          asrRow?.fire_at_utc === Math.round(expectedNaf.nafila_asr.getTime() / 1000) &&
-          watiraRow?.fire_at_utc === Math.round(expectedNaf.watira.getTime() / 1000),
-          `Nafilah precompute must match worship-engine for showAsrFadila=${af}, showIshaOpt=${io}`
+          nafAsrRow?.fire_at_utc === Math.round(expectedNaf.nafila_asr.getTime() / 1000) &&
+          watiraRow?.fire_at_utc === Math.round(expectedNaf.watira.getTime() / 1000) &&
+          asrRow?.fire_at_utc === expectedAsrSec &&
+          asrPreRow?.fire_at_utc === expectedAsrSec - 600 &&
+          ishaRow?.fire_at_utc === expectedIshaSec &&
+          ishaPreRow?.fire_at_utc === expectedIshaSec - 600,
+          `Combined-prayer & nafilah precompute must match buildCoreWorshipStations for showAsrFadila=${af}, showIshaOpt=${io} (asr=${asrRow?.fire_at_utc}/${expectedAsrSec}, isha=${ishaRow?.fire_at_utc}/${expectedIshaSec})`
         );
       }
 

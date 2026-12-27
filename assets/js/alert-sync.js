@@ -177,7 +177,7 @@ function makeDeedAlertStation(rawId, title, fireTime, { triggerKey = "", multiTr
   const slotKey = getDeedSlotKey(fireTime);
   if (!rawId || !title || !slotKey) return null;
   const id = multiTrigger ? `deed_${rawId}_${triggerKey || slotKey}` : `deed_${rawId}`;
-  const resolvedPrefKey = alertPrefKey || resolveTimedDeedAlertTarget(title).prefKey;
+  const resolvedPrefKey = alertPrefKey || resolveTimedDeedAlertTarget({ id: rawId, title }).prefKey;
   return {
     id,
     deedId: rawId,
@@ -254,11 +254,12 @@ function appendTimedDeedAlertStations(
   for (let i = 0; i < instances.length; i++) {
     const inst = instances[i];
     if (nightOnly && (!inst.isNight || !TzDate.isValidDateObj(inst.time))) continue;
+    const resolvedId = fixedId !== null ? fixedId : inst.id;
     const title = fixedTitle || inst.title;
-    const resolvedPrefKey = alertPrefKey || resolveTimedDeedAlertTarget(title).prefKey;
+    const resolvedPrefKey = alertPrefKey || resolveTimedDeedAlertTarget({ id: resolvedId, title }).prefKey;
     if (prefs && !prefs[resolvedPrefKey]) continue;
     const deedSt = makeDeedAlertStation(
-      fixedId !== null ? fixedId : inst.id,
+      resolvedId,
       title,
       inst.time,
       {
@@ -320,7 +321,7 @@ function collectAlertStationsFromList(
       const rawId = rawItem.id;
       const title = rawItem.title || st.name || "";
       if (!title) continue;
-      const deedPrefKey = resolveTimedDeedAlertTarget(title).prefKey;
+      const deedPrefKey = resolveTimedDeedAlertTarget(rawItem.title ? rawItem : { id: rawId, title }).prefKey;
       if (!prefs[deedPrefKey]) continue;
       const ew = rawItem.execution_window;
       const hasMulti = Boolean(

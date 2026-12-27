@@ -184,10 +184,12 @@ function buildHijriOccasionNotificationPayload({
 }
 
 const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
+const NAWAFIL_TIMED_DEED_ID_SET = new Set(NAWAFIL_TIMED_DEED_IDS);
 const REMOVED_PUSH_STATION_IDS = Object.freeze(["midnight", "ghufayla"]);
 
 const NIGHT_PRAYER_TIMED_DEED_RE = /صلاه\s+(?:الليل|الوتر|وتر|الشفع|التهجد)(?=\s|$)|نافله\s+الليل(?=\s|$)|(?:في|بعد)\s+(?:سجده|قنوت|ركوع)\s+صلاه\s+(?:الليل|الوتر|وتر)(?=\s|$)/;
-const NAFILAH_TIMED_DEED_RE = /(?:^|\s)(?:نافله|الوتيره)(?=\s|$)/;
+const NAFILAH_TIMED_DEED_RE = /(?:^|\s)(?:نافله|الوتيره|صلاه\s+الوصيه)(?=\s|$)/;
 
 const TIMED_DEED_ALERT_TARGETS = Object.freeze({
   nightPrayer: Object.freeze({ prefKey: "nightPrayer", topicStationId: "layl", slotPrefix: "deeds_slot_layl_" }),
@@ -195,7 +197,22 @@ const TIMED_DEED_ALERT_TARGETS = Object.freeze({
   extraStations: Object.freeze({ prefKey: "extraStations", topicStationId: "deeds", slotPrefix: "deeds_slot_" })
 });
 
+function extractTimedDeedNumericId(item) {
+  if (!item || typeof item !== "object") return NaN;
+  for (const raw of [item.deedId, item.rawItem?.id, item.id]) {
+    if (typeof raw === "number" && Number.isInteger(raw) && raw > 0) return raw;
+    if (typeof raw === "string") {
+      const m = raw.trim().match(/^(?:m-|deed_)?(\d+)(?:_|$)/);
+      if (m) return Number(m[1]);
+    }
+  }
+  return NaN;
+}
+
 function resolveTimedDeedAlertTarget(itemOrTitle) {
+  if (NAWAFIL_TIMED_DEED_ID_SET.has(extractTimedDeedNumericId(itemOrTitle))) {
+    return TIMED_DEED_ALERT_TARGETS.nawafil;
+  }
   const title = typeof itemOrTitle === "string"
     ? itemOrTitle
     : (itemOrTitle?.title || itemOrTitle?.name || "");
@@ -626,6 +643,7 @@ export {
   resolveHijriOccasionsForDay,
   buildHijriOccasionNotificationPayload,
   NAWAFIL_ALERT_STATION_IDS,
+  NAWAFIL_TIMED_DEED_IDS,
   REMOVED_PUSH_STATION_IDS,
   resolveTimedDeedAlertTarget,
   PUSH_STATIONS,

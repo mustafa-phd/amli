@@ -873,7 +873,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=128";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=129";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3443,6 +3443,21 @@ function spanOffsetDate(startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) 
     : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
 }
 
+function resolveCombinedPrayerStarts({
+  dayPt = null,
+  eveningPt = dayPt,
+  showAsrFadila = false,
+  showIshaOpt = false
+} = {}) {
+  const evPt = eveningPt || dayPt;
+  const rawAsr = dayPt ? (showAsrFadila ? dayPt.asr : dayPt.dhuhr) : null;
+  const rawIsha = evPt ? (showIshaOpt ? evPt.isha : evPt.maghrib) : null;
+  return {
+    asrStart: isValidDateObj(rawAsr) ? rawAsr : null,
+    ishaStart: isValidDateObj(rawIsha) ? rawIsha : null
+  };
+}
+
 function computeNafilahStartTimes({
   dayPt = null,
   eveningPt = dayPt,
@@ -3479,7 +3494,7 @@ function computeNafilahStartTimes({
   }
   const resolvedIshaStart = isValidDateObj(ishaStart)
     ? ishaStart
-    : (evPt ? (showIshaOpt ? evPt.isha : evPt.maghrib) : null);
+    : resolveCombinedPrayerStarts({ dayPt, eveningPt: evPt, showAsrFadila, showIshaOpt }).ishaStart;
   const resolvedEndOfNight = isValidDateObj(endOfNight)
     ? endOfNight
     : (eveningSunnah?.middleOfTheNight || null);
@@ -3703,6 +3718,7 @@ export {
   resolveHijriCivilDate,
   resolveShiftedHijriCivilDate,
   computeShuruqStart,
+  resolveCombinedPrayerStarts,
   computeNafilahStartTimes,
   createDefaultTasbihState,
   DEDICATED_TASBIH_DEED_PRESET_MAP,
