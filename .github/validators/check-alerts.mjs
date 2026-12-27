@@ -68,11 +68,13 @@ import {
 } from "../../assets/js/adhan-audio.js";
 import {
   CLOCK_STANDALONE_DEED_IDS,
-  D1_MULTI_INSERT_ROWS,
+  D1_BULK_INSERT_MAX_BYTES,
+  D1_BULK_INSERT_MAX_ROWS,
   D1_REPLENISH_BATCH_STMTS,
   D1_SCHEMA_INIT_SQL,
   DAILY_REPLENISH_CRON,
   INACTIVE_BUCKET_RETENTION_SEC,
+  MAX_D1_QUERIES_PER_INVOCATION,
   MAX_DUE_ROWS_PER_RUN,
   MAX_STALE_SEC,
   MAX_SUBREQUESTS_PER_INVOCATION,
@@ -89,12 +91,15 @@ import {
   claimDueSchedules,
   computeBucketId,
   computeIncrementalStartDayOffset,
+  createD1QueryBudget,
   createSubrequestBudget,
   dispatchDueSchedules,
   ensureD1Schema,
+  executeD1Batches,
   filterClockStandaloneDeeds,
   formatLocalTimeArabic,
   getFcmAccessToken,
+  hashSubscriberToken,
   hasUpcomingHijriOccasionInHorizon,
   isD1SchemaError,
   mutateFcmTopicMembership,
@@ -107,6 +112,7 @@ import {
   resolveSubscribedTopics,
   signBucketProof,
   signGoogleServiceAccountJwt,
+  trimRowsToCivilDayBudget,
   updateFcmTopicSubscriptions,
   verifyBucketProof,
   withD1SchemaRecovery
@@ -3335,7 +3341,9 @@ const D1_MIGRATION_FILES = Object.freeze([
   "migrations/0002_push_buckets_indexes.sql",
   "migrations/0003_push_fasting_and_hijri_offset.sql",
   "migrations/0004_push_schedules_covering_index.sql",
-  "migrations/0005_push_buckets_last_active_index.sql"
+  "migrations/0005_push_buckets_last_active_index.sql",
+  "migrations/0006_push_bucket_subscribers.sql",
+  "migrations/0007_prune_legacy_deeds_slot.sql"
 ]);
 
 function createMockD1(options = {}) {
@@ -3361,6 +3369,7 @@ function createMockD1(options = {}) {
   const stats = {
     batchCalls: 0,
     directCalls: 0,
+    totalStatements: 0,
     maxParamsPerStmt: 0,
     lastBatchSize: 0,
     batchSizes: [],
@@ -3374,6 +3383,7 @@ function createMockD1(options = {}) {
   const isSchemaSql = sql => /^(?:CREATE TABLE|CREATE INDEX|DROP INDEX|PRAGMA table_info|ALTER TABLE)\b/i.test(sql);
 
   function execStatement(sql, params) {
+    stats.totalStatements++;
     if (params.length > 100) {
       throw new Error(`MockD1 exceeded 100 bound parameters (${params.length}): ${sql.slice(0, 80)}`);
     }
@@ -3443,17 +3453,27 @@ function createMockD1(options = {}) {
     return rec;
   };
 
+  const insertBucketSubscriber = (bucketId, subscriberHash, updatedAtUtc = Math.floor(Date.now() / 1000)) => {
+    db.prepare(
+      `INSERT INTO push_bucket_subscribers (bucket_id, subscriber_hash, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(bucket_id, subscriber_hash) DO UPDATE SET updated_at_utc = excluded.updated_at_utc`
+    ).run(bucketId, subscriberHash, updatedAtUtc);
+  };
+
   return {
     db,
     stats,
     insertBucket,
     insertSchedule,
+    insertBucketSubscriber,
     close() { db.close(); },
     get buckets() {
       return new Map(db.prepare("SELECT * FROM push_buckets").all().map(r => [r.bucket_id, r]));
     },
     get schedules() {
       return new Map(db.prepare("SELECT * FROM push_schedules").all().map(r => [r.id, r]));
+    },
+    get bucketSubscribers() {
+      return db.prepare("SELECT * FROM push_bucket_subscribers").all();
     },
     get bucketColumns() {
       return new Set(db.prepare("PRAGMA table_info(push_buckets)").all().map(r => r.name));
@@ -4782,24 +4802,26 @@ export async function validateWebPush() {
     assert(initRes.replenishedBuckets === 1 && initRes.insertedRows >= 21 * 8 * 4 - 8, `Initial replenishment must seed 21 days (got ${JSON.stringify(initRes)})`);
     assert(incDb.stats.batchCalls - initBatchesBefore >= 2 && incDb.stats.directCalls === initDirectBefore && incDb.stats.maxParamsPerStmt <= 100, `Initial 21-day replenishment must use chunked db.batch() calls and 0 direct calls with <= 100 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, direct=${incDb.stats.directCalls - initDirectBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`);
 
-    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days (8 core * 4 + fasting + Nafilah + per-deed slots) with 0 duplicates and chunked batches <= D1_REPLENISH_BATCH_STMTS
+    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days (8 core * 4 + fasting + Nafilah + per-deed slots) with 0 duplicates and bulk json_each batches <= D1_REPLENISH_BATCH_STMTS
     const rolloverNow = new Date("2027-01-01T02:15:00Z");
     const expectedOffset = computeIncrementalStartDayOffset(incDb.buckets.get(baghdadBucketId).schedule_through_utc, rolloverNow, baghdadIn.timezone);
     assert(expectedOffset === 14, `Expected incremental startDayOffset=14 after 7-day rollover, got ${expectedOffset}`);
     const rolloverBatchesBefore = incDb.stats.batchCalls;
     const rolloverDirectBefore = incDb.stats.directCalls;
+    const rolloverStmtsBefore = incDb.stats.totalStatements;
     const sizeBeforeRollover = incDb.schedules.size;
     const rolloverRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: rolloverNow });
     const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
-    const expectedRolloverStmts = Math.ceil(rolloverRes.insertedRows / D1_MULTI_INSERT_ROWS) + 1;
+    const expectedRolloverStmts = Math.ceil(rolloverRes.insertedRows / D1_BULK_INSERT_MAX_ROWS) + 1;
     const expectedRolloverBatches = 1 + Math.ceil(expectedRolloverStmts / D1_REPLENISH_BATCH_STMTS);
+    const rolloverTotalStmts = incDb.stats.totalStatements - rolloverStmtsBefore;
     assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows >= 7 * 8 * 4 && netInserted === rolloverRes.insertedRows, `7-day rollover must insert 7 uncovered days of core + per-deed rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
-    assert(incDb.stats.batchCalls - rolloverBatchesBefore === expectedRolloverBatches && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize <= D1_REPLENISH_BATCH_STMTS, `7-day rollover must commit in ${expectedRolloverBatches} chunked db.batch() calls (<= ${D1_REPLENISH_BATCH_STMTS} stmts/batch) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, lastBatchSize=${incDb.stats.lastBatchSize}`);
+    assert(incDb.stats.batchCalls - rolloverBatchesBefore === expectedRolloverBatches && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize <= D1_REPLENISH_BATCH_STMTS && rolloverTotalStmts < 15, `7-day rollover must commit in ${expectedRolloverBatches} bulk db.batch() calls (<15 total D1 queries) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, lastBatchSize=${incDb.stats.lastBatchSize}, totalStmts=${rolloverTotalStmts}`);
 
-    // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (<= 24 stmts/batch, <= 100 params/stmt)
+    // 5b. Stalest-first ordering (>200 due buckets) + bulk json_each multi-bucket D1 batching (<= 24 stmts/batch, <= 100 params/stmt)
     {
       assert(REPLENISH_BUCKET_LIMIT === 200, `REPLENISH_BUCKET_LIMIT must be 200 (got ${REPLENISH_BUCKET_LIMIT})`);
-      assert(D1_MULTI_INSERT_ROWS === 10, `D1_MULTI_INSERT_ROWS must be 10 for 10*10=100 params/stmt (got ${D1_MULTI_INSERT_ROWS})`);
+      assert(D1_BULK_INSERT_MAX_ROWS === 200 && D1_BULK_INSERT_MAX_BYTES === 64 * 1024 && MAX_D1_QUERIES_PER_INVOCATION < 50, `Bulk D1 constants must enforce 200 rows / 64KB chunks and <50 query budget (rows=${D1_BULK_INSERT_MAX_ROWS}, bytes=${D1_BULK_INSERT_MAX_BYTES}, maxQueries=${MAX_D1_QUERIES_PER_INVOCATION})`);
       assert(D1_REPLENISH_BATCH_STMTS > 0 && D1_REPLENISH_BATCH_STMTS <= 24, `D1_REPLENISH_BATCH_STMTS must be <= 24 (got ${D1_REPLENISH_BATCH_STMTS})`);
       assert(REPLENISH_MAX_BUCKET_DAYS_PER_RUN === 18 && REPLENISH_MAX_ROWS_PER_RUN === 1000, `Deterministic replenishment caps must be 18 bucket-days / 1000 rows for <10ms CPU (bucketDays=${REPLENISH_MAX_BUCKET_DAYS_PER_RUN}, rows=${REPLENISH_MAX_ROWS_PER_RUN})`);
       const scaleDb = createMockD1();
@@ -4824,7 +4846,7 @@ export async function validateWebPush() {
           last_active_utc: scaleSec
         });
       }
-      const scaleRes = await replenishAndCleanupSchedules({ DB: scaleDb }, { now: scaleNow, maxBucketDays: Infinity, maxRows: Infinity });
+      const scaleRes = await replenishAndCleanupSchedules({ DB: scaleDb }, { now: scaleNow, maxBucketDays: Infinity, maxRows: Infinity, maxD1Queries: Infinity });
       assert(scaleRes.replenishedBuckets === 200 && scaleRes.stoppedEarly === false && scaleDb.stats.directCalls === 0 && scaleDb.stats.maxParamsPerStmt <= 100, `200-bucket replenishment must use 0 direct calls and <= 100 params/stmt (got res=${JSON.stringify(scaleRes)}, batches=${scaleDb.stats.batchCalls}, direct=${scaleDb.stats.directCalls}, maxParams=${scaleDb.stats.maxParamsPerStmt})`);
       // Verify the 10 fresher buckets were skipped in favor of the 200 stalest (including the null bucket)
       const nullBucketUpdated = scaleDb.buckets.get((209).toString(16).padStart(16, "0"))?.schedule_through_utc;
@@ -5176,23 +5198,37 @@ export async function validateWebPush() {
       const warmRes = await postSubscribe({
         coords: { lat: 33.32, lng: 44.37 },
         calcSettings: undefined,
-        fcmToken: "fcm-token-overlap",
+        fcmToken: "fcm-token-overlap-2",
         previousTopics: []
       }, waitUntilEnv, mockCtx);
       const warmJson = await warmRes.json();
       assert(warmRes.status === 200 && warmJson.ok === true && subEvents.indexOf("iid:add") < subEvents.indexOf("d1:select:end") && waitUntilDb.stats.batchCalls - batchesBeforeWarm === 1 && waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count === 2, `Warm existing-bucket subscribe must overlap topic sync with D1 SELECT and commit in 1 batch (events=${JSON.stringify(subEvents)}, count=${waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count})`);
 
-      // Concurrent cold subscribes for the same new bucket must both succeed via ON CONFLICT(bucket_id) DO UPDATE
+      // Same subscriber re-subscribing without previousBucketId must NOT inflate subscriber_count
+      const dupWarmRes = await postSubscribe({
+        coords: { lat: 33.32, lng: 44.37 },
+        calcSettings: undefined,
+        fcmToken: "fcm-token-overlap-2",
+        previousTopics: []
+      }, waitUntilEnv, mockCtx);
+      assert(dupWarmRes.status === 200 && waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count === 2, `Duplicate subscribe from existing subscriber must keep subscriber_count=2 (got ${waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count})`);
+
+      // Concurrent cold subscribes from two distinct subscribers for the same new bucket must both succeed with subscriber_count=2
       const concDb = createMockD1();
       const concEnv = { ...workerdEnv, DB: concDb };
-      const concBody = JSON.stringify({
+      const concBody1 = JSON.stringify({
         coords: { lat: 35.68, lng: 139.65 },
         timezone: "Asia/Tokyo",
-        fcmToken: "fcm-token-conc"
+        fcmToken: "fcm-token-conc-1"
+      });
+      const concBody2 = JSON.stringify({
+        coords: { lat: 35.68, lng: 139.65 },
+        timezone: "Asia/Tokyo",
+        fcmToken: "fcm-token-conc-2"
       });
       const [c1, c2] = await Promise.all([
-        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody), concEnv),
-        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody), concEnv)
+        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody1), concEnv),
+        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody2), concEnv)
       ]);
       const cj1 = await c1.json();
       const cj2 = await c2.json();
@@ -5708,11 +5744,12 @@ export async function validateWebPush() {
             legacyOnlyRes.failed === 0,
             `Legacy non-Clock deeds_slot_* row must be excluded in SQL with 0 claimed and 0 fetches (fetches=${legacyOnlyFetchCalls}, res=${JSON.stringify(legacyOnlyRes)})`
           );
-          const repPruneLegacy = await replenishAndCleanupSchedules({ DB: legacyOnlyDb }, { now: new Date((legacyOnlyMinSec + 60) * 1000) });
-          const legacyOnlyAfterPrune = getSchedules(legacyOnlyDb).find(r => r.tag === "2026-12-25-deeds_slot_legacy_only");
+          // Migration 0007 deletes legacy non-Clock deeds_slot_* rows once during deployment
+          legacyOnlyDb.db.exec(readText("migrations/0007_prune_legacy_deeds_slot.sql"));
+          const legacyOnlyAfterMig = getSchedules(legacyOnlyDb).find(r => r.tag === "2026-12-25-deeds_slot_legacy_only");
           assert(
-            repPruneLegacy.prunedRows >= 1 && !legacyOnlyAfterPrune,
-            `replenishAndCleanupSchedules must prune legacy non-Clock deeds_slot_* rows (pruned=${repPruneLegacy.prunedRows}, remaining=${JSON.stringify(legacyOnlyAfterPrune)})`
+            !legacyOnlyAfterMig,
+            `migrations/0007_prune_legacy_deeds_slot.sql must prune legacy non-Clock deeds_slot_* rows (remaining=${JSON.stringify(legacyOnlyAfterMig)})`
           );
 
           // Mixed legacy D1 deeds_slot_* row: sends FCM with ONLY Clock standalone deed (#503 صلاة الوصية)
@@ -5757,8 +5794,20 @@ export async function validateWebPush() {
         await persistBucketSchedules(chunkDb, baghdadBucketId, heavyPre.rows, heavyPre.scheduleThroughUtc);
         const maxChunkBatch = Math.max(...chunkDb.stats.batchSqls.map(s => s.length));
         assert(
-          chunkDb.stats.batchCalls >= 2 && maxChunkBatch <= D1_REPLENISH_BATCH_STMTS,
-          `persistBucketSchedules must chunk db.batch() calls to <= ${D1_REPLENISH_BATCH_STMTS} statements (batches=${chunkDb.stats.batchCalls}, maxBatch=${maxChunkBatch}, rows=${heavyPre.rows.length})`
+          chunkDb.stats.batchCalls === 1 &&
+          maxChunkBatch <= D1_REPLENISH_BATCH_STMTS &&
+          chunkDb.stats.totalStatements <= 10 &&
+          chunkDb.schedules.size === heavyPre.rows.length,
+          `persistBucketSchedules must persist ${heavyPre.rows.length} rows via bulk json_each in 1 batch (<=10 stmts) (batches=${chunkDb.stats.batchCalls}, maxBatch=${maxChunkBatch}, totalStmts=${chunkDb.stats.totalStatements}, saved=${chunkDb.schedules.size})`
+        );
+        const multiBatchDb = createMockD1();
+        const dummyStmts = Array.from({ length: D1_REPLENISH_BATCH_STMTS + 3 }, () => multiBatchDb.prepare("SELECT 1"));
+        await executeD1Batches(multiBatchDb, dummyStmts);
+        assert(
+          multiBatchDb.stats.batchCalls === 2 &&
+          multiBatchDb.stats.batchSizes[0] === D1_REPLENISH_BATCH_STMTS &&
+          multiBatchDb.stats.batchSizes[1] === 3,
+          `executeD1Batches must chunk >${D1_REPLENISH_BATCH_STMTS} statements into bounded batches (sizes=${JSON.stringify(multiBatchDb.stats.batchSizes)})`
         );
       }
       }
@@ -7674,6 +7723,212 @@ export async function validateWebPush() {
       }
     }
 
+    // 13b-iii. Migration 0007 legacy deeds_slot cleanup & indexed pruneRowsStmt EXPLAIN QUERY PLAN (before & after ANALYZE)
+    {
+      const mig0007Src = readText("migrations/0007_prune_legacy_deeds_slot.sql");
+      assert(
+        mig0007Src.includes("DELETE FROM push_schedules") &&
+        mig0007Src.includes("station_id LIKE 'deeds_slot_%'"),
+        "migrations/0007_prune_legacy_deeds_slot.sql must delete legacy non-Clock deeds_slot_% rows"
+      );
+
+      let capturedPruneRowsSql = "";
+      let capturedPruneRowsParams = [];
+      const prunePlanDb = createMockD1({
+        schemaMode: "migrations",
+        onQuery(sql, params) {
+          if (sql.startsWith("DELETE FROM push_schedules")) {
+            capturedPruneRowsSql = sql;
+            capturedPruneRowsParams = params;
+          }
+        }
+      });
+      try {
+        const sqliteDb = prunePlanDb.db;
+        const nowDate = new Date("2026-12-25T02:15:00Z");
+        const nowSec = Math.floor(nowDate.getTime() / 1000);
+        prunePlanDb.insertBucket({ bucket_id: "b_mig7", subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: nowSec, updated_at_utc: nowSec, last_active_utc: nowSec });
+        prunePlanDb.insertSchedule({ bucket_id: "b_mig7", topic: "t_deeds", station_id: "deeds_slot_legacy_1", station_name: JSON.stringify([{ id: 3, t: "التعقيبات" }]), tag: "legacy_only", fire_at_utc: nowSec + 3600 });
+        prunePlanDb.insertSchedule({ bucket_id: "b_mig7", topic: "t_deeds", station_id: "deeds_slot_clock_1", station_name: JSON.stringify([{ id: 503, t: "صلاة الوصية" }]), tag: "clock_standalone", fire_at_utc: nowSec + 3600 });
+        prunePlanDb.insertSchedule({ bucket_id: "b_mig7", topic: "t_subh", station_id: "subh", station_name: "الفجر", tag: "normal_subh", fire_at_utc: nowSec + 3600 });
+        prunePlanDb.insertSchedule({ bucket_id: "b_mig7", topic: "t_subh", station_id: "subh", station_name: "الفجر", tag: "expired_subh", fire_at_utc: nowSec - 4 * 86400 });
+
+        // Re-running migration 0007 removes ONLY legacy_only while keeping clock_standalone and non-deed rows
+        sqliteDb.exec(mig0007Src);
+        const afterMig7Tags = getSchedules(prunePlanDb).map(r => r.tag).sort();
+        assert(
+          JSON.stringify(afterMig7Tags) === JSON.stringify(["clock_standalone", "expired_subh", "normal_subh"]),
+          `Migration 0007 must remove only legacy non-Clock deeds_slot_% rows (got ${JSON.stringify(afterMig7Tags)})`
+        );
+
+        const pruneRowsRun = await replenishAndCleanupSchedules({ DB: prunePlanDb }, { now: nowDate });
+        assert(
+          pruneRowsRun.prunedRows === 1 &&
+          capturedPruneRowsSql === "DELETE FROM push_schedules WHERE fire_at_utc < ?" &&
+          capturedPruneRowsParams.length === 1,
+          `pruneRowsStmt must execute indexed DELETE FROM push_schedules WHERE fire_at_utc < ? with 1 param (sql=${capturedPruneRowsSql}, params=${capturedPruneRowsParams.length}, pruned=${pruneRowsRun.prunedRows})`
+        );
+
+        for (const phase of ["before", "after"]) {
+          if (phase === "after") sqliteDb.exec("ANALYZE;");
+          const eqp = sqliteDb
+            .prepare(`EXPLAIN QUERY PLAN ${capturedPruneRowsSql}`)
+            .all(...capturedPruneRowsParams)
+            .map(r => r.detail);
+          assert(
+            eqp.some(d => d.includes("SEARCH push_schedules USING COVERING INDEX idx_push_schedules_fire_at")) &&
+            eqp.every(d => !d.includes("SCAN push_schedules") && !d.includes("json_each")),
+            `pruneRowsStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use COVERING INDEX idx_push_schedules_fire_at with zero scans/json_each: ${JSON.stringify(eqp)}`
+          );
+        }
+      } finally {
+        prunePlanDb.close();
+      }
+    }
+
+    // 13b-iv. Bulk json_each upserts/outcomes & <50 D1 query budget across replenish, subscribe+waitUntil, and cold dispatch
+    {
+      const bulkNow = new Date("2027-01-01T02:15:00Z");
+      const bulkSec = Math.floor(bulkNow.getTime() / 1000);
+
+      // (a) Cold 18-day bucket with 4 pre-alert offsets ([5,10,15,30]) completes in <= 15 D1 queries
+      const cold4Db = createMockD1();
+      seedBucket(cold4Db, {
+        bucket_id: "c01d000000000001",
+        pre_offsets_json: "[5,10,15,30]",
+        schedule_through_utc: null,
+        created_at_utc: bulkSec - 86400,
+        updated_at_utc: bulkSec - 86400,
+        last_active_utc: bulkSec
+      });
+      const cold4Res = await replenishAndCleanupSchedules({ DB: cold4Db }, { now: bulkNow });
+      assert(
+        cold4Res.replenishedBuckets === 1 &&
+        cold4Res.computedBucketDays === 18 &&
+        cold4Res.insertedRows >= 850 &&
+        cold4Db.stats.totalStatements <= 15 &&
+        Boolean(cold4Db.buckets.get("c01d000000000001")?.schedule_through_utc),
+        `Cold 18-day bucket with 4 pre-offsets must commit in <= 15 D1 queries and advance schedule_through_utc (res=${JSON.stringify(cold4Res)}, queries=${cold4Db.stats.totalStatements})`
+      );
+      cold4Db.close();
+
+      // (b) Two warm 7-day buckets complete in one Cron invocation using < 20 D1 queries total
+      const warm2Db = createMockD1();
+      for (const bid of ["a100000000000001", "a100000000000002"]) {
+        seedBucket(warm2Db, {
+          bucket_id: bid,
+          pre_offsets_json: "[5,10,15,30]",
+          schedule_through_utc: "2027-01-14",
+          created_at_utc: bulkSec - 86400,
+          updated_at_utc: bulkSec - 86400,
+          last_active_utc: bulkSec
+        });
+      }
+      const warm2Res = await replenishAndCleanupSchedules({ DB: warm2Db }, { now: bulkNow });
+      assert(
+        warm2Res.replenishedBuckets === 2 &&
+        warm2Res.stoppedEarly === false &&
+        warm2Db.stats.totalStatements < 20,
+        `Two warm 7-day buckets must complete in < 20 D1 queries (res=${JSON.stringify(warm2Res)}, queries=${warm2Db.stats.totalStatements})`
+      );
+      warm2Db.close();
+
+      // (c) Forced low D1 query budget caps cleanly, writes schedule_through_utc for committed days, and prevents head-of-line blocking
+      const tightDb = createMockD1();
+      seedBucket(tightDb, {
+        bucket_id: "b001000000000001",
+        pre_offsets_json: "[5,10,15,30]",
+        schedule_through_utc: null,
+        created_at_utc: bulkSec - 86400,
+        updated_at_utc: bulkSec - 86400,
+        last_active_utc: bulkSec
+      });
+      seedBucket(tightDb, {
+        bucket_id: "b002000000000002",
+        pre_offsets_json: "[5,10,15,30]",
+        schedule_through_utc: null,
+        created_at_utc: bulkSec - 86400,
+        updated_at_utc: bulkSec - 86400,
+        last_active_utc: bulkSec
+      });
+      const tightRun1 = await replenishAndCleanupSchedules({ DB: tightDb }, { now: bulkNow, maxD1Queries: 7 });
+      const b1ThroughAfterRun1 = tightDb.buckets.get("b001000000000001")?.schedule_through_utc;
+      const b2ThroughAfterRun1 = tightDb.buckets.get("b002000000000002")?.schedule_through_utc;
+      assert(
+        tightRun1.replenishedBuckets === 1 &&
+        tightRun1.stoppedEarly === true &&
+        tightDb.stats.totalStatements <= 7 &&
+        Boolean(b1ThroughAfterRun1) &&
+        !b2ThroughAfterRun1,
+        `Forced low query budget (7) must cap bucket 1 cleanly and advance schedule_through_utc (res=${JSON.stringify(tightRun1)}, queries=${tightDb.stats.totalStatements}, b1=${b1ThroughAfterRun1}, b2=${b2ThroughAfterRun1})`
+      );
+      const tightRun2 = await replenishAndCleanupSchedules({ DB: tightDb }, { now: bulkNow, maxD1Queries: 7 });
+      const b2ThroughAfterRun2 = tightDb.buckets.get("b002000000000002")?.schedule_through_utc;
+      assert(
+        tightRun2.replenishedBuckets === 1 &&
+        Boolean(b2ThroughAfterRun2),
+        `Second Cron run under tight query budget must advance bucket 2 without head-of-line blocking (res=${JSON.stringify(tightRun2)}, b2=${b2ThroughAfterRun2})`
+      );
+      tightDb.close();
+
+      // (d) POST /api/push/subscribe + ctx.waitUntil tail with 4 pre-offsets uses < 15 D1 queries
+      const subBudgetDb = createMockD1();
+      const subTailPromises = [];
+      await withMockFetch(
+        createMockFcmFetch({ accessToken: "ya29.sub-budget", fisToken: "fis-sub-budget", fcmToken: "fcm-sub-budget" }),
+        async () => {
+          resetFcmTokenCache();
+          // Seed existing bucket with 3 offsets [5, 10, 15] so subscribing with preAlertMinutes=30 triggers full 4-offset recompute
+          seedBucket(subBudgetDb, {
+            bucket_id: baghdadBucketId,
+            pre_offsets_json: "[5,10,15]",
+            schedule_through_utc: null,
+            created_at_utc: bulkSec - 86400,
+            updated_at_utc: bulkSec - 86400,
+            last_active_utc: bulkSec
+          });
+          const subRes = await postSubscribe({
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 30 },
+            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/sub-budget", keys: { ...TEST_PUSH_KEYS } }
+          }, { ...workerdEnv, DB: subBudgetDb }, { now: bulkNow, waitUntil(p) { subTailPromises.push(p); } });
+          assert(subRes.status === 200, `Subscribe with 4 pre-offsets must return 200 (got ${subRes.status})`);
+          await Promise.all(subTailPromises);
+          assert(
+            subTailPromises.length === 1 && subBudgetDb.stats.totalStatements < 15,
+            `POST /api/push/subscribe + ctx.waitUntil tail with 4 pre-offsets must use < 15 D1 queries (got ${subBudgetDb.stats.totalStatements})`
+          );
+        }
+      );
+      subBudgetDb.close();
+
+      // (e) dispatchDueSchedules with 43 claimed rows and cold schema recovery completes within 25 D1 queries
+      const cold43Db = createMockD1({ legacySchema: true });
+      const dispMinSec = baseMinSec + 36000;
+      const rows43 = Array.from({ length: 43 }, (_, idx) => makeBaghdadRow({
+        topic: `amli_${baghdadBucketId}_subh`,
+        station_id: "subh",
+        station_name: "الفجر",
+        tag: `2026-12-25-bulk43-${idx}`,
+        fire_at_utc: dispMinSec + 10
+      }));
+      const { res: disp43Res } = await runCronDispatch({
+        db: cold43Db,
+        nowSec: dispMinSec,
+        nowFn: () => (dispMinSec + 10) * 1000,
+        sleepFn: async () => {},
+        resetTokenCache: true,
+        rows: rows43
+      });
+      assert(
+        disp43Res.queried === 43 &&
+        disp43Res.sent === 43 &&
+        cold43Db.stats.schemaBatchCalls === 1 &&
+        cold43Db.stats.totalStatements <= 25,
+        `dispatchDueSchedules with 43 rows and cold schema recovery must complete in <= 25 D1 queries (res=${JSON.stringify(disp43Res)}, queries=${cold43Db.stats.totalStatements})`
+      );
+      cold43Db.close();
+    }
+
     // 13c. Warm UNREGISTERED token recovery across 22 added + 22 removed topics (<= 26 external fetches, succeeds in 1 request)
     //      + updateFcmTopicSubscriptions subrequest budget exhaustion handling
     {
@@ -8533,6 +8788,10 @@ export async function validateWebPush() {
           const oldTopics = resolveSubscribedTopics(oldBucketId, allCatsPrefs, { excusedMuted: false, fastRecommended: true }).topics;
           assert(oldTopics.length === 25, `All categories + preAlertMinutes=10 + fastRecommended must yield 25 topics (got ${oldTopics.length})`);
           seedBucket(migR55Db, { bucket_id: oldBucketId, subscriber_count: 1 });
+          migR55Db.insertBucketSubscriber(
+            oldBucketId,
+            await hashSubscriberToken(serviceAccountObj.private_key, "fcm-tok-mig-r55")
+          );
           migR55Db.insertSchedule(makeBaghdadRow({
             bucket_id: oldBucketId,
             tag: "r55-old-pending",
@@ -8704,6 +8963,10 @@ export async function validateWebPush() {
             //        verified /api/push/unsubscribe atomically decrements & deletes empty-bucket pending schedules, with 401 recovery
             const unsubCheckDb = createMockD1();
             seedBucket(unsubCheckDb, { bucket_id: oldBucketId, subscriber_count: 1 });
+            unsubCheckDb.insertBucketSubscriber(
+              oldBucketId,
+              await hashSubscriberToken(serviceAccountObj.private_key, "fcm-tok-unsub-r55")
+            );
             unsubCheckDb.insertSchedule(makeBaghdadRow({
               bucket_id: oldBucketId,
               tag: "r55-unsub-pending",
@@ -8766,6 +9029,101 @@ export async function validateWebPush() {
               unsubCheckDb.stats.batchCalls - unsubBatchesBefore === 1,
               `Verified /api/push/unsubscribe must recover 401, decrement subscriber_count to 0, and atomically delete empty-bucket pending schedules in 1 batch (oauth=${unsub401Oauth}, count=${unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count})`
             );
+
+            // 18b-4b. Replay resistance: 5x /api/push/unsubscribe replays and 3x previousBucketProof replays cannot drain shared buckets;
+            //         zero raw fcmToken stored in D1; 60-day stale membership pruning keeps subscriber_count accurate
+            {
+              const replayDb = createMockD1();
+              const replayNow = new Date("2026-12-25T12:00:00Z");
+              const replayNowSec = Math.floor(replayNow.getTime() / 1000);
+              const replayEnv = { ...migEnv, DB: replayDb };
+              const sharedBid = oldBucketId;
+              seedBucket(replayDb, {
+                bucket_id: sharedBid,
+                subscriber_count: 5,
+                schedule_through_utc: "2027-01-20",
+                created_at_utc: replayNowSec - 86400,
+                updated_at_utc: replayNowSec - 86400,
+                last_active_utc: replayNowSec
+              });
+              for (let i = 1; i <= 5; i++) {
+                replayDb.insertBucketSubscriber(
+                  sharedBid,
+                  await hashSubscriberToken(serviceAccountObj.private_key, `fcm-shared-user-${i}`),
+                  replayNowSec
+                );
+              }
+              for (let i = 0; i < 10; i++) {
+                replayDb.insertSchedule(makeBaghdadRow({
+                  bucket_id: sharedBid,
+                  tag: `replay-shared-${i}`,
+                  fire_at_utc: replayNowSec + 3600 + i * 60
+                }));
+              }
+
+              // 5 replays of verified /api/push/unsubscribe from user 1 must decrement 5 -> 4 once and preserve all 10 pending schedules
+              const attackerToken = "fcm-shared-user-1";
+              const attackerProof = await signBucketProof(serviceAccountObj.private_key, sharedBid, attackerToken);
+              await withMockFetch(async () => jsonResponse({ results: [{}] }), async () => {
+                for (let attempt = 0; attempt < 5; attempt++) {
+                  const r = await workerHandler.fetch(makePushRequest("/api/push/unsubscribe", {
+                    fcmToken: attackerToken,
+                    topics: [],
+                    bucketId: sharedBid,
+                    bucketProof: attackerProof
+                  }), replayEnv);
+                  assert(r.status === 200, `Replay unsubscribe #${attempt + 1} must return 200`);
+                }
+              });
+              assert(
+                replayDb.buckets.get(sharedBid)?.subscriber_count === 4 &&
+                getSchedules(replayDb).filter(r => r.bucket_id === sharedBid && r.status === "pending").length === 10 &&
+                replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length === 4,
+                `5x unsubscribe replays must decrement shared bucket only once (5->4) and preserve all pending schedules (count=${replayDb.buckets.get(sharedBid)?.subscriber_count}, members=${replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length})`
+              );
+
+              // 3 replays of verified previousBucketProof on /api/push/subscribe from user 2 must decrement 4 -> 3 once
+              const switcherToken = "fcm-shared-user-2";
+              const switcherProof = await signBucketProof(serviceAccountObj.private_key, sharedBid, switcherToken);
+              await withMockFetch(
+                createMockFcmFetch({ accessToken: "ya29.replay-switch", fisToken: "fis-rs", fcmToken: switcherToken }),
+                async () => {
+                  resetFcmTokenCache();
+                  for (let attempt = 0; attempt < 3; attempt++) {
+                    const r = await postSubscribe({
+                      fcmToken: switcherToken,
+                      previousBucketId: sharedBid,
+                      previousBucketProof: switcherProof,
+                      previousTopics: [],
+                      coords: { lat: 32.0, lng: 44.3 },
+                      timezone: "Asia/Baghdad",
+                      calcSettings: { method: "Jafari" },
+                      alertPrefs: { enabled: true, fajr: true }
+                    }, replayEnv, { now: replayNow });
+                    assert(r.status === 200, `Replay subscribe previousBucketProof #${attempt + 1} must return 200`);
+                  }
+                }
+              );
+              const allMemberHashes = replayDb.bucketSubscribers.map(r => r.subscriber_hash);
+              assert(
+                replayDb.buckets.get(sharedBid)?.subscriber_count === 3 &&
+                getSchedules(replayDb).filter(r => r.bucket_id === sharedBid && r.status === "pending").length === 10 &&
+                allMemberHashes.every(h => !h.includes("fcm-shared-user")),
+                `3x previousBucketProof replays must decrement shared bucket only once (4->3), preserve schedules, and store only HMAC hashes (count=${replayDb.buckets.get(sharedBid)?.subscriber_count})`
+              );
+
+              // 60-day stale membership pruning in replenishAndCleanupSchedules decrements subscriber_count accurately
+              const staleHash = await hashSubscriberToken(serviceAccountObj.private_key, "fcm-shared-user-3");
+              replayDb.db.prepare("UPDATE push_bucket_subscribers SET updated_at_utc = ? WHERE bucket_id = ? AND subscriber_hash = ?")
+                .run(replayNowSec - STALE_BUCKET_RETENTION_SEC - 3600, sharedBid, staleHash);
+              await replenishAndCleanupSchedules({ DB: replayDb }, { now: replayNow });
+              assert(
+                replayDb.buckets.get(sharedBid)?.subscriber_count === 2 &&
+                replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length === 2,
+                `Daily replenish must prune >60-day stale membership rows and keep subscriber_count accurate (count=${replayDb.buckets.get(sharedBid)?.subscriber_count}, members=${replayDb.bucketSubscribers.filter(r => r.bucket_id === sharedBid).length})`
+              );
+              replayDb.close();
+            }
 
             // 18b-5. Client partial-502 preserves stored.bucketId & stored.bucketProof; unsubscribeWebPush sends bucketProof
             setStoredPush({

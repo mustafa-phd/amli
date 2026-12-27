@@ -29,8 +29,15 @@ import {
 const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
   st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"
 ).length;
+function toSqlStringList(ids) {
+  return Array.from(ids, id => `'${id}'`).join(", ");
+}
+
 const OBLIGATORY_PRIORITY_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
 const NAFILAH_STATION_SET = new Set(NAWAFIL_ALERT_STATION_IDS);
+const REMOVED_PUSH_STATION_IDS_SQL = toSqlStringList(REMOVED_PUSH_STATION_IDS);
+const NAWAFIL_ALERT_STATION_IDS_SQL = toSqlStringList(NAWAFIL_ALERT_STATION_IDS);
+const OBLIGATORY_PRIORITY_STATIONS_SQL = toSqlStringList(OBLIGATORY_PRIORITY_STATIONS);
 const CLOCK_STANDALONE_DEED_IDS = new Set([
   304,
   449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
@@ -53,7 +60,9 @@ const MAX_STALE_SEC = 180;
 const SENDING_LEASE_SEC = 90;
 const MAX_SUBREQUESTS_PER_INVOCATION = 45;
 const MAX_DUE_ROWS_PER_RUN = Math.max(1, MAX_SUBREQUESTS_PER_INVOCATION - 2); // reserves 2 subrequests for cold OAuth2 + 1 forced 401 refresh (43 at 45)
-const D1_MULTI_INSERT_ROWS = 10; // 10 rows * 10 bound params = 100 <= D1's 100-param limit
+const MAX_D1_QUERIES_PER_INVOCATION = 45; // safely below Cloudflare D1 Free Tier's 50-query limit per invocation
+const D1_BULK_INSERT_MAX_ROWS = 200; // set-based json_each bulk statements stay well under D1 100KB SQL & 1MB param limits
+const D1_BULK_INSERT_MAX_BYTES = 64 * 1024;
 const REPLENISH_BUCKET_LIMIT = 200;
 const D1_REPLENISH_BATCH_STMTS = 24;
 const REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18; // keeps daily replenish under 10ms Free Tier CPU
@@ -125,6 +134,44 @@ function createSubrequestBudget(limit = MAX_SUBREQUESTS_PER_INVOCATION) {
   return budget;
 }
 
+/**
+ * Tracks D1 SQL statements executed within a single Worker invocation to stay
+ * safely below Cloudflare D1 Free Tier's 50-query hard ceiling.
+ */
+function createD1QueryBudget(limit = MAX_D1_QUERIES_PER_INVOCATION) {
+  const hardLimit = limit === Infinity
+    ? Infinity
+    : (Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : MAX_D1_QUERIES_PER_INVOCATION);
+  let used = 0;
+
+  return {
+    get limit() {
+      return hardLimit;
+    },
+    get used() {
+      return used;
+    },
+    remaining() {
+      return hardLimit === Infinity ? Infinity : Math.max(0, hardLimit - used);
+    },
+    canConsume(count = 1) {
+      const n = Math.max(0, Math.trunc(Number(count) || 0));
+      return used + n <= hardLimit;
+    },
+    consume(count = 1) {
+      const n = Math.max(0, Math.trunc(Number(count) || 0));
+      if (used + n > hardLimit) return false;
+      used += n;
+      return true;
+    },
+    record(count = 1) {
+      const n = Math.max(0, Math.trunc(Number(count) || 0));
+      used += n;
+      return used;
+    }
+  };
+}
+
 const ensuredD1Schemas = new WeakMap();
 
 const D1_SCHEMA_INIT_SQL = Object.freeze([
@@ -162,6 +209,13 @@ const D1_SCHEMA_INIT_SQL = Object.freeze([
     UNIQUE(topic, tag),
     FOREIGN KEY (bucket_id) REFERENCES push_buckets(bucket_id) ON DELETE CASCADE
   )`,
+  `CREATE TABLE IF NOT EXISTS push_bucket_subscribers (
+    bucket_id TEXT NOT NULL,
+    subscriber_hash TEXT NOT NULL,
+    updated_at_utc INTEGER NOT NULL,
+    PRIMARY KEY (bucket_id, subscriber_hash),
+    FOREIGN KEY (bucket_id) REFERENCES push_buckets(bucket_id) ON DELETE CASCADE
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_push_schedules_due ON push_schedules (status, fire_at_utc)`,
   `CREATE INDEX IF NOT EXISTS idx_push_schedules_fire_at ON push_schedules (fire_at_utc)`,
   `CREATE INDEX IF NOT EXISTS idx_push_schedules_bucket_station ON push_schedules (bucket_id, fire_at_utc, station_id)`,
@@ -169,6 +223,7 @@ const D1_SCHEMA_INIT_SQL = Object.freeze([
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_last_active ON push_buckets (last_active_utc, subscriber_count)`,
   `DROP INDEX IF EXISTS idx_push_buckets_inactive`,
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_due ON push_buckets (COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`,
+  `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc)`,
   `PRAGMA table_info(push_buckets)`,
   `PRAGMA table_info(push_schedules)`
 ]);
@@ -216,9 +271,10 @@ function isD1SchemaError(err) {
   return /(?:no such (?:table|column)|has no column named)/i.test(String(err?.message || err || ""));
 }
 
-async function runD1SchemaMigration(db) {
+async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
   const initStmts = D1_SCHEMA_INIT_SQL.map(sql => db.prepare(sql));
   let initResults;
+  if (d1Budget) d1Budget.record(initStmts.length);
   if (typeof db.batch === "function") {
     initResults = await db.batch(initStmts);
   } else {
@@ -239,6 +295,7 @@ async function runD1SchemaMigration(db) {
   }
 
   for (let i = 0; i < alterSqls.length; i++) {
+    if (d1Budget) d1Budget.record(1);
     try {
       await db.prepare(alterSqls[i]).run();
     } catch (err) {
@@ -249,10 +306,10 @@ async function runD1SchemaMigration(db) {
 
 /**
  * Ensures the D1 database has all required tables, columns, and indexes across
- * migrations 0001..0004. Cached per `db` instance in a module-level `WeakMap`
+ * migrations 0001..0006. Cached per `db` instance in a module-level `WeakMap`
  * so warm requests short-circuit at 0ms; transient errors clear the entry to retry.
  */
-function ensureD1Schema(db) {
+function ensureD1Schema(db, options = {}) {
   if (!db || (typeof db !== "object" && typeof db !== "function") || typeof db.prepare !== "function") {
     return Promise.resolve();
   }
@@ -261,7 +318,7 @@ function ensureD1Schema(db) {
 
   const runPromise = (async () => {
     try {
-      await runD1SchemaMigration(db);
+      await runD1SchemaMigration(db, options);
     } catch (err) {
       if (ensuredD1Schemas.get(db) === runPromise) {
         ensuredD1Schemas.delete(db);
@@ -279,12 +336,12 @@ function ensureD1Schema(db) {
  * Only if D1 throws a missing-table or missing-column error does it run
  * `ensureD1Schema(db)` and retry `operation()` once.
  */
-async function withD1SchemaRecovery(db, operation) {
+async function withD1SchemaRecovery(db, operation, { d1Budget = null } = {}) {
   try {
     return await operation();
   } catch (err) {
     if (!isD1SchemaError(err)) throw err;
-    await ensureD1Schema(db);
+    await ensureD1Schema(db, { d1Budget });
     return await operation();
   }
 }
@@ -335,6 +392,17 @@ async function signBucketProof(privateKeyPem, bucketId, fcmToken, cryptoImpl = g
     "HMAC",
     key,
     utf8Encoder.encode(`amli-bucket-proof-v1:${bucketId}:${fcmToken}`)
+  );
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
+async function hashSubscriberToken(privateKeyPem, fcmToken, cryptoImpl = globalThis.crypto) {
+  if (!privateKeyPem || !fcmToken) return "";
+  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
+  const sig = await cryptoImpl.subtle.sign(
+    "HMAC",
+    key,
+    utf8Encoder.encode(`amli-subscriber-hash-v1:${fcmToken}`)
   );
   return bytesToBase64Url(new Uint8Array(sig));
 }
@@ -877,6 +945,10 @@ function buildTopicName(bucketId, stationId, preAlertMinutes = 0) {
     : `amli_${bucketId}_${stationId}`;
 }
 
+function stationSupportsPreAlert(st) {
+  return st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
+}
+
 function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   const prefs = normalizeAlertPrefs(rawAlertPrefs);
   if (prefs.enabled === false) {
@@ -895,7 +967,7 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
     if (excusedMuted && EXCUSED_MUTE_STATION_IDS.has(st.id)) continue;
-    const allowPre = preMins > 0 && st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
+    const allowPre = preMins > 0 && stationSupportsPreAlert(st);
     const topicStationId = st.topicStationId || st.id;
     topicSet.add(buildTopicName(bucketId, topicStationId, 0));
     if (allowPre) {
@@ -919,41 +991,40 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
 function resolveStaleDisabledTopics(bucketId, activeTopicSet) {
   if (!bucketId) return [];
   const active = activeTopicSet instanceof Set ? activeTopicSet : new Set(activeTopicSet || []);
-  const stale = new Set();
-  const addIfInactive = topic => {
-    if (topic && !active.has(topic)) stale.add(topic);
+  const baseTopics = [];
+  const removedTopics = [];
+  const primaryPreTopics = [];
+  const recPreTopics = [];
+  const pushIfInactive = (list, topic) => {
+    if (topic && !active.has(topic)) list.push(topic);
   };
+
   for (const st of PUSH_STATIONS) {
     const topicStationId = st.topicStationId || st.id;
-    addIfInactive(buildTopicName(bucketId, topicStationId, 0));
+    pushIfInactive(baseTopics, buildTopicName(bucketId, topicStationId, 0));
     if (st.recTopicStationId) {
-      addIfInactive(buildTopicName(bucketId, st.recTopicStationId, 0));
+      pushIfInactive(baseTopics, buildTopicName(bucketId, st.recTopicStationId, 0));
     }
-  }
-  for (const removedId of REMOVED_PUSH_STATION_IDS) {
-    addIfInactive(buildTopicName(bucketId, removedId, 0));
-    if (removedId === "midnight") {
+    if (stationSupportsPreAlert(st)) {
       for (const offset of VALID_PRE_ALERT_OFFSETS) {
-        addIfInactive(buildTopicName(bucketId, removedId, offset));
+        pushIfInactive(primaryPreTopics, buildTopicName(bucketId, topicStationId, offset));
+        if (st.recTopicStationId) {
+          pushIfInactive(recPreTopics, buildTopicName(bucketId, st.recTopicStationId, offset));
+        }
       }
     }
   }
-  for (const st of PUSH_STATIONS) {
-    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
-    if (!allowPre) continue;
-    const topicStationId = st.topicStationId || st.id;
-    for (const offset of VALID_PRE_ALERT_OFFSETS) {
-      addIfInactive(buildTopicName(bucketId, topicStationId, offset));
+
+  for (const removedId of REMOVED_PUSH_STATION_IDS) {
+    pushIfInactive(removedTopics, buildTopicName(bucketId, removedId, 0));
+    if (removedId === "midnight") {
+      for (const offset of VALID_PRE_ALERT_OFFSETS) {
+        pushIfInactive(removedTopics, buildTopicName(bucketId, removedId, offset));
+      }
     }
   }
-  for (const st of PUSH_STATIONS) {
-    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
-    if (!allowPre || !st.recTopicStationId) continue;
-    for (const offset of VALID_PRE_ALERT_OFFSETS) {
-      addIfInactive(buildTopicName(bucketId, st.recTopicStationId, offset));
-    }
-  }
-  return Array.from(stale);
+
+  return Array.from(new Set([...baseTopics, ...removedTopics, ...primaryPreTopics, ...recPreTopics]));
 }
 
 function formatUtcFallbackHHMM(date) {
@@ -1134,38 +1205,145 @@ function buildPushNotificationPayload(row) {
   };
 }
 
-const SCHEDULE_INSERT_PREFIX =
-  "INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, fasting_type, status) VALUES ";
-const SCHEDULE_ROW_PLACEHOLDER = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')";
-const SCHEDULE_UPSERT_SUFFIX =
-  " ON CONFLICT(topic, tag) DO UPDATE SET station_name = excluded.station_name, is_pre_alert = excluded.is_pre_alert, pre_alert_minutes = excluded.pre_alert_minutes, formatted_time = excluded.formatted_time, fire_at_utc = excluded.fire_at_utc, fasting_type = excluded.fasting_type WHERE push_schedules.status = 'pending'";
+const SCHEDULE_BULK_UPSERT_SQL = `INSERT INTO push_schedules (
+  bucket_id, topic, station_id, station_name, is_pre_alert,
+  pre_alert_minutes, formatted_time, tag, fire_at_utc, fasting_type, status
+)
+SELECT
+  json_extract(value, '$[0]'),
+  json_extract(value, '$[1]'),
+  json_extract(value, '$[2]'),
+  json_extract(value, '$[3]'),
+  CAST(json_extract(value, '$[4]') AS INTEGER),
+  CAST(json_extract(value, '$[5]') AS INTEGER),
+  json_extract(value, '$[6]'),
+  json_extract(value, '$[7]'),
+  CAST(json_extract(value, '$[8]') AS INTEGER),
+  COALESCE(json_extract(value, '$[9]'), ''),
+  'pending'
+FROM json_each(?)
+WHERE true
+ON CONFLICT(topic, tag) DO UPDATE SET
+  station_name = excluded.station_name,
+  is_pre_alert = excluded.is_pre_alert,
+  pre_alert_minutes = excluded.pre_alert_minutes,
+  formatted_time = excluded.formatted_time,
+  fire_at_utc = excluded.fire_at_utc,
+  fasting_type = excluded.fasting_type
+WHERE push_schedules.status = 'pending'`;
+
+const OUTCOME_BULK_UPDATE_SQL = `UPDATE push_schedules
+SET status = o.status,
+    claimed_at_utc = NULL,
+    sent_at_utc = o.sent_at_utc,
+    error_message = o.error_message
+FROM (
+  SELECT
+    CAST(json_extract(value, '$[0]') AS INTEGER) AS id,
+    json_extract(value, '$[1]') AS status,
+    CASE WHEN json_extract(value, '$[2]') IS NULL THEN NULL ELSE CAST(json_extract(value, '$[2]') AS INTEGER) END AS sent_at_utc,
+    json_extract(value, '$[3]') AS error_message
+  FROM json_each(?)
+) AS o
+WHERE push_schedules.id = o.id`;
+
+function serializeScheduleBulkRow(r) {
+  return JSON.stringify([
+    r.bucket_id,
+    r.topic,
+    r.station_id,
+    r.station_name,
+    r.is_pre_alert,
+    r.pre_alert_minutes,
+    r.formatted_time,
+    r.tag,
+    r.fire_at_utc,
+    typeof r.fasting_type === "string" ? r.fasting_type : ""
+  ]);
+}
+
+function chunkJsonArrayRows(items, serializeItem, {
+  maxRows = D1_BULK_INSERT_MAX_ROWS,
+  maxBytes = D1_BULK_INSERT_MAX_BYTES
+} = {}) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const chunks = [];
+  let current = [];
+  let currentBytes = 2; // "[]"
+  for (let i = 0; i < items.length; i++) {
+    const encoded = serializeItem(items[i]);
+    const itemBytes = utf8Encoder.encode(encoded).length;
+    const sepBytes = current.length > 0 ? 1 : 0;
+    if (current.length > 0 && (current.length >= maxRows || currentBytes + sepBytes + itemBytes > maxBytes)) {
+      chunks.push(`[${current.join(",")}]`);
+      current = [encoded];
+      currentBytes = 2 + itemBytes;
+    } else {
+      current.push(encoded);
+      currentBytes += sepBytes + itemBytes;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(`[${current.join(",")}]`);
+  }
+  return chunks;
+}
 
 /**
- * Builds the D1 prepared statements to upsert precomputed schedule rows and update
- * `push_buckets.schedule_through_utc`, packing up to 10 rows (100 bound params <= D1's
- * 100-param limit) per multi-row `INSERT ... ON CONFLICT(topic, tag) DO UPDATE` statement.
+ * Trims precomputed schedule rows at complete civil-date boundaries so that their
+ * `json_each` bulk INSERT statements fit within `availableInsertStmts`.
+ * Returns `{ rows, scheduleThroughUtc, committedDays, trimmed }`.
+ */
+function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
+  if (!Array.isArray(rows) || !rows.length) {
+    return { rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: false };
+  }
+  const limit = Number.isFinite(availableInsertStmts) ? Math.max(0, Math.trunc(availableInsertStmts)) : Infinity;
+  if (limit <= 0) {
+    return { rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+  }
+  const byDay = [];
+  const dayIndex = new Map();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const m = typeof r?.tag === "string" ? CIVIL_DATE_KEY_RE.exec(r.tag.slice(0, 10)) : null;
+    const dayKey = m ? m[0] : "";
+    let idx = dayIndex.get(dayKey);
+    if (idx === undefined) {
+      idx = byDay.length;
+      dayIndex.set(dayKey, idx);
+      byDay.push({ dayKey, rows: [] });
+    }
+    byDay[idx].rows.push(r);
+  }
+  const keptRows = [];
+  let lastDayKey = null;
+  let committedDays = 0;
+  let trimmed = false;
+  for (let i = 0; i < byDay.length; i++) {
+    const candidate = keptRows.concat(byDay[i].rows);
+    const neededStmts = chunkJsonArrayRows(candidate, serializeScheduleBulkRow).length;
+    if (neededStmts > limit) {
+      trimmed = true;
+      break;
+    }
+    keptRows.push(...byDay[i].rows);
+    if (byDay[i].dayKey) lastDayKey = byDay[i].dayKey;
+    committedDays++;
+  }
+  return { rows: keptRows, scheduleThroughUtc: lastDayKey, committedDays, trimmed };
+}
+
+/**
+ * Builds set-based `json_each` D1 prepared statements to upsert precomputed schedule rows
+ * (chunked by <= 200 rows and <= 64 KB per statement, 1 bound param each) and update
+ * `push_buckets.schedule_through_utc`.
  */
 function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = [];
-  for (let i = 0; i < rows.length; i += D1_MULTI_INSERT_ROWS) {
-    const slice = rows.slice(i, i + D1_MULTI_INSERT_ROWS);
-    const placeholders = new Array(slice.length).fill(SCHEDULE_ROW_PLACEHOLDER).join(", ");
-    const params = [];
-    for (const r of slice) {
-      params.push(
-        r.bucket_id,
-        r.topic,
-        r.station_id,
-        r.station_name,
-        r.is_pre_alert,
-        r.pre_alert_minutes,
-        r.formatted_time,
-        r.tag,
-        r.fire_at_utc,
-        typeof r.fasting_type === "string" ? r.fasting_type : ""
-      );
-    }
-    stmts.push(db.prepare(SCHEDULE_INSERT_PREFIX + placeholders + SCHEDULE_UPSERT_SUFFIX).bind(...params));
+  const jsonChunks = chunkJsonArrayRows(rows, serializeScheduleBulkRow);
+  for (let i = 0; i < jsonChunks.length; i++) {
+    stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(jsonChunks[i]));
   }
 
   stmts.push(
@@ -1177,23 +1355,26 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
   return stmts;
 }
 
-async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS) {
+async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS, { d1Budget = null } = {}) {
   if (!Array.isArray(stmts) || !stmts.length) return;
   const step = Number.isInteger(batchSize) && batchSize > 0 ? batchSize : D1_REPLENISH_BATCH_STMTS;
   for (let off = 0; off < stmts.length; off += step) {
     const chunk = stmts.slice(off, off + step);
-    await withD1SchemaRecovery(db, () => db.batch(chunk));
+    await withD1SchemaRecovery(db, () => {
+      if (d1Budget) d1Budget.record(chunk.length);
+      return db.batch(chunk);
+    }, { d1Budget });
   }
 }
 
 /**
  * Upserts precomputed schedule rows and updates `push_buckets.schedule_through_utc`
- * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch),
- * packing up to 10 rows (100 bound params <= D1's 100-param limit) per multi-row upsert.
+ * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch)
+ * using set-based `json_each` bulk statements.
  */
-async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
+async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000), { d1Budget = null } = {}) {
   const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
-  await executeD1Batches(db, stmts);
+  await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
   return rows.length;
 }
 
@@ -1214,7 +1395,7 @@ function getSchedulePriorityRank(row) {
  * `is_pre_alert ASC, obligatory priority ASC, fire_at_utc ASC, id ASC`, then sorted
  * chronologically for exact second-level dispatch.
  */
-async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit = MAX_DUE_ROWS_PER_RUN }) {
+async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit = MAX_DUE_ROWS_PER_RUN, d1Budget = null }) {
   const leaseCutoffSec = nowSec - SENDING_LEASE_SEC;
   const reclaimStmt = db.prepare(`
     UPDATE push_schedules
@@ -1231,15 +1412,15 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
     WHERE id IN (
       SELECT id FROM push_schedules
       WHERE status = 'pending'
-        AND station_id NOT IN ('ghufayla', 'midnight')
-        AND NOT (station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') AND topic LIKE '%_deeds')
+        AND station_id NOT IN (${REMOVED_PUSH_STATION_IDS_SQL})
+        AND NOT (station_id IN (${NAWAFIL_ALERT_STATION_IDS_SQL}) AND topic LIKE '%_deeds')
         AND (station_id NOT LIKE 'deeds_slot_%' OR (${CLOCK_STANDALONE_DEEDS_MATCH_SQL}))
         AND fire_at_utc >= ?
         AND fire_at_utc < ?
       ORDER BY is_pre_alert ASC,
         CASE
-          WHEN station_id IN ('subh', 'dhuhr', 'asr', 'maghrib', 'isha') OR (station_id = 'imsak' AND fasting_type = 'obligatory') THEN 0
-          WHEN station_id LIKE 'deeds_slot_%' OR station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') THEN 2
+          WHEN station_id IN (${OBLIGATORY_PRIORITY_STATIONS_SQL}) OR (station_id = 'imsak' AND fasting_type = 'obligatory') THEN 0
+          WHEN station_id LIKE 'deeds_slot_%' OR station_id IN (${NAWAFIL_ALERT_STATION_IDS_SQL}) THEN 2
           ELSE 1
         END ASC,
         fire_at_utc ASC,
@@ -1250,6 +1431,7 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
               is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, fasting_type
   `).bind(nowSec, windowStartSec, windowEndSec, limit);
 
+  if (d1Budget) d1Budget.record(2);
   const batchResults = await db.batch([reclaimStmt, claimStmt]);
   const claimed = Array.isArray(batchResults?.[1]?.results) ? batchResults[1].results : [];
   claimed.sort((a, b) =>
@@ -1277,16 +1459,25 @@ function groupSchedulesBySecond(rows) {
     .map(([fireAtUtc, items]) => ({ fireAtUtc, items }));
 }
 
-async function markScheduleOutcomes(db, outcomes) {
+async function markScheduleOutcomes(db, outcomes, { d1Budget = null } = {}) {
   if (!outcomes.length) return;
-  const stmts = outcomes.map(o =>
-    db.prepare(`
-      UPDATE push_schedules
-      SET status = ?, claimed_at_utc = NULL, sent_at_utc = ?, error_message = ?
-      WHERE id = ?
-    `).bind(o.status, o.sentAtUtc, o.errorMessage, o.id)
-  );
+  const jsonChunks = chunkJsonArrayRows(outcomes, o => JSON.stringify([
+    o.id,
+    o.status,
+    o.sentAtUtc ?? null,
+    o.errorMessage ?? null
+  ]));
+  const stmts = jsonChunks.map(payload => db.prepare(OUTCOME_BULK_UPDATE_SQL).bind(payload));
+  if (d1Budget) d1Budget.record(stmts.length);
   await db.batch(stmts);
+}
+
+function wrapRetryableError(err, fallbackMessage, statusOverride = 0) {
+  const wrapped = new Error(err?.message || String(err || fallbackMessage));
+  const status = statusOverride > 0 ? statusOverride : (Number(err?.status) || 0);
+  if (status > 0) wrapped.status = status;
+  wrapped.isRetryable = true;
+  return wrapped;
 }
 
 /**
@@ -1304,7 +1495,8 @@ async function dispatchDueSchedules(env, {
   sleepFn = defaultSleep,
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto,
-  maxSubrequests = MAX_SUBREQUESTS_PER_INVOCATION
+  maxSubrequests = MAX_SUBREQUESTS_PER_INVOCATION,
+  maxD1Queries = MAX_D1_QUERIES_PER_INVOCATION
 } = {}) {
   const createSummary = (configured, queried = 0) => ({
     configured,
@@ -1338,9 +1530,11 @@ async function dispatchDueSchedules(env, {
     ? Math.max(0, Math.trunc(maxSubrequests))
     : MAX_SUBREQUESTS_PER_INVOCATION;
   const claimLimit = Math.max(1, effectiveMaxSubrequests - 2);
+  const d1Budget = createD1QueryBudget(maxD1Queries);
 
   const claimed = await withD1SchemaRecovery(db, () =>
-    claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit: claimLimit })
+    claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit: claimLimit, d1Budget }),
+    { d1Budget }
   );
   if (!claimed.length) {
     return createSummary(true);
@@ -1381,7 +1575,7 @@ async function dispatchDueSchedules(env, {
     }
   }
 
-  await markScheduleOutcomes(db, preOutcomes);
+  await markScheduleOutcomes(db, preOutcomes, { d1Budget });
 
   if (!activeGroups.length) {
     return summary;
@@ -1414,7 +1608,7 @@ async function dispatchDueSchedules(env, {
           return makeOutcome(item.id, "pending", "Worker subrequest budget exhausted");
         })
       );
-      await markScheduleOutcomes(db, releaseOutcomes);
+      await markScheduleOutcomes(db, releaseOutcomes, { d1Budget });
       break;
     }
 
@@ -1423,7 +1617,7 @@ async function dispatchDueSchedules(env, {
     const delayMs = targetMs - nowFn();
 
     if (delayMs < -MAX_STALE_SEC * 1000) {
-      await markScheduleOutcomes(db, buildExpiredOutcomes(group));
+      await markScheduleOutcomes(db, buildExpiredOutcomes(group), { d1Budget });
       continue;
     }
 
@@ -1444,7 +1638,7 @@ async function dispatchDueSchedules(env, {
             return makeOutcome(item.id, "pending", errMsg);
           })
         );
-        await markScheduleOutcomes(db, releaseOutcomes);
+        await markScheduleOutcomes(db, releaseOutcomes, { d1Budget });
         break;
       }
     }
@@ -1506,19 +1700,15 @@ async function dispatchDueSchedules(env, {
             );
           }
         } catch (refreshErr) {
-          const retryableRefreshErr = new Error(refreshErr?.message || String(refreshErr || "OAuth2 401 refresh failed"));
-          retryableRefreshErr.isRetryable = true;
-          if (Number(refreshErr?.status) > 0) retryableRefreshErr.status = Number(refreshErr.status);
-          rejectIndices(unauthorizedIndices, retryableRefreshErr);
+          rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
         }
       }
     } else if (unauthorizedIndices.length > 0) {
       for (const idx of unauthorizedIndices) {
-        const prevReason = dispatchResults[idx].reason;
-        const retryable401Err = new Error(prevReason?.message || String(prevReason || "FCM send failed (401)"));
-        retryable401Err.status = 401;
-        retryable401Err.isRetryable = true;
-        dispatchResults[idx] = { status: "rejected", reason: retryable401Err };
+        dispatchResults[idx] = {
+          status: "rejected",
+          reason: wrapRetryableError(dispatchResults[idx].reason, "FCM send failed (401)", 401)
+        };
       }
     }
 
@@ -1551,7 +1741,7 @@ async function dispatchDueSchedules(env, {
       }
     }
 
-    await markScheduleOutcomes(db, groupOutcomes);
+    await markScheduleOutcomes(db, groupOutcomes, { d1Budget });
   }
 
   return summary;
@@ -1559,18 +1749,22 @@ async function dispatchDueSchedules(env, {
 
 /**
  * Daily replenishment & cleanup Cron (`15 2 * * *`).
- * - Prunes old schedule rows (> 3 days past fire_at_utc).
+ * - Prunes old schedule rows (> 3 days past fire_at_utc) via covering index `idx_push_schedules_fire_at`.
+ * - Prunes stale per-subscriber membership rows (> 60 days) via `idx_push_bucket_subscribers_updated_at`
+ *   and decrements affected `push_buckets.subscriber_count` accurately.
  * - Prunes inactive zero-subscriber buckets (> 30 days) and stale active buckets (> 60 days)
  *   via covering index `idx_push_buckets_last_active`.
  * - Incrementally computes uncovered civil days for active buckets whose `schedule_through_utc`
  *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`,
- *   bounded deterministically by bucket-days (`REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18`) and row
- *   (`REPLENISH_MAX_ROWS_PER_RUN = 1000`) caps per run, flushing each bucket to D1 immediately.
+ *   bounded deterministically by bucket-days (`REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18`), row
+ *   (`REPLENISH_MAX_ROWS_PER_RUN = 1000`), and invocation-level D1 query (`MAX_D1_QUERIES_PER_INVOCATION = 45`)
+ *   caps per run, flushing each bucket to D1 immediately.
  */
 async function replenishAndCleanupSchedules(env, {
   now = new Date(),
   maxBucketDays = REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
-  maxRows = REPLENISH_MAX_ROWS_PER_RUN
+  maxRows = REPLENISH_MAX_ROWS_PER_RUN,
+  maxD1Queries = MAX_D1_QUERIES_PER_INVOCATION
 } = {}) {
   const db = env?.DB;
   if (!db) {
@@ -1590,11 +1784,35 @@ async function replenishAndCleanupSchedules(env, {
   const inactiveBucketCutoffSec = nowSec - INACTIVE_BUCKET_RETENTION_SEC;
   const staleBucketCutoffSec = nowSec - STALE_BUCKET_RETENTION_SEC;
   const thresholdIso = getReplenishThresholdIso(now);
+  const d1Budget = createD1QueryBudget(maxD1Queries);
 
-  const [pruneRowsRes, pruneBucketsRes, dueBucketsRes] = await withD1SchemaRecovery(db, () => {
+  const [pruneRowsRes, , , pruneBucketsRes, dueBucketsRes] = await withD1SchemaRecovery(db, () => {
     const pruneRowsStmt = db.prepare(
-      `DELETE FROM push_schedules WHERE fire_at_utc < ? OR (station_id LIKE 'deeds_slot_%' AND NOT (${CLOCK_STANDALONE_DEEDS_MATCH_SQL}))`
+      `DELETE FROM push_schedules WHERE fire_at_utc < ?`
     ).bind(cleanupCutoffSec);
+
+    const decrementStaleSubscribersStmt = db.prepare(`
+      UPDATE push_buckets
+      SET subscriber_count = MAX(
+            0,
+            subscriber_count - (
+              SELECT COUNT(*)
+              FROM push_bucket_subscribers
+              WHERE bucket_id = push_buckets.bucket_id
+                AND updated_at_utc < ?
+            )
+          ),
+          updated_at_utc = ?
+      WHERE bucket_id IN (
+        SELECT DISTINCT bucket_id
+        FROM push_bucket_subscribers
+        WHERE updated_at_utc < ?
+      )
+    `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec);
+
+    const pruneStaleSubscribersStmt = db.prepare(
+      `DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`
+    ).bind(staleBucketCutoffSec);
 
     const pruneBucketsStmt = db.prepare(
       `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
@@ -1609,8 +1827,16 @@ async function replenishAndCleanupSchedules(env, {
       LIMIT ?
     `).bind(thresholdIso, REPLENISH_BUCKET_LIMIT);
 
-    return db.batch([pruneRowsStmt, pruneBucketsStmt, dueBucketsStmt]);
-  });
+    const initialBatch = [
+      pruneRowsStmt,
+      decrementStaleSubscribersStmt,
+      pruneStaleSubscribersStmt,
+      pruneBucketsStmt,
+      dueBucketsStmt
+    ];
+    d1Budget.record(initialBatch.length);
+    return db.batch(initialBatch);
+  }, { d1Budget });
 
   const buckets = Array.isArray(dueBucketsRes?.results) ? dueBucketsRes.results : [];
   const bucketDayCap = Number.isFinite(maxBucketDays) ? Math.max(0, maxBucketDays) : Infinity;
@@ -1622,7 +1848,7 @@ async function replenishAndCleanupSchedules(env, {
   let precomputeFn = null;
 
   for (const b of buckets) {
-    if (computedBucketDays >= bucketDayCap || (replenishedBuckets > 0 && insertedRows >= rowCap)) {
+    if (computedBucketDays >= bucketDayCap || (replenishedBuckets > 0 && insertedRows >= rowCap) || d1Budget.remaining() < 2) {
       stoppedEarly = true;
       break;
     }
@@ -1651,7 +1877,7 @@ async function replenishAndCleanupSchedules(env, {
       ({ precomputeBucketSchedules: precomputeFn } = await import("./precompute.js"));
     }
 
-    const { rows, scheduleThroughUtc } = precomputeFn({
+    const computed = precomputeFn({
       bucketId: b.bucket_id,
       lat: Number(b.lat),
       lng: Number(b.lng),
@@ -1665,14 +1891,34 @@ async function replenishAndCleanupSchedules(env, {
       startDayOffset,
       horizonDays: effectiveHorizonDays
     });
-    const bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rows, scheduleThroughUtc, nowSec);
-    await executeD1Batches(db, bucketStmts);
 
-    computedBucketDays += effectiveDays;
-    insertedRows += rows.length;
+    let rowsToPersist = computed.rows;
+    let throughToPersist = computed.scheduleThroughUtc;
+    let persistedDays = effectiveDays;
+    let trimmedByQueryBudget = false;
+    let bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rowsToPersist, throughToPersist, nowSec);
+
+    if (bucketStmts.length > d1Budget.remaining()) {
+      const availableInsertStmts = d1Budget.remaining() - 1;
+      const trimmed = trimRowsToCivilDayBudget(rowsToPersist, availableInsertStmts);
+      if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) {
+        stoppedEarly = true;
+        break;
+      }
+      rowsToPersist = trimmed.rows;
+      throughToPersist = trimmed.scheduleThroughUtc;
+      persistedDays = Math.min(effectiveDays, trimmed.committedDays);
+      trimmedByQueryBudget = true;
+      bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rowsToPersist, throughToPersist, nowSec);
+    }
+
+    await executeD1Batches(db, bucketStmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+
+    computedBucketDays += persistedDays;
+    insertedRows += rowsToPersist.length;
     replenishedBuckets++;
 
-    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS) {
+    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || trimmedByQueryBudget) {
       stoppedEarly = true;
       break;
     }
@@ -1703,15 +1949,19 @@ export {
   D1_SCHEMA_INIT_SQL,
   MAX_SUBREQUESTS_PER_INVOCATION,
   MAX_DUE_ROWS_PER_RUN,
-  D1_MULTI_INSERT_ROWS,
+  MAX_D1_QUERIES_PER_INVOCATION,
+  D1_BULK_INSERT_MAX_ROWS,
+  D1_BULK_INSERT_MAX_BYTES,
   REPLENISH_BUCKET_LIMIT,
   D1_REPLENISH_BATCH_STMTS,
   REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
   REPLENISH_MAX_ROWS_PER_RUN,
   defaultFetch,
   createSubrequestBudget,
+  createD1QueryBudget,
   parseServiceAccount,
   signBucketProof,
+  hashSubscriberToken,
   verifyBucketProof,
   signGoogleServiceAccountJwt,
   getFcmAccessToken,
@@ -1734,6 +1984,7 @@ export {
   hasUpcomingHijriOccasionInHorizon,
   filterClockStandaloneDeeds,
   buildPushNotificationPayload,
+  trimRowsToCivilDayBudget,
   buildBucketScheduleStatements,
   isD1SchemaError,
   ensureD1Schema,

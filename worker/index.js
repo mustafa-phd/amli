@@ -18,26 +18,29 @@ import {
   DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
   DAILY_PUSH_STATION_COUNT,
+  D1_REPLENISH_BATCH_STMTS,
   buildBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
+  createD1QueryBudget,
   createSubrequestBudget,
   defaultFetch,
   dispatchDueSchedules,
   executeD1Batches,
   getFcmAccessToken,
+  hashSubscriberToken,
   hasUpcomingHijriOccasionInHorizon,
   isValidFcmTopic,
   normalizeBucketInput,
   normalizePreOffsetsList,
   parsePreOffsetsJson,
   parseServiceAccount,
-  persistBucketSchedules,
   registerWebPushForFcmToken,
   replenishAndCleanupSchedules,
   resolveStaleDisabledTopics,
   resolveSubscribedTopics,
   signBucketProof,
+  trimRowsToCivilDayBudget,
   updateFcmTopicSubscriptions,
   verifyBucketProof,
   withD1SchemaRecovery
@@ -101,16 +104,78 @@ async function readJsonBody(request) {
   }
 }
 
-function buildDecrementBucketSubscribersStatement(db, bucketId, nowSec) {
+function buildUpsertBucketSubscriberStatement(db, bucketId, subscriberHash, nowSec) {
   return db.prepare(
-    `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
-  ).bind(nowSec, bucketId);
+    `INSERT INTO push_bucket_subscribers (bucket_id, subscriber_hash, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(bucket_id, subscriber_hash) DO UPDATE SET updated_at_utc = excluded.updated_at_utc`
+  ).bind(bucketId, subscriberHash, nowSec);
+}
+
+function buildDecrementBucketSubscribersStatement(db, bucketId, subscriberHash, nowSec) {
+  return db.prepare(
+    `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ? AND EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?)`
+  ).bind(nowSec, bucketId, subscriberHash);
+}
+
+function buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash) {
+  return db.prepare(
+    `DELETE FROM push_bucket_subscribers WHERE bucket_id = ? AND subscriber_hash = ?`
+  ).bind(bucketId, subscriberHash);
 }
 
 function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
   return db.prepare(
     `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0)`
   ).bind(bucketId, nowSec, bucketId);
+}
+
+function buildReleaseBucketStatements(db, bucketId, subscriberHash, nowSec) {
+  return [
+    buildDecrementBucketSubscribersStatement(db, bucketId, subscriberHash, nowSec),
+    buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash),
+    buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec)
+  ];
+}
+
+async function isVerifiedBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl = globalThis.crypto) {
+  return Boolean(
+    bucketId &&
+    fcmToken &&
+    proof &&
+    await verifyBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl)
+  );
+}
+
+function sliceTopicBatch(addList, removeList, cap) {
+  const addsToRun = addList.slice(0, cap);
+  const pendingAdds = addList.slice(addsToRun.length);
+  const remCap = cap === Infinity ? Infinity : Math.max(0, cap - addsToRun.length);
+  const removesToRun = removeList.slice(0, remCap);
+  const pendingRemoves = removeList.slice(removesToRun.length);
+  return { addsToRun, pendingAdds, removesToRun, pendingRemoves };
+}
+
+function buildTopicSyncResult({
+  ok,
+  error = null,
+  tokenInvalid = false,
+  syncComplete = false,
+  appliedTopics = [],
+  pendingAddTopics = [],
+  pendingRemoveTopics = [],
+  failedAdds = [],
+  failedRemoves = []
+}) {
+  return {
+    ok,
+    ...(error ? { error } : {}),
+    tokenInvalid: Boolean(tokenInvalid),
+    syncComplete: Boolean(syncComplete),
+    appliedTopics,
+    pendingAddTopics,
+    pendingRemoveTopics,
+    failedAdds,
+    failedRemoves
+  };
 }
 
 /**
@@ -135,7 +200,7 @@ async function syncTopicsOrError({
   const buildFailure = (err, baseTopics, failedAddTopics, failedRemoveTopics) => {
     const tokenInvalid = Boolean(err?.isInvalidToken);
     const errMsg = err?.message || "Unknown error";
-    return {
+    return buildTopicSyncResult({
       ok: false,
       error: err,
       tokenInvalid,
@@ -145,7 +210,7 @@ async function syncTopicsOrError({
       pendingRemoveTopics: [...failedRemoveTopics],
       failedAdds: failedAddTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid })),
       failedRemoves: failedRemoveTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid }))
-    };
+    });
   };
 
   const uniqueAdd = Array.from(new Set(addTopics.filter(isValidFcmTopic)));
@@ -165,6 +230,20 @@ async function syncTopicsOrError({
     topicSync = buildFailure(err, previousTopics, uniqueAdd, uniqueRemove);
   }
 
+  const executeTopicBatch = async (batchAdd, batchRemove, appliedSet) => {
+    const outcome = await updateFcmTopicSubscriptions({
+      fcmToken,
+      addTopics: batchAdd,
+      removeTopics: batchRemove,
+      accessToken,
+      fetchImpl,
+      budget
+    });
+    for (const t of outcome.removedTopics) appliedSet.delete(t);
+    for (const t of outcome.addedTopics) appliedSet.add(t);
+    return outcome;
+  };
+
   const runBoundedBatch = async (batchAdd, batchRemove, baseTopics, { reserveRefresh = false } = {}) => {
     try {
       const available = budget ? budget.remaining() : Infinity;
@@ -173,37 +252,20 @@ async function syncTopicsOrError({
         ? 1
         : 0;
       const batchCap = available === Infinity ? Infinity : Math.max(0, available - refreshReserve);
-      const addsToRun = batchAdd.slice(0, batchCap);
-      const pendingAdds = batchAdd.slice(addsToRun.length);
-      const remForRemoves = batchCap === Infinity ? Infinity : Math.max(0, batchCap - addsToRun.length);
-      const removesToRun = batchRemove.slice(0, remForRemoves);
-      const pendingRemoves = batchRemove.slice(removesToRun.length);
+      const { addsToRun, pendingAdds, removesToRun, pendingRemoves } = sliceTopicBatch(batchAdd, batchRemove, batchCap);
 
       if (addsToRun.length === 0 && removesToRun.length === 0) {
-        return {
+        return buildTopicSyncResult({
           ok: true,
-          tokenInvalid: false,
           syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
           appliedTopics: [...baseTopics],
           pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: pendingRemoves,
-          failedAdds: [],
-          failedRemoves: []
-        };
+          pendingRemoveTopics: pendingRemoves
+        });
       }
 
-      const outcome = await updateFcmTopicSubscriptions({
-        fcmToken,
-        addTopics: addsToRun,
-        removeTopics: removesToRun,
-        accessToken,
-        fetchImpl,
-        budget
-      });
-
       const appliedSet = new Set(baseTopics);
-      for (const t of outcome.removedTopics) appliedSet.delete(t);
-      for (const t of outcome.addedTopics) appliedSet.add(t);
+      const outcome = await executeTopicBatch(addsToRun, removesToRun, appliedSet);
 
       let failedAdds = outcome.failedAdds;
       let failedRemoves = outcome.failedRemoves;
@@ -222,11 +284,12 @@ async function syncTopicsOrError({
         } else {
           accessToken = await getAccessToken({ forceRefresh: true });
           const retryBudget = budget ? budget.remaining() : Infinity;
-          const retryAdds = unauthAdds.slice(0, retryBudget);
-          const overflowAdds = unauthAdds.slice(retryAdds.length);
-          const retryRemAfterAdds = retryBudget === Infinity ? Infinity : Math.max(0, retryBudget - retryAdds.length);
-          const retryRemoves = unauthRemoves.slice(0, retryRemAfterAdds);
-          const overflowRemoves = unauthRemoves.slice(retryRemoves.length);
+          const {
+            addsToRun: retryAdds,
+            pendingAdds: overflowAdds,
+            removesToRun: retryRemoves,
+            pendingRemoves: overflowRemoves
+          } = sliceTopicBatch(unauthAdds, unauthRemoves, retryBudget);
 
           pendingAdds.unshift(...overflowAdds);
           pendingRemoves.unshift(...overflowRemoves);
@@ -234,16 +297,7 @@ async function syncTopicsOrError({
           failedRemoves = failedRemoves.filter(f => f.status !== 401);
 
           if (retryAdds.length > 0 || retryRemoves.length > 0) {
-            const retryOutcome = await updateFcmTopicSubscriptions({
-              fcmToken,
-              addTopics: retryAdds,
-              removeTopics: retryRemoves,
-              accessToken,
-              fetchImpl,
-              budget
-            });
-            for (const t of retryOutcome.removedTopics) appliedSet.delete(t);
-            for (const t of retryOutcome.addedTopics) appliedSet.add(t);
+            const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
             if (retryOutcome.tokenInvalid) tokenInvalid = true;
             failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
             failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
@@ -255,18 +309,15 @@ async function syncTopicsOrError({
       const hardFailedRemoves = failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
       const firstFailure = failedAdds[0] || hardFailedRemoves[0];
       if (!firstFailure) {
-        return {
+        return buildTopicSyncResult({
           ok: true,
-          tokenInvalid: false,
           syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
           appliedTopics,
           pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: pendingRemoves,
-          failedAdds: [],
-          failedRemoves: []
-        };
+          pendingRemoveTopics: pendingRemoves
+        });
       }
-      return {
+      return buildTopicSyncResult({
         ok: false,
         error: new Error(firstFailure?.error || "Partial FCM topic sync failure"),
         tokenInvalid,
@@ -276,7 +327,7 @@ async function syncTopicsOrError({
         pendingRemoveTopics: pendingRemoves,
         failedAdds,
         failedRemoves: hardFailedRemoves
-      };
+      });
     } catch (err) {
       const hardRemoves = batchRemove.filter(t => !bestEffortSet.has(t));
       return buildFailure(err, baseTopics, batchAdd, hardRemoves);
@@ -300,9 +351,9 @@ async function syncTopicsOrError({
         const pendingAddTopics = [...probeSync.pendingAddTopics, ...restSync.pendingAddTopics];
         const pendingRemoveTopics = [...probeSync.pendingRemoveTopics, ...restSync.pendingRemoveTopics];
         const ok = failedAdds.length === 0 && failedRemoves.length === 0;
-        topicSync = {
+        topicSync = buildTopicSyncResult({
           ok,
-          ...(ok ? {} : { error: probeSync.error || restSync.error }),
+          error: ok ? null : (probeSync.error || restSync.error),
           tokenInvalid: Boolean(probeSync.tokenInvalid || restSync.tokenInvalid),
           syncComplete: ok && pendingAddTopics.length === 0 && pendingRemoveTopics.length === 0,
           appliedTopics: restSync.appliedTopics,
@@ -310,7 +361,7 @@ async function syncTopicsOrError({
           pendingRemoveTopics,
           failedAdds,
           failedRemoves
-        };
+        });
       }
     } else {
       topicSync = await runBoundedBatch(uniqueAdd, allRemoves, previousTopics, { reserveRefresh: true });
@@ -424,16 +475,18 @@ async function handlePushSubscribe(request, env, {
 
   const budget = createSubrequestBudget();
   const budgetedFetch = budget.wrapFetch(fetchImpl);
+  const d1Budget = createD1QueryBudget();
 
   const db = cfg.db;
   const nowSec = Math.floor(now.getTime() / 1000);
   const dailyWindowEndSec = nowSec + SUBSCRIBE_DAILY_WINDOW_SEC;
   const existingBucketPromise = settleAsync(() =>
-    withD1SchemaRecovery(db, () =>
-      db.prepare(
+    withD1SchemaRecovery(db, () => {
+      d1Budget.record(1);
+      return db.prepare(
         `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND fire_at_utc < ? AND station_id NOT LIKE 'hijri_occ_%' AND station_id NOT LIKE 'deeds_slot_%' AND station_id NOT IN ('midnight', 'ghufayla')) AS scheduled_station_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'deeds_slot_%') AS scheduled_deeds_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND topic LIKE '%_nawafil') AS scheduled_nawafil_count FROM push_buckets WHERE bucket_id = ?`
-      ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, nowSec, bucketId).first()
-    )
+      ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, nowSec, bucketId).first();
+    }, { d1Budget })
   );
 
   const registerSubscription = () =>
@@ -547,13 +600,19 @@ async function handlePushSubscribe(request, env, {
 
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
   const prevBucketProof = typeof body?.previousBucketProof === "string" ? body.previousBucketProof.trim() : "";
-  const hasVerifiedPrevBucket = Boolean(
-    prevBucketId &&
-    prevBucketId !== bucketId &&
-    incomingFcmToken &&
-    prevBucketProof &&
-    await verifyBucketProof(cfg.serviceAccount.privateKey, prevBucketId, incomingFcmToken, prevBucketProof, cryptoImpl)
+  const hasVerifiedPrevBucket = prevBucketId !== bucketId && await isVerifiedBucketProof(
+    cfg.serviceAccount.privateKey,
+    prevBucketId,
+    incomingFcmToken,
+    prevBucketProof,
+    cryptoImpl
   );
+  const subscriberHash = await hashSubscriberToken(cfg.serviceAccount.privateKey, fcmToken, cryptoImpl);
+  const prevSubscriberHash = hasVerifiedPrevBucket
+    ? (incomingFcmToken === fcmToken
+        ? subscriberHash
+        : await hashSubscriberToken(cfg.serviceAccount.privateKey, incomingFcmToken, cryptoImpl))
+    : "";
   const hasWaitUntil = Boolean(ctx && typeof ctx.waitUntil === "function");
 
   let precomputedRows = 0;
@@ -613,7 +672,7 @@ async function handlePushSubscribe(request, env, {
     const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
 
     const stmts = [];
-    const increment = prevBucketId === bucketId ? 0 : 1;
+    const incrementAllowed = prevBucketId === bucketId ? 0 : 1;
     const persistedCalcSettings = (bucketInput.showAsrFadila || bucketInput.showIshaOpt)
       ? {
           ...bucketInput.calcSettings,
@@ -642,7 +701,16 @@ async function handlePushSubscribe(request, env, {
             ),
             excluded.pre_offsets_json
           ),
-          subscriber_count = MAX(1, push_buckets.subscriber_count + ?),
+          subscriber_count = MAX(
+            1,
+            push_buckets.subscriber_count + CASE
+              WHEN ? = 1 AND NOT EXISTS (
+                SELECT 1 FROM push_bucket_subscribers
+                WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
+              ) THEN 1
+              ELSE 0
+            END
+          ),
           updated_at_utc = excluded.updated_at_utc,
           last_active_utc = excluded.last_active_utc,
           hijri_offset = excluded.hijri_offset
@@ -658,15 +726,14 @@ async function handlePushSubscribe(request, env, {
         nowSec,
         nowSec,
         bucketInput.hijriOffset,
-        increment
-      )
+        incrementAllowed,
+        subscriberHash
+      ),
+      buildUpsertBucketSubscriberStatement(db, bucketId, subscriberHash, nowSec)
     );
 
     if (hasVerifiedPrevBucket) {
-      stmts.push(
-        buildDecrementBucketSubscribersStatement(db, prevBucketId, nowSec),
-        buildDeleteEmptyBucketPendingSchedulesStatement(db, prevBucketId, nowSec)
-      );
+      stmts.push(...buildReleaseBucketStatements(db, prevBucketId, prevSubscriberHash, nowSec));
     }
 
     if (needsPrecompute && topics.length > 0) {
@@ -678,10 +745,26 @@ async function handlePushSubscribe(request, env, {
         const horizonDays = hasWaitUntil ? IMMEDIATE_SUBSCRIBE_HORIZON_DAYS : PRECOMPUTE_HORIZON_DAYS;
         if (startDayOffset < horizonDays) {
           const computed = await computeBucketWindow(startDayOffset, horizonDays);
-          stmts.push(
-            ...buildBucketScheduleStatements(db, bucketId, computed.rows, computed.scheduleThroughUtc, nowSec)
-          );
-          precomputedRows = computed.rows.length;
+          let rowsToPersist = computed.rows;
+          let throughToPersist = computed.scheduleThroughUtc;
+          let schedStmts = buildBucketScheduleStatements(db, bucketId, rowsToPersist, throughToPersist, nowSec);
+          const availableForSched = d1Budget.remaining() - stmts.length;
+          if (schedStmts.length > availableForSched && availableForSched >= 2) {
+            const trimmed = trimRowsToCivilDayBudget(rowsToPersist, availableForSched - 1);
+            if (trimmed.rows.length > 0 && trimmed.scheduleThroughUtc) {
+              rowsToPersist = trimmed.rows;
+              throughToPersist = trimmed.scheduleThroughUtc;
+              schedStmts = buildBucketScheduleStatements(db, bucketId, rowsToPersist, throughToPersist, nowSec);
+            } else {
+              schedStmts = [];
+              rowsToPersist = [];
+            }
+          } else if (schedStmts.length > availableForSched) {
+            schedStmts = [];
+            rowsToPersist = [];
+          }
+          stmts.push(...schedStmts);
+          precomputedRows = rowsToPersist.length;
         }
         if (hasWaitUntil) {
           deferredTailStartOffset = Math.max(startDayOffset, IMMEDIATE_SUBSCRIBE_HORIZON_DAYS);
@@ -689,20 +772,36 @@ async function handlePushSubscribe(request, env, {
       }
     }
 
-    await executeD1Batches(db, stmts);
+    await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
   } catch (err) {
     console.error("[amli-worker] push subscribe persistence failed:", err);
     return errorResponse(`Schedule persistence failed: ${err?.message || "Unknown error"}`, 500);
   }
 
-  if (hasWaitUntil && deferredTailStartOffset !== null && deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS) {
+  if (
+    hasWaitUntil &&
+    deferredTailStartOffset !== null &&
+    deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS &&
+    d1Budget.remaining() >= 2
+  ) {
     const tailHorizonDays = Math.min(PRECOMPUTE_HORIZON_DAYS, deferredTailStartOffset + DEFERRED_SUBSCRIBE_TAIL_DAYS);
     ctx.waitUntil(
       Promise.resolve()
         .then(() => computeBucketWindow(deferredTailStartOffset, tailHorizonDays))
-        .then(({ rows, scheduleThroughUtc }) =>
-          persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec)
-        )
+        .then(({ rows, scheduleThroughUtc }) => {
+          if (d1Budget.remaining() < 2) return;
+          let tailRows = rows;
+          let tailThrough = scheduleThroughUtc;
+          let tailStmts = buildBucketScheduleStatements(db, bucketId, tailRows, tailThrough, nowSec);
+          if (tailStmts.length > d1Budget.remaining()) {
+            const trimmed = trimRowsToCivilDayBudget(tailRows, d1Budget.remaining() - 1);
+            if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) return;
+            tailRows = trimmed.rows;
+            tailThrough = trimmed.scheduleThroughUtc;
+            tailStmts = buildBucketScheduleStatements(db, bucketId, tailRows, tailThrough, nowSec);
+          }
+          return executeD1Batches(db, tailStmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+        })
         .catch(err => {
           console.error("[amli-worker] deferred tail schedule persistence failed:", err);
         })
@@ -761,19 +860,18 @@ async function handlePushUnsubscribe(request, env, {
     }
   }
 
-  const hasVerifiedBucket = Boolean(
-    bucketId &&
-    fcmToken &&
-    bucketProof &&
-    await verifyBucketProof(cfg.serviceAccount.privateKey, bucketId, fcmToken, bucketProof, cryptoImpl)
+  const hasVerifiedBucket = await isVerifiedBucketProof(
+    cfg.serviceAccount.privateKey,
+    bucketId,
+    fcmToken,
+    bucketProof,
+    cryptoImpl
   );
   if (hasVerifiedBucket) {
     try {
       const nowSec = Math.floor(now.getTime() / 1000);
-      await executeD1Batches(cfg.db, [
-        buildDecrementBucketSubscribersStatement(cfg.db, bucketId, nowSec),
-        buildDeleteEmptyBucketPendingSchedulesStatement(cfg.db, bucketId, nowSec)
-      ]);
+      const subscriberHash = await hashSubscriberToken(cfg.serviceAccount.privateKey, fcmToken, cryptoImpl);
+      await executeD1Batches(cfg.db, buildReleaseBucketStatements(cfg.db, bucketId, subscriberHash, nowSec));
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
       return errorResponse(`Unsubscribe persistence failed: ${err?.message || "Unknown error"}`, 500);
