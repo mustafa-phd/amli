@@ -791,14 +791,28 @@ function bindWorshipDrawerToggle(wrap, toggleBtn, panel, list) {
   bindModalWarmup(toggleBtn, warmTimesInteractions);
 }
 
+const EMPTY_DRAWER_REFS = {
+  drawerToggleBtn: null, drawerCountEl: null, drawerSrEl: null, drawerPanel: null, drawerList: null, drawerSig: ""
+};
+
+function createWorshipCardRefs(fields = {}) {
+  return {
+    mainRow: null, card: null, topEl: null, nameEl: null, kindEl: null,
+    timeBadgeEl: null, timeTextNode: null, footEl: null,
+    lastFootHtml: "", cardSig: "", lastAttachedDeeds: null, lastIsObligatory: null,
+    ...EMPTY_DRAWER_REFS,
+    ...fields
+  };
+}
+
 function hydrateWorshipCardRefs(wrap) {
   if (!wrap) return null;
   const mainRow = wrap.querySelector(".w-card-main");
-  const card = mainRow ? mainRow.querySelector("button.w-card") : null;
-  const topEl = card ? card.querySelector(".w-card-top") : null;
-  const nameEl = topEl ? topEl.querySelector(".w-name") : null;
-  const kindEl = topEl ? topEl.querySelector(".w-kind") : null;
-  const footEl = card ? card.querySelector(".card-prog-foot") : null;
+  const card = mainRow?.querySelector("button.w-card");
+  const topEl = card?.querySelector(".w-card-top");
+  const nameEl = topEl?.querySelector(".w-name");
+  const kindEl = topEl?.querySelector(".w-kind");
+  const footEl = card?.querySelector(".card-prog-foot");
   if (!mainRow || !card || !topEl || !nameEl || !kindEl || !footEl) return null;
 
   const timeBadgeEl = topEl.querySelector(".w-time-badge");
@@ -806,41 +820,32 @@ function hydrateWorshipCardRefs(wrap) {
   if (timeBadgeEl) {
     const nodes = timeBadgeEl.childNodes || [];
     for (let i = nodes.length - 1; i >= 0; i--) {
-      if (nodes[i] && nodes[i].nodeType === 3) {
-        timeTextNode = nodes[i];
-        break;
-      }
+      if (nodes[i]?.nodeType === 3) { timeTextNode = nodes[i]; break; }
     }
-    if (!timeTextNode) {
-      timeTextNode = document.createTextNode("");
-      timeBadgeEl.appendChild(timeTextNode);
-    }
+    if (!timeTextNode) timeBadgeEl.appendChild(timeTextNode = document.createTextNode(""));
   }
 
   let drawerToggleBtn = wrap.querySelector(".w-drawer-toggle");
   let drawerPanel = wrap.querySelector(".w-drawer-panel");
-  let drawerList = drawerPanel ? drawerPanel.querySelector(".w-drawer-list") : null;
-  let drawerCountEl = drawerToggleBtn ? drawerToggleBtn.querySelector(".w-drawer-count") : null;
-  let drawerSrEl = drawerToggleBtn ? drawerToggleBtn.querySelector(".w-drawer-toggle-sr") : null;
+  const drawerList = drawerPanel?.querySelector(".w-drawer-list") || null;
+  const drawerCountEl = drawerToggleBtn?.querySelector(".w-drawer-count") || null;
+  const drawerSrEl = drawerToggleBtn?.querySelector(".w-drawer-toggle-sr") || null;
+  let drawerFields = EMPTY_DRAWER_REFS;
   if (drawerToggleBtn && drawerPanel && drawerList && drawerCountEl && drawerSrEl) {
     bindWorshipDrawerToggle(wrap, drawerToggleBtn, drawerPanel, drawerList);
+    drawerFields = { drawerToggleBtn, drawerCountEl, drawerSrEl, drawerPanel, drawerList, drawerSig: "" };
   } else {
-    if (drawerToggleBtn) drawerToggleBtn.remove();
-    if (drawerPanel) drawerPanel.remove();
-    drawerToggleBtn = null;
-    drawerPanel = null;
-    drawerList = null;
-    drawerCountEl = null;
-    drawerSrEl = null;
+    drawerToggleBtn?.remove();
+    drawerPanel?.remove();
   }
 
   bindWorshipCardClick(wrap, card);
-  wrap._refs = {
+  wrap._refs = createWorshipCardRefs({
     mainRow, card, topEl, nameEl, kindEl, timeBadgeEl, timeTextNode, footEl,
-    lastFootHtml: footEl.innerHTML, cardSig: "", lastAttachedDeeds: null,
+    lastFootHtml: footEl.innerHTML,
     lastIsObligatory: wrap.classList.contains("is-obligatory-prayer"),
-    drawerToggleBtn, drawerCountEl, drawerSrEl, drawerPanel, drawerList, drawerSig: ""
-  };
+    ...drawerFields
+  });
   return wrap._refs;
 }
 
@@ -891,11 +896,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     const mainRow = el("div", { className: "w-card-main" }, card);
     wrap = el("div", { className: "w-card-wrap", dataset: { stationId: st.id, itemId: st.id } }, mainRow);
     bindWorshipCardClick(wrap, card);
-    wrap._refs = {
-      mainRow, card, topEl, nameEl, kindEl, timeBadgeEl: null, timeTextNode: null, footEl,
-      lastFootHtml: "", cardSig: "", lastAttachedDeeds: null, lastIsObligatory: null,
-      drawerToggleBtn: null, drawerCountEl: null, drawerSrEl: null, drawerPanel: null, drawerList: null, drawerSig: ""
-    };
+    wrap._refs = createWorshipCardRefs({ mainRow, card, topEl, nameEl, kindEl, footEl });
   }
 
   wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode };
@@ -910,9 +911,8 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   else refs.card.removeAttribute("aria-current");
   refs.card.dataset.totalSteps = String(totalSteps);
 
-  if (refs.nameEl.textContent !== st.name) refs.nameEl.textContent = st.name;
-  const kindStr = st.kind || "";
-  if (refs.kindEl.textContent !== kindStr) refs.kindEl.textContent = kindStr;
+  setTextIfChanged(refs.nameEl, st.name);
+  setTextIfChanged(refs.kindEl, st.kind || "");
 
   if (showTime) {
     if (!refs.timeBadgeEl) {
@@ -973,7 +973,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
-    Object.assign(refs, { drawerToggleBtn: null, drawerCountEl: null, drawerSrEl: null, drawerPanel: null, drawerList: null, drawerSig: "" });
+    Object.assign(refs, EMPTY_DRAWER_REFS);
   }
 
   refs.cardSig = cardSig;
@@ -1284,13 +1284,16 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   }
 }
 
+function getAnytimeShelfOpen() {
+  return worshipRenderState.anytimeShelfOpen === null
+    ? isTwoColumnLayout()
+    : Boolean(worshipRenderState.anytimeShelfOpen);
+}
+
 function bindAnytimeShelfToggle(shelf, toggleBtn) {
   toggleBtn.onclick = () => {
     if (toggleBtn.disabled) return;
-    const currentOpen = worshipRenderState.anytimeShelfOpen === null
-      ? isTwoColumnLayout()
-      : Boolean(worshipRenderState.anytimeShelfOpen);
-    const nextOpen = !currentOpen;
+    const nextOpen = !getAnytimeShelfOpen();
     worshipRenderState.anytimeShelfOpen = nextOpen;
     applyAnytimeShelfOpenState(shelf, nextOpen);
     if (nextOpen) {
@@ -1299,28 +1302,22 @@ function bindAnytimeShelfToggle(shelf, toggleBtn) {
   };
 }
 
+function createAnytimeShelfRefs(shelf, toggleBtn, countEl, panel, grid) {
+  bindAnytimeShelfToggle(shelf, toggleBtn);
+  shelf._refs = { toggleBtn, countEl, panel, grid, deedSig: null, toolbar: null, cancelBatch: null };
+  return shelf._refs;
+}
+
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false, announce = false } = {}) {
   bindAnytimeShelfLayoutSync();
   let shelf = existingShelf;
   if (shelf && !shelf._refs) {
     const toggleBtn = $("#anytimeShelfToggle", shelf);
-    const countEl = $("#anytimeShelfCount", shelf);
     const panel = $("#anytimeShelfPanel", shelf);
     const grid = panel ? $(".anytime-shelf-grid", panel) : null;
     if (toggleBtn && panel && grid) {
-      if (shelf.dataset && "staticShell" in shelf.dataset) {
-        delete shelf.dataset.staticShell;
-      }
-      bindAnytimeShelfToggle(shelf, toggleBtn);
-      shelf._refs = {
-        toggleBtn,
-        countEl,
-        panel,
-        grid,
-        deedSig: null,
-        toolbar: null,
-        cancelBatch: null
-      };
+      if (shelf.dataset && "staticShell" in shelf.dataset) delete shelf.dataset.staticShell;
+      createAnytimeShelfRefs(shelf, toggleBtn, $("#anytimeShelfCount", shelf), panel, grid);
     }
   }
   if (!shelf || !shelf._refs) {
@@ -1332,25 +1329,14 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     const panel = el("div", { className: "anytime-shelf-panel", id: "anytimeShelfPanel", hidden: true }, grid);
     shelf = el("section", { className: "anytime-shelf daily-untimed-shelf", dataset: { sectionMode: "anytime" } }, heading, panel);
     shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
-    bindAnytimeShelfToggle(shelf, toggleBtn);
-    shelf._refs = { toggleBtn, countEl: $("#anytimeShelfCount", toggleBtn), panel, grid, deedSig: null, toolbar: null, cancelBatch: null };
+    createAnytimeShelfRefs(shelf, toggleBtn, $("#anytimeShelfCount", toggleBtn), panel, grid);
   }
 
   const refs = shelf._refs;
   refs.toggleBtn.disabled = Boolean(isLoadingShell);
   shelf.classList.toggle("is-loading", Boolean(isLoadingShell));
-  const isOpen = isLoadingShell
-    ? false
-    : (worshipRenderState.anytimeShelfOpen === null
-      ? isTwoColumnLayout()
-      : Boolean(worshipRenderState.anytimeShelfOpen));
-  applyAnytimeShelfOpenState(shelf, isOpen);
-  const badgeText = isLoadingShell
-    ? "…"
-    : formatArCount(anytimeDeeds.length, AR_DEED_FORMS.nominative);
-  if (refs.countEl && refs.countEl.textContent !== badgeText) {
-    refs.countEl.textContent = badgeText;
-  }
+  applyAnytimeShelfOpenState(shelf, isLoadingShell ? false : getAnytimeShelfOpen());
+  setTextIfChanged(refs.countEl, isLoadingShell ? "…" : formatArCount(anytimeDeeds.length, AR_DEED_FORMS.nominative));
 
   ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell });
   if (!isLoadingShell && refs.panel.hidden) {
@@ -1443,10 +1429,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
           return specs;
         },
         renderHeader: spec => {
-          let headEl = spec.existing;
-          if (!headEl) {
-            headEl = el("div", { className: "shelf-group-title", dataset: { shelfSection: spec.secDef.key }, role: "heading", "aria-level": "3" });
-          }
+          const headEl = spec.existing || el("div", { className: "shelf-group-title", dataset: { shelfSection: spec.secDef.key }, role: "heading", "aria-level": "3" });
           if (!headEl._refs) {
             const labelSpan = el("span", { className: "shelf-group-label" });
             const countSpan = el("span", { className: "shelf-group-count" });
@@ -1454,8 +1437,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
             headEl.appendChild(countSpan);
             headEl._refs = { labelSpan, countSpan };
           }
-          if (headEl._refs.labelSpan.textContent !== spec.secDef.label) headEl._refs.labelSpan.textContent = spec.secDef.label;
-          if (headEl._refs.countSpan.textContent !== spec.countLabel) headEl._refs.countSpan.textContent = spec.countLabel;
+          setTextIfChanged(headEl._refs.labelSpan, spec.secDef.label);
+          setTextIfChanged(headEl._refs.countSpan, spec.countLabel);
           return headEl;
         },
         renderItem: spec => {
@@ -1464,33 +1447,26 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
           const titleStr = deed.name || "";
           const kindStr = deed.kind || "";
           let btn = spec.existing;
-          if (btn && btn._refs) {
-            const b = btn._refs;
-            b.deed = deed;
-            btn.classList.toggle("is-done", dDone);
-            StateMod.syncDeedCompletionStatus(btn, dDone);
-            if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
-            if (kindStr) {
-              if (!b.metaEl) {
-                b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr);
-                btn.appendChild(b.metaEl);
-              } else if (b.metaEl.textContent !== kindStr) {
-                b.metaEl.textContent = kindStr;
-              }
-            } else if (b.metaEl) {
-              b.metaEl.remove();
-              b.metaEl = null;
-            }
-          } else {
+          if (!btn || !btn._refs) {
             const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
-            const metaEl = kindStr ? el("span", { className: "shelf-deed-meta" }, kindStr) : null;
             btn = el("button", {
-              type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
+              type: "button", className: "shelf-deed-btn sl",
               dataset: dId ? { itemId: dId } : undefined,
               onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
-            }, titleEl, metaEl);
-            StateMod.syncDeedCompletionStatus(btn, dDone);
-            btn._refs = { titleEl, metaEl, deed };
+            }, titleEl);
+            btn._refs = { titleEl, metaEl: null, deed };
+          }
+          const b = btn._refs;
+          b.deed = deed;
+          btn.classList.toggle("is-done", dDone);
+          StateMod.syncDeedCompletionStatus(btn, dDone);
+          setTextIfChanged(b.titleEl, titleStr);
+          if (kindStr) {
+            if (!b.metaEl) btn.appendChild(b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr));
+            else setTextIfChanged(b.metaEl, kindStr);
+          } else if (b.metaEl) {
+            b.metaEl.remove();
+            b.metaEl = null;
           }
           return btn;
         },
@@ -1672,6 +1648,20 @@ function isSectionsFastGuardValid(fastGuard, nowMs, dataLoadedFlag, checkStateRe
   return true;
 }
 
+function collectSectionNodes(container, selector, dataKey) {
+  const map = new Map();
+  container.querySelectorAll(selector).forEach(node => {
+    const id = node.dataset[dataKey];
+    map.has(id) ? node.remove() : map.set(id, node);
+  });
+  return map;
+}
+
+function finalizeWorshipPaint() {
+  coreHooks.markFirstPaintReady?.();
+  if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
+}
+
 function renderWorshipSections(now, stations) {
   const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
   const dataLoadedFlag = Boolean(state.dataLoaded);
@@ -1692,13 +1682,7 @@ function renderWorshipSections(now, stations) {
   if (!container) return;
 
   const {
-    filters,
-    filterSig,
-    rawCoreStations,
-    rawStandaloneTimed,
-    rawGroupedMafatih,
-    rawAnytimeDeeds,
-    filtered
+    filters, filterSig, rawCoreStations, rawStandaloneTimed, rawGroupedMafatih, rawAnytimeDeeds, filtered
   } = getMemoizedFilteredSchedule(stations, state.timerFilters);
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
 
@@ -1712,12 +1696,10 @@ function renderWorshipSections(now, stations) {
     fastGuard.groupedRef === rawGroupedMafatih &&
     fastGuard.anytimeRef === rawAnytimeDeeds
   ) {
-    fastGuard.container = container;
-    fastGuard.stationsRef = stations;
-    fastGuard.timerFilters = state.timerFilters;
-    fastGuard.hijriRef = state.hijri;
-    fastGuard.hijriOffset = state.hijriOffset;
-    fastGuard.lastNowMs = nowMs;
+    Object.assign(fastGuard, {
+      container, stationsRef: stations, timerFilters: state.timerFilters,
+      hijriRef: state.hijri, hijriOffset: state.hijriOffset, lastNowMs: nowMs
+    });
     if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
     return;
   }
@@ -1729,12 +1711,11 @@ function renderWorshipSections(now, stations) {
 
   const { activeNow, upcoming, endedFixed } = WorshipSchedule.partitionStations(now, coreStations);
   const groupSig = list => list.map(st => {
-    const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d && d.id != null ? String(d.id) : "")).join(";");
+    const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d?.id != null ? String(d.id) : "")).join(";");
     const timeMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : "anytime";
     return `${st.id}@${timeMs}|${st.name}|${deedIds}`;
   }).join(",");
-  const anytimeSig = anytimeDeeds.map(d => d.id).join(",");
-  const nextSignature = `live:${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeSig}`;
+  const nextSignature = `live:${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${anytimeDeeds.map(d => d.id).join(",")}`;
 
   const untimedWrap = $("#dailyUntimedWrap");
   const expectUntimedVisible = anytimeDeeds.length > 0 || !dataLoadedFlag;
@@ -1745,22 +1726,10 @@ function renderWorshipSections(now, stations) {
     )
   );
   worshipRenderState.sectionsFastGuard = {
-    container,
-    stationsRef: stations,
-    worshipKey: worshipCache.key,
-    worshipRevision: worshipCache.revision,
-    timerFilters: state.timerFilters,
-    hijriRef: state.hijri,
-    hijriOffset: state.hijriOffset,
-    coordsRef: state.coords,
-    filterSig,
-    dateKey,
-    dataLoaded: dataLoadedFlag,
-    coreRef: rawCoreStations,
-    standaloneRef: rawStandaloneTimed,
-    groupedRef: rawGroupedMafatih,
-    anytimeRef: rawAnytimeDeeds,
-    lastNowMs: nowMs,
+    container, stationsRef: stations, worshipKey: worshipCache.key, worshipRevision: worshipCache.revision,
+    timerFilters: state.timerFilters, hijriRef: state.hijri, hijriOffset: state.hijriOffset, coordsRef: state.coords,
+    filterSig, dateKey, dataLoaded: dataLoadedFlag, coreRef: rawCoreStations, standaloneRef: rawStandaloneTimed,
+    groupedRef: rawGroupedMafatih, anytimeRef: rawAnytimeDeeds, lastNowMs: nowMs,
     nextBoundaryMs: computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih).nextBoundaryMs
   };
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
@@ -1783,28 +1752,15 @@ function renderWorshipSections(now, stations) {
     container.childElementCount === 0
   );
   const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
+  if (!deferSecondary) renderDailySummary(coreStations, now);
 
-  if (!deferSecondary) {
-    renderDailySummary(coreStations, now);
-  }
-
-  const existingWraps = new Map();
-  const existingPrayerGroups = new Map();
+  const existingWraps = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".w-card-wrap[data-station-id]", "stationId");
+  const existingPrayerGroups = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".prayer-group[data-prayer-group]", "prayerGroup");
   const existingHeads = new Map();
   const existingGrids = new Map();
   const existingSectionDividers = new Map();
-
   if (!isColdAtomicSwap) {
-    container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(node => {
-      const id = node.dataset.stationId;
-      existingWraps.has(id) ? node.remove() : existingWraps.set(id, node);
-    });
-    container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(node => {
-      const id = node.dataset.prayerGroup;
-      existingPrayerGroups.has(id) ? node.remove() : existingPrayerGroups.set(id, node);
-    });
-    for (let i = 0; i < container.children.length; i++) {
-      const ch = container.children[i];
+    for (const ch of container.children) {
       if (ch.classList.contains("sec-title-row") && ch.dataset?.sectionHead) existingHeads.set(ch.dataset.sectionHead, ch);
       else if (ch.classList.contains("two-col-grid") && ch.dataset?.sectionMode) existingGrids.set(ch.dataset.sectionMode, ch);
       else if (ch.classList.contains("worship-section-divider") && ch.dataset?.sectionDivider) existingSectionDividers.set(ch.dataset.sectionDivider, ch);
@@ -1813,19 +1769,6 @@ function renderWorshipSections(now, stations) {
 
   const mergedSections = WorshipSchedule.mergeNawafilIntoPrayerSections({ activeNow, upcoming, endedFixed });
   const stationModeById = mergedSections.stationModeById || new Map();
-  const ensureSectionHead = (mode, icon, title) => {
-    const headRow = existingHeads.get(mode) || el("div", { className: "sec-title-row", dataset: { sectionHead: mode } });
-    let headingEl = headRow.querySelector("h2.sec-title");
-    if (!headingEl) {
-      headingEl = el("h2", { className: "sec-title" });
-      headRow.firstChild ? headRow.insertBefore(headingEl, headRow.firstChild) : headRow.appendChild(headingEl);
-    }
-    const mainSpan = headingEl.querySelector(".sec-title-main");
-    if (!mainSpan || mainSpan.textContent !== title) headingEl.innerHTML = `<span class="sec-title-main">${ic(icon, "s18")}${escapeHtml(title)}</span>`;
-    return headRow;
-  };
-  const ensureSectionGrid = mode => existingGrids.get(mode) || el("div", { className: "two-col-grid", dataset: { sectionMode: mode } });
-
   const groups = [
     { title: "النشطة الآن", icon: "play_circle", items: mergedSections.activeNow, mode: "active" },
     { title: "الأعمال القادمة", icon: "upcoming", items: mergedSections.upcoming, mode: "upcoming" },
@@ -1834,45 +1777,44 @@ function renderWorshipSections(now, stations) {
 
   const desiredTopLevel = [];
   const activeGroupEntries = [];
-  const firstHeadMode = groups.find(g => g.items.length)?.mode || null;
-  const targetFilterHeadMode = mergedSections.activeNow.length ? "active" : firstHeadMode;
+  const targetFilterHeadMode = mergedSections.activeNow.length ? "active" : (groups.find(g => g.items.length)?.mode || null);
   const toggleBtn = worshipOptionsDisclosureEl ? ensureWorshipOptionsToggleBtn() : null;
 
-  for (let i = 0; i < groups.length; i++) {
-    const g = groups[i];
+  for (const g of groups) {
     if (!g.items.length) continue;
     if (activeGroupEntries.length > 0) {
-      const divider = existingSectionDividers.get(g.mode) || el("hr", {
-        className: "worship-section-divider",
-        dataset: { sectionDivider: g.mode },
-        "aria-hidden": "true"
-      });
-      desiredTopLevel.push(divider);
+      desiredTopLevel.push(existingSectionDividers.get(g.mode) || el("hr", {
+        className: "worship-section-divider", dataset: { sectionDivider: g.mode }, "aria-hidden": "true"
+      }));
     }
-    const headRow = ensureSectionHead(g.mode, g.icon, g.title);
+    const headRow = existingHeads.get(g.mode) || el("div", { className: "sec-title-row", dataset: { sectionHead: g.mode } });
+    let headingEl = headRow.querySelector("h2.sec-title");
+    if (!headingEl) {
+      headingEl = el("h2", { className: "sec-title" });
+      headRow.insertBefore(headingEl, headRow.firstChild || null);
+    }
+    const mainSpan = headingEl.querySelector(".sec-title-main");
+    if (!mainSpan || mainSpan.textContent !== g.title) headingEl.innerHTML = `<span class="sec-title-main">${ic(g.icon, "s18")}${escapeHtml(g.title)}</span>`;
+
     const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
     headRow.classList.toggle("sec-title-has-filter", isFilterHead);
     if (isFilterHead) { if (toggleBtn.parentNode !== headRow) headRow.appendChild(toggleBtn); }
-    else if (toggleBtn && toggleBtn.parentNode === headRow) toggleBtn.remove();
-    const grid = ensureSectionGrid(g.mode);
+    else if (toggleBtn?.parentNode === headRow) toggleBtn.remove();
+
+    const grid = existingGrids.get(g.mode) || el("div", { className: "two-col-grid", dataset: { sectionMode: g.mode } });
     desiredTopLevel.push(headRow);
     if (isFilterHead && worshipOptionsDisclosureEl) desiredTopLevel.push(worshipOptionsDisclosureEl);
     desiredTopLevel.push(grid);
     activeGroupEntries.push({ g, grid });
   }
 
-  if (!deferSecondary) {
-    renderDailyUntimedSidebar(anytimeDeeds);
-  }
-
+  if (!deferSecondary) renderDailyUntimedSidebar(anytimeDeeds);
   if (!isColdAtomicSwap) {
-    // Ensure headings and grids are connected in canonical order before moving cards
     reconcileChildOrder(container, desiredTopLevel);
     syncWorshipOptionsState();
   }
 
   const populateSectionGrid = ({ g, grid }) => {
-    const blocks = WorshipSchedule.groupSectionStations(g.items);
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
@@ -1886,13 +1828,11 @@ function renderWorshipSections(now, stations) {
     };
 
     const desiredGridChildren = [];
-    for (let b = 0; b < blocks.length; b++) {
-      const block = blocks[b];
+    for (const block of WorshipSchedule.groupSectionStations(g.items)) {
       if (block.type === "prayer-group") {
         const prayerSt = block.prayer;
-        let groupEl = existingPrayerGroups.get(prayerSt.id);
-        if (groupEl) existingPrayerGroups.delete(prayerSt.id);
-        else groupEl = el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
+        const groupEl = existingPrayerGroups.get(prayerSt.id) || el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
+        existingPrayerGroups.delete(prayerSt.id);
         groupEl.dataset.sectionMode = g.mode;
         const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
         const postList = Array.isArray(block.postAssociated) ? block.postAssociated : [];
@@ -1901,18 +1841,16 @@ function renderWorshipSections(now, stations) {
           reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, false)));
           return actsGrid;
         };
-        const desiredGroupChildren = [
+        groupEl.classList.toggle("has-pre", preList.length > 0);
+        groupEl.classList.toggle("has-post", postList.length > 0);
+        reconcileChildOrder(groupEl, [
           ...(preList.length ? [buildAssocSlot("pre", preList)] : []),
           takeAndSyncCard(prayerSt, true),
           ...(postList.length ? [buildAssocSlot("post", postList)] : [])
-        ];
-        groupEl.classList.toggle("has-pre", preList.length > 0);
-        groupEl.classList.toggle("has-post", postList.length > 0);
-        reconcileChildOrder(groupEl, desiredGroupChildren);
+        ]);
         desiredGridChildren.push(groupEl);
       } else {
-        for (let k = 0; k < block.items.length; k++) {
-          const st = block.items[k];
+        for (const st of block.items) {
           desiredGridChildren.push(takeAndSyncCard(st, Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)))));
         }
       }
@@ -1922,14 +1860,13 @@ function renderWorshipSections(now, stations) {
 
   const deferredGroupEntries = [];
   const shouldDeferSecondaryGroups = Boolean(isColdAtomicSwap && canDeferSecondaryRender() && activeGroupEntries.length > 1);
-  for (let i = 0; i < activeGroupEntries.length; i++) {
-    const entry = activeGroupEntries[i];
+  activeGroupEntries.forEach((entry, i) => {
     if (shouldDeferSecondaryGroups && i > 0 && (entry.g.mode === "upcoming" || entry.g.mode === "ended")) {
       deferredGroupEntries.push(entry);
     } else {
       populateSectionGrid(entry);
     }
-  }
+  });
 
   if (isColdAtomicSwap) {
     const frag = document.createDocumentFragment();
@@ -1943,50 +1880,26 @@ function renderWorshipSections(now, stations) {
     let deferredIdx = 0;
     const flushNextDeferredGroup = () => {
       if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
-      if (deferredIdx < deferredGroupEntries.length) {
-        populateSectionGrid(deferredGroupEntries[deferredIdx++]);
-      }
-      if (deferredIdx < deferredGroupEntries.length) {
-        setTimeout(flushNextDeferredGroup, 0);
-      }
+      if (deferredIdx < deferredGroupEntries.length) populateSectionGrid(deferredGroupEntries[deferredIdx++]);
+      if (deferredIdx < deferredGroupEntries.length) setTimeout(flushNextDeferredGroup, 0);
     };
     setTimeout(flushNextDeferredGroup, 0);
   }
   if (container.dataset) delete container.dataset.snapRestored;
 
-  // Remove any stale wraps and prayer groups no longer present
   existingWraps.forEach(node => node.remove());
   existingPrayerGroups.forEach(node => node.remove());
 
   worshipBootState.firstCardPaintDone = true;
   worshipRenderState.sectionsSignature = nextSignature;
-
-  if (deferSecondary) {
-    worshipBootState.pendingSecondaryWork = () => {
-      renderDailySummary(coreStations, now);
-      renderDailyUntimedSidebar(anytimeDeeds);
-      coreHooks.markFirstPaintReady?.();
-      if (pendingOccasionFocus) {
-        focusDailyDeedsShelfIfReady();
-      }
-    };
-  } else {
-    worshipBootState.pendingSecondaryWork = null;
-    coreHooks.markFirstPaintReady?.();
-    if (pendingOccasionFocus) {
-      focusDailyDeedsShelfIfReady();
-    }
-  }
+  worshipBootState.pendingSecondaryWork = deferSecondary
+    ? () => { renderDailySummary(coreStations, now); renderDailyUntimedSidebar(anytimeDeeds); finalizeWorshipPaint(); }
+    : null;
+  if (!deferSecondary) finalizeWorshipPaint();
 
   if (focusInsideSections) {
-    if (activeEl && container.contains(activeEl)) {
-      if (document.activeElement !== activeEl) {
-        activeEl.focus({ preventScroll: true });
-      }
-    } else {
-      const fallbackCard = container.querySelector(".w-card");
-      if (fallbackCard) fallbackCard.focus({ preventScroll: true });
-    }
+    const target = activeEl && container.contains(activeEl) ? activeEl : container.querySelector(".w-card");
+    if (target && document.activeElement !== target) target.focus({ preventScroll: true });
   }
 }
 
@@ -2221,21 +2134,37 @@ function dispatchForegroundAlertCycle(now, coreStations, { syncSw = false, passi
   }
 }
 
+function ensureHeroClockMounted(shimmerActive = null) {
+  const heroWrap = $("#heroClockWrap");
+  if (heroWrap && (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard))) {
+    mountHeroClock(heroWrap);
+  }
+  const refs = worshipRenderState.heroRefs;
+  if (shimmerActive !== null) setHeroShimmer(refs, shimmerActive);
+  return refs;
+}
+
+function refreshMonthlyTimetableIfOpen() {
+  const modalRoot = $("#modalRoot");
+  if (state.activeModal?.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
+    lazyHooks.renderMonthlyTimetableBody?.();
+  }
+}
+
+function runWorshipClockTickTail(now, nowMs, syncSections = false) {
+  const coreStations = getCoreStations();
+  updateHeroClock(now, coreStations);
+  if (syncSections) renderWorshipSections(now, state.stations);
+  dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
+}
+
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
   if (!hasResolvedLocation()) {
-    const heroWrap = $("#heroClockWrap");
-    if (heroWrap && (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard))) {
-      mountHeroClock(heroWrap);
-    }
-    const refs = worshipRenderState.heroRefs;
+    const refs = ensureHeroClockMounted();
     const container = $("#worshipSections");
     syncLocationUI();
-    worshipRenderState.big = null;
-    worshipRenderState.small = null;
-    worshipRenderState.bigKey = null;
-    worshipRenderState.smallKey = null;
-    worshipRenderState.heroFastGuard = null;
+    Object.assign(worshipRenderState, { big: null, small: null, bigKey: null, smallKey: null, heroFastGuard: null });
     const untimedWrap = $("#dailyUntimedWrap");
     if (state.locationStatus === "resolving") {
       setHeroShimmer(refs, true);
@@ -2245,10 +2174,10 @@ function renderWorshipTimes() {
       setHeroShimmer(refs, false);
       if (untimedWrap) untimedWrap.hidden = true;
       if (refs) {
-        if (refs.bigName) refs.bigName.textContent = "حدّد موقعك لحساب الأوقات";
-        if (refs.bigCd) refs.bigCd.textContent = "--:--";
-        if (refs.smallText) refs.smallText.textContent = "اضغط لاختيار مدينتك من القائمة";
-        if (refs.smallCd) refs.smallCd.textContent = "";
+        setTextIfChanged(refs.bigName, "حدّد موقعك لحساب الأوقات");
+        setTextIfChanged(refs.bigCd, "--:--");
+        setTextIfChanged(refs.smallText, "اضغط لاختيار مدينتك من القائمة");
+        setTextIfChanged(refs.smallCd, "");
       }
       if (container) renderWorshipLocationEmpty(container);
       coreHooks.markFirstPaintReady?.();
@@ -2257,29 +2186,18 @@ function renderWorshipTimes() {
   }
   if (worshipBootState.barrierActive) {
     worshipBootState.pendingPostBarrierRender = true;
-    const heroWrap = $("#heroClockWrap");
-    if (heroWrap && (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard))) {
-      mountHeroClock(heroWrap);
-    }
-    setHeroShimmer(worshipRenderState.heroRefs, true);
+    ensureHeroClockMounted(true);
     const container = $("#worshipSections");
     if (container) renderWorshipBootSkeleton(container);
     syncLocationUI();
     if (!worshipCache.baseTimes && canDeferSecondaryRender() && deferredBaseWarmTimerId === null) {
       deferredBaseWarmTimerId = setTimeout(() => {
         deferredBaseWarmTimerId = null;
-        if (hasResolvedLocation() && !worshipCache.baseTimes) {
-          getCachedBaseTimes(new Date());
-        }
+        if (hasResolvedLocation() && !worshipCache.baseTimes) getCachedBaseTimes(new Date());
       }, 0);
     }
-    const modalRoot = $("#modalRoot");
-    if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
-      lazyHooks.renderMonthlyTimetableBody?.();
-    }
-    if (!state.renderedTabs.tracker) {
-      state.dirtyTabs.tracker = true;
-    }
+    refreshMonthlyTimetableIfOpen();
+    if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
     return;
   }
   cancelDeferredSecondaryPass();
@@ -2299,18 +2217,11 @@ function renderWorshipTimes() {
     if (!skipAlertSync) {
       dispatchForegroundAlertCycle(now, coreStations, { syncSw: true, clearOnEmpty: true });
     }
-    const modalRoot = $("#modalRoot");
-    if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
-      lazyHooks.renderMonthlyTimetableBody?.();
-    }
-    if (state.renderedTabs.tracker) {
-      renderTrackerChecklist(now);
-    }
+    refreshMonthlyTimetableIfOpen();
+    if (state.renderedTabs.tracker) renderTrackerChecklist(now);
   };
   renderWorshipSections(now, state.stations);
-  if (!state.renderedTabs.tracker) {
-    state.dirtyTabs.tracker = true;
-  }
+  if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
   if (!wasFirstPaint && canDeferSecondaryRender()) {
     deferredSecondaryPassTimerId = setTimeout(() => {
       deferredSecondaryPassTimerId = null;
@@ -2332,9 +2243,7 @@ function tickWorshipClock() {
       state.stationsDayKey = dayKey;
       state.stations = buildWorshipStations(now);
     }
-    const coreStations = getCoreStations();
-    updateHeroClock(now, coreStations);
-    dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
+    runWorshipClockTickTail(now, nowMs);
     return;
   }
   const fastGuard = worshipRenderState.sectionsFastGuard;
@@ -2350,9 +2259,7 @@ function tickWorshipClock() {
     !pendingOccasionFocus
   ) {
     fastGuard.lastNowMs = nowMs;
-    const coreStations = getCoreStations();
-    updateHeroClock(now, coreStations);
-    dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
+    runWorshipClockTickTail(now, nowMs);
     return;
   }
   const hijriRolled = syncHijriRollover(now);
@@ -2361,10 +2268,7 @@ function tickWorshipClock() {
     renderWorshipTimes();
     return;
   }
-  const coreStations = getCoreStations();
-  updateHeroClock(now, coreStations);
-  renderWorshipSections(now, state.stations);
-  dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
+  runWorshipClockTickTail(now, nowMs, true);
 }
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
