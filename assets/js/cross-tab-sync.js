@@ -248,8 +248,16 @@ function applyCrossTabUiRefresh(flags) {
       const scheduleAlert = typeof coreHooks.scheduleNextStationAlert === "function"
         ? coreHooks.scheduleNextStationAlert
         : (typeof lazyHooks.scheduleNextStationAlert === "function" ? lazyHooks.scheduleNextStationAlert : null);
-      if (scheduleAlert) {
-        scheduleAlert(now, prefs.enabled !== false ? getFreshCoreStations(now) : []);
+      const stations = prefs.enabled === false ? [] : getFreshCoreStations(now);
+      if (stations.length || prefs.enabled === false) {
+        scheduleAlert?.(now, stations);
+      } else {
+        scheduleAlert?.(now, []);
+        if (hasActivePageConfig()) {
+          Promise.resolve().then(() => {
+            if (hasActivePageConfig()) coreHooks.runForegroundAlertCycleFromState?.({ now, syncSw: false });
+          });
+        }
       }
       triggerBackgroundAlertSync({ now, force: true });
     });

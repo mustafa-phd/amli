@@ -2577,26 +2577,13 @@ function startWorshipClockInterval() {
   return worshipClockIntervalId;
 }
 
-function makeLazyAlertHook(name, fallbackValue, skipEmptyStations = false) {
-  return (...args) => {
-    if (typeof lazyHooks[name] === "function") return lazyHooks[name](...args);
-    if (skipEmptyStations && Array.isArray(args[1]) && args[1].length === 0) return fallbackValue;
-    return loadAlertSyncModule()
-      .then(m => (typeof m[name] === "function" ? m[name](...args) : fallbackValue))
-      .catch(() => fallbackValue);
-  };
-}
-
 Object.assign(coreHooks, {
   getHeroRefs: () => worshipRenderState.heroRefs,
   isWorshipFirstPaintDone: () => worshipBootState.firstCardPaintDone,
   scheduleDeferredLocationReflow,
   renderWorshipTimes,
   tickWorshipClock,
-  refreshWorshipProgressUI,
-  checkStationNotifications: makeLazyAlertHook("checkStationNotifications", undefined, true),
-  scheduleNextStationAlert: makeLazyAlertHook("scheduleNextStationAlert", null, true),
-  syncScheduleToServiceWorker: makeLazyAlertHook("syncScheduleToServiceWorker", null)
+  refreshWorshipProgressUI
 });
 
 function armWorshipBootBarrier(bootCtx) {

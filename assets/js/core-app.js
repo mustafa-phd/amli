@@ -1,4 +1,4 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAdhanClipCached, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, buildSwAlertScheduleBase, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, reconcileRotatedWebPushState, mergeSwFiredAlertTagsFallback, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAdhanClipCached, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, buildSwAlertScheduleBase, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=136";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=136";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=137";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=137";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -150,43 +150,32 @@ function bindSwUpdateLifecycle(reg) {
 function scheduleSecondaryRouteWarmup(reg) {
   bindSwUpdateLifecycle(reg);
   if (typeof navigator === "undefined" || isConstrainedConnection() || isSwWarmed()) return;
+  const swCtl = () => navigator.serviceWorker?.controller;
   const postWarm = sw => {
-    if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection() || isSwWarmed()) return;
+    if (!sw?.postMessage || isConstrainedConnection() || isSwWarmed()) return;
     try {
       if (typeof MessageChannel === "function") {
         const ch = new MessageChannel();
-        ch.port1.onmessage = e => {
-          if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} }
-          ch.port1.close?.();
-        };
+        ch.port1.onmessage = e => { if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} } ch.port1.close?.(); };
         sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }, [ch.port2]);
-      } else {
-        sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
-      }
+      } else sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
     } catch {}
   };
   const runWarm = () => {
     if (isConstrainedConnection() || isSwWarmed()) return;
-    const active = reg?.active || navigator.serviceWorker?.controller;
+    const active = reg?.active || swCtl();
     if (active) { postWarm(active); return; }
-    const pending = reg?.installing || reg?.waiting;
-    if (pending && typeof pending.addEventListener === "function") {
-      const onState = () => {
-        if (pending.state === "activated") {
-          pending.removeEventListener("statechange", onState);
-          schedulePostPaintIdleWork(() => postWarm(reg.active || navigator.serviceWorker?.controller), 2500, 500);
-        }
-      };
-      pending.addEventListener("statechange", onState);
-    } else if (navigator.serviceWorker?.ready) {
-      navigator.serviceWorker.ready.then(r => postWarm(r?.active || navigator.serviceWorker?.controller)).catch(() => {});
-    }
+    const p = reg?.installing || reg?.waiting;
+    if (p?.addEventListener) {
+      const onS = () => { if (p.state === "activated") { p.removeEventListener("statechange", onS); schedulePostPaintIdleWork(() => postWarm(reg.active || swCtl()), 2500, 500); } };
+      p.addEventListener("statechange", onS);
+    } else navigator.serviceWorker?.ready?.then(r => postWarm(r?.active || swCtl())).catch(() => {});
   };
   schedulePostPaintIdleWork(runWarm, 2500, 500);
   navigator.serviceWorker?.addEventListener?.("controllerchange", () => {
     if (isConstrainedConnection()) return;
     try { sessionStorage.removeItem("amli_sw_warm"); } catch {}
-    schedulePostPaintIdleWork(() => postWarm(navigator.serviceWorker?.controller), 2500, 500);
+    schedulePostPaintIdleWork(() => postWarm(swCtl()), 2500, 500);
   });
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -316,44 +305,35 @@ function syncNotifBtn() {
 }
 async function handleNotifBtnClick(e) { return (await _loadLazy("notif-ui")).handleNotifBtnClick(e); }
 
-function mergeSwFiredAlertTagsFallback(tags) {
-  if (!Array.isArray(tags) || !tags.length) return;
-  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
-  const existing = readLocalStorageJson(FIRED_ALERTS_KEY, {});
-  const next = (existing && typeof existing === "object" && !Array.isArray(existing)) ? { ...existing } : {};
-  if (!state.firedToday || typeof state.firedToday !== "object") state.firedToday = {};
-  let changed = false;
-  for (let i = 0; i < tags.length; i++) {
-    const tag = typeof tags[i] === "string" ? tags[i].trim() : "";
-    if (!tag) continue;
-    if (!state.firedToday[tag]) { state.firedToday[tag] = true; changed = true; }
-    if (!next[tag]) { next[tag] = true; changed = true; }
-  }
-  if (changed) writeLocalStorageJson(FIRED_ALERTS_KEY, next);
+const ADHAN_TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+let _adhanBus = null;
+function _onAdhanBus(m) {
+  if (!m || m.tabId === ADHAN_TAB_ID) return;
+  if (m.type === "ADHAN_PLAYING") lazyHooks.handleRemoteAdhanPlaying ? lazyHooks.handleRemoteAdhanPlaying(m) : _loadLazy("adhan-audio").then(x => x.handleRemoteAdhanPlaying(m)).catch(() => {});
+  else if (m.type === "STOP_ADHAN") stopAdhanPlayback({ broadcast: false });
 }
-
-function reconcileRotatedPushFallback(d) {
-  if (!d || typeof d.fcmToken !== "string" || !d.fcmToken) return;
-  const stored = getStoredWebPushState();
-  const msgUpdatedAt = Number(d.updatedAt) || Date.now();
-  if (stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return;
-  writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, {
-    fcmToken: d.fcmToken,
-    bucketId: typeof d.bucketId === "string" ? d.bucketId : (stored?.bucketId || ""),
-    ...(typeof d.bucketProof === "string" && d.bucketProof ? { bucketProof: d.bucketProof } : (stored?.bucketProof ? { bucketProof: stored.bucketProof } : {})),
-    topics: Array.isArray(d.topics) ? d.topics.filter(t => typeof t === "string" && t) : [],
-    sig: "",
-    ...(typeof d.endpoint === "string" && d.endpoint ? { endpoint: d.endpoint } : (stored?.endpoint ? { endpoint: stored.endpoint } : {})),
-    ...(typeof d.vapidPublicKey === "string" && d.vapidPublicKey ? { vapidPublicKey: d.vapidPublicKey } : (stored?.vapidPublicKey ? { vapidPublicKey: stored.vapidPublicKey } : {})),
-    updatedAt: msgUpdatedAt
-  });
+function _getAdhanBus() {
+  if (_adhanBus !== null) return _adhanBus;
+  if (typeof BroadcastChannel !== "function") return (_adhanBus = false);
+  try { const c = new BroadcastChannel("amli-adhan-bus-v1"); c.unref?.(); c.onmessage = e => _onAdhanBus(e?.data); return (_adhanBus = c); } catch { return (_adhanBus = false); }
 }
+function emitAdhanBus(msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "ADHAN_PLAYING") writeAdhanLease({ ...msg, tabId: ADHAN_TAB_ID });
+  else if (msg.type === "STOP_ADHAN") { writeAdhanLease(null); try { navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" }); } catch {} }
+  try { _getAdhanBus()?.postMessage?.({ ...msg, tabId: ADHAN_TAB_ID }); } catch {}
+}
+function hydrateAdhanLease() {
+  const l = readAdhanLease();
+  if (l && l.tabId !== ADHAN_TAB_ID) _onAdhanBus({ type: "ADHAN_PLAYING", ...l });
+}
+_getAdhanBus();
 
 if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
   navigator.serviceWorker.addEventListener("message", e => {
     const d = e?.data;
     if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "", d);
-    else if (d?.type === "STOP_ADHAN") stopAdhanPlayback({ broadcast: false });
+    else if (d?.type === "STOP_ADHAN") { writeAdhanLease(null); stopAdhanPlayback({ broadcast: false }); }
     else if (d?.type === "ALERT_FIRED" || d?.type === "SW_ALERT_FIRED") {
       const incoming = Array.isArray(d.tags) ? d.tags : (typeof d.tag === "string" && d.tag ? [d.tag] : []);
       if (incoming.length) {
@@ -362,7 +342,7 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
       }
     } else if (d?.type === "PUSH_SUBSCRIPTION_ROTATED") {
       if (typeof lazyHooks.reconcileRotatedPushSubscription === "function") lazyHooks.reconcileRotatedPushSubscription(d);
-      else reconcileRotatedPushFallback(d);
+      else if (reconcileRotatedWebPushState(d) && d.syncComplete === false) _loadLazy("alert-sync").then(m => m.syncWebPushSubscription({ force: false })).catch(() => {});
     } else if (d?.type === "SW_ACTIVATED") {
       reloadForSwVersion(String(d.version || ""));
     }
@@ -1144,25 +1124,19 @@ function resetSharedModalState(flag = null) {
   const prevOnClose = modalOnClose;
   modalOnClose = null;
   cancelModalRequest(); cancelPendingNominatimSearch(); resetCalcHubGuard();
-  const prevModal = state.activeModal;
-  if (prevModal) {
-    prevModal._imsakiyahRenderToken = (prevModal._imsakiyahRenderToken || 0) + 1;
-    if (prevModal._imsakiyahRowsRafId != null) { cancelRaf(prevModal._imsakiyahRowsRafId); prevModal._imsakiyahRowsRafId = null; }
-    if (prevModal._imsakiyahRafId != null) { cancelRaf(prevModal._imsakiyahRafId); prevModal._imsakiyahRafId = null; }
-    if (prevModal._imsakiyahRo) { try { prevModal._imsakiyahRo.disconnect(); } catch {} prevModal._imsakiyahRo = null; }
-    if (prevModal._imsakiyahBeforePrintHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-      window.removeEventListener("beforeprint", prevModal._imsakiyahBeforePrintHandler);
-      prevModal._imsakiyahBeforePrintHandler = null;
-    }
-    prevModal._flushImsakiyahRows = null;
+  const pm = state.activeModal;
+  if (pm) {
+    pm._imsakiyahRenderToken = (pm._imsakiyahRenderToken || 0) + 1;
+    for (const k of ["_imsakiyahRowsRafId", "_imsakiyahRafId"]) if (pm[k] != null) { cancelRaf(pm[k]); pm[k] = null; }
+    if (pm._imsakiyahRo) { try { pm._imsakiyahRo.disconnect(); } catch {} pm._imsakiyahRo = null; }
+    if (pm._imsakiyahBeforePrintHandler) { window?.removeEventListener?.("beforeprint", pm._imsakiyahBeforePrintHandler); pm._imsakiyahBeforePrintHandler = null; }
+    pm._flushImsakiyahRows = null;
   }
   state.activeModal = null;
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
-  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady();
-  const body = $("#dlgBody");
-  const srcBtn = $("#dlgSourceBtn");
+  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady(), body = $("#dlgBody"), srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
   if (body) body.classList.remove("dlg-body--flush-bottom");
   if (root) root.classList.remove("modal-root--sheet", "modal-root--timetable");
@@ -1241,22 +1215,16 @@ function saveReaderPrefsToStorage() {
   notifyBackupDataChanged();
 }
 
-function applyReaderPrefs(prefs = {}, persist = false) {
-  const fontSize = clampReaderFontSize(prefs.fontSize ?? state.readerFontSize);
-  const lineHeight = normalizeReaderLineHeight(prefs.lineHeight ?? state.readerLineHeight);
-  const sepia = typeof prefs.sepia === "boolean" ? prefs.sepia : Boolean(state.readerSepia);
-  const showTashkeel = typeof prefs.showTashkeel === "boolean" ? prefs.showTashkeel : state.readerShowTashkeel !== false;
+function applyReaderPrefs(p = {}, persist = false) {
+  const fontSize = clampReaderFontSize(p.fontSize ?? state.readerFontSize), lineHeight = normalizeReaderLineHeight(p.lineHeight ?? state.readerLineHeight);
+  const sepia = typeof p.sepia === "boolean" ? p.sepia : Boolean(state.readerSepia), showTashkeel = typeof p.showTashkeel === "boolean" ? p.showTashkeel : state.readerShowTashkeel !== false;
   const tashkeelChanged = state.readerShowTashkeel !== showTashkeel;
-  const keepAwake = typeof prefs.keepAwake === "boolean" ? prefs.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
-  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(prefs.autoScrollSpeed ?? state.readerAutoScrollSpeed);
+  const keepAwake = typeof p.keepAwake === "boolean" ? p.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
+  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed ?? state.readerAutoScrollSpeed);
   const next = { fontSize, lineHeight, sepia, showTashkeel, keepAwake, autoScrollSpeed };
   Object.assign(state, { readerFontSize: fontSize, readerLineHeight: lineHeight, readerSepia: sepia, readerShowTashkeel: showTashkeel, readerKeepAwake: keepAwake, readerAutoScrollSpeed: autoScrollSpeed });
-  const rootStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
-  if (rootStyle) {
-    rootStyle.setProperty("--reader-font-size", `${fontSize}px`);
-    rootStyle.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize)));
-    rootStyle.setProperty("--reader-line-height", String(lineHeight));
-  }
+  const rs = typeof document !== "undefined" ? document.documentElement?.style : null;
+  if (rs) { rs.setProperty("--reader-font-size", `${fontSize}px`); rs.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize))); rs.setProperty("--reader-line-height", String(lineHeight)); }
   if (persist) saveReaderPrefsToStorage();
   lazyHooks.syncTypographyControlsUI?.();
   if (tashkeelChanged) lazyHooks.refreshReaderTextDisplay?.();
@@ -1264,26 +1232,24 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   return next;
 }
 
-let _hydratedReaderStorage = null, _hydratedReaderPrefsRaw, _hydratedReaderFontRaw;
+let _hRdrSt = null, _hRdrRaw, _hRdrFont;
 function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
-  const curStorage = typeof localStorage !== "undefined" ? localStorage : null, rawPrefs = safeGetStorageItem(READER_PREFS_KEY), rawFont = rawPrefs ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
-  if (skipIfUnchanged && _hydratedReaderStorage === curStorage && _hydratedReaderPrefsRaw === rawPrefs && _hydratedReaderFontRaw === rawFont) return;
+  const st = typeof localStorage !== "undefined" ? localStorage : null, raw = safeGetStorageItem(READER_PREFS_KEY), rf = raw ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
+  if (skipIfUnchanged && _hRdrSt === st && _hRdrRaw === raw && _hRdrFont === rf) return;
   const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
   try {
-    if (rawPrefs) {
+    if (raw) {
       const p = readLocalStorageJson(READER_PREFS_KEY, null, { plainObject: true });
       if (p) {
         if (p.fontSize != null) next.fontSize = clampReaderFontSize(p.fontSize);
         if (p.lineHeight != null) next.lineHeight = normalizeReaderLineHeight(p.lineHeight);
-        if (typeof p.sepia === "boolean") next.sepia = p.sepia;
-        if (typeof p.showTashkeel === "boolean") next.showTashkeel = p.showTashkeel;
-        if (typeof p.keepAwake === "boolean") next.keepAwake = p.keepAwake;
+        for (const k of ["sepia", "showTashkeel", "keepAwake"]) if (typeof p[k] === "boolean") next[k] = p[k];
         if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
       }
-    } else if (rawFont !== null && rawFont !== "") next.fontSize = clampReaderFontSize(Number(rawFont));
+    } else if (rf !== null && rf !== "") next.fontSize = clampReaderFontSize(Number(rf));
   } catch {}
   applyReaderPrefs(next, false);
-  _hydratedReaderStorage = curStorage; _hydratedReaderPrefsRaw = rawPrefs; _hydratedReaderFontRaw = rawFont;
+  _hRdrSt = st; _hRdrRaw = raw; _hRdrFont = rf;
 }
 function loadReaderPrefs({ force = false } = {}) { rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force }); lazyHooks.reloadCollectionsFromStorage?.({ force }); }
 
@@ -1420,6 +1386,11 @@ function hasActivePageConfig() { return Boolean(activePageConfig); }
 function getActivePageConfig() { return activePageConfig; }
 function handleCrossTabStorageEvent(event) {
   if (!event) return false;
+  if (event.key === ADHAN_LEASE_KEY) {
+    if (!event.newValue) { stopAdhanPlayback({ broadcast: false }); return true; }
+    try { const d = JSON.parse(event.newValue); if (d && Number(d.expiresAt) > Date.now() && d.tabId !== ADHAN_TAB_ID) _onAdhanBus({ type: "ADHAN_PLAYING", ...d }); } catch {}
+    return true;
+  }
   if (typeof lazyHooks.handleCrossTabStorageEvent === "function") return lazyHooks.handleCrossTabStorageEvent(event);
   try { if (event.storageArea && typeof localStorage !== "undefined" && event.storageArea !== localStorage) return false; } catch {}
   const k = event.key;
@@ -1507,9 +1478,17 @@ function bootPage(pageConfig = {}) {
         }).catch(() => {});
       }, 2000, 120);
     }
+    const syncPageLiveState = () => {
+      hydrateAdhanLease();
+      if (page === "times") return;
+      const p = getEffectiveAlertPrefs();
+      if (p.enabled === false || (getNotifPermission() !== "granted" && p.soundMode === "off")) return;
+      coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false });
+    };
     const runPostBootDeferred = () => {
       captureObservedStorageSnapshot();
       if (page !== "aml") scheduleNextSunsetRollover();
+      syncPageLiveState();
     };
     if (isBrowserOrigin) schedulePostPaintIdleWork(runPostBootDeferred, 1500, 80);
     else runPostBootDeferred();
@@ -1533,6 +1512,7 @@ function bootPage(pageConfig = {}) {
         if (getNotifPermission(true) !== prevNp && hadNp) { syncNotifBtn(); if (_npVal === "granted") triggerBackgroundAlertSync({ force: true }); }
         reconcileStorageChangesOnVisible({ immediate: true });
         if (page !== "aml") { syncHijriRollover(); scheduleNextSunsetRollover(); }
+        syncPageLiveState();
         pageConfig?.onVisible?.({ persisted: false });
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) acquireReaderWakeLock();
@@ -1545,7 +1525,7 @@ function bootPage(pageConfig = {}) {
       window.addEventListener("pagehide", () => { flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
-        if (persisted) reconcileStorageChangesOnVisible({ immediate: true });
+        if (persisted) { reconcileStorageChangesOnVisible({ immediate: true }); syncPageLiveState(); }
         if (page !== "aml") { syncHijriRollover(); if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover(); }
         if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
@@ -1707,7 +1687,7 @@ const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "open
 function stopAdhanPlayback(opts = {}) {
   _bumpAdhanGen();
   if (typeof lazyHooks.stopAdhanPlayback === "function") return lazyHooks.stopAdhanPlayback(opts);
-  if (opts?.broadcast !== false) { try { navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" }); } catch {} }
+  if (opts?.broadcast !== false) emitAdhanBus({ type: "STOP_ADHAN" });
 }
 const { cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
 function _ensureGestureAudioContext() {
@@ -1792,36 +1772,40 @@ function openQiblaDialog(opts = {}) {
   return _loadLazy("qibla").then(mod => mod.openQiblaDialog(perm ? { ...opts, permissionPromise: perm } : opts));
 }
 async function openItemReader(it, opts = {}) {
-  const resolved = resolveCanonicalItem(it) || it;
-  const deedId = resolved && typeof resolved === "object" ? resolved.id : it;
+  const res = resolveCanonicalItem(it) || it, id = res && typeof res === "object" ? res.id : it;
   if (getCurrentPageId() !== "aml") {
-    if (deedId != null && typeof window !== "undefined" && window.location) {
-      try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem("mafatih_aml_from_app", "1"); } catch {}
-      const fromSource = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
-      const url = `/aml?id=${encodeURIComponent(String(deedId))}${fromSource ? `&from=${encodeURIComponent(fromSource)}` : ""}`;
-      typeof window.location.assign === "function" ? window.location.assign(url) : (window.location.href = url);
+    if (id != null && typeof window !== "undefined" && window.location) {
+      try { sessionStorage?.setItem?.("mafatih_aml_from_app", "1"); } catch {}
+      const from = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
+      const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}`;
+      window.location.assign ? window.location.assign(url) : (window.location.href = url);
     }
     return;
   }
   if (pendingReaderPrefetchController) { pendingReaderPrefetchController.abort(); pendingReaderPrefetchController = null; }
-  let prefetchedDetailPromise = null, prefetchedDetailController = null;
-  if (resolved && typeof resolved === "object" && resolved.id != null && !("guide" in resolved) && !("arabic_text" in resolved) && !itemDetailCache.has(resolved.id)) {
-    prefetchedDetailController = new AbortController();
-    pendingReaderPrefetchController = prefetchedDetailController;
-    prefetchedDetailPromise = fetchItemDetail(resolved.id, prefetchedDetailController.signal);
-    prefetchedDetailPromise.catch(() => {});
+  let dp = null, dc = null;
+  if (res && typeof res === "object" && res.id != null && !("guide" in res) && !("arabic_text" in res) && !itemDetailCache.has(res.id)) {
+    dc = pendingReaderPrefetchController = new AbortController();
+    dp = fetchItemDetail(res.id, dc.signal);
+    dp.catch(() => {});
   }
   const mod = await loadReaderModule();
-  if (prefetchedDetailController) {
-    if (pendingReaderPrefetchController === prefetchedDetailController) pendingReaderPrefetchController = null;
-    if (prefetchedDetailController.signal.aborted) return;
+  if (dc) {
+    if (pendingReaderPrefetchController === dc) pendingReaderPrefetchController = null;
+    if (dc.signal.aborted) return;
   }
-  return mod.openItemReader(resolved, prefetchedDetailPromise ? { ...opts, prefetchedDetailPromise, prefetchedDetailController, prefetchedItemId: resolved.id } : opts);
+  return mod.openItemReader(res, dp ? { ...opts, prefetchedDetailPromise: dp, prefetchedDetailController: dc, prefetchedItemId: res.id } : opts);
 }
 const openBackupModal = (t = null, o = {}) => Promise.all([_loadLazy("backup"), _loadLazy("collections-prefs"), _loadLazy("worship-history")]).then(([m]) => m.openBackupModal(t, o));
 const scheduleLinkedBackupAutoSync = () => {
   if (lazyHooks.scheduleLinkedBackupAutoSync) return lazyHooks.scheduleLinkedBackupAutoSync();
   if (state.linkedBackupHandle || isLinkedBackupActiveCached()) _loadLazy("backup").then(m => m.scheduleLinkedBackupAutoSync?.()).catch(() => {});
+};
+
+const _mkLazyAlertHook = (n, fb, skipEmpty = false) => (...a) => {
+  if (typeof lazyHooks[n] === "function") return lazyHooks[n](...a);
+  if (skipEmpty && Array.isArray(a[1]) && a[1].length === 0) return fb;
+  return _loadLazy("alert-sync").then(m => (typeof m[n] === "function" ? m[n](...a) : fb)).catch(() => fb);
 };
 
 Object.assign(coreHooks, {
@@ -1835,7 +1819,12 @@ Object.assign(coreHooks, {
   openLocationModal, addHijriDateKeyDays, parseHijriDateKey, isLegacyGregorianDateKey,
   isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
-  getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule
+  getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule,
+  emitAdhanBus,
+  checkStationNotifications: _mkLazyAlertHook("checkStationNotifications", undefined, true),
+  scheduleNextStationAlert: _mkLazyAlertHook("scheduleNextStationAlert", null, true),
+  syncScheduleToServiceWorker: _mkLazyAlertHook("syncScheduleToServiceWorker", null),
+  runForegroundAlertCycleFromState: _mkLazyAlertHook("runForegroundAlertCycleFromState", [])
 });
 
 const _extractedCoreDefaults = { getItemProgress: _fallbackGetItemProgress, setStepChecked: _fallbackSetStepChecked, toggleItemCompleteAll: _fallbackToggleItemCompleteAll, getCanonicalShelf: _fbCanonicalShelf, isPendingTextPractice: _fbPendingPractice, normArSearch: _fbNormArSearch, matchesAllTokens: _fbMatchesAllTokens };

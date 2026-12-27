@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v136';
+const CACHE_NAME = 'amli-v137';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -77,17 +77,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=136',
+  './assets/icons/sprite.svg?v=137',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=136',
-  './assets/css/base.min.css?v=136',
+  './assets/js/skeleton-boot.min.js?v=137',
+  './assets/css/base.min.css?v=137',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=136',
-    './assets/js/pages/times.min.js?v=136',
+    './assets/css/times.min.css?v=137',
+    './assets/js/pages/times.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/alert-rules.min.js',
     './assets/js/worship-engine.min.js',
@@ -97,8 +97,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=136',
-    './assets/js/pages/calendar.min.js?v=136',
+    './assets/css/calendar.min.css?v=137',
+    './assets/js/pages/calendar.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -107,8 +107,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=136',
-    './assets/js/pages/library.min.js?v=136',
+    './assets/css/library.min.css?v=137',
+    './assets/js/pages/library.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -116,16 +116,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=136',
-    './assets/js/pages/tracker.min.js?v=136',
+    './assets/css/tracker.min.css?v=137',
+    './assets/js/pages/tracker.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/qada-schema.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=136',
-    './assets/js/pages/settings.min.js?v=136',
+    './assets/css/settings.min.css?v=137',
+    './assets/js/pages/settings.min.js?v=137',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -136,9 +136,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=136',
-    './assets/css/aml.min.css?v=136',
-    './assets/js/pages/aml.min.js?v=136',
+    './assets/css/deed-shared.min.css?v=137',
+    './assets/css/aml.min.css?v=137',
+    './assets/js/pages/aml.min.js?v=137',
     './assets/js/tasbih-state.min.js',
     './assets/js/saved-deed-meta.min.js',
     './assets/js/ui-helpers.min.js',
@@ -146,7 +146,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=136',
+  './assets/css/overlays.min.css?v=137',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -170,7 +170,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'b186451678b4ca09',
+  './aml.html': '4cd541ead3aa6a5a',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '7d0f100b792db4e5',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -181,49 +181,49 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '600b96aff5205fdc',
-  './assets/js/alert-rules.min.js': 'c4b2726fd772452b',
-  './assets/js/alert-sync.min.js': 'b7b779cc1571e665',
+  './assets/js/adhan-audio.min.js': '9889e3d2fc746681',
+  './assets/js/alert-rules.min.js': '2a8016ff1a743783',
+  './assets/js/alert-sync.min.js': '13ada049098b2567',
   './assets/js/astro-engine.min.js': 'f0fc902604b5caed',
   './assets/js/backup.min.js': '2b6e2339baa6ba97',
   './assets/js/catalog-store.min.js': '02be33bb719f6770',
   './assets/js/catalog-sync.min.js': '5bc78106a927d7b3',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '7517f8a30ed46b12',
-  './assets/js/cross-tab-sync.min.js': 'adb8891895ce6a3c',
+  './assets/js/core-app.min.js': 'dd2a02c3d8101a91',
+  './assets/js/cross-tab-sync.min.js': 'c8f708067ef9cc1c',
   './assets/js/imsakiyah-modal.min.js': '2242cb10478917e2',
   './assets/js/location-hub.min.js': 'd12f4317974e1db6',
   './assets/js/location-ip.min.js': '5dbbf5e643200e53',
-  './assets/js/notif-ui.min.js': 'dcdecb6871d78a36',
+  './assets/js/notif-ui.min.js': 'e0788e1a11d08efb',
   './assets/js/pages/aml.min.js': '57973f51907c6353',
   './assets/js/pages/calendar.min.js': '1a3f8a56e7bd6240',
   './assets/js/pages/library.min.js': '204dc7f646487cab',
   './assets/js/pages/settings.min.js': '8fe4c642457f0215',
   './assets/js/pages/times-interactions.min.js': 'c0775b5a00607a83',
-  './assets/js/pages/times.min.js': 'a39c12192083b435',
-  './assets/js/pages/tracker.min.js': '9ef9a240c2e5465e',
+  './assets/js/pages/times.min.js': 'd64e87979b33e50e',
+  './assets/js/pages/tracker.min.js': 'd37222731439afed',
   './assets/js/provenance-popover.min.js': '70f8c805891480b5',
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/saved-deed-meta.min.js': '01cb05014378520a',
   './assets/js/search-helpers.min.js': 'cd88227bde4b0e96',
   './assets/js/skeleton-boot.min.js': '6396a0c19373e6d3',
-  './assets/js/state.min.js': '1f7f43dc4884de90',
+  './assets/js/state.min.js': 'f211f997909ee247',
   './assets/js/tasbih-modal.min.js': 'dc051d9ef0b99c9d',
   './assets/js/tasbih-state.min.js': '802dab15772525b7',
   './assets/js/ui-helpers.min.js': 'c032eef3a81f30e0',
   './assets/js/worship-engine.min.js': '2d97c954521e1eb6',
   './assets/js/worship-history.min.js': '0206fe44537de73d',
-  './calendar.html': '9828d9a473f920da',
+  './calendar.html': 'e5aa85422547f31f',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '3c31b26db8f4dda6',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'd6c8c101ebe50064',
-  './library.html': '88094eb79c0de563',
+  './index.html': '19e4a37bf405f713',
+  './library.html': '8199650631d6bb23',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': 'b1c400ed15de3cb0',
-  './tracker.html': 'a2e2ff4151c1c518'
+  './settings.html': 'ca5a2d6ba1351a18',
+  './tracker.html': 'a998932376f90e84'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -377,6 +377,32 @@ function selectFreshInstallAssets(clientsList) {
   return Array.from(selected);
 }
 
+function jsonCacheResponse(value) {
+  return new Response(JSON.stringify(value), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8' }
+  });
+}
+
+async function fetchRouteAsset(url, fetchOpts = { cache: 'default' }) {
+  if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
+    const cleanRes = await fetch(HTML_CLEAN_ROUTES[url], fetchOpts);
+    if (cleanRes && cleanRes.status !== 404) return cleanRes;
+  }
+  return fetch(url, fetchOpts);
+}
+
+async function sanitizeAndPutAsset(targetCache, url, res, { throwOnFail = false } = {}) {
+  if (!res || !res.ok || res.status !== 200) {
+    if (throwOnFail) throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
+    return false;
+  }
+  const clean = await sanitizeResponse(res);
+  if (clean.redirected) return false;
+  await targetCache.put(url, clean);
+  return true;
+}
+
 function warmSecondaryRoutes() {
   if (secondaryWarmCompleted) return Promise.resolve(true);
   if (secondaryWarmPromise) return secondaryWarmPromise;
@@ -412,23 +438,8 @@ function warmSecondaryRoutes() {
       let allSucceeded = true;
       await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async url => {
         try {
-          let res;
-          if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
-            res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'default' });
-            if (!res || res.status === 404) res = await fetch(url, { cache: 'default' });
-          } else {
-            res = await fetch(url, { cache: 'default' });
-          }
-          if (!res || !res.ok || res.status !== 200) {
-            allSucceeded = false;
-            return;
-          }
-          const clean = await sanitizeResponse(res);
-          if (clean.redirected) {
-            allSucceeded = false;
-            return;
-          }
-          await cache.put(url, clean);
+          const ok = await sanitizeAndPutAsset(cache, url, await fetchRouteAsset(url, { cache: 'default' }));
+          if (!ok) allSucceeded = false;
         } catch {
           allSucceeded = false;
         }
@@ -498,19 +509,11 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
     return true;
   }
 
-  async function putPrecachedResponse(targetCache, url, res) {
-    if (!res || !res.ok || res.status !== 200) {
-      throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
-    }
-    const clean = await sanitizeResponse(res);
-    if (!clean.redirected) await targetCache.put(url, clean);
-  }
-
   async function precacheOne(url) {
     if (isImmutableStaticAsset(url)) {
       const existing = await immutableCache.match(url);
       if (existing?.ok) return;
-      await putPrecachedResponse(immutableCache, url, await fetch(url, { cache: 'default' }));
+      await sanitizeAndPutAsset(immutableCache, url, await fetch(url, { cache: 'default' }), { throwOnFail: true });
       return;
     }
 
@@ -518,16 +521,14 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
 
     if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
       const htmlFetchOpts = isUpgrade ? { cache: 'no-cache' } : { cache: 'force-cache' };
-      let res = await fetch(HTML_CLEAN_ROUTES[url], htmlFetchOpts);
-      if (!res || res.status === 404) res = await fetch(url, htmlFetchOpts);
-      await putPrecachedResponse(cache, url, res);
+      await sanitizeAndPutAsset(cache, url, await fetchRouteAsset(url, htmlFetchOpts), { throwOnFail: true });
       return;
     }
 
     const existing = await cache.match(url);
     if (existing?.ok) return;
     const cacheMode = url.includes('?v=') ? 'default' : (isUpgrade ? 'no-cache' : 'force-cache');
-    await putPrecachedResponse(cache, url, await fetch(url, { cache: cacheMode }));
+    await sanitizeAndPutAsset(cache, url, await fetch(url, { cache: cacheMode }), { throwOnFail: true });
   }
 
   await runWithConcurrency(urls, PRECACHE_CONCURRENCY, precacheOne);
@@ -545,13 +546,7 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
     });
   }
 
-  await cache.put(
-    PRECACHE_HASHES_KEY,
-    new Response(JSON.stringify(PRECACHE_HASHES), {
-      status: 200,
-      headers: { 'content-type': 'application/json; charset=utf-8' }
-    })
-  );
+  await cache.put(PRECACHE_HASHES_KEY, jsonCacheResponse(PRECACHE_HASHES));
 }
 
 self.addEventListener('install', e => {
@@ -601,13 +596,7 @@ async function cleanupLegacyDetailCache() {
       await detailCache.delete(LEGACY_DEED_MIGRATION_MARKER_V1_KEY).catch(() => {});
     }
     if (typeof detailCache.put === 'function') {
-      await detailCache.put(
-        LEGACY_DETAIL_CLEANUP_MARKER_KEY,
-        new Response(JSON.stringify({ v: 2 }), {
-          status: 200,
-          headers: { 'content-type': 'application/json; charset=utf-8' }
-        })
-      );
+      await detailCache.put(LEGACY_DETAIL_CLEANUP_MARKER_KEY, jsonCacheResponse({ v: 2 }));
     }
   } catch {}
 }
@@ -753,16 +742,16 @@ self.addEventListener('fetch', e => {
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
 
+  const matchSanitizedOrOffline = (cacheOrPromise, key, { ignoreSearchFallback = false } = {}) =>
+    Promise.resolve(cacheOrPromise).then(async c => {
+      const hit = (await c.match(key)) || (ignoreSearchFallback ? await c.match(key, { ignoreSearch: true }) : null);
+      return sanitizeOrOffline(hit);
+    });
+
   const networkFirstWithCache = (cacheName = targetCacheName) =>
     fetch(e.request)
       .then(res => cacheResponseIfOk(res, getCache(cacheName), reqUrl))
-      .catch(() =>
-        getCache(cacheName)
-          .then(async c => {
-            const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
-            return sanitizeOrOffline(cached);
-          })
-      );
+      .catch(() => matchSanitizedOrOffline(getCache(cacheName), reqUrl, { ignoreSearchFallback: true }));
 
   if (isConditional) {
     e.respondWith(networkFirstWithCache(targetCacheName));
@@ -825,11 +814,7 @@ self.addEventListener('fetch', e => {
       e.respondWith(
         fetch(e.request, { cache: 'no-cache' })
           .then(res => (res?.ok ? sanitizeResponse(res) : res))
-          .catch(() =>
-            getCache(staticCacheName)
-              .then(cache => cache.match(cacheKey))
-              .then(sanitizeOrOffline)
-          )
+          .catch(() => matchSanitizedOrOffline(getCache(staticCacheName), cacheKey))
       );
       return;
     }
@@ -945,10 +930,7 @@ function readAlertCacheJson(relKey) {
 
 function writeAlertCacheJson(relKey, value) {
   return withAlertCache(relKey, async (cache, url) => {
-    await cache.put(
-      url,
-      new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
-    );
+    await cache.put(url, jsonCacheResponse(value));
     return true;
   }, false);
 }
@@ -1385,6 +1367,18 @@ async function displaySwNotification(title, {
   }
 }
 
+function unpackNotificationAlertMeta(rawData = {}) {
+  const d = rawData && typeof rawData === 'object' ? rawData : {};
+  const stationId = typeof d.stationId === 'string' ? d.stationId : '';
+  const stationName = typeof d.stationName === 'string' ? d.stationName : '';
+  const fastingType = typeof d.fastingType === 'string' ? d.fastingType : '';
+  const alertKind = typeof d.alertKind === 'string' ? d.alertKind : '';
+  const isPreAlert = Boolean(d.isPreAlert);
+  const isHijriOccasion = Boolean(d.isHijriOccasion);
+  const { isAdhanStation, url } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+  return { stationId, stationName, fastingType, alertKind, isPreAlert, isHijriOccasion, isAdhanStation, url };
+}
+
 async function showSwAlertNotification({
   title,
   body,
@@ -1398,7 +1392,7 @@ async function showSwAlertNotification({
   url = '',
   extraData = null
 }) {
-  const { isAdhanStation, url: defaultClickUrl } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+  const { isAdhanStation, url: defaultClickUrl } = unpackNotificationAlertMeta({ stationId, isPreAlert, isHijriOccasion, fastingType, alertKind });
   const resolvedAlertKind = alertKind || (isHijriOccasion ? 'dua' : (isAdhanStation ? 'adhan' : 'prayer'));
   const clickUrl = (typeof url === 'string' && url.trim()) ? url.trim() : defaultClickUrl;
   const data = {
@@ -1612,6 +1606,49 @@ function parsePushPayload(pushData) {
   return null;
 }
 
+function resolvePushMuteReason({
+  stationId,
+  baseStationId,
+  isPreAlert,
+  isHijriOccasion,
+  preAlertMinutes,
+  fastingType,
+  targetTimeMs,
+  fallbackDatePrefix,
+  hasDeedsPayload,
+  schedule,
+  pushCtx
+}) {
+  const effectivePrefs = (schedule?.alertPrefs && typeof schedule.alertPrefs === 'object')
+    ? schedule.alertPrefs
+    : ((pushCtx?.alertPrefs && typeof pushCtx.alertPrefs === 'object') ? pushCtx.alertPrefs : null);
+
+  if (schedule?.enabled === false || effectivePrefs?.enabled === false) {
+    return { body: 'تحديث تنبيهات الصلاة', tag: `${fallbackDatePrefix}-alerts-disabled-muted`, extraData: { prefMuted: true } };
+  }
+
+  const pushPrefKey = resolveSwPushPrefKey(baseStationId || stationId, { isHijriOccasion, hasDeedsList: hasDeedsPayload });
+  if (effectivePrefs && pushPrefKey && effectivePrefs[pushPrefKey] === false) {
+    return { body: 'تحديث تنبيهات الصلاة', tag: `${fallbackDatePrefix}-pref-muted-${pushPrefKey}`, extraData: { prefMuted: true, mutedPrefKey: pushPrefKey } };
+  }
+
+  const rawConfiguredPre = schedule?.preAlertMinutes ?? schedule?.alertPrefs?.preAlertMinutes ?? pushCtx?.alertPrefs?.preAlertMinutes;
+  const configuredPre = (rawConfiguredPre !== undefined && rawConfiguredPre !== null && rawConfiguredPre !== '') ? Number(rawConfiguredPre) : NaN;
+  if (isPreAlert && Number.isFinite(configuredPre) && configuredPre !== preAlertMinutes) {
+    return { body: 'تحديث تنبيهات الصلاة', tag: `${fallbackDatePrefix}-pre-alert-muted`, extraData: { prefMuted: true } };
+  }
+
+  if ((isScheduleExcusedPaused(schedule) || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)) && baseStationId && EXCUSED_MUTE_STATION_IDS.has(baseStationId)) {
+    return { body: 'تم كتم تنبيهات الأذان لوضع العذر الشرعي', tag: `${fallbackDatePrefix}-excused-muted`, extraData: { excusedMuted: true } };
+  }
+
+  if (fastingType === 'recommended' && pushCtx && pushCtx.fastRecommended !== true) {
+    return { body: 'تحديث تنبيهات الصيام المستحب', tag: `${fallbackDatePrefix}-fast-recommended-muted`, extraData: { fastRecommendedMuted: true } };
+  }
+
+  return null;
+}
+
 async function handleIncomingPush(pushData) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   const raw = parsePushPayload(pushData) || {};
@@ -1660,61 +1697,20 @@ async function handleIncomingPush(pushData) {
 
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
     const pushCtx = await readAlertCacheJson(PUSH_CONTEXT_KEY);
-    const effectivePrefs = (schedule?.alertPrefs && typeof schedule.alertPrefs === 'object')
-      ? schedule.alertPrefs
-      : ((pushCtx?.alertPrefs && typeof pushCtx.alertPrefs === 'object') ? pushCtx.alertPrefs : null);
-
-    if (schedule?.enabled === false || effectivePrefs?.enabled === false) {
-      return coalescePush({
-        body: 'تحديث تنبيهات الصلاة',
-        tag: `${fallbackDatePrefix}-alerts-disabled-muted`,
-        extraData: { prefMuted: true }
-      });
-    }
-
-    const hasDeedsPayload = Boolean(raw.deeds);
-    const pushPrefKey = resolveSwPushPrefKey(baseStationId || stationId, { isHijriOccasion, hasDeedsList: hasDeedsPayload });
-    if (effectivePrefs && pushPrefKey && effectivePrefs[pushPrefKey] === false) {
-      return coalescePush({
-        body: 'تحديث تنبيهات الصلاة',
-        tag: `${fallbackDatePrefix}-pref-muted-${pushPrefKey}`,
-        extraData: { prefMuted: true, mutedPrefKey: pushPrefKey }
-      });
-    }
-
-    const rawConfiguredPre = schedule?.preAlertMinutes
-      ?? schedule?.alertPrefs?.preAlertMinutes
-      ?? pushCtx?.alertPrefs?.preAlertMinutes;
-    const configuredPreAlertMinutes = (rawConfiguredPre !== undefined && rawConfiguredPre !== null && rawConfiguredPre !== '')
-      ? Number(rawConfiguredPre)
-      : NaN;
-    if (isPreAlert && Number.isFinite(configuredPreAlertMinutes) && configuredPreAlertMinutes !== preAlertMinutes) {
-      return coalescePush({
-        body: 'تحديث تنبيهات الصلاة',
-        tag: `${fallbackDatePrefix}-pre-alert-muted`,
-        extraData: { prefMuted: true }
-      });
-    }
-
-    const pauseMuted = isScheduleExcusedPaused(schedule);
-    const windowMuted = isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows);
-    if ((pauseMuted || windowMuted) && baseStationId && EXCUSED_MUTE_STATION_IDS.has(baseStationId)) {
-      return coalescePush({
-        body: 'تم كتم تنبيهات الأذان لوضع العذر الشرعي',
-        tag: `${fallbackDatePrefix}-excused-muted`,
-        extraData: { excusedMuted: true }
-      });
-    }
-
-    if (fastingType === 'recommended') {
-      if (pushCtx && pushCtx.fastRecommended !== true) {
-        return coalescePush({
-          body: 'تحديث تنبيهات الصيام المستحب',
-          tag: `${fallbackDatePrefix}-fast-recommended-muted`,
-          extraData: { fastRecommendedMuted: true }
-        });
-      }
-    }
+    const muteReason = resolvePushMuteReason({
+      stationId,
+      baseStationId,
+      isPreAlert,
+      isHijriOccasion,
+      preAlertMinutes,
+      fastingType,
+      targetTimeMs,
+      fallbackDatePrefix,
+      hasDeedsPayload: Boolean(raw.deeds),
+      schedule,
+      pushCtx
+    });
+    if (muteReason) return coalescePush(muteReason);
 
     const formattedTime = typeof raw.formattedTime === 'string' ? raw.formattedTime.trim() : '';
 
@@ -1805,18 +1801,12 @@ async function handleIncomingPush(pushData) {
 
     const fired = await loadPrunedFiredMap(schedule, [tag]);
     if (fired[tag]) {
-      const { isAdhanStation } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+      const { isAdhanStation } = unpackNotificationAlertMeta({ stationId, isPreAlert, isHijriOccasion, fastingType, alertKind });
       let preserveLiveTag = isAdhanStation;
       if (!preserveLiveTag && typeof self.registration?.getNotifications === 'function') {
         try {
           const active = await self.registration.getNotifications({ tag });
-          preserveLiveTag = Array.isArray(active) && active.some(n => {
-            const nd = n?.data || {};
-            return resolveAlertClickUrl(nd.stationId || '', Boolean(nd.isPreAlert) || Boolean(nd.isHijriOccasion), {
-              fastingType: typeof nd.fastingType === 'string' ? nd.fastingType : '',
-              alertKind: typeof nd.alertKind === 'string' ? nd.alertKind : ''
-            }).isAdhanStation;
-          });
+          preserveLiveTag = Array.isArray(active) && active.some(n => unpackNotificationAlertMeta(n?.data).isAdhanStation);
         } catch {}
       }
       return coalescePush({
@@ -1867,6 +1857,8 @@ function urlBase64ToUint8ArraySw(base64String) {
   return output;
 }
 
+const MAX_SW_ROTATION_SYNC_PASSES = 3;
+
 async function handlePushSubscriptionChange(event) {
   const ctx = await readAlertCacheJson(PUSH_CONTEXT_KEY);
   if (!ctx || typeof ctx !== 'object' || !ctx.coords || ctx.alertPrefs?.enabled === false) {
@@ -1904,57 +1896,124 @@ async function handlePushSubscriptionChange(event) {
   const subJson = sub ? (typeof sub.toJSON === 'function' ? sub.toJSON() : sub) : null;
   if (!subJson?.endpoint) return false;
 
-  const res = await fetch(new URL('/api/push/subscribe', self.location.href).href, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      subscription: subJson,
-      previousBucketId: ctx.bucketId || undefined,
-      previousBucketProof: ctx.bucketProof || undefined,
-      previousTopics: [],
-      coords: ctx.coords,
-      timezone: ctx.timezone,
-      cityLabel: ctx.cityLabel || '',
-      hijriOffset: Number.isInteger(ctx.hijriOffset) ? ctx.hijriOffset : 0,
-      calcSettings: ctx.calcSettings,
-      alertPrefs: ctx.alertPrefs,
-      excusedMuted: Boolean(ctx.excusedMuted),
-      fastRecommended: Boolean(ctx.fastRecommended),
-      showAsrFadila: Boolean(ctx.showAsrFadila),
-      showIshaOpt: Boolean(ctx.showIshaOpt)
-    })
-  });
-  if (!res || !res.ok) return false;
-  const data = await res.json().catch(() => null);
-  if (!data?.ok || !data.fcmToken) return false;
-
-  const updatedAt = Date.now();
-  const nextTopics = Array.isArray(data.topics) ? data.topics : [];
-  const nextBucketId = data.bucketId || ctx.bucketId || '';
-  const nextBucketProof = typeof data.bucketProof === 'string' && data.bucketProof
-    ? data.bucketProof
-    : (typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '');
-  const rotatedFields = {
-    fcmToken: data.fcmToken,
-    bucketId: nextBucketId,
-    ...(nextBucketProof ? { bucketProof: nextBucketProof } : {}),
-    topics: nextTopics,
-    endpoint: subJson.endpoint,
-    updatedAt
+  const subscribeUrl = new URL('/api/push/subscribe', self.location.href).href;
+  const basePayload = {
+    previousBucketId: ctx.bucketId || undefined,
+    previousBucketProof: ctx.bucketProof || undefined,
+    coords: ctx.coords,
+    timezone: ctx.timezone,
+    cityLabel: ctx.cityLabel || '',
+    hijriOffset: Number.isInteger(ctx.hijriOffset) ? ctx.hijriOffset : 0,
+    calcSettings: ctx.calcSettings,
+    alertPrefs: ctx.alertPrefs,
+    excusedMuted: Boolean(ctx.excusedMuted),
+    fastRecommended: Boolean(ctx.fastRecommended),
+    showAsrFadila: Boolean(ctx.showAsrFadila),
+    showIshaOpt: Boolean(ctx.showIshaOpt)
   };
-  await writePushContextIfChanged({
-    ...ctx,
-    ...rotatedFields,
-    ...(vapidPublicKey ? { vapidPublicKey } : {})
-  });
-  await broadcastToWindowClients({
-    type: 'PUSH_SUBSCRIPTION_ROTATED',
-    ...rotatedFields,
-    vapidPublicKey,
-    sig: typeof ctx.sig === 'string' ? ctx.sig : ''
-  });
-  return true;
+  const filterStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === 'string' && t) : []);
+  const persistAndBroadcast = async ({ fcmToken, bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) => {
+    const rotatedFields = {
+      fcmToken,
+      bucketId,
+      ...(bucketProof ? { bucketProof } : {}),
+      topics,
+      endpoint: subJson.endpoint,
+      updatedAt,
+      syncComplete
+    };
+    await writePushContextIfChanged({
+      ...ctx,
+      ...rotatedFields,
+      sig,
+      ...(vapidPublicKey ? { vapidPublicKey } : {})
+    });
+    await broadcastToWindowClients({
+      type: 'PUSH_SUBSCRIPTION_ROTATED',
+      ...rotatedFields,
+      ...(syncComplete === false ? { appliedTopics: topics } : {}),
+      vapidPublicKey,
+      sig
+    });
+  };
+
+  let currentToken = '';
+  let lastAppliedTopics = [];
+  let pendingRemoveTopics = [];
+  let pendingBestEffortRemoveTopics = [];
+
+  for (let pass = 0; pass < MAX_SW_ROTATION_SYNC_PASSES; pass++) {
+    const reqBody = pass === 0
+      ? { ...basePayload, subscription: subJson, previousTopics: [] }
+      : {
+          ...basePayload,
+          fcmToken: currentToken,
+          previousTopics: Array.from(new Set([...lastAppliedTopics, ...pendingRemoveTopics])),
+          ...(pendingBestEffortRemoveTopics.length ? { bestEffortRemoveTopics: pendingBestEffortRemoveTopics } : {})
+        };
+    const res = await fetch(subscribeUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(reqBody)
+    });
+    if (!res || !res.ok) {
+      const errData = res ? await res.json().catch(() => null) : null;
+      const errApplied = filterStrings(errData?.appliedTopics);
+      const partialToken = (typeof errData?.fcmToken === 'string' && errData.fcmToken) || currentToken;
+      if (partialToken && (errData?.appliedTopics || lastAppliedTopics.length > 0)) {
+        await persistAndBroadcast({
+          fcmToken: partialToken,
+          bucketId: ctx.bucketId || '',
+          bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
+          topics: errData?.appliedTopics ? errApplied : lastAppliedTopics,
+          sig: '',
+          updatedAt: 0,
+          syncComplete: false
+        });
+      }
+      return false;
+    }
+    const data = await res.json().catch(() => null);
+    if (!data?.ok || !data.fcmToken) return false;
+    currentToken = data.fcmToken;
+
+    if (data.syncComplete === false) {
+      lastAppliedTopics = filterStrings(data.appliedTopics);
+      pendingRemoveTopics = filterStrings(data.pendingRemoveTopics);
+      pendingBestEffortRemoveTopics = filterStrings(data.pendingBestEffortRemoveTopics);
+      continue;
+    }
+
+    const nextTopics = filterStrings(data.topics);
+    const nextBucketId = data.bucketId || ctx.bucketId || '';
+    const nextBucketProof = typeof data.bucketProof === 'string' && data.bucketProof
+      ? data.bucketProof
+      : (typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '');
+    await persistAndBroadcast({
+      fcmToken: currentToken,
+      bucketId: nextBucketId,
+      bucketProof: nextBucketProof,
+      topics: nextTopics,
+      sig: typeof ctx.sig === 'string' ? ctx.sig : '',
+      updatedAt: Date.now(),
+      syncComplete: true
+    });
+    return true;
+  }
+
+  if (currentToken) {
+    await persistAndBroadcast({
+      fcmToken: currentToken,
+      bucketId: ctx.bucketId || '',
+      bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
+      topics: lastAppliedTopics,
+      sig: '',
+      updatedAt: 0,
+      syncComplete: false
+    });
+  }
+  return false;
 }
 
 self.addEventListener('push', e => {
@@ -2008,12 +2067,7 @@ function broadcastStopAdhan() {
 self.addEventListener('notificationclose', e => {
   const data = e?.notification?.data || {};
   if (data.isDeedAlert) return;
-  const stationId = data.stationId || '';
-  const fastingType = typeof data.fastingType === 'string' ? data.fastingType : '';
-  const alertKind = typeof data.alertKind === 'string' ? data.alertKind : '';
-  const isPreOrOccasion = Boolean(data.isPreAlert) || Boolean(data.isHijriOccasion);
-  const { isAdhanStation } = resolveAlertClickUrl(stationId, isPreOrOccasion, { fastingType, alertKind });
-  if (!isAdhanStation) return;
+  if (!unpackNotificationAlertMeta(data).isAdhanStation) return;
   if (typeof e.waitUntil === 'function') e.waitUntil(broadcastStopAdhan());
   else broadcastStopAdhan();
 });
@@ -2026,12 +2080,7 @@ self.addEventListener('notificationclick', e => {
     return;
   }
   const data = e.notification?.data || {};
-  const stationId = data.stationId || '';
-  const stationName = data.stationName || '';
-  const fastingType = typeof data.fastingType === 'string' ? data.fastingType : '';
-  const alertKind = typeof data.alertKind === 'string' ? data.alertKind : '';
-  const isHijriOccasion = Boolean(data.isHijriOccasion);
-  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert) || isHijriOccasion, { fastingType, alertKind });
+  const { stationId, stationName, fastingType, alertKind, isHijriOccasion, isAdhanStation, url: defaultUrl } = unpackNotificationAlertMeta(data);
   const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
   const targetRoute = normalizeRouteForMatch(resolvedUrl, { stripHomeActionParams: true });
   const targetPathname = targetRoute.pathname;

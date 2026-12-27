@@ -53,8 +53,27 @@ function revokeBlobUrl(url) {
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
+let activePlaybackId = "";
 let adhanBannerMeasureRafId = null;
 const inflightAdhanCacheFetches = new Map();
+
+function emitAdhanBusEvent(msg) {
+  if (typeof coreHooks.emitAdhanBus === "function") {
+    coreHooks.emitAdhanBus(msg);
+  } else if (msg?.type === "STOP_ADHAN" && typeof navigator !== "undefined") {
+    try { navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" }); } catch {}
+  }
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", () => {
+    if (activeAdhanAudio) {
+      const pid = activePlaybackId;
+      clearLocalAdhanPlayback({ silent: true });
+      emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId: pid });
+    }
+  });
+}
 
 function getOrCreateAlertAudioContext() {
   try {
@@ -94,7 +113,8 @@ function showChimeFallbackBanner(mode, opts = {}) {
   showAdhanBanner(`اضغط لتشغيل ${label}`, {
     needsGesture: true,
     clipId: mode,
-    stationName: (opts && opts.stationName) || ""
+    stationName: (opts && opts.stationName) || "",
+    alertKind: (opts && opts.alertKind) || ""
   });
 }
 
@@ -270,11 +290,12 @@ function handleAdhanBannerPlayClick(playBtn) {
   if (!playBtn) return;
   const soundMode = playBtn.dataset.clipId || coreHooks.getEffectiveAlertPrefs().soundMode;
   const label = playBtn.dataset.stationName || "";
+  const alertKind = playBtn.dataset.alertKind || "";
   if (isAdhanClipMode(soundMode)) {
     playAdhanClip(soundMode, { fromUserGesture: true, stationName: label });
   } else if (soundMode && soundMode !== "off") {
     unlockAlertAudio();
-    playAlertChime(soundMode, { fromUserGesture: true, stationName: label });
+    playAlertChime(soundMode, { fromUserGesture: true, stationName: label, alertKind });
     hideAdhanBanner();
   } else {
     hideAdhanBanner();
@@ -336,6 +357,7 @@ function showAdhanBanner(text, opts = {}) {
     playBtn.hidden = !opts.needsGesture;
     playBtn.dataset.clipId = opts.clipId || "";
     playBtn.dataset.stationName = opts.stationName || "";
+    playBtn.dataset.alertKind = opts.alertKind || "";
     const playLabelEl = playBtn.querySelector?.("span");
     if (playLabelEl) playLabelEl.textContent = playLabel;
     else playBtn.textContent = playLabel;
@@ -387,6 +409,7 @@ function clearLocalAdhanPlayback(opts = {}) {
     revokeBlobUrl(activeAdhanBlobUrl);
   } catch {}
   activeAdhanBlobUrl = null;
+  activePlaybackId = "";
   hideAdhanBanner();
   if (wasActive && !(opts && opts.silent === true)) {
     announceStatus("تم إيقاف الأذان");
@@ -394,13 +417,22 @@ function clearLocalAdhanPlayback(opts = {}) {
 }
 
 function stopAdhanPlayback(opts = {}) {
+  const prevPlaybackId = activePlaybackId;
   lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
   clearLocalAdhanPlayback(opts);
-  if (opts?.broadcast !== false && opts?.silent !== true && typeof navigator !== "undefined") {
-    try {
-      navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" });
-    } catch {}
+  if (opts?.broadcast !== false) {
+    emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId: prevPlaybackId });
   }
+}
+
+function handleRemoteAdhanPlaying(msg = {}) {
+  lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
+  clearLocalAdhanPlayback({ silent: true });
+  showAdhanBanner(msg.label || "الأذان", {
+    needsGesture: false,
+    clipId: msg.clipId || "",
+    stationName: msg.stationName || ""
+  });
 }
 
 function cleanupFailedAdhanAudio(audio, blobUrl = null) {
@@ -489,11 +521,16 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       revokeBlobUrl(blobUrl);
       return { cancelled: true };
     }
+    const playbackId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const audio = new AudioCtor(srcUrl);
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = blobUrl;
+    activePlaybackId = playbackId;
     const cleanupOnDone = () => {
-      if (activeAdhanAudio === audio) clearLocalAdhanPlayback();
+      if (activeAdhanAudio === audio) {
+        clearLocalAdhanPlayback();
+        emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId });
+      }
     };
     audio.onended = cleanupOnDone;
     audio.onerror = cleanupOnDone;
@@ -514,6 +551,14 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       if (!activeAdhanAudio) hideAdhanBanner();
       return { cancelled: true };
     }
+    emitAdhanBusEvent({
+      type: "ADHAN_PLAYING",
+      playbackId,
+      label,
+      clipId,
+      stationName,
+      startedAt: Date.now()
+    });
     return { cancelled: false };
   };
 
@@ -572,7 +617,15 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       if (!activeAdhanAudio) hideAdhanBanner();
       return { played: false, cached: false, reason: "cancelled" };
     }
-    return showAutoplayBlockedBanner(cached);
+    if (isAutoplayBlockedError(err)) {
+      return showAutoplayBlockedBanner(cached);
+    }
+    hideAdhanBanner();
+    const corruptUrl = resolveAdhanClipUrl(clipId);
+    if (corruptUrl) {
+      openAdhanAudioCache().then(c => c?.delete?.(corruptUrl)).catch(() => {});
+    }
+    return { played: false, cached: false, reason: "decode-error" };
   }
 }
 
@@ -608,7 +661,8 @@ Object.assign(lazyHooks, {
   unlockAlertAudio,
   playAlertChime,
   stopAdhanPlayback,
-  handleAdhanBannerPlayClick
+  handleAdhanBannerPlayClick,
+  handleRemoteAdhanPlaying
 });
 
 export {
@@ -620,6 +674,7 @@ export {
   pruneUnusedAdhanCache,
   cacheAdhanClip,
   handleAdhanBannerPlayClick,
+  handleRemoteAdhanPlaying,
   isAdhanPlaying,
   stopAdhanPlayback,
   playAdhanClip,

@@ -81,48 +81,42 @@ function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
   return `/?${params.toString()}`;
 }
 
+function getHijriOccasionForPhase(hijri, phase) {
+  const occ = hijri && MAJOR_HIJRI_OCCASION_MAP.get(`${hijri.month}-${hijri.day}`);
+  return occ && occ.phase === phase ? occ : null;
+}
+
 function hasHijriOccasionForPair(dayHijri, nextNightHijri) {
-  const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
-  if (dayOcc && dayOcc.phase === "day") return true;
-  const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
-  return Boolean(eveOcc && eveOcc.phase === "eve");
+  return Boolean(getHijriOccasionForPhase(dayHijri, "day") || getHijriOccasionForPhase(nextNightHijri, "eve"));
 }
 
 function resolveHijriOccasionsForDay({ dayHijri = null, nextNightHijri = null, pt = null } = {}) {
   if (!pt) return [];
   const out = [];
-  const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
-  if (dayOcc && dayOcc.phase === "day") {
+  const pushOccasion = (occ, time, isEve, nightStart) => {
+    if (!occ || !isValidDateObj(time)) return;
+    out.push({
+      id: `hijri_occ_${occ.month}_${occ.day}`,
+      month: occ.month,
+      day: occ.day,
+      occasionKey: `${occ.month}-${occ.day}`,
+      occasionPhase: isEve ? "eve" : "day",
+      name: occ.name,
+      time,
+      isEve,
+      nightStart
+    });
+  };
+  const dayOcc = getHijriOccasionForPhase(dayHijri, "day");
+  if (dayOcc) {
     const time = isValidDateObj(pt.sunrise)
       ? new Date(pt.sunrise.getTime() + 30 * 60000)
       : (isValidDateObj(pt.fajr) ? new Date(pt.fajr.getTime() + 60 * 60000) : null);
-    if (isValidDateObj(time)) {
-      out.push({
-        id: `hijri_occ_${dayOcc.month}_${dayOcc.day}`,
-        month: dayOcc.month,
-        day: dayOcc.day,
-        occasionKey: `${dayOcc.month}-${dayOcc.day}`,
-        occasionPhase: "day",
-        name: dayOcc.name,
-        time,
-        isEve: false,
-        nightStart: null
-      });
-    }
+    pushOccasion(dayOcc, time, false, null);
   }
-  const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
-  if (eveOcc && eveOcc.phase === "eve" && isValidDateObj(pt.maghrib)) {
-    out.push({
-      id: `hijri_occ_${eveOcc.month}_${eveOcc.day}`,
-      month: eveOcc.month,
-      day: eveOcc.day,
-      occasionKey: `${eveOcc.month}-${eveOcc.day}`,
-      occasionPhase: "eve",
-      name: eveOcc.name,
-      time: new Date(pt.maghrib.getTime() + 15 * 60000),
-      isEve: true,
-      nightStart: pt.maghrib
-    });
+  const eveOcc = getHijriOccasionForPhase(nextNightHijri, "eve");
+  if (eveOcc && isValidDateObj(pt.maghrib)) {
+    pushOccasion(eveOcc, new Date(pt.maghrib.getTime() + 15 * 60000), true, pt.maghrib);
   }
   return out;
 }
@@ -359,21 +353,14 @@ function resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resol
     );
     const includeEve = !isEveOnly && (ew.include_eve === true || ew.phase === "both");
     const hasExplicitEveDates = Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0;
-    if (!isEveOnly) {
-      const matchedDay = hasDates
-        ? matchesHijriDateList(ew.dates, dayHijri, resolvedDayMLen, civilDow)
-        : matchesHijriDateSpec(ew, dayHijri, resolvedDayMLen, civilDow);
-      if (matchedDay) mask |= 1;
-    }
+    const matchesTarget = (h, mLen, dow) => (
+      hasDates ? matchesHijriDateList(ew.dates, h, mLen, dow) : matchesHijriDateSpec(ew, h, mLen, dow)
+    );
+    if (!isEveOnly && matchesTarget(dayHijri, resolvedDayMLen, civilDow)) mask |= 1;
     if (hasExplicitEveDates) {
-      if (matchesHijriDateList(ew.eve_dates, nextNightHijri, resolvedNightMLen, resolvedNightDow)) {
-        mask |= 2;
-      }
-    } else if (isEveOnly || includeEve) {
-      const matchedNight = hasDates
-        ? matchesHijriDateList(ew.dates, nextNightHijri, resolvedNightMLen, resolvedNightDow)
-        : matchesHijriDateSpec(ew, nextNightHijri, resolvedNightMLen, resolvedNightDow);
-      if (matchedNight) mask |= 2;
+      if (matchesHijriDateList(ew.eve_dates, nextNightHijri, resolvedNightMLen, resolvedNightDow)) mask |= 2;
+    } else if ((isEveOnly || includeEve) && matchesTarget(nextNightHijri, resolvedNightMLen, resolvedNightDow)) {
+      mask |= 2;
     }
   }
   return mask;

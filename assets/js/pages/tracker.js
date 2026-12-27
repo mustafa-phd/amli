@@ -1393,7 +1393,11 @@ let cancelPendingExcusedAlertSync = null;
 
 function runExcusedAlertSync() {
   const syncNow = new Date();
-  coreHooks.scheduleNextStationAlert?.(syncNow, state.stations || []);
+  if (Array.isArray(state.stations) && state.stations.length) {
+    coreHooks.scheduleNextStationAlert?.(syncNow, state.stations);
+  } else {
+    coreHooks.runForegroundAlertCycleFromState?.({ now: syncNow, syncSw: false });
+  }
   coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: true });
 }
 
