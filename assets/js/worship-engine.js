@@ -15,9 +15,11 @@ import TzDate, {
   getFastingDayRuling,
   getFastingDayInfo,
   computeShuruqStart,
+  resolveCombinedPrayerStarts,
   computeNafilahStartTimes,
   normalizeUiDigits
 } from "./state.js";
+import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "./alert-rules.js";
 import AstroEngine, {
   computeNightBoundaries,
   getSunsetBoundaries,
@@ -127,8 +129,7 @@ function resolveScheduleTimeContext({
     ? { ...dayPt, maghrib: eveningPt.maghrib, isha: eveningPt.isha }
     : (eveningPt || dayPt);
 
-  const asrStart = dayPt ? (showAsrFadila ? dayPt.asr : dayPt.dhuhr) : null;
-  const ishaStart = eveningPt ? (showIshaOpt ? eveningPt.isha : eveningPt.maghrib) : null;
+  const { asrStart, ishaStart } = resolveCombinedPrayerStarts({ dayPt, eveningPt, showAsrFadila, showIshaOpt });
   const endOfNight = eveningSunnah ? eveningSunnah.middleOfTheNight : null;
   const eveSunset = getSunsetBoundary(eveningPt);
   const dhuhrEnd = dayPt ? endBeforeNextPrayer(dayPt.sunset, dayPt.dhuhr) : null;
@@ -234,8 +235,14 @@ function buildCoreWorshipStations({
     || (effectivePrevSunset ? computeNightBoundaries(effectivePrevSunset, effectiveDayPt.fajr) : null)
     || effectiveEveningSunnah;
 
-  const asrStart = asrStartArg || (ctx && ctx.asrStart) || (showAsrFadila ? effectiveDayPt.asr : effectiveDayPt.dhuhr);
-  const ishaStart = ishaStartArg || (ctx && ctx.ishaStart) || (showIshaOpt ? effectiveEveningPt.isha : effectiveEveningPt.maghrib);
+  const combinedStarts = resolveCombinedPrayerStarts({
+    dayPt: effectiveDayPt,
+    eveningPt: effectiveEveningPt,
+    showAsrFadila,
+    showIshaOpt
+  });
+  const asrStart = asrStartArg || (ctx && ctx.asrStart) || combinedStarts.asrStart;
+  const ishaStart = ishaStartArg || (ctx && ctx.ishaStart) || combinedStarts.ishaStart;
   const endOfNight = endOfNightArg || (ctx && ctx.endOfNight) || effectiveEveningSunnah.middleOfTheNight;
   const {
     nafila_fajr: nafilaFajrStart,
@@ -820,13 +827,9 @@ const PRE_PRAYER_STATION_IDS = new Set([
 ]);
 
 const NAWAFIL_STATION_IDS = new Set([
-  "nafila_fajr",
-  "nafila_dhuhr",
-  "nafila_asr",
-  "nafila_maghrib",
-  "watira",
+  ...NAWAFIL_ALERT_STATION_IDS,
   "ghufayla",
-  "m-503"
+  ...NAWAFIL_TIMED_DEED_IDS.map(id => `m-${id}`)
 ]);
 
 

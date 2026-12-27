@@ -16,8 +16,9 @@ import {
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
 import {
-  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds, cloneDefaultCalcSettings
+  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds, cloneDefaultCalcSettings, resolveCombinedPrayerStarts
 } from "../../assets/js/state.js";
+import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/js/alert-rules.js";
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, readCatalogFromIdb, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
@@ -3222,6 +3223,9 @@ function loadWorshipScheduleInVm() {
     getFastingDayInfo: () => null,
     normalizeUiDigits: s => String(s ?? ""),
     lookupDayBucketIds,
+    resolveCombinedPrayerStarts,
+    NAWAFIL_ALERT_STATION_IDS,
+    NAWAFIL_TIMED_DEED_IDS,
     normAr,
     normalizeTimerFilters
   };
@@ -4747,7 +4751,7 @@ async function validatePerfBudgets() {
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 7 },
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
     { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 8 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },

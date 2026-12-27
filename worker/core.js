@@ -912,28 +912,18 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
  * Used during `forceTopicSync` so stale FCM subscriptions (e.g. disabled `layl`, removed `midnight`,
  * or newly separated `nawafil`) are actively unsubscribed even when omitted from client `previousTopics`.
  */
-function resolveStaleDisabledTopics(bucketId, activeTopicSet, preAlertMinutes = 0) {
+function resolveStaleDisabledTopics(bucketId, activeTopicSet) {
   if (!bucketId) return [];
   const active = activeTopicSet instanceof Set ? activeTopicSet : new Set(activeTopicSet || []);
-  const preMins = VALID_PRE_ALERT_OFFSETS.includes(Number(preAlertMinutes))
-    ? Number(preAlertMinutes)
-    : 0;
   const stale = new Set();
   const addIfInactive = topic => {
     if (topic && !active.has(topic)) stale.add(topic);
   };
   for (const st of PUSH_STATIONS) {
-    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
     const topicStationId = st.topicStationId || st.id;
     addIfInactive(buildTopicName(bucketId, topicStationId, 0));
-    if (preMins > 0 && allowPre) {
-      addIfInactive(buildTopicName(bucketId, topicStationId, preMins));
-    }
     if (st.recTopicStationId) {
       addIfInactive(buildTopicName(bucketId, st.recTopicStationId, 0));
-      if (preMins > 0 && allowPre) {
-        addIfInactive(buildTopicName(bucketId, st.recTopicStationId, preMins));
-      }
     }
   }
   for (const removedId of REMOVED_PUSH_STATION_IDS) {
@@ -942,6 +932,21 @@ function resolveStaleDisabledTopics(bucketId, activeTopicSet, preAlertMinutes = 
       for (const offset of VALID_PRE_ALERT_OFFSETS) {
         addIfInactive(buildTopicName(bucketId, removedId, offset));
       }
+    }
+  }
+  for (const st of PUSH_STATIONS) {
+    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
+    if (!allowPre) continue;
+    const topicStationId = st.topicStationId || st.id;
+    for (const offset of VALID_PRE_ALERT_OFFSETS) {
+      addIfInactive(buildTopicName(bucketId, topicStationId, offset));
+    }
+  }
+  for (const st of PUSH_STATIONS) {
+    const allowPre = st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
+    if (!allowPre || !st.recTopicStationId) continue;
+    for (const offset of VALID_PRE_ALERT_OFFSETS) {
+      addIfInactive(buildTopicName(bucketId, st.recTopicStationId, offset));
     }
   }
   return Array.from(stale);
