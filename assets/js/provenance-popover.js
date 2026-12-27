@@ -1,9 +1,8 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
-import { $, state, ic, setSvgIcon, isolateLtr, WUDU_STEPS, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import { $, state, ic, setSvgIcon, isolateLtr, WUDU_STEPS, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, getKnownDetailBuckets } from "./state.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./ui-helpers.js";
-import { isAbortErr, runAbortablePool, DETAIL_CHUNK_COUNT, fetchCachedDetailChunk } from "./catalog-sync.js";
 import {
   toast,
   escapeHtml,
@@ -11,7 +10,9 @@ import {
   toggleItemCompleteAll,
   getAccordionItems,
   syncProgressViews,
-  openTasbihInTracker
+  openTasbihInTracker,
+  itemDetailCache,
+  loadCatalogManifest
 } from "./core-app.js";
 
 function formatCitationVolumePage(citation) {
@@ -473,10 +474,75 @@ function toggleDlgSourcePopover() {
   );
 }
 
+let catalogSyncModulePromise = null;
+
+function loadCatalogSyncModule() {
+  if (!catalogSyncModulePromise) {
+    catalogSyncModulePromise = import("./catalog-sync.js").catch(err => {
+      catalogSyncModulePromise = null;
+      throw err;
+    });
+  }
+  return catalogSyncModulePromise;
+}
+
+function isDetailChunkStale(bucket) {
+  return Number.isInteger(bucket) &&
+    typeof coreHooks.isManifestFileStale === "function" &&
+    Boolean(coreHooks.isManifestFileStale(`details/chunk_${bucket}.json`));
+}
+
+function findInMemoryItemCitations(itemId, candidateItem = null) {
+  const idStr = itemId != null ? String(itemId) : "";
+  const numId = Number(itemId);
+  if (idStr && state.citationsById && typeof state.citationsById === "object" && Object.hasOwn(state.citationsById, idStr)) {
+    const rec = state.citationsById[idStr];
+    if (rec && Array.isArray(rec.citations)) {
+      return {
+        verification_status: rec.verification_status || "verified",
+        citations: rec.citations
+      };
+    }
+  }
+  const candidates = [];
+  if (candidateItem && typeof candidateItem === "object") candidates.push(candidateItem);
+  if (Number.isFinite(numId)) {
+    const cachedDetail = itemDetailCache.get(numId);
+    if (cachedDetail) candidates.push(cachedDetail);
+  }
+  if (idStr && itemDetailCache.has(idStr)) {
+    candidates.push(itemDetailCache.get(idStr));
+  }
+  if (state.activeReader?.item && String(state.activeReader.item.id) === idStr) {
+    candidates.push(state.activeReader.item);
+  }
+  if (state.activeModal?.item && String(state.activeModal.item.id) === idStr) {
+    candidates.push(state.activeModal.item);
+  }
+  if (Number.isInteger(numId) && state.dataById instanceof Map) {
+    const byIdItem = state.dataById.get(numId);
+    if (byIdItem) candidates.push(byIdItem);
+  }
+  for (const rec of candidates) {
+    if (rec && typeof rec === "object" && Array.isArray(rec.citations)) {
+      return {
+        verification_status: rec.verification_status || "verified",
+        citations: rec.citations
+      };
+    }
+  }
+  return null;
+}
+
 function populateSourcePopover(pop, entry) {
   pop.innerHTML = renderActSourcePopoverHtml(entry);
-  const entryBucket = entry && entry.id != null ? getCitationChunkBucket(entry.id) : null;
-  const needsCitations = !state.sourcesById || state.sourcesById.size === 0 || (entryBucket !== null && !citationChunkCache.has(entryBucket));
+  const entryId = entry && entry.id != null ? entry.id : null;
+  const entryBucket = entryId != null ? getCitationChunkBucket(entryId) : null;
+  const hasInMemory = entryId != null &&
+    (entryBucket === null || !isDetailChunkStale(entryBucket)) &&
+    Boolean(findInMemoryItemCitations(entryId, entry));
+  const needsCitations = !state.sourcesById || state.sourcesById.size === 0 ||
+    (entryBucket !== null && !citationChunkCache.has(entryBucket) && !hasInMemory);
   if (needsCitations) {
     ensureCitationsLoaded().catch(() => null);
   }
@@ -601,6 +667,7 @@ function storeParsedCitationChunk(bucket, parsed) {
 
 async function loadCitationChunk(bucket, options = {}) {
   if (!Number.isInteger(bucket) || bucket < 0) return null;
+  const { fetchCachedDetailChunk } = await loadCatalogSyncModule();
   return fetchCachedDetailChunk(bucket, {
     cache: citationChunkCache,
     inflight: citationChunkInflight,
@@ -661,9 +728,18 @@ async function ensureCitationsLoaded(options = {}) {
   const shouldRefresh = !(options && typeof options === "object" && options.refresh === false);
   const signal = options && typeof options === "object" ? options.signal : undefined;
   if (loadAll) {
-    const rawBuckets = options && Array.isArray(options.buckets)
-      ? options.buckets
-      : Array.from({ length: DETAIL_CHUNK_COUNT }, (_, i) => i);
+    const explicitBuckets = Boolean(options && Array.isArray(options.buckets));
+    let rawBuckets;
+    if (explicitBuckets) {
+      rawBuckets = options.buckets;
+    } else {
+      rawBuckets = getKnownDetailBuckets();
+      if (rawBuckets.length === 0 && !state.dataLoaded && !state.catalogManifest) {
+        const manifest = await loadCatalogManifest().catch(() => null);
+        if (manifest) state.catalogManifest = manifest;
+        rawBuckets = getKnownDetailBuckets();
+      }
+    }
     const buckets = Array.from(new Set(rawBuckets.filter(b => Number.isInteger(b) && b >= 0)));
     const failedBuckets = [];
     let aborted = Boolean(signal && signal.aborted);
@@ -673,21 +749,28 @@ async function ensureCitationsLoaded(options = {}) {
         if (isAbortErr(err, signal)) aborted = true;
         return null;
       });
-    const [, poolRes] = await Promise.all([
-      sourcesPromise,
-      runAbortablePool(buckets, async b => {
-        try {
-          const parsed = await loadCitationChunk(b, { signal, cacheOnly, skipCacheMatch });
-          if (!parsed) failedBuckets.push(b);
-        } catch (err) {
-          if (isAbortErr(err, signal)) throw err;
-          failedBuckets.push(b);
-        }
-      }, { concurrency: 3, signal, isAborted: () => aborted })
-    ]);
+    let poolRes = { aborted };
+    if (buckets.length > 0 && !aborted) {
+      const { runAbortablePool, OFFLINE_CHUNK_CONCURRENCY } = await loadCatalogSyncModule();
+      [, poolRes] = await Promise.all([
+        sourcesPromise,
+        runAbortablePool(buckets, async b => {
+          try {
+            const parsed = await loadCitationChunk(b, { signal, cacheOnly, skipCacheMatch });
+            if (!parsed) failedBuckets.push(b);
+          } catch (err) {
+            if (isAbortErr(err, signal)) throw err;
+            failedBuckets.push(b);
+          }
+        }, { concurrency: OFFLINE_CHUNK_CONCURRENCY, signal, isAborted: () => aborted })
+      ]);
+    } else {
+      await sourcesPromise;
+    }
     if (poolRes.aborted) aborted = true;
     const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
-    const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
+    const resolvedAllBuckets = explicitBuckets || buckets.length > 0;
+    const complete = !aborted && sourcesLoaded && resolvedAllBuckets && failedBuckets.length === 0;
     if (!cacheOnly) {
       state.citationsLoaded = complete;
       if (shouldRefresh && sourcesLoaded && (state.citationsById || complete)) {
@@ -699,11 +782,27 @@ async function ensureCitationsLoaded(options = {}) {
 
   const targetItemId = resolveActiveProvenanceItemId(options);
   const bucket = targetItemId != null ? getCitationChunkBucket(targetItemId) : null;
+  const inMemoryCitations = targetItemId != null && (bucket === null || !isDetailChunkStale(bucket))
+    ? findInMemoryItemCitations(targetItemId)
+    : null;
+  if (inMemoryCitations && targetItemId != null) {
+    if (!state.citationsById || typeof state.citationsById !== "object") {
+      state.citationsById = {};
+    }
+    const idStr = String(targetItemId);
+    if (!Object.hasOwn(state.citationsById, idStr)) {
+      state.citationsById[idStr] = {
+        verification_status: inMemoryCitations.verification_status,
+        citations: inMemoryCitations.citations
+      };
+    }
+  }
+  const needBucketFetch = bucket !== null && !inMemoryCitations;
   let aborted = false;
   let chunk = null;
   try {
     const tasks = [ensureSourcesCatalogLoaded({ signal })];
-    if (bucket !== null) {
+    if (needBucketFetch) {
       tasks.push(loadCitationChunk(bucket, { signal }));
     }
     const [, loadedChunk] = await Promise.all(tasks);
@@ -712,9 +811,9 @@ async function ensureCitationsLoaded(options = {}) {
     if (isAbortErr(err, signal)) aborted = true;
   }
   const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
-  const failedBuckets = bucket !== null && !chunk && !aborted ? [bucket] : [];
+  const failedBuckets = needBucketFetch && !chunk && !aborted ? [bucket] : [];
   const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
-  if (shouldRefresh && sourcesLoaded && (chunk || state.citationsById)) {
+  if (shouldRefresh && sourcesLoaded && (inMemoryCitations || chunk || state.citationsById)) {
     refreshActiveProvenanceSection();
   }
   return buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted });

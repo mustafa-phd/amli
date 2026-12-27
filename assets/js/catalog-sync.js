@@ -1,5 +1,5 @@
 // Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets } from "./state.js";
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets, isAbortErr } from "./state.js";
 import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getHijriDateKey } from "./core-app.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
@@ -17,7 +17,7 @@ import {
   createCatalogBundle
 } from "./catalog-store.js";
 
-const DETAIL_CHUNK_COUNT = 15;
+const OFFLINE_CHUNK_CONCURRENCY = 10;
 let detailCachePromise = null;
 let detailCacheOwner = null;
 
@@ -69,11 +69,7 @@ async function putInDetailCache(relUrl, res) {
   }
 }
 
-function isAbortErr(err, signal) {
-  return Boolean(signal?.aborted || err?.name === "AbortError");
-}
-
-async function runAbortablePool(items, workerFn, { concurrency = 3, signal, isAborted } = {}) {
+async function runAbortablePool(items, workerFn, { concurrency = OFFLINE_CHUNK_CONCURRENCY, signal, isAborted } = {}) {
   let aborted = Boolean(signal?.aborted || isAborted?.());
   if (!Array.isArray(items) || !items.length || aborted) {
     return { aborted };
@@ -1010,7 +1006,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
         if (typeof onProgress === "function") {
           onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
         }
-      }, { concurrency: 3, signal }),
+      }, { concurrency: OFFLINE_CHUNK_CONCURRENCY, signal }),
       runSourcesLoad(),
       runIndexLoad()
     ]);
@@ -1147,10 +1143,9 @@ Object.assign(lazyHooks, {
 
 export {
   DETAIL_CACHE_NAME,
-  DETAIL_CHUNK_COUNT,
+  OFFLINE_CHUNK_CONCURRENCY,
   resetDetailCacheHandle,
   fetchCachedDetailChunk,
-  isAbortErr,
   runAbortablePool,
   createCachedIdbOpener,
   hasCachedLibraryDb,

@@ -1807,8 +1807,23 @@ export async function validateSwCacheSafety() {
     },
     {
       file: "assets/js/pages/settings.js",
-      mustInclude: ["inspectCachedBuckets(buckets)", "preInspected", "if (!res.aborted && !controller.signal.aborted)"],
+      mustInclude: ["inspectCachedBuckets(buckets)", "preInspected", "if (!res.aborted && !controller.signal.aborted)", "getKnownDetailBuckets", "requestAnimationFrame"],
+      mustExclude: ["DEFAULT_DETAIL_BUCKET_COUNT = 29"],
       mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
+    },
+    {
+      file: "assets/js/catalog-sync.js",
+      mustInclude: ["const OFFLINE_CHUNK_CONCURRENCY = 10;", "concurrency: OFFLINE_CHUNK_CONCURRENCY"],
+      mustExclude: ["DETAIL_CHUNK_COUNT = 15"]
+    },
+    {
+      file: "assets/js/provenance-popover.js",
+      mustExclude: ["DETAIL_CHUNK_COUNT"],
+      mustNotMatch: [[/import\s+[^;]*from\s*["']\.\/catalog-sync\.js["']/, "provenance-popover.js must not statically import ./catalog-sync.js"]]
+    },
+    {
+      file: "settings.html",
+      mustExclude: ['aria-valuemax="15"']
     }
   ]);
   const swManifest = parseSwManifest(swSrc);
@@ -2683,6 +2698,154 @@ export async function validateSwCacheSafety() {
         assert(indexDeltaPass.complete === true && Boolean(indexReloadCall) && indexReloadCall.cache === "reload", `Stale mafatih_index.json must be re-fetched with cache: 'reload' (got ${JSON.stringify(indexReloadCall)})`);
       }
     );
+
+    // 4d. In-memory citation reuse (0 chunk fetches), manifest-driven ensureCitationsLoaded({ all: true }) across all 143 chunks,
+    //     and downloadOfflineLibraryPack concurrency = 10 (> 3 in-flight).
+    {
+      const { ensureCitationsLoaded: ensureProvCitations } = await import("../../assets/js/provenance-popover.js");
+      const { itemDetailCache } = await import("../../assets/js/core-app.js");
+      const { OFFLINE_CHUNK_CONCURRENCY } = await import("../../assets/js/catalog-sync.js");
+      assert(OFFLINE_CHUNK_CONCURRENCY === 10, `OFFLINE_CHUNK_CONCURRENCY must be 10 (got ${OFFLINE_CHUNK_CONCURRENCY})`);
+
+      const prevSourcesCatalog = state.sourcesCatalog;
+      const prevCitationsLoaded = state.citationsLoaded;
+      const prevCitationsById = state.citationsById;
+      const prevCatalogManifest = state.catalogManifest;
+      const prevDataLoaded = state.dataLoaded;
+      const hadDetail58 = itemDetailCache.has(58);
+      const prevDetail58 = itemDetailCache.get(58);
+      const inMemFetched = [];
+      try {
+        itemDetailCache.set(58, {
+          id: 58,
+          title: "دعاء كميل",
+          verification_status: "verified",
+          citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }]
+        });
+        await withOfflinePackEnv(
+          {
+            data: [],
+            sourcesById: new Map(),
+            caches: createMockCaches({ stateful: true }).cacheApi,
+            fetch: async url => {
+              const s = String(url);
+              inMemFetched.push(s);
+              if (s.includes("sources_catalog.json")) {
+                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }]);
+              }
+              return jsonResponse({});
+            },
+            coreHooks: { isManifestFileStale: () => false }
+          },
+          async () => {
+            state.sourcesCatalog = [];
+            state.citationsById = null;
+            state.citationsLoaded = false;
+            const res = await ensureProvCitations({ itemId: 58, refresh: false });
+            assert(
+              res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
+              `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
+            );
+            assert(
+              inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
+              `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
+            );
+            assert(
+              Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
+              "In-memory citation reuse must seed state.citationsById['58']"
+            );
+          }
+        );
+
+        // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
+        const manifestFiles = {};
+        for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
+        const chunkBucketsFetched = new Set();
+        let inFlightAll = 0;
+        let peakInFlightAll = 0;
+        await withOfflinePackEnv(
+          {
+            data: [],
+            sourcesById: new Map(),
+            caches: createMockCaches({ stateful: true }).cacheApi,
+            fetch: async url => {
+              const s = String(url);
+              if (s.includes("catalog_manifest.json")) {
+                return jsonResponse({ version: 1, files: manifestFiles });
+              }
+              if (s.includes("sources_catalog.json")) {
+                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
+              }
+              const m = /details\/chunk_(\d+)\.json/.exec(s);
+              if (m) {
+                const b = Number(m[1]);
+                chunkBucketsFetched.add(b);
+                inFlightAll++;
+                if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
+                await new Promise(resolve => setTimeout(resolve, 1));
+                inFlightAll--;
+                return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
+              }
+              return jsonResponse({});
+            },
+            coreHooks: { isManifestFileStale: () => false }
+          },
+          async () => {
+            state.dataLoaded = false;
+            state.catalogManifest = null;
+            state.sourcesCatalog = [];
+            state.citationsById = null;
+            state.citationsLoaded = false;
+            const allRes = await ensureProvCitations({ all: true, refresh: false });
+            assert(
+              allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
+              `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
+            );
+            assert(
+              peakInFlightAll > 3 && peakInFlightAll <= 10,
+              `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
+            );
+          }
+        );
+
+        // downloadOfflineLibraryPack concurrency = 10
+        let inFlightPack = 0;
+        let peakInFlightPack = 0;
+        const packBuckets = Array.from({ length: 16 }, (_, i) => i);
+        await withOfflinePackEnv(
+          {
+            data: packBuckets.map(b => ({ id: b * 5 })),
+            sourcesById: sampleSources,
+            caches: createMockCaches({ stateful: true }).cacheApi,
+            fetch: async url => {
+              const s = String(url);
+              if (s.includes("details/chunk_")) {
+                inFlightPack++;
+                if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
+                await new Promise(resolve => setTimeout(resolve, 2));
+                inFlightPack--;
+              }
+              return jsonResponse(samplePayloadFor(s));
+            }
+          },
+          async () => {
+            const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
+            assert(
+              packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
+              `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
+            );
+          }
+        );
+      } finally {
+        state.sourcesCatalog = prevSourcesCatalog;
+        state.citationsLoaded = prevCitationsLoaded;
+        state.citationsById = prevCitationsById;
+        state.catalogManifest = prevCatalogManifest;
+        state.dataLoaded = prevDataLoaded;
+        if (hadDetail58) itemDetailCache.set(58, prevDetail58);
+        else itemDetailCache.delete(58);
+      }
+    }
   }
 
   // 5. Behavioral tests: favicon.svg immutable caching, /data/details/ combined chunk routing to DETAIL_CACHE_NAME,
