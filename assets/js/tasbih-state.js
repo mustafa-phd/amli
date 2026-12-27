@@ -1,6 +1,6 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
 import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
-import { createDefaultTasbihState, isSafeObjectKey, buildTasbihLaunchButtonsHtml } from "./ui-helpers.js";
+import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
 const TASBIH_PRESET_CATALOG = [
   ["custom", null, "الذكر الحر", "حر", "فتح الذكر الحر", [["الذكر الحر", null]], "تقبل الله! بلغت الهدف المحدد للذكر"],
@@ -604,6 +604,5 @@ export {
   playTasbihSound,
   setTasbihSound,
   setTasbihHaptic,
-  setTasbihFullAreaTap,
-  buildTasbihLaunchButtonsHtml
+  setTasbihFullAreaTap
 };

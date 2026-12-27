@@ -1,6 +1,6 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
 import { addHijriDays } from "./tz-calc.js";
-import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling } from "./state.js";
+import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress } from "./state.js";
 import { normalizeQadaLedger } from "./qada-schema.js";
 import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, isObligatoryFastingHijriDate } from "./ui-helpers.js";
 
@@ -45,18 +45,8 @@ function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
   const key = resolveCanonicalProgressDateKey(dateKey, now);
   const canonId = resolveCanonicalItemId(itemId);
   if (!key || !canonId) return { done: false, steps: [], justCompleted: false };
-  const prev = getProgressRecord(key, canonId);
-  const initialSteps = prev.done && prev.steps.length === 0
-    ? Array.from({ length: totalSteps }, (_, i) => i)
-    : prev.steps;
-  const stepSet = new Set(initialSteps);
-  if (checked) stepSet.add(stepIndex);
-  else stepSet.delete(stepIndex);
-  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
-  const done = totalSteps > 0 && steps.length >= totalSteps;
-  const justCompleted = !prev.done && done;
-
-  syncStationToWorshipHistory(key, canonId, (!done && steps.length === 0) ? null : { done, steps }, now);
+  const { done, steps, justCompleted, value } = computeNextStepProgress(getProgressRecord(key, canonId), stepIndex, checked, totalSteps);
+  syncStationToWorshipHistory(key, canonId, value, now);
   return { done, steps, justCompleted };
 }
 
@@ -64,14 +54,9 @@ function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
   const key = resolveCanonicalProgressDateKey(dateKey, now);
   const canonId = resolveCanonicalItemId(itemId);
   if (!key || !canonId) return { done: false, steps: [] };
-  const prev = getProgressRecord(key, canonId);
-  if (prev.done) {
-    syncStationToWorshipHistory(key, canonId, null, now);
-    return { done: false, steps: [] };
-  }
-  const steps = Array.from({ length: totalSteps }, (_, i) => i);
-  syncStationToWorshipHistory(key, canonId, { done: true, steps }, now);
-  return { done: true, steps };
+  const { done, steps, value } = computeToggleCompleteAllProgress(getProgressRecord(key, canonId), totalSteps);
+  syncStationToWorshipHistory(key, canonId, value, now);
+  return { done, steps };
 }
 
 function normalizeStationRecord(rec, flags = null) {
@@ -1012,8 +997,6 @@ Object.assign(coreHooks, {
 });
 
 export {
-  getWorshipHistoryRevision,
-  getWorshipHistoryStreakRevision,
   loadProgressStore,
   getItemProgress,
   setStepChecked,
@@ -1027,13 +1010,9 @@ export {
   syncStationToWorshipHistory,
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
-  getWorshipDayObligatoryCount,
-  isObligatoryFastingDayKey,
   getFastingDayRuling,
   getWorshipDayFastingStatus,
   countFastedDays,
-  getWorshipDayObligatoryTarget,
-  getWorshipDayObligatoryTotalDone,
   setWorshipDayFastingStatus,
   isWorshipDayExcused,
   setWorshipDayExcused,

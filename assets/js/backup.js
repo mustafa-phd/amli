@@ -2,10 +2,10 @@
 
 import { normalizeCalcSettings } from "./tz-calc.js";
 import { normalizeAlertPrefs, loadAlertPrefs } from "./alert-prefs.js";
-import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, normalizeTimerFilters, loadTimerFilters, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
+import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, TIMER_FILTER_KEYS, normalizeTimerFilters, loadTimerFilters, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, buildLocationPayload, buildUnifiedLocationSettingsRecord, normalizePositiveIntIds, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
 import { QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./qada-schema.js";
 import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, setFieldError, clearFieldError, bindTablistKeyboard, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe } from "./ui-helpers.js";
-import { createCachedIdbOpener } from "./catalog-sync.js";
+import { createCachedIdbOpener, runIdbReadOnlyRequest, runIdbReadWriteTx } from "./catalog-sync.js";
 import {
   toast,
   applyTheme,
@@ -533,28 +533,11 @@ function normalizeTasbihBackupValue(raw) {
   return obj ? normalizeTasbihState(obj) : null;
 }
 
-function toCleanLocationObject(rec) {
-  if (!rec) return null;
-  const { lat, lng, cityAr, countryAr, tz, source } = rec;
-  return { lat, lng, cityAr, countryAr, tz, source };
-}
-
-function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
-  const out = { version: 1 };
-  if (loc) Object.assign(out, loc);
-  if (typeof onlineGeocodingEnabled === "boolean") out.onlineGeocodingEnabled = onlineGeocodingEnabled;
-  if (calc) {
-    const { method, customAngles, highLatitudeRule, madhab, adjustments } = calc;
-    Object.assign(out, { method, customAngles, highLatitudeRule, madhab, adjustments });
-  }
-  return Object.keys(out).length > 1 ? out : null;
-}
-
 function normalizeLocationSettingsBackupValue(raw) {
   const obj = parsePlainObject(raw);
   if (!obj) return null;
   return buildUnifiedLocationSettingsRecord(
-    toCleanLocationObject(parseSavedLocationRecord(obj, obj.source)),
+    buildLocationPayload(parseSavedLocationRecord(obj, obj.source)),
     obj.onlineGeocodingEnabled,
     typeof obj.method === "string" ? normalizeCalcSettings(obj) : null
   );
@@ -610,11 +593,6 @@ function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
   return toPlainObject(cleaned);
 }
 
-const TIMER_FILTER_KEYS = [
-  "nightPrayer", "nawafil", "taqibat", "adhkar",
-  "fastObligatory", "fastRecommended", "nightPrayerBeforeNawafil"
-];
-
 function normalizeTimerFiltersBackupValue(raw) {
   const obj = parsePlainObject(raw);
   if (!obj) return undefined;
@@ -627,10 +605,6 @@ function isStandaloneQadaPayload(obj) {
   if (obj.schemaVersion !== undefined) return false;
   if (obj.version !== 1) return false;
   return isPlainRecord(obj.counts) && isPlainRecord(obj.baselines);
-}
-
-function toPositiveIntIds(arr) {
-  return Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
 }
 
 const normObj = fn => (v, now) => {
@@ -675,10 +649,7 @@ const BACKUP_KEY_NORMALIZERS = {
   [COLLECTIONS_KEY]: normArr(arr => normalizeCollectionsStore(arr, [])),
   [READING_PROGRESS_KEY]: normObj(pruneReadingProgressMap),
   [ALERT_PREFS_KEY]: normObj(normalizeAlertPrefs),
-  [LOCATION_STORAGE_KEY]: normObj(o => {
-    const r = parseSavedLocationRecord(o, o.source);
-    return r ? { lat: r.lat, lng: r.lng, cityAr: r.cityAr, countryAr: r.countryAr, tz: r.tz, source: r.source } : undefined;
-  }),
+  [LOCATION_STORAGE_KEY]: normObj(o => buildLocationPayload(parseSavedLocationRecord(o, o.source)) || undefined),
   [LOCATION_SETTINGS_KEY]: v => normalizeLocationSettingsBackupValue(v) || undefined,
   [CALC_SETTINGS_KEY]: normObj(normalizeCalcSettings),
   [THEME_KEY]: normEnum(["dark", "light"]),
@@ -809,7 +780,7 @@ function mergeCollectionsLists(existing, incoming) {
     for (const col of list) {
       if (!col || typeof col !== "object" || !col.id) continue;
       const id = String(col.id);
-      const items = toPositiveIntIds(col.items);
+      const items = normalizePositiveIntIds(col.items);
       if (!byId.has(id)) {
         byId.set(id, {
           id,
@@ -966,7 +937,7 @@ function writeBackupEntry(key, val) {
 }
 
 function mergeBookmarksLists(existing, incoming) {
-  return Array.from(new Set([...toPositiveIntIds(existing), ...toPositiveIntIds(incoming)]));
+  return normalizePositiveIntIds([...(Array.isArray(existing) ? existing : []), ...(Array.isArray(incoming) ? incoming : [])]);
 }
 
 const BACKUP_MERGE_HANDLERS = {
@@ -995,7 +966,7 @@ function mergeLocationAndCalcSettingsGroup(incoming) {
   const existingLegacyCalc = readLocalStorageJson(CALC_SETTINGS_KEY, null, { plainObject: true, fresh: true });
 
   const resolvedLoc = [incomingUnified, incomingLegacyLoc, existingUnified, existingLegacyLoc]
-    .reduce((acc, rec) => acc || (rec ? toCleanLocationObject(parseSavedLocationRecord(rec, rec.source)) : null), null);
+    .reduce((acc, rec) => acc || (rec ? buildLocationPayload(parseSavedLocationRecord(rec, rec.source)) : null), null);
   const resolvedOnlineGeo = typeof incomingUnified?.onlineGeocodingEnabled === "boolean"
     ? incomingUnified.onlineGeocodingEnabled
     : existingUnified?.onlineGeocodingEnabled;
@@ -1181,55 +1152,36 @@ async function readStoredBackupHandle() {
   if (state.linkedBackupHandle) return state.linkedBackupHandle;
   const db = await backupHandleDbOpener.open();
   if (!db) return null;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(BACKUP_HANDLE_STORE_NAME, "readonly");
-      const req = tx.objectStore(BACKUP_HANDLE_STORE_NAME).get(BACKUP_HANDLE_KEY);
-      req.onsuccess = () => {
-        const rec = req.result;
-        if (rec && rec.handle) {
-          state.linkedBackupHandle = rec.handle;
-          const storedUpdatedAt = safeGetStorageItem(LINKED_BACKUP_UPDATED_AT_KEY);
-          const recUpdatedAt = rec.updatedAt || null;
-          let effectiveUpdatedAt = recUpdatedAt;
-          if (storedUpdatedAt) {
-            const storedMs = Date.parse(storedUpdatedAt);
-            const recMs = recUpdatedAt ? Date.parse(recUpdatedAt) : NaN;
-            if (!recUpdatedAt || (Number.isFinite(storedMs) && (!Number.isFinite(recMs) || storedMs >= recMs))) {
-              effectiveUpdatedAt = storedUpdatedAt;
-            }
-          }
-          state.linkedBackupUpdatedAt = effectiveUpdatedAt;
-          safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
-          resolve(rec.handle);
-        } else {
-          resolve(null);
+  return runIdbReadOnlyRequest(
+    db,
+    BACKUP_HANDLE_STORE_NAME,
+    store => store.get(BACKUP_HANDLE_KEY),
+    rec => {
+      if (!rec || !rec.handle) return null;
+      state.linkedBackupHandle = rec.handle;
+      const storedUpdatedAt = safeGetStorageItem(LINKED_BACKUP_UPDATED_AT_KEY);
+      const recUpdatedAt = rec.updatedAt || null;
+      let effectiveUpdatedAt = recUpdatedAt;
+      if (storedUpdatedAt) {
+        const storedMs = Date.parse(storedUpdatedAt);
+        const recMs = recUpdatedAt ? Date.parse(recUpdatedAt) : NaN;
+        if (!recUpdatedAt || (Number.isFinite(storedMs) && (!Number.isFinite(recMs) || storedMs >= recMs))) {
+          effectiveUpdatedAt = storedUpdatedAt;
         }
-      };
-      req.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
-    } catch {
-      backupHandleDbOpener.reset();
-      resolve(null);
-    }
-  });
+      }
+      state.linkedBackupUpdatedAt = effectiveUpdatedAt;
+      safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
+      return rec.handle;
+    },
+    null,
+    () => backupHandleDbOpener.reset()
+  );
 }
 
 async function mutateBackupHandleStore(op) {
   const db = await backupHandleDbOpener.open();
   if (!db) return;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(BACKUP_HANDLE_STORE_NAME, "readwrite");
-      op(tx.objectStore(BACKUP_HANDLE_STORE_NAME));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
-      backupHandleDbOpener.reset();
-      resolve();
-    }
-  });
+  await runIdbReadWriteTx(db, BACKUP_HANDLE_STORE_NAME, op, () => backupHandleDbOpener.reset());
 }
 
 async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {

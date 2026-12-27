@@ -433,14 +433,11 @@ Object.assign(coreHooks, {
 
 export {
   MAFATIH_MANIFEST_HASHES_KEY,
-  hydrateCatalogState,
   resolveDeedByIdForUrl,
   getManifestFileHash,
   readStoredManifestHashes,
   saveStoredManifestHashes,
   isManifestFileStale,
-  recordManifestFileHash,
-  flushManifestHashes,
   rehydrateManifestHashesFromStorage,
   loadCatalogManifest,
   loadCatalogIndex,

@@ -73,7 +73,7 @@ import TzDate, { normalizeCalcSettings } from "../../assets/js/tz-calc.js";
 import { normalizeAlertPrefs } from "../../assets/js/alert-prefs.js";
 import { appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/shell-dom.js";
 import { state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, parseSavedLocationRecord, readSavedLocation, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
-import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
+import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender, createDismissibleDropdown } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
   openHijriAdjustModal, getAccordionItems, toast, dismissToast, closeModal,
@@ -1741,13 +1741,13 @@ export function validateA11y() {
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
     { file: "assets/js/state.js", mustInclude: ['$("#a11yAlert") || $("#a11yStatus")'] },
     { file: "assets/js/shell-dom.js", mustInclude: ["export function syncDisclosureTrigger(", "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"', "popoverRestoreFocusMap", "function getModalFallbackFocusTarget(", "export function hideTopLayerPopover(el, { fallbackTarget = null } = {})"] },
-    { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode(", "relocateFocusBeforeStateChange,"] },
+    { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode(", "relocateFocusBeforeStateChange,", "export function createDismissibleDropdown(", 'document.addEventListener("focusin",'] },
     { file: "assets/js/adhan-audio.js", mustInclude: ['role: "region"', '"aria-label": "شريط الأذان"', "announceStatus(msg);", 'announceStatus("تم إيقاف الأذان");', "stopAdhanPlayback({ silent: true });", 'if (e?.key !== "Escape" || banner.hidden) return;'], mustExclude: ['role: "status"', '"aria-live": "polite"'] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
     { file: "assets/js/notif-ui.js", mustInclude: ["syncNotifBtnVisibility(btn, isEnabledActive)", "const canExpand = isPermissionDenied;", 'notifPerm === "granted"', 'announceStatus("تم تشغيل معاينة صوت التنبيه");', 'announceStatus(`تم تشغيل معاينة ${label}`);', "stopAdhanPlayback({ silent: true });"], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
-    { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', 'document.addEventListener("focusin",', '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
+    { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', "createDismissibleDropdown(", "tasbihDropdown.bindGlobalDismiss()", '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
     { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")', 'fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")', 'fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")', 'fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.(\'.chip[data-col-id="all"]\') || null'] },
-    { file: "assets/js/pages/calendar.js", mustMatch: [/document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/] },
+    { file: "assets/js/pages/calendar.js", mustMatch: [/createDismissibleDropdown\(\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?searchCatsDropdown\.bindGlobalDismiss\(\)/] },
     { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}', 'fallbackFocusTarget: () => $("#qadaImportBtn")', 'return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
     { file: "assets/js/pages/aml.js", mustInclude: ["function refreshActiveReaderOnVisible(", "refreshActiveReaderOnVisible(", "syncDisclosureTrigger", 'provBox.setAttribute("aria-busy", "true")', 'role="status" aria-live="polite"', "جارٍ تحميل المصادر والتخريج...", 'announceStatus("تم تحميل المصادر والتخريج")', 'role="alert"', 'id="readerSourcesRetryBtn"', "إعادة المحاولة", 'const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";', 'guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'], mustExclude: ["loadProvenancePopoverModule()\n            .then("], mustNotMatch: [/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/] },
     { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")', "relocateFocusBeforeStateChange", "relocateFocusBeforeStateChange(btn, fallbackTargets)", "relocateFocusBeforeStateChange(cancelBtn, fallbackTargets)"] },
@@ -2351,7 +2351,8 @@ function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
   };
   const sandbox = {
     window: mockWindow,
-    $: sel => queryMap.get(sel) || null
+    $: sel => queryMap.get(sel) || null,
+    createDismissibleDropdown
   };
   runInVmSandbox(
     `${snippet}\nthis.__exports = { initSearchAccordions, applySearchAccordionState, syncSearchAccordionsToViewport, searchAccordionState };`,
@@ -3036,7 +3037,8 @@ async function validateCalendarUx() {
         getItemTemporalCategory: () => "anytime",
         debouncedRenderGlobalSearch: { cancel() {} },
         getInitialGlobalSearchPageSize: () => 20,
-        renderGlobalSearchResults() {}
+        renderGlobalSearchResults() {},
+        createDismissibleDropdown
       };
       runInVmSandbox(
         `${snippet}\nthis.__exports = { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen };`,

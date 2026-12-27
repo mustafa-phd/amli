@@ -473,24 +473,15 @@ export function subscribeDesktopViewport(onChange) {
 
 function getCssDefaultChromeHeights() {
   const isDesktop = isDesktopViewport();
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    const isTiny = !isDesktop && window.matchMedia("(max-width: 400px)").matches;
-    const isCompact = !isDesktop && !isTiny && window.matchMedia("(max-width: 639px)").matches;
-    const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 58 : 60));
-    const hasBottomNav = window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches;
-    const bottomNavH = hasBottomNav ? (isTiny ? 57 : 64) : 0;
-    return { appBarH, stickyClockH: 0, bottomNavH };
-  }
+  const hasMm = typeof window !== "undefined" && typeof window.matchMedia === "function";
   const w = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
-  let appBarH = 60;
-  if (isDesktop) {
-    appBarH = 67;
-  } else if (w > 0 && w <= 400) {
-    appBarH = 59;
-  } else if (w > 0 && w <= 639) {
-    appBarH = 58;
-  }
-  const bottomNavH = w > BOTTOM_NAV_DOCK_MAX_WIDTH ? 0 : (w > 0 && w <= 400 ? 57 : 64);
+  const isTiny = !isDesktop && (hasMm ? window.matchMedia("(max-width: 400px)").matches : (w > 0 && w <= 400));
+  const isCompact = !isDesktop && !isTiny && (hasMm ? window.matchMedia("(max-width: 639px)").matches : (w > 0 && w <= 639));
+  const hasBottomNav = hasMm
+    ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
+    : !(w > BOTTOM_NAV_DOCK_MAX_WIDTH);
+  const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 58 : 60));
+  const bottomNavH = hasBottomNav ? (isTiny ? 57 : 64) : 0;
   return { appBarH, stickyClockH: 0, bottomNavH };
 }
 

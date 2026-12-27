@@ -2,7 +2,7 @@
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
 import { $, state, ic, setSvgIcon, isolateLtr, WUDU_STEPS, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, getKnownDetailBuckets } from "./state.js";
-import { $$, buildTasbihLaunchButtonsHtml, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./ui-helpers.js";
+import { $$, buildTasbihLaunchButtonsHtml, syncChecklistProgressUI, bindChecklistStepHandlers, createDismissibleDropdown } from "./ui-helpers.js";
 import {
   toast,
   escapeHtml,
@@ -271,24 +271,52 @@ function renderCitationListHtml(citations, { variant = "panel" } = {}) {
   }).join("")}</ul>`;
 }
 
-function renderProvenanceHtml(item, options = {}) {
-  const resolved = resolveItemCitations(item, options);
+function buildProvenanceViewModel(entry, options = {}, { showPending = true } = {}) {
+  const item = entry && typeof entry === "object" ? entry : null;
+  const resolved = item
+    ? resolveItemCitations(item, options)
+    : { verification_status: "pending_review", citations: [] };
   const status = resolved.verification_status || "pending_review";
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
-  const isStructuralIntro = item && item.entry_kind === "structural_note";
-  const primarySourceNote = typeof item.primary_source_note === "string"
+  const isStructuralIntro = Boolean(item && item.entry_kind === "structural_note");
+  const primarySourceNote = item && typeof item.primary_source_note === "string"
     ? normalizeUiDigits(item.primary_source_note.trim())
     : "";
   const pathParts = collectMafatihPathParts(item);
-
   const tier = resolved.verification_tier || getVerificationTier(status, citations, isStructuralIntro);
-  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
-  const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
-  const pendingNoticeHtml = renderPendingNoticeHtml(pendingNoticeText);
+  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending });
+  const pendingNoticeHtml = citations.length > 0
+    ? renderPendingNoticeHtml(getCitationPendingNoticeText(citations, tier))
+    : "";
+  const tierNoticeText = getTierContextNoticeText(tier, status);
+  return {
+    item,
+    resolved,
+    status,
+    citations,
+    isStructuralIntro,
+    primarySourceNote,
+    pathParts,
+    tier,
+    badgeHtml,
+    pendingNoticeHtml,
+    tierNoticeText
+  };
+}
 
-  const tierNoticeText = getTierContextNoticeText(tier);
+function renderProvenanceHtml(item, options = {}) {
+  const {
+    status,
+    citations,
+    isStructuralIntro,
+    primarySourceNote,
+    pathParts,
+    badgeHtml,
+    pendingNoticeHtml,
+    tierNoticeText
+  } = buildProvenanceViewModel(item, options, { showPending: true });
+
   const tierContextNoticeHtml = tierNoticeText ? `<p class="prov-notice">${tierNoticeText}</p>` : "";
-
   const primaryNoteHtml = primarySourceNote
     ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
     : "";
@@ -358,56 +386,39 @@ function extractCitationDisplayFields(c) {
 }
 
 function renderActSourcePopoverHtml(entry, options = {}) {
-  const item = entry && typeof entry === "object" ? entry : null;
-  const resolved = item
-    ? resolveItemCitations(item, options)
-    : { verification_status: "pending_review", citations: [] };
-  const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
+  const {
+    item,
+    status,
+    citations,
+    primarySourceNote: primaryNote,
+    pathParts,
+    tier: popoverTier,
+    badgeHtml,
+    pendingNoticeHtml,
+    tierNoticeText: popoverTierNotice
+  } = buildProvenanceViewModel(entry, options, { showPending: Boolean(entry && typeof entry === "object") });
   const directSource = item && typeof item.source === "string" ? normalizeUiDigits(item.source.trim()) : "";
   const directRef = item && typeof item.reference === "string" ? normalizeUiDigits(item.reference.trim()) : "";
-  const primaryNote = item && typeof item.primary_source_note === "string" ? normalizeUiDigits(item.primary_source_note.trim()) : "";
-
-  const pathParts = collectMafatihPathParts(item);
-
-  const popoverTier = resolved.verification_tier || getVerificationTier(
-    resolved.verification_status,
-    citations,
-    Boolean(item && item.entry_kind === "structural_note")
-  );
-  const popoverTierNotice = getTierContextNoticeText(popoverTier, resolved.verification_status);
   const tierContextNoticeHtml = popoverTierNotice ? `<p class="source-pop-notice">${popoverTierNotice}</p>` : "";
 
   const parts = [];
   if (citations.length > 0) {
     parts.push(renderCitationListHtml(citations, { variant: "popover" }));
-    if (tierContextNoticeHtml) {
-      parts.push(tierContextNoticeHtml);
-    }
-    const pendingNoticeHtml = renderPendingNoticeHtml(getCitationPendingNoticeText(citations, popoverTier));
-    if (pendingNoticeHtml) {
-      parts.push(pendingNoticeHtml);
-    }
+    if (tierContextNoticeHtml) parts.push(tierContextNoticeHtml);
+    if (pendingNoticeHtml) parts.push(pendingNoticeHtml);
   } else if (tierContextNoticeHtml) {
     parts.push(tierContextNoticeHtml);
-  } else if (item && (popoverTier === "pending_review" || resolved.verification_status !== "verified")) {
+  } else if (item && (popoverTier === "pending_review" || status !== "verified")) {
     parts.push(renderPendingNoticeHtml("التخريج الحديثي التفصيلي قيد المراجعة والتوثيق."));
   }
-  if (directSource) {
-    parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
-  }
-  if (directRef && directRef !== directSource) {
-    parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
-  }
-  if (primaryNote) {
-    parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
-  }
+  if (directSource) parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
+  if (directRef && directRef !== directSource) parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
+  if (primaryNote) parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
   if (pathParts.length > 0) {
     parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
   }
 
-  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: Boolean(item) });
-  const hasVerifiedMeta = parts.length > 0;
-  const contentHtml = hasVerifiedMeta
+  const contentHtml = parts.length > 0
     ? parts.join("")
     : `<p class="source-pop-empty">المصدر غير محدد</p>`;
 
@@ -420,58 +431,24 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   `;
 }
 
-function closeSourcePopover(popSelector, btnSelector, restoreFocus = false) {
-  const pop = $(popSelector);
-  const btn = $(btnSelector);
-  if (pop) pop.hidden = true;
-  if (btn) {
-    btn.setAttribute("aria-expanded", "false");
-    if (restoreFocus && !btn.hidden) btn.focus();
+const dlgSourceDropdown = createDismissibleDropdown({
+  getTrigger: () => $("#dlgSourceBtn"),
+  getPanel: () => $("#dlgSourcePopover"),
+  onBeforeOpen: pop => {
+    if (typeof pop.setAttribute === "function" && !pop.hasAttribute("tabindex")) {
+      pop.setAttribute("tabindex", "0");
+    }
+    dlgSourceDropdown.bindEscapeOn(pop);
+    populateSourcePopover(pop, state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null);
   }
-}
-
-function bindSourcePopoverKeydown(pop, closeFn) {
-  if (!pop || pop.dataset?.sourcePopKeyBound === "1") return;
-  if (typeof pop.setAttribute === "function" && !pop.hasAttribute("tabindex")) {
-    pop.setAttribute("tabindex", "0");
-  }
-  if (typeof pop.addEventListener === "function") {
-    pop.addEventListener("keydown", e => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeFn(true);
-      }
-    });
-  }
-  if (pop.dataset) pop.dataset.sourcePopKeyBound = "1";
-}
-
-function toggleSourcePopover(popSelector, btnSelector, closeFn, getEntry, onBeforeToggle = null) {
-  const pop = $(popSelector);
-  const btn = $(btnSelector);
-  if (!pop || !btn || btn.hidden) return;
-  const willOpen = pop.hidden;
-  onBeforeToggle?.(willOpen);
-  if (willOpen) {
-    bindSourcePopoverKeydown(pop, closeFn);
-    populateSourcePopover(pop, getEntry());
-  }
-  pop.hidden = !willOpen;
-  btn.setAttribute("aria-expanded", String(willOpen));
-}
+});
 
 function closeDlgSourcePopover(restoreFocus = false) {
-  closeSourcePopover("#dlgSourcePopover", "#dlgSourceBtn", restoreFocus);
+  dlgSourceDropdown.close({ restoreFocus });
 }
 
 function toggleDlgSourcePopover() {
-  toggleSourcePopover(
-    "#dlgSourcePopover",
-    "#dlgSourceBtn",
-    closeDlgSourcePopover,
-    () => (state.activeModal ? (state.activeModal.item || state.activeModal.station || null) : null)
-  );
+  dlgSourceDropdown.toggle();
 }
 
 let catalogSyncModulePromise = null;
@@ -681,28 +658,20 @@ async function loadCitationChunk(bucket, options = {}) {
   });
 }
 
-function refreshProvenanceBoxAndPopover(rootSel, bodySel, popSel, boxItem, popItem) {
-  if (boxItem) {
-    const rootEl = $(rootSel);
-    const bodyEl = $(bodySel);
-    if (rootEl && !rootEl.hidden && bodyEl && typeof bodyEl.querySelector === "function") {
-      const provEl = bodyEl.querySelector(".prov-box");
-      if (provEl) provEl.outerHTML = renderProvenanceHtml(boxItem);
-    }
-  }
-  const popEl = popSel ? $(popSel) : null;
-  if (popEl && !popEl.hidden && popItem) {
-    popEl.innerHTML = renderActSourcePopoverHtml(popItem);
-  }
-}
-
 function refreshActiveProvenanceSection() {
+  const updateProvBox = (rootSel, bodySel, item) => {
+    const rootEl = $(rootSel), bodyEl = $(bodySel);
+    const provEl = rootEl && !rootEl.hidden && bodyEl?.querySelector?.(".prov-box");
+    if (provEl) provEl.outerHTML = renderProvenanceHtml(item);
+  };
   if (state.activeReader && state.activeReader.item) {
-    refreshProvenanceBoxAndPopover("#readerView", "#readerBody", null, state.activeReader.item, null);
+    updateProvBox("#readerView", "#readerBody", state.activeReader.item);
   }
   if (state.activeModal && (state.activeModal.item || state.activeModal.station)) {
     const modalEntry = state.activeModal.item || state.activeModal.station;
-    refreshProvenanceBoxAndPopover("#modalRoot", "#dlgBody", "#dlgSourcePopover", state.activeModal.item || null, modalEntry);
+    if (state.activeModal.item) updateProvBox("#modalRoot", "#dlgBody", state.activeModal.item);
+    const popEl = $("#dlgSourcePopover");
+    if (popEl && !popEl.hidden && modalEntry) popEl.innerHTML = renderActSourcePopoverHtml(modalEntry);
   }
   if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
     document.querySelectorAll(".verify-badge[data-verify-item-id]").forEach(el => {
@@ -878,50 +847,34 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   const done = Boolean(progress.done);
   const checkedCount = done ? totalSteps : progress.steps.length;
   const doneSet = new Set(progress.steps || []);
-  const progText = $(".dlg-prog-text", container) || $("#dlgProgText");
-  if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
-
-  const syncCompleteButton = (btn, labelEl, toggleDoneClass = false, doneText = "تم الإكمال") => {
-    if (!btn) return;
-    btn.setAttribute("aria-pressed", String(done));
-    if (toggleDoneClass) btn.classList.toggle("is-done", done);
-    setSvgIcon($(".ms", btn), done ? "check_circle-fill" : "check_circle");
-    if (labelEl) labelEl.textContent = done ? doneText : "إكمال العمل";
-  };
+  syncChecklistProgressUI(container, {
+    checkedCount,
+    totalSteps,
+    isStepChecked: idx => done || doneSet.has(idx),
+    progTextFallback: $("#dlgProgText")
+  });
 
   const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
-  syncCompleteButton(completeBtn, completeBtn && ($(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel")));
-
-  const readerCompleteBtn = $("#readerCompleteBtn");
-  if (readerCompleteBtn && container.id === "readerGuideBody") {
-    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), true, "اكتمل");
+  if (completeBtn) {
+    completeBtn.setAttribute("aria-pressed", String(done));
+    setSvgIcon($(".ms", completeBtn), done ? "check_circle-fill" : "check_circle");
+    const labelEl = $(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel");
+    if (labelEl) labelEl.textContent = done ? "تم الإكمال" : "إكمال العمل";
   }
-
-  syncChecklistAccordionSteps(container, idx => done || doneSet.has(idx));
 }
 
 function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activeModal) {
   if (!ctx || !container) return;
   const isPreview = Boolean(ctx.previewMode);
 
-  bindChecklistAccordionToggles(container);
-
-  $$(".acc-check", container).forEach(btn => {
-    if (isPreview) {
-      btn.disabled = true;
-      btn.setAttribute("aria-disabled", "true");
-      btn.onclick = null;
-    } else {
-      btn.disabled = false;
-      btn.removeAttribute("aria-disabled");
-      btn.onclick = () => {
-        const stepIndex = parseInt(btn.dataset.stepIndex, 10);
-        const nextChecked = btn.getAttribute("aria-checked") !== "true";
-        const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
-        syncModalProgressUI(res, ctx.totalSteps, container);
-        syncProgressViews(ctx.dateKey);
-        if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
-      };
+  bindChecklistStepHandlers(container, {
+    isPreview,
+    onToggleStep: (stepIndex, btn) => {
+      const nextChecked = btn.getAttribute("aria-checked") !== "true";
+      const res = setStepChecked(ctx.dateKey, ctx.itemId, stepIndex, nextChecked, ctx.totalSteps);
+      syncModalProgressUI(res, ctx.totalSteps, container);
+      syncProgressViews(ctx.dateKey);
+      if (res.justCompleted) toast(`تم إتمام «${ctx.title}»`);
     }
   });
 

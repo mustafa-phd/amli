@@ -899,6 +899,110 @@ export function bindChecklistAccordionToggles(container) {
   });
 }
 
+export function syncChecklistProgressUI(container, { checkedCount, totalSteps, isStepChecked, progTextFallback = null } = {}) {
+  if (!container) return;
+  const progText = $(".dlg-prog-text", container) || progTextFallback;
+  if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
+  syncChecklistAccordionSteps(container, isStepChecked);
+}
+
+export function bindChecklistStepHandlers(container, { isPreview = false, onToggleStep } = {}) {
+  if (!container) return;
+  bindChecklistAccordionToggles(container);
+  $$(".acc-check", container).forEach(btn => {
+    if (isPreview) {
+      btn.disabled = true;
+      btn.setAttribute("aria-disabled", "true");
+      btn.onclick = null;
+    } else {
+      btn.disabled = false;
+      btn.removeAttribute("aria-disabled");
+      btn.onclick = () => {
+        const stepIndex = parseInt(btn.dataset.stepIndex, 10);
+        if (Number.isNaN(stepIndex)) return;
+        onToggleStep?.(stepIndex, btn);
+      };
+    }
+  });
+}
+
+export function createDismissibleDropdown({
+  getTrigger,
+  getPanel,
+  getContainer = null,
+  onBeforeOpen = null,
+  onAfterOpen = null,
+  onAfterClose = null,
+  focusTrigger = null,
+  handleDocumentEscape = false
+} = {}) {
+  let globalBound = false;
+  const isOpen = () => {
+    const panel = getPanel?.();
+    return Boolean(panel && !panel.hidden);
+  };
+  const close = ({ restoreFocus = false } = {}) => {
+    const panel = getPanel?.();
+    const trigger = getTrigger?.();
+    const wasOpen = Boolean(panel && !panel.hidden);
+    if (panel) panel.hidden = true;
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+    onAfterClose?.(wasOpen);
+    if (wasOpen && restoreFocus && trigger && !trigger.hidden) {
+      if (typeof focusTrigger === "function") focusTrigger(trigger);
+      else trigger.focus?.();
+    }
+    return wasOpen;
+  };
+  const open = () => {
+    const panel = getPanel?.();
+    const trigger = getTrigger?.();
+    if (!panel || !trigger || trigger.hidden) return false;
+    onBeforeOpen?.(panel, trigger);
+    panel.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    onAfterOpen?.(panel, trigger);
+    return true;
+  };
+  const toggle = ({ restoreFocusOnClose = false } = {}) => {
+    if (isOpen()) {
+      close({ restoreFocus: restoreFocusOnClose });
+      return false;
+    }
+    return open();
+  };
+  const bindEscapeOn = (node, { onlyWhenOpen = false } = {}) => {
+    if (!node || typeof node.addEventListener !== "function" || node.dataset?.dismissEscBound === "1") return;
+    if (node.dataset) node.dataset.dismissEscBound = "1";
+    node.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      if (onlyWhenOpen && !isOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close({ restoreFocus: true });
+    });
+  };
+  const bindGlobalDismiss = () => {
+    if (globalBound || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+    globalBound = true;
+    const onOutside = e => {
+      if (!isOpen()) return;
+      const container = getContainer?.();
+      if (container && e?.target && typeof container.contains === "function" && container.contains(e.target)) return;
+      close({ restoreFocus: false });
+    };
+    document.addEventListener("click", onOutside);
+    document.addEventListener("focusin", onOutside);
+    if (handleDocumentEscape) {
+      document.addEventListener("keydown", e => {
+        if (e.key !== "Escape" || !isOpen()) return;
+        close({ restoreFocus: true });
+      });
+    }
+  };
+  return { isOpen, open, close, toggle, bindEscapeOn, bindGlobalDismiss };
+}
+
 export {
   GREGORIAN_MONTHS_AR,
   formatGregorianDateAr,
