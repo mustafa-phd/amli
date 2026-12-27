@@ -33,7 +33,8 @@ import {
   buildAccessibleButtonLabel,
   escapeHtml,
   closeModal,
-  ensureOverlaysCss
+  ensureOverlaysCss,
+  runWithOverlaysCss
 } from "./core-app.js";
 
 const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>
@@ -351,9 +352,11 @@ function closeTasbihDropdown({ restoreFocus = false } = {}) {
 }
 
 function openTasbihDropdown() {
-  const menu = $("#tasbihPresetMenu");
-  const trigger = $("#tasbihPresetSelect");
+  const refs = getTasbihSurfaceRefs();
+  const menu = refs?.presetMenu || $("#tasbihPresetMenu");
+  const trigger = refs?.presetSelect || $("#tasbihPresetSelect");
   if (!menu || !trigger) return false;
+  syncTasbihPresetMenu(refs);
   menu.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
   isTasbihDropdownOpen = true;
@@ -1292,6 +1295,79 @@ function syncTasbihPresetNote(refs, preset) {
   noteEl.hidden = false;
 }
 
+function syncTasbihPresetMenu(refs, { forceRebuild = false, preset = null, customPresets = null } = {}) {
+  const presetMenu = refs?.presetMenu || $("#tasbihPresetMenu");
+  if (!presetMenu) return;
+  const activePreset = preset || getTasbihStageInfo(state.tasbih).preset;
+  const customList = Array.isArray(customPresets) ? customPresets : getCustomPresets();
+  const contextualIds = getContextualPresetIds();
+  const optionsSig = customList.map(p => `${p.id}:${p.label}`).join(";") + "|" + contextualIds.join(",");
+  const needsPresetRebuild =
+    forceRebuild ||
+    presetMenu.dataset?.tasbihPresetsReady !== "1" ||
+    presetMenu.dataset?.optionsSig !== optionsSig;
+
+  if (needsPresetRebuild) {
+    const renderPresetOptionHtml = (optId, optLabel) =>
+      `<button type="button" class="tasbih-dropdown-item sl" data-preset-id="${escapeHtml(optId)}"${optId === activePreset.id ? ' aria-current="true"' : ""}>` +
+      `<span class="tasbih-dropdown-item-text">${escapeHtml(optLabel)}</span>` +
+      ic("check", "s18 tasbih-dropdown-check") +
+      `</button>`;
+    const renderCustomOptionRowHtml = cp => {
+      const safeId = escapeHtml(cp.id);
+      const safeLabel = escapeHtml(cp.label);
+      return `<div class="tasbih-dropdown-custom-row">` +
+        `<button type="button" class="tasbih-dropdown-item tasbih-dropdown-custom-select sl" data-preset-id="${safeId}"${cp.id === activePreset.id ? ' aria-current="true"' : ""}>` +
+        `<span class="tasbih-dropdown-item-text">${safeLabel}</span>` +
+        ic("check", "s18 tasbih-dropdown-check") +
+        `</button>` +
+        `<span class="tasbih-dropdown-custom-actions">` +
+        `<button type="button" class="tasbih-saved-edit sl focus-inset" data-tasbih-custom-edit="${safeId}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
+        `<button type="button" class="tasbih-saved-del sl focus-inset" data-tasbih-custom-del="${safeId}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
+        `</span>` +
+        `</div>`;
+    };
+    const freePreset = Object.hasOwn(TASBIH_PRESETS, "custom") ? TASBIH_PRESETS.custom : null;
+    const freeOptHtml = freePreset ? renderPresetOptionHtml(freePreset.id, freePreset.name) : "";
+    const customOpts = customList.map(renderCustomOptionRowHtml).join("");
+    const groupHeadingHtml = label => `<div class="tasbih-dropdown-group" role="presentation">${label}</div>`;
+    const renderBuiltInOpt = pid => {
+      if (pid === "custom" || typeof pid !== "string" || !Object.hasOwn(TASBIH_PRESETS, pid)) return "";
+      const p = TASBIH_PRESETS[pid];
+      return renderPresetOptionHtml(p.id, p.name);
+    };
+    let builtInOpts = "";
+    if (contextualIds.length) {
+      builtInOpts += groupHeadingHtml("تسبيحات هذا الوقت") + contextualIds.map(renderBuiltInOpt).join("");
+    }
+    for (const groupDef of TASBIH_GROUP_DEFS) {
+      const itemsHtml = TASBIH_PRESET_ORDER
+        .filter(pid => TASBIH_PRESET_GROUPS[pid] === groupDef.key && !contextualIds.includes(pid))
+        .map(renderBuiltInOpt)
+        .join("");
+      if (itemsHtml) builtInOpts += groupHeadingHtml(groupDef.label) + itemsHtml;
+    }
+    presetMenu.innerHTML = freeOptHtml + customOpts + builtInOpts;
+    if (presetMenu.dataset) {
+      presetMenu.dataset.tasbihPresetsReady = "1";
+      presetMenu.dataset.optionsSig = optionsSig;
+      presetMenu.dataset.activePresetId = activePreset.id;
+    }
+  } else if (presetMenu.dataset?.activePresetId !== activePreset.id) {
+    const opts = $$(".tasbih-dropdown-item", presetMenu);
+    for (let i = 0; i < opts.length; i++) {
+      const opt = opts[i];
+      if (!opt || typeof opt.setAttribute !== "function") continue;
+      if (opt.dataset?.presetId === activePreset.id) {
+        opt.setAttribute("aria-current", "true");
+      } else if (typeof opt.removeAttribute === "function") {
+        opt.removeAttribute("aria-current");
+      }
+    }
+    if (presetMenu.dataset) presetMenu.dataset.activePresetId = activePreset.id;
+  }
+}
+
 function renderTasbihSurface({ forceRebuild = false } = {}) {
   const refs = getTasbihSurfaceRefs();
   if (!refs) return;
@@ -1325,71 +1401,10 @@ function renderTasbihSurface({ forceRebuild = false } = {}) {
   }
 
   if (presetMenu) {
-    const contextualIds = getContextualPresetIds();
-    const optionsSig = customPresets.map(p => `${p.id}:${p.label}`).join(";") + "|" + contextualIds.join(",");
-    const needsPresetRebuild =
-      forceRebuild ||
-      presetMenu.dataset?.tasbihPresetsReady !== "1" ||
-      presetMenu.dataset?.optionsSig !== optionsSig;
-
-    if (needsPresetRebuild) {
-      const renderPresetOptionHtml = (optId, optLabel) =>
-        `<button type="button" class="tasbih-dropdown-item sl" data-preset-id="${escapeHtml(optId)}"${optId === preset.id ? ' aria-current="true"' : ""}>` +
-        `<span class="tasbih-dropdown-item-text">${escapeHtml(optLabel)}</span>` +
-        ic("check", "s18 tasbih-dropdown-check") +
-        `</button>`;
-      const renderCustomOptionRowHtml = cp => {
-        const safeId = escapeHtml(cp.id);
-        const safeLabel = escapeHtml(cp.label);
-        return `<div class="tasbih-dropdown-custom-row">` +
-          `<button type="button" class="tasbih-dropdown-item tasbih-dropdown-custom-select sl" data-preset-id="${safeId}"${cp.id === preset.id ? ' aria-current="true"' : ""}>` +
-          `<span class="tasbih-dropdown-item-text">${safeLabel}</span>` +
-          ic("check", "s18 tasbih-dropdown-check") +
-          `</button>` +
-          `<span class="tasbih-dropdown-custom-actions">` +
-          `<button type="button" class="tasbih-saved-edit sl focus-inset" data-tasbih-custom-edit="${safeId}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
-          `<button type="button" class="tasbih-saved-del sl focus-inset" data-tasbih-custom-del="${safeId}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
-          `</span>` +
-          `</div>`;
-      };
-      const freePreset = Object.hasOwn(TASBIH_PRESETS, "custom") ? TASBIH_PRESETS.custom : null;
-      const freeOptHtml = freePreset ? renderPresetOptionHtml(freePreset.id, freePreset.name) : "";
-      const customOpts = customPresets.map(renderCustomOptionRowHtml).join("");
-      const groupHeadingHtml = label => `<div class="tasbih-dropdown-group" role="presentation">${label}</div>`;
-      const renderBuiltInOpt = pid => {
-        if (pid === "custom" || typeof pid !== "string" || !Object.hasOwn(TASBIH_PRESETS, pid)) return "";
-        const p = TASBIH_PRESETS[pid];
-        return renderPresetOptionHtml(p.id, p.name);
-      };
-      let builtInOpts = "";
-      if (contextualIds.length) {
-        builtInOpts += groupHeadingHtml("تسبيحات هذا الوقت") + contextualIds.map(renderBuiltInOpt).join("");
-      }
-      for (const groupDef of TASBIH_GROUP_DEFS) {
-        const itemsHtml = TASBIH_PRESET_ORDER
-          .filter(pid => TASBIH_PRESET_GROUPS[pid] === groupDef.key && !contextualIds.includes(pid))
-          .map(renderBuiltInOpt)
-          .join("");
-        if (itemsHtml) builtInOpts += groupHeadingHtml(groupDef.label) + itemsHtml;
-      }
-      presetMenu.innerHTML = freeOptHtml + customOpts + builtInOpts;
-      if (presetMenu.dataset) {
-        presetMenu.dataset.tasbihPresetsReady = "1";
-        presetMenu.dataset.optionsSig = optionsSig;
-        presetMenu.dataset.activePresetId = preset.id;
-      }
-    } else if (presetMenu.dataset?.activePresetId !== preset.id) {
-      const opts = $$(".tasbih-dropdown-item", presetMenu);
-      for (let i = 0; i < opts.length; i++) {
-        const opt = opts[i];
-        if (!opt || typeof opt.setAttribute !== "function") continue;
-        if (opt.dataset?.presetId === preset.id) {
-          opt.setAttribute("aria-current", "true");
-        } else if (typeof opt.removeAttribute === "function") {
-          opt.removeAttribute("aria-current");
-        }
-      }
-      if (presetMenu.dataset) presetMenu.dataset.activePresetId = preset.id;
+    if (!presetMenu.hidden) {
+      syncTasbihPresetMenu(refs, { forceRebuild, preset, customPresets });
+    } else if (forceRebuild && presetMenu.dataset) {
+      presetMenu.dataset.tasbihPresetsReady = "0";
     }
   }
 
@@ -1512,6 +1527,7 @@ function renderTasbihUI(options = {}) {
 
 let tasbihTriggerEl = null;
 let cancelTasbihModalFocus = null;
+let tasbihOpenToken = 0;
 
 function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplete = false, forceReset = false, onComplete = null } = {}) {
   ensureTasbihStateLoaded();
@@ -1521,7 +1537,6 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   tasbihAutoCloseOnComplete = Boolean(autoCloseOnComplete);
   tasbihOnCompleteCallback = typeof onComplete === "function" ? onComplete : null;
   ensureTasbihOverlay();
-  ensureOverlaysCss();
   if (!state.hijriDayBuckets && !tasbihBucketsData) {
     ensureTasbihBuckets().then(data => {
       if (!data) return;
@@ -1555,16 +1570,21 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   if (readerView && !readerView.hidden) {
     lazyHooks.pauseReaderAutoScroll?.();
   }
-  openNativeDialog(root);
-  syncTasbihTriggers(true);
-  cancelTasbihModalFocus?.();
-  cancelTasbihModalFocus = scheduleElementFocus(
-    () => $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog"),
-    () => Boolean(root && !root.hidden)
-  );
+  const openToken = ++tasbihOpenToken;
+  runWithOverlaysCss(() => {
+    if (openToken !== tasbihOpenToken) return;
+    openNativeDialog(root);
+    syncTasbihTriggers(true);
+    cancelTasbihModalFocus?.();
+    cancelTasbihModalFocus = scheduleElementFocus(
+      () => $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog"),
+      () => Boolean(root && !root.hidden)
+    );
+  });
 }
 
 function closeTasbihModal() {
+  tasbihOpenToken += 1;
   cancelPendingTasbihTapAnnouncement();
   const restorePresetId = tasbihRestorePresetId;
   clearTasbihAutoClose();

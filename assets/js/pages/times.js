@@ -326,7 +326,7 @@ function scheduleDeferredLocationReflow() {
   cancelDeferredLocationListeners = onFirstUserInteraction(() => {
     cancelDeferredLocationListeners = null;
     flushDeferredLocationReflow();
-  });
+  }, { quiet: true });
 }
 
 function mountHeroClock(heroWrap) {
@@ -2098,7 +2098,7 @@ function scheduleDeferredAlertSync() {
         if (typeof lazyHooks.runForegroundAlertCycle === "function") return;
         if (!shouldEagerLoadAlertSync()) return;
         scheduleAlertSyncIdleRun();
-      });
+      }, { quiet: true });
     }
   }
   if (Number.isFinite(boundaryMs)) {
@@ -2590,6 +2590,10 @@ function armWorshipBootBarrier(bootCtx) {
   const blockingIpGeoTask = !hasResolvedLocation(state.location, state.coords) && bootCtx && bootCtx.ipGeoTask
     ? bootCtx.ipGeoTask
     : null;
+  const blockingCatalogTask = !state.dataLoaded && bootCtx && bootCtx.catalogTask
+    ? bootCtx.catalogTask
+    : null;
+  const blockingTasks = [blockingIpGeoTask, blockingCatalogTask].filter(Boolean);
   const isBrowser = Boolean(
     typeof process === "undefined" &&
     typeof window !== "undefined" &&
@@ -2597,10 +2601,10 @@ function armWorshipBootBarrier(bootCtx) {
     /^https?:$/.test(window.location.protocol || "") &&
     typeof fetch === "function"
   );
-  const canUseIpBarrier = Boolean(isBrowser && blockingIpGeoTask);
-  worshipBootState.barrierActive = canUseIpBarrier;
+  const canUseBarrier = Boolean(isBrowser && blockingTasks.length > 0);
+  worshipBootState.barrierActive = canUseBarrier;
   worshipBootState.pendingPostBarrierRender = false;
-  if (!canUseIpBarrier) return;
+  if (!canUseBarrier) return;
   const boundedWait = (task, ms) => {
     if (!task || typeof task.then !== "function") return Promise.resolve();
     return new Promise(resolve => {
@@ -2615,7 +2619,8 @@ function armWorshipBootBarrier(bootCtx) {
       task.then(done, done);
     });
   };
-  boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS).then(() => {
+  const unifiedBootTask = blockingTasks.length === 1 ? blockingTasks[0] : Promise.all(blockingTasks);
+  boundedWait(unifiedBootTask, BOOT_IP_BARRIER_MS).then(() => {
     if (!worshipBootState.barrierActive) return;
     worshipBootState.barrierActive = false;
     worshipBootState.pendingPostBarrierRender = false;
@@ -2637,6 +2642,10 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
+    if (worshipBootState.barrierActive) {
+      worshipBootState.pendingPostBarrierRender = true;
+      return;
+    }
     invalidateWorshipSections();
     renderWorshipTimes();
   },

@@ -1,20 +1,10 @@
-// Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets, isAbortErr } from "./state.js";
+// Lazy ES module: IndexedDB detail fallback, URL fallback lookup, on-demand manifest staleness checks, and offline library pack downloader.
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAbortErr } from "./state.js";
 import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
 import {
-  MAFATIH_IDB_CATALOG_KEY,
-  MAFATIH_IDB_HOME_CATALOG_KEY,
-  IDB_READ_TIMEOUT_MS,
-  getManifestFileHash,
   readStoredManifestHashes,
-  saveStoredManifestHashes,
   loadCatalogManifest,
-  loadCatalogIndex,
-  loadCalendarSchedule,
-  extractCalendarBundle,
-  normalizeIndexMeta,
-  normalizeScheduleMeta,
-  createCatalogBundle
+  loadCatalogIndex
 } from "./catalog-store.js";
 
 const OFFLINE_CHUNK_CONCURRENCY = 10;
@@ -279,161 +269,15 @@ function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
 
 const MAFATIH_IDB_NAME = "mafatih_library_db";
 const MAFATIH_IDB_VERSION = 1;
-const MAFATIH_IDB_CATALOG_STORE = "catalog";
 const MAFATIH_IDB_DETAILS_STORE = "details";
-const MAFATIH_IDB_SCHEMA_VERSION = 1;
-const MAFATIH_IDB_CHUNKED_SCHEMA_VERSION = 2;
-const MAFATIH_IDB_ITEMS_CHUNK_SIZE = 100;
 const libraryDbOpener = createCachedIdbOpener({
   name: MAFATIH_IDB_NAME,
   version: MAFATIH_IDB_VERSION,
-  stores: [MAFATIH_IDB_CATALOG_STORE, MAFATIH_IDB_DETAILS_STORE]
+  stores: [MAFATIH_IDB_DETAILS_STORE]
 });
-
-function hasCachedLibraryDb() {
-  return libraryDbOpener.hasCached();
-}
-
-function getCatalogScopeFromKey(key) {
-  return key === MAFATIH_IDB_HOME_CATALOG_KEY ? "home" : "full";
-}
-
-function getCatalogChunkKeys(scope) {
-  return {
-    meta: `bundle_meta_v2:${scope}`,
-    itemsPrefix: `bundle_items_v2:${scope}:`,
-    schedule: `bundle_schedule_v2:${scope}`,
-    buckets: `bundle_buckets_v2:${scope}`,
-    timing: `bundle_timing_v2:${scope}`,
-    sources: `bundle_sources_v2:${scope}`,
-    citations: `bundle_citations_v2:${scope}`
-  };
-}
 
 function markIdbWarm(key) {
   if (typeof safeSetStorageItem === "function") safeSetStorageItem(key, "1");
-}
-
-function readLegacyCatalogFromStore(db, key) {
-  return runIdbReadOnlyRequest(
-    db,
-    MAFATIH_IDB_CATALOG_STORE,
-    store => (typeof store.get === "function" ? store.get(key) : null),
-    rec => (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0 ? rec : null),
-    null
-  );
-}
-
-function readChunkedCatalogFromStore(db, scope) {
-  const keys = getCatalogChunkKeys(scope);
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
-      const store = tx.objectStore(MAFATIH_IDB_CATALOG_STORE);
-      const metaReq = store.get(keys.meta);
-      let meta = null;
-      let chunkArr = null;
-      let calendarSchedule = null;
-      let hijriDayBuckets = null;
-      let timingWindows = null;
-      let sourcesCatalog = [];
-      let citationsById = null;
-      let failed = false;
-
-      metaReq.onsuccess = () => {
-        const m = metaReq.result;
-        if (!m || m.schemaVersion !== MAFATIH_IDB_CHUNKED_SCHEMA_VERSION || !Number.isInteger(m.chunkCount) || m.chunkCount <= 0) {
-          return;
-        }
-        meta = m;
-        chunkArr = new Array(m.chunkCount);
-        for (let i = 0; i < m.chunkCount; i++) {
-          const req = store.get(`${keys.itemsPrefix}${i}`);
-          req.onsuccess = () => {
-            if (Array.isArray(req.result)) {
-              chunkArr[i] = req.result;
-            } else {
-              failed = true;
-            }
-          };
-          req.onerror = () => { failed = true; };
-        }
-        const readOpt = (flag, key, onVal) => {
-          if (!flag) return;
-          const r = store.get(key);
-          r.onsuccess = () => onVal(r.result);
-          r.onerror = () => {};
-        };
-        readOpt(m.hasSchedule, keys.schedule, v => { calendarSchedule = isPlainRecord(v) ? v : null; });
-        readOpt(m.hasBuckets, keys.buckets, v => { hijriDayBuckets = isPlainRecord(v) ? v : null; });
-        readOpt(m.hasTimingWindows, keys.timing, v => { timingWindows = isPlainRecord(v) ? v : null; });
-        readOpt(m.hasSourcesCatalog, keys.sources, v => { sourcesCatalog = Array.isArray(v) ? v : []; });
-        readOpt(m.hasCitationsById, keys.citations, v => { citationsById = isPlainRecord(v) ? v : null; });
-      };
-      metaReq.onerror = () => { failed = true; };
-      tx.oncomplete = () => {
-        if (!meta || failed || !Array.isArray(chunkArr)) {
-          resolve(null);
-          return;
-        }
-        const data = [];
-        for (let i = 0; i < chunkArr.length; i++) {
-          const part = chunkArr[i];
-          if (!Array.isArray(part)) {
-            resolve(null);
-            return;
-          }
-          for (let j = 0; j < part.length; j++) data.push(part[j]);
-        }
-        if (!data.length) {
-          resolve(null);
-          return;
-        }
-        resolve({
-          schemaVersion: MAFATIH_IDB_CHUNKED_SCHEMA_VERSION,
-          updatedAt: meta.updatedAt || Date.now(),
-          catalogScope: meta.catalogScope || scope,
-          data,
-          calendarSchedule,
-          hijriDayBuckets,
-          timingWindows,
-          sourcesCatalog,
-          citationsById,
-          dataMode: meta.dataMode || "static",
-          etag: meta.etag || null,
-          lastModified: meta.lastModified || null,
-          scheduleEtag: meta.scheduleEtag || null,
-          scheduleLastModified: meta.scheduleLastModified || null,
-          bucketsEtag: meta.bucketsEtag || null,
-          bucketsLastModified: meta.bucketsLastModified || null,
-          manifestHashes: isPlainRecord(meta.manifestHashes) ? meta.manifestHashes : null
-        });
-      };
-      tx.onerror = tx.onabort = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function readCatalogFromIdb(key = MAFATIH_IDB_CATALOG_KEY, timeoutMs = IDB_READ_TIMEOUT_MS) {
-  let timerId = null;
-  const timeoutPromise = new Promise(resolve => {
-    timerId = setTimeout(() => resolve(null), timeoutMs);
-  });
-  const readPromise = (async () => {
-    const db = await libraryDbOpener.open();
-    if (!db) return null;
-    const scope = getCatalogScopeFromKey(key);
-    const chunked = await readChunkedCatalogFromStore(db, scope);
-    if (chunked) return chunked;
-    return readLegacyCatalogFromStore(db, key);
-  })();
-  try {
-    return await Promise.race([readPromise, timeoutPromise]);
-  } finally {
-    clearTimer(timerId);
-  }
 }
 
 function runIdbReadOnlyRequest(db, storeName, createRequest, mapResult, fallbackValue = null) {
@@ -468,94 +312,6 @@ function runIdbReadWriteTx(db, storeName, onStore) {
       resolve(false);
     }
   });
-}
-
-function putCatalogEntryTx(db, entries, deleteKeys = []) {
-  return runIdbReadWriteTx(db, MAFATIH_IDB_CATALOG_STORE, store => {
-    for (let i = 0; i < entries.length; i++) {
-      store.put(entries[i][1], entries[i][0]);
-    }
-    for (let i = 0; i < deleteKeys.length; i++) {
-      if (typeof store.delete === "function") store.delete(deleteKeys[i]);
-    }
-  });
-}
-
-function readCatalogMetaTx(db, metaKey) {
-  return runIdbReadOnlyRequest(
-    db,
-    MAFATIH_IDB_CATALOG_STORE,
-    store => (typeof store.get === "function" ? store.get(metaKey) : null),
-    res => (isPlainRecord(res) ? res : null),
-    null
-  );
-}
-
-async function writeCatalogToIdb(bundle) {
-  if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return false;
-  const scope = bundle.catalogScope === "home" ? "home" : "full";
-  const keys = getCatalogChunkKeys(scope);
-  const db = await libraryDbOpener.open();
-  if (!db) return false;
-
-  const prev = await readCatalogMetaTx(db, keys.meta);
-  const nextManifestHashes = {
-    ...(prev && isPlainRecord(prev.manifestHashes) ? prev.manifestHashes : {}),
-    ...(isPlainRecord(bundle.manifestHashes) ? bundle.manifestHashes : {})
-  };
-
-  const entries = [];
-  const chunkCount = Math.ceil(bundle.data.length / MAFATIH_IDB_ITEMS_CHUNK_SIZE);
-  for (let i = 0; i < chunkCount; i++) {
-    const start = i * MAFATIH_IDB_ITEMS_CHUNK_SIZE;
-    const slice = bundle.data.slice(start, start + MAFATIH_IDB_ITEMS_CHUNK_SIZE);
-    entries.push([`${keys.itemsPrefix}${i}`, slice]);
-  }
-
-  if (isPlainRecord(bundle.calendarSchedule)) entries.push([keys.schedule, bundle.calendarSchedule]);
-  if (isPlainRecord(bundle.hijriDayBuckets)) entries.push([keys.buckets, bundle.hijriDayBuckets]);
-  if (isPlainRecord(bundle.timingWindows)) entries.push([keys.timing, bundle.timingWindows]);
-  if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) entries.push([keys.sources, bundle.sourcesCatalog]);
-  if (isPlainRecord(bundle.citationsById)) entries.push([keys.citations, bundle.citationsById]);
-
-  const prevChunkCount = prev && Number.isInteger(prev.chunkCount) ? prev.chunkCount : 0;
-  const staleKeys = [];
-  for (let i = chunkCount; i < prevChunkCount; i++) {
-    staleKeys.push(`${keys.itemsPrefix}${i}`);
-  }
-
-  const pickStr = k => (typeof bundle[k] === "string" && bundle[k]) || (prev && prev[k]) || null;
-  const metaPayload = {
-    schemaVersion: MAFATIH_IDB_CHUNKED_SCHEMA_VERSION,
-    updatedAt: Date.now(),
-    catalogScope: bundle.catalogScope || (prev && prev.catalogScope) || scope,
-    chunkCount,
-    hasSchedule: Boolean(isPlainRecord(bundle.calendarSchedule) || (prev && prev.hasSchedule)),
-    hasBuckets: Boolean(isPlainRecord(bundle.hijriDayBuckets) || (prev && prev.hasBuckets)),
-    hasTimingWindows: Boolean(isPlainRecord(bundle.timingWindows) || (prev && prev.hasTimingWindows)),
-    hasSourcesCatalog: Boolean((Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length) || (prev && prev.hasSourcesCatalog)),
-    hasCitationsById: Boolean(isPlainRecord(bundle.citationsById) || (prev && prev.hasCitationsById)),
-    dataMode: bundle.dataMode || (prev && prev.dataMode) || "static",
-    etag: pickStr("etag"),
-    lastModified: pickStr("lastModified"),
-    scheduleEtag: pickStr("scheduleEtag"),
-    scheduleLastModified: pickStr("scheduleLastModified"),
-    bucketsEtag: pickStr("bucketsEtag"),
-    bucketsLastModified: pickStr("bucketsLastModified"),
-    manifestHashes: Object.keys(nextManifestHashes).length ? nextManifestHashes : null
-  };
-
-  entries.push([keys.meta, metaPayload]);
-  const committed = await putCatalogEntryTx(db, entries, staleKeys);
-  if (committed) {
-    markIdbWarm(MAFATIH_CATALOG_IDB_WARM_KEY);
-    if (scope === "home" && metaPayload.hasSchedule && metaPayload.hasBuckets) {
-      markIdbWarm(MAFATIH_CATALOG_IDB_WARM_HOME_KEY);
-    } else if (scope === "full") {
-      markIdbWarm(MAFATIH_CATALOG_IDB_WARM_FULL_KEY);
-    }
-  }
-  return committed;
 }
 
 async function readDetailFromIdb(itemId) {
@@ -630,7 +386,6 @@ async function readCachedDetailKeysFromIdb() {
     return cachedIdbDetailKeys.slice();
   }
   if (!libraryDbOpener.hasCached() && typeof localStorage !== "undefined" && typeof safeGetStorageItem === "function" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
-    cachedIdbDetailKeys = [];
     return [];
   }
   const db = await libraryDbOpener.open();
@@ -673,40 +428,23 @@ async function resolveDeedByIdForUrl(deedId) {
   return null;
 }
 
-async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilename, useHomeIndex }) {
+async function revalidateCachedDetails() {
   const manifest = await loadCatalogManifest().catch(() => null);
   if (!manifest) {
-    return { notModified: true };
+    return { manifest: null, staleBuckets: [] };
   }
   state.catalogManifest = manifest;
 
-  const storedHashes = isPlainRecord(cached.manifestHashes) ? cached.manifestHashes : {};
   const storedLsHashes = readStoredManifestHashes();
-
   const staleBuckets = [];
-  const seededChunkHashes = {};
-  const preservedChunkHashes = {};
   const chunkKeyRe = /^details\/chunk_(\d+)\.json$/;
-  for (const [fname, remoteHash] of Object.entries(manifest.files || {})) {
+  for (const [fname, localHash] of Object.entries(storedLsHashes)) {
     const m = chunkKeyRe.exec(fname);
-    if (!m || typeof remoteHash !== "string" || !remoteHash) continue;
-    const bucket = Number(m[1]);
-    const localHash = storedLsHashes[fname] || storedHashes[fname] || null;
-    if (!localHash) {
-      seededChunkHashes[fname] = remoteHash;
-    } else if (localHash !== remoteHash) {
-      staleBuckets.push(bucket);
-      preservedChunkHashes[fname] = localHash;
-    } else {
-      preservedChunkHashes[fname] = localHash;
+    if (!m || typeof localHash !== "string" || !localHash) continue;
+    const remoteHash = manifest.files && manifest.files[fname];
+    if (typeof remoteHash === "string" && remoteHash && localHash !== remoteHash) {
+      staleBuckets.push(Number(m[1]));
     }
-  }
-
-  if (Object.keys(seededChunkHashes).length > 0) {
-    if (!state.manifestHashes || typeof state.manifestHashes !== "object") state.manifestHashes = {};
-    Object.assign(state.manifestHashes, seededChunkHashes);
-    const nextLs = { ...storedLsHashes, ...seededChunkHashes };
-    saveStoredManifestHashes(nextLs);
   }
 
   if (staleBuckets.length > 0) {
@@ -718,9 +456,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
         idsToDelete.add(String(rawId));
       }
     };
-    const catalogItems = Array.isArray(state.data) && state.data.length
-      ? state.data
-      : (Array.isArray(cached.data) ? cached.data : []);
+    const catalogItems = Array.isArray(state.data) ? state.data : [];
     for (const it of catalogItems) {
       if (it && typeof it === "object") addIfStale(it.id);
     }
@@ -747,7 +483,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
         coreHooks.fetchItemDetailFromNetwork?.(activeId, undefined, { forceRefresh: true })
           ?.then(fresh => {
             if (!fresh) return;
-            detailCache?.set(activeId, fresh);
+            itemDetailCache.set(activeId, fresh);
             lazyHooks.refreshActiveReaderWithDetail?.(activeId, fresh);
           })
           .catch(() => {});
@@ -755,70 +491,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     }
   }
 
-  const remoteIndexHash = getManifestFileHash(manifest, indexFilename);
-  const remoteScheduleHash = getManifestFileHash(manifest, "calendar_schedule.json");
-  const needsCalendarBundle = needs.schedule || needs.buckets;
-  const needIndex = needs.index && (!remoteIndexHash || storedHashes[indexFilename] !== remoteIndexHash);
-  const needSchedule = needsCalendarBundle && (
-    !remoteScheduleHash ||
-    storedHashes["calendar_schedule.json"] !== remoteScheduleHash ||
-    (needs.schedule && !cached.calendarSchedule) ||
-    (needs.buckets && !cached.hijriDayBuckets)
-  );
-
-  if (!needIndex && !needSchedule) {
-    return { notModified: true };
-  }
-
-  const [indexRes, scheduleRes] = await Promise.all([
-    needIndex
-      ? loadCatalogIndex({ dataMode: cached.dataMode, forceRefresh: true, withMeta: true, homeIndex: useHomeIndex })
-      : Promise.resolve({ notModified: true, data: null, etag: cached.etag, lastModified: cached.lastModified, dataMode: cached.dataMode }),
-    needSchedule
-      ? loadCalendarSchedule({ forceRefresh: true, withMeta: true })
-      : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified })
-  ]);
-
-  const indexMeta = normalizeIndexMeta(indexRes, cached.dataMode || state.dataMode || "static");
-  const scheduleMeta = normalizeScheduleMeta(scheduleRes);
-  const extracted = extractCalendarBundle(scheduleMeta.data);
-
-  const hasFreshIndex = needIndex && !indexMeta.notModified && Array.isArray(indexMeta.data) && indexMeta.data.length > 0;
-  const hasFreshSchedule = needSchedule && !scheduleMeta.notModified && Boolean(extracted.rules || extracted.buckets);
-
-  const data = hasFreshIndex ? indexMeta.data : cached.data;
-  const calendarSchedule = hasFreshSchedule && extracted.rules ? extracted.rules : cached.calendarSchedule;
-  const hijriDayBuckets = hasFreshSchedule && extracted.buckets ? extracted.buckets : cached.hijriDayBuckets;
-  const hijriMonths = hasFreshSchedule && extracted.hijriMonths ? extracted.hijriMonths : null;
-  const latestLsHashes = readStoredManifestHashes();
-  const nextHashes = {
-    ...storedHashes,
-    ...preservedChunkHashes,
-    ...seededChunkHashes,
-    ...latestLsHashes
-  };
-  if (remoteIndexHash && ((!needIndex && cached.data && cached.data.length > 0) || hasFreshIndex)) {
-    nextHashes[indexFilename] = remoteIndexHash;
-  }
-  if (remoteScheduleHash && ((needsCalendarBundle && !needSchedule && (cached.calendarSchedule || cached.hijriDayBuckets)) || hasFreshSchedule)) {
-    nextHashes["calendar_schedule.json"] = remoteScheduleHash;
-  }
-  state.manifestHashes = { ...(state.manifestHashes || {}), ...nextHashes };
-
-  return createCatalogBundle({
-    notModified: false,
-    catalogScope,
-    data,
-    calendarSchedule,
-    hijriDayBuckets,
-    hijriMonths,
-    dataMode: indexMeta.dataMode || cached.dataMode || state.dataMode || "static",
-    etag: indexMeta.etag || cached.etag || null,
-    lastModified: indexMeta.lastModified || cached.lastModified || null,
-    scheduleEtag: scheduleMeta.etag || cached.scheduleEtag || null,
-    scheduleLastModified: scheduleMeta.lastModified || cached.scheduleLastModified || null,
-    manifestHashes: Object.keys(nextHashes).length ? nextHashes : null
-  });
+  return { manifest, staleBuckets };
 }
 
 const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
@@ -1148,13 +821,10 @@ export {
   fetchCachedDetailChunk,
   runAbortablePool,
   createCachedIdbOpener,
-  hasCachedLibraryDb,
-  readCatalogFromIdb,
-  writeCatalogToIdb,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
   resolveDeedByIdForUrl,
-  revalidateCachedBundle,
+  revalidateCachedDetails,
   inspectCachedBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,

@@ -551,6 +551,9 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
     return offlinePackProbePromise;
   }
   const run = (async () => {
+    if (fetchManifest) {
+      await import("../catalog-sync.js").then(m => m.revalidateCachedDetails?.()).catch(() => {});
+    }
     const buckets = await ensureOfflinePackBucketsLoaded();
     const inspected = await inspectCachedBuckets(buckets);
     offlinePackInspectionSnapshot = {
