@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=136";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=136";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=137";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=137";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -124,50 +124,58 @@ function runWithOverlaysCss(fn) {
 
 const SW_REGISTER_FALLBACK_MS = 4000;
 const SW_WARM_VER = (OVERLAYS_CSS_HREF.match(/\?v=(\d+)/) || [])[1] || "1";
+const _hadSwCtrl = typeof navigator !== "undefined" && Boolean(navigator.serviceWorker?.controller);
+let _swUpAt = 0, _swReload = false;
+function reloadForSwVersion(v) {
+  if (!_hadSwCtrl || _swReload || !v || v === SW_WARM_VER || !window?.location?.reload) return;
+  try { if (sessionStorage.getItem("amli_sw_rv") === v) return; sessionStorage.setItem("amli_sw_rv", v); } catch { return; }
+  _swReload = true; window.location.reload();
+}
 const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem("amli_sw_warm") === SW_WARM_VER; } catch { return false; } };
 function isConstrainedConnection() {
   const conn = typeof navigator !== "undefined" ? navigator.connection : null;
   return Boolean(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
 }
+function bindSwUpdateLifecycle(reg) {
+  if (!reg) return;
+  const skip = w => { try { w?.postMessage?.({ type: "SKIP_WAITING" }); } catch {} };
+  if (reg.waiting) skip(reg.waiting);
+  reg.addEventListener?.("updatefound", () => { const w = reg.installing; w?.addEventListener?.("statechange", () => { if (w.state === "installed" && navigator.serviceWorker?.controller) skip(w); }); });
+  if (typeof document !== "undefined" && typeof reg.update === "function") document.addEventListener?.("visibilitychange", () => {
+    const t = Date.now();
+    if (document.visibilityState !== "visible" || navigator.onLine === false || t - _swUpAt < 60000) return;
+    _swUpAt = t; Promise.resolve(reg.update()).catch(() => {});
+  });
+}
 function scheduleSecondaryRouteWarmup(reg) {
+  bindSwUpdateLifecycle(reg);
   if (typeof navigator === "undefined" || isConstrainedConnection() || isSwWarmed()) return;
+  const swCtl = () => navigator.serviceWorker?.controller;
   const postWarm = sw => {
-    if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection() || isSwWarmed()) return;
+    if (!sw?.postMessage || isConstrainedConnection() || isSwWarmed()) return;
     try {
       if (typeof MessageChannel === "function") {
         const ch = new MessageChannel();
-        ch.port1.onmessage = e => {
-          if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} }
-          ch.port1.close?.();
-        };
+        ch.port1.onmessage = e => { if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} } ch.port1.close?.(); };
         sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }, [ch.port2]);
-      } else {
-        sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
-      }
+      } else sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
     } catch {}
   };
   const runWarm = () => {
     if (isConstrainedConnection() || isSwWarmed()) return;
-    const active = reg?.active || navigator.serviceWorker?.controller;
+    const active = reg?.active || swCtl();
     if (active) { postWarm(active); return; }
-    const pending = reg?.installing || reg?.waiting;
-    if (pending && typeof pending.addEventListener === "function") {
-      const onState = () => {
-        if (pending.state === "activated") {
-          pending.removeEventListener("statechange", onState);
-          schedulePostPaintIdleWork(() => postWarm(reg.active || navigator.serviceWorker?.controller), 2500, 500);
-        }
-      };
-      pending.addEventListener("statechange", onState);
-    } else if (navigator.serviceWorker?.ready) {
-      navigator.serviceWorker.ready.then(r => postWarm(r?.active || navigator.serviceWorker?.controller)).catch(() => {});
-    }
+    const p = reg?.installing || reg?.waiting;
+    if (p?.addEventListener) {
+      const onS = () => { if (p.state === "activated") { p.removeEventListener("statechange", onS); schedulePostPaintIdleWork(() => postWarm(reg.active || swCtl()), 2500, 500); } };
+      p.addEventListener("statechange", onS);
+    } else navigator.serviceWorker?.ready?.then(r => postWarm(r?.active || swCtl())).catch(() => {});
   };
   schedulePostPaintIdleWork(runWarm, 2500, 500);
   navigator.serviceWorker?.addEventListener?.("controllerchange", () => {
     if (isConstrainedConnection()) return;
     try { sessionStorage.removeItem("amli_sw_warm"); } catch {}
-    schedulePostPaintIdleWork(() => postWarm(navigator.serviceWorker?.controller), 2500, 500);
+    schedulePostPaintIdleWork(() => postWarm(swCtl()), 2500, 500);
   });
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -179,7 +187,8 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       fallbackTid = clearTimer(fallbackTid);
       cancelPostPaint?.();
       cancelPostPaint = null;
-      navigator.serviceWorker.register("sw.js").then(scheduleSecondaryRouteWarmup).catch(() => {});
+      _swUpAt = Date.now();
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(scheduleSecondaryRouteWarmup).catch(() => {});
     };
     cancelPostPaint = schedulePostPaintIdleWork(registerSw, 2000, 120);
     fallbackTid = setTimeout(registerSw, SW_REGISTER_FALLBACK_MS);
@@ -334,6 +343,8 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
     } else if (d?.type === "PUSH_SUBSCRIPTION_ROTATED") {
       if (typeof lazyHooks.reconcileRotatedPushSubscription === "function") lazyHooks.reconcileRotatedPushSubscription(d);
       else if (reconcileRotatedWebPushState(d) && d.syncComplete === false) _loadLazy("alert-sync").then(m => m.syncWebPushSubscription({ force: false })).catch(() => {});
+    } else if (d?.type === "SW_ACTIVATED") {
+      reloadForSwVersion(String(d.version || ""));
     }
   });
 }
@@ -1113,25 +1124,19 @@ function resetSharedModalState(flag = null) {
   const prevOnClose = modalOnClose;
   modalOnClose = null;
   cancelModalRequest(); cancelPendingNominatimSearch(); resetCalcHubGuard();
-  const prevModal = state.activeModal;
-  if (prevModal) {
-    prevModal._imsakiyahRenderToken = (prevModal._imsakiyahRenderToken || 0) + 1;
-    if (prevModal._imsakiyahRowsRafId != null) { cancelRaf(prevModal._imsakiyahRowsRafId); prevModal._imsakiyahRowsRafId = null; }
-    if (prevModal._imsakiyahRafId != null) { cancelRaf(prevModal._imsakiyahRafId); prevModal._imsakiyahRafId = null; }
-    if (prevModal._imsakiyahRo) { try { prevModal._imsakiyahRo.disconnect(); } catch {} prevModal._imsakiyahRo = null; }
-    if (prevModal._imsakiyahBeforePrintHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-      window.removeEventListener("beforeprint", prevModal._imsakiyahBeforePrintHandler);
-      prevModal._imsakiyahBeforePrintHandler = null;
-    }
-    prevModal._flushImsakiyahRows = null;
+  const pm = state.activeModal;
+  if (pm) {
+    pm._imsakiyahRenderToken = (pm._imsakiyahRenderToken || 0) + 1;
+    for (const k of ["_imsakiyahRowsRafId", "_imsakiyahRafId"]) if (pm[k] != null) { cancelRaf(pm[k]); pm[k] = null; }
+    if (pm._imsakiyahRo) { try { pm._imsakiyahRo.disconnect(); } catch {} pm._imsakiyahRo = null; }
+    if (pm._imsakiyahBeforePrintHandler) { window?.removeEventListener?.("beforeprint", pm._imsakiyahBeforePrintHandler); pm._imsakiyahBeforePrintHandler = null; }
+    pm._flushImsakiyahRows = null;
   }
   state.activeModal = null;
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
-  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady();
-  const body = $("#dlgBody");
-  const srcBtn = $("#dlgSourceBtn");
+  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady(), body = $("#dlgBody"), srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
   if (body) body.classList.remove("dlg-body--flush-bottom");
   if (root) root.classList.remove("modal-root--sheet", "modal-root--timetable");
@@ -1210,22 +1215,16 @@ function saveReaderPrefsToStorage() {
   notifyBackupDataChanged();
 }
 
-function applyReaderPrefs(prefs = {}, persist = false) {
-  const fontSize = clampReaderFontSize(prefs.fontSize ?? state.readerFontSize);
-  const lineHeight = normalizeReaderLineHeight(prefs.lineHeight ?? state.readerLineHeight);
-  const sepia = typeof prefs.sepia === "boolean" ? prefs.sepia : Boolean(state.readerSepia);
-  const showTashkeel = typeof prefs.showTashkeel === "boolean" ? prefs.showTashkeel : state.readerShowTashkeel !== false;
+function applyReaderPrefs(p = {}, persist = false) {
+  const fontSize = clampReaderFontSize(p.fontSize ?? state.readerFontSize), lineHeight = normalizeReaderLineHeight(p.lineHeight ?? state.readerLineHeight);
+  const sepia = typeof p.sepia === "boolean" ? p.sepia : Boolean(state.readerSepia), showTashkeel = typeof p.showTashkeel === "boolean" ? p.showTashkeel : state.readerShowTashkeel !== false;
   const tashkeelChanged = state.readerShowTashkeel !== showTashkeel;
-  const keepAwake = typeof prefs.keepAwake === "boolean" ? prefs.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
-  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(prefs.autoScrollSpeed ?? state.readerAutoScrollSpeed);
+  const keepAwake = typeof p.keepAwake === "boolean" ? p.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
+  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed ?? state.readerAutoScrollSpeed);
   const next = { fontSize, lineHeight, sepia, showTashkeel, keepAwake, autoScrollSpeed };
   Object.assign(state, { readerFontSize: fontSize, readerLineHeight: lineHeight, readerSepia: sepia, readerShowTashkeel: showTashkeel, readerKeepAwake: keepAwake, readerAutoScrollSpeed: autoScrollSpeed });
-  const rootStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
-  if (rootStyle) {
-    rootStyle.setProperty("--reader-font-size", `${fontSize}px`);
-    rootStyle.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize)));
-    rootStyle.setProperty("--reader-line-height", String(lineHeight));
-  }
+  const rs = typeof document !== "undefined" ? document.documentElement?.style : null;
+  if (rs) { rs.setProperty("--reader-font-size", `${fontSize}px`); rs.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize))); rs.setProperty("--reader-line-height", String(lineHeight)); }
   if (persist) saveReaderPrefsToStorage();
   lazyHooks.syncTypographyControlsUI?.();
   if (tashkeelChanged) lazyHooks.refreshReaderTextDisplay?.();
@@ -1233,26 +1232,24 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   return next;
 }
 
-let _hydratedReaderStorage = null, _hydratedReaderPrefsRaw, _hydratedReaderFontRaw;
+let _hRdrSt = null, _hRdrRaw, _hRdrFont;
 function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
-  const curStorage = typeof localStorage !== "undefined" ? localStorage : null, rawPrefs = safeGetStorageItem(READER_PREFS_KEY), rawFont = rawPrefs ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
-  if (skipIfUnchanged && _hydratedReaderStorage === curStorage && _hydratedReaderPrefsRaw === rawPrefs && _hydratedReaderFontRaw === rawFont) return;
+  const st = typeof localStorage !== "undefined" ? localStorage : null, raw = safeGetStorageItem(READER_PREFS_KEY), rf = raw ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
+  if (skipIfUnchanged && _hRdrSt === st && _hRdrRaw === raw && _hRdrFont === rf) return;
   const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
   try {
-    if (rawPrefs) {
+    if (raw) {
       const p = readLocalStorageJson(READER_PREFS_KEY, null, { plainObject: true });
       if (p) {
         if (p.fontSize != null) next.fontSize = clampReaderFontSize(p.fontSize);
         if (p.lineHeight != null) next.lineHeight = normalizeReaderLineHeight(p.lineHeight);
-        if (typeof p.sepia === "boolean") next.sepia = p.sepia;
-        if (typeof p.showTashkeel === "boolean") next.showTashkeel = p.showTashkeel;
-        if (typeof p.keepAwake === "boolean") next.keepAwake = p.keepAwake;
+        for (const k of ["sepia", "showTashkeel", "keepAwake"]) if (typeof p[k] === "boolean") next[k] = p[k];
         if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
       }
-    } else if (rawFont !== null && rawFont !== "") next.fontSize = clampReaderFontSize(Number(rawFont));
+    } else if (rf !== null && rf !== "") next.fontSize = clampReaderFontSize(Number(rf));
   } catch {}
   applyReaderPrefs(next, false);
-  _hydratedReaderStorage = curStorage; _hydratedReaderPrefsRaw = rawPrefs; _hydratedReaderFontRaw = rawFont;
+  _hRdrSt = st; _hRdrRaw = raw; _hRdrFont = rf;
 }
 function loadReaderPrefs({ force = false } = {}) { rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force }); lazyHooks.reloadCollectionsFromStorage?.({ force }); }
 
@@ -1775,31 +1772,29 @@ function openQiblaDialog(opts = {}) {
   return _loadLazy("qibla").then(mod => mod.openQiblaDialog(perm ? { ...opts, permissionPromise: perm } : opts));
 }
 async function openItemReader(it, opts = {}) {
-  const resolved = resolveCanonicalItem(it) || it;
-  const deedId = resolved && typeof resolved === "object" ? resolved.id : it;
+  const res = resolveCanonicalItem(it) || it, id = res && typeof res === "object" ? res.id : it;
   if (getCurrentPageId() !== "aml") {
-    if (deedId != null && typeof window !== "undefined" && window.location) {
-      try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem("mafatih_aml_from_app", "1"); } catch {}
-      const fromSource = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
-      const url = `/aml?id=${encodeURIComponent(String(deedId))}${fromSource ? `&from=${encodeURIComponent(fromSource)}` : ""}`;
-      typeof window.location.assign === "function" ? window.location.assign(url) : (window.location.href = url);
+    if (id != null && typeof window !== "undefined" && window.location) {
+      try { sessionStorage?.setItem?.("mafatih_aml_from_app", "1"); } catch {}
+      const from = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
+      const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}`;
+      window.location.assign ? window.location.assign(url) : (window.location.href = url);
     }
     return;
   }
   if (pendingReaderPrefetchController) { pendingReaderPrefetchController.abort(); pendingReaderPrefetchController = null; }
-  let prefetchedDetailPromise = null, prefetchedDetailController = null;
-  if (resolved && typeof resolved === "object" && resolved.id != null && !("guide" in resolved) && !("arabic_text" in resolved) && !itemDetailCache.has(resolved.id)) {
-    prefetchedDetailController = new AbortController();
-    pendingReaderPrefetchController = prefetchedDetailController;
-    prefetchedDetailPromise = fetchItemDetail(resolved.id, prefetchedDetailController.signal);
-    prefetchedDetailPromise.catch(() => {});
+  let dp = null, dc = null;
+  if (res && typeof res === "object" && res.id != null && !("guide" in res) && !("arabic_text" in res) && !itemDetailCache.has(res.id)) {
+    dc = pendingReaderPrefetchController = new AbortController();
+    dp = fetchItemDetail(res.id, dc.signal);
+    dp.catch(() => {});
   }
   const mod = await loadReaderModule();
-  if (prefetchedDetailController) {
-    if (pendingReaderPrefetchController === prefetchedDetailController) pendingReaderPrefetchController = null;
-    if (prefetchedDetailController.signal.aborted) return;
+  if (dc) {
+    if (pendingReaderPrefetchController === dc) pendingReaderPrefetchController = null;
+    if (dc.signal.aborted) return;
   }
-  return mod.openItemReader(resolved, prefetchedDetailPromise ? { ...opts, prefetchedDetailPromise, prefetchedDetailController, prefetchedItemId: resolved.id } : opts);
+  return mod.openItemReader(res, dp ? { ...opts, prefetchedDetailPromise: dp, prefetchedDetailController: dc, prefetchedItemId: res.id } : opts);
 }
 const openBackupModal = (t = null, o = {}) => Promise.all([_loadLazy("backup"), _loadLazy("collections-prefs"), _loadLazy("worship-history")]).then(([m]) => m.openBackupModal(t, o));
 const scheduleLinkedBackupAutoSync = () => {

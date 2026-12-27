@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v136';
+const CACHE_NAME = 'amli-v137';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -77,17 +77,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=136',
+  './assets/icons/sprite.svg?v=137',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=136',
-  './assets/css/base.min.css?v=136',
+  './assets/js/skeleton-boot.min.js?v=137',
+  './assets/css/base.min.css?v=137',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=136',
-    './assets/js/pages/times.min.js?v=136',
+    './assets/css/times.min.css?v=137',
+    './assets/js/pages/times.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/alert-rules.min.js',
     './assets/js/worship-engine.min.js',
@@ -97,8 +97,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=136',
-    './assets/js/pages/calendar.min.js?v=136',
+    './assets/css/calendar.min.css?v=137',
+    './assets/js/pages/calendar.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -107,8 +107,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=136',
-    './assets/js/pages/library.min.js?v=136',
+    './assets/css/library.min.css?v=137',
+    './assets/js/pages/library.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -116,16 +116,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=136',
-    './assets/js/pages/tracker.min.js?v=136',
+    './assets/css/tracker.min.css?v=137',
+    './assets/js/pages/tracker.min.js?v=137',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/qada-schema.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=136',
-    './assets/js/pages/settings.min.js?v=136',
+    './assets/css/settings.min.css?v=137',
+    './assets/js/pages/settings.min.js?v=137',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -136,9 +136,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=136',
-    './assets/css/aml.min.css?v=136',
-    './assets/js/pages/aml.min.js?v=136',
+    './assets/css/deed-shared.min.css?v=137',
+    './assets/css/aml.min.css?v=137',
+    './assets/js/pages/aml.min.js?v=137',
     './assets/js/tasbih-state.min.js',
     './assets/js/saved-deed-meta.min.js',
     './assets/js/ui-helpers.min.js',
@@ -146,7 +146,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=136',
+  './assets/css/overlays.min.css?v=137',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -170,7 +170,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'b186451678b4ca09',
+  './aml.html': '4cd541ead3aa6a5a',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '7d0f100b792db4e5',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -189,7 +189,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': '02be33bb719f6770',
   './assets/js/catalog-sync.min.js': '5bc78106a927d7b3',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '95a41b3a27b0d9ed',
+  './assets/js/core-app.min.js': 'dd2a02c3d8101a91',
   './assets/js/cross-tab-sync.min.js': 'c8f708067ef9cc1c',
   './assets/js/imsakiyah-modal.min.js': '2242cb10478917e2',
   './assets/js/location-hub.min.js': 'd12f4317974e1db6',
@@ -208,22 +208,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/saved-deed-meta.min.js': '01cb05014378520a',
   './assets/js/search-helpers.min.js': 'cd88227bde4b0e96',
   './assets/js/skeleton-boot.min.js': '6396a0c19373e6d3',
-  './assets/js/state.min.js': '17c04246804b2f79',
+  './assets/js/state.min.js': 'f211f997909ee247',
   './assets/js/tasbih-modal.min.js': 'dc051d9ef0b99c9d',
   './assets/js/tasbih-state.min.js': '802dab15772525b7',
   './assets/js/ui-helpers.min.js': 'c032eef3a81f30e0',
   './assets/js/worship-engine.min.js': '2d97c954521e1eb6',
   './assets/js/worship-history.min.js': '0206fe44537de73d',
-  './calendar.html': '9828d9a473f920da',
+  './calendar.html': 'e5aa85422547f31f',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '3c31b26db8f4dda6',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'd6c8c101ebe50064',
-  './library.html': '88094eb79c0de563',
+  './index.html': '19e4a37bf405f713',
+  './library.html': '8199650631d6bb23',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': 'b1c400ed15de3cb0',
-  './tracker.html': 'a2e2ff4151c1c518'
+  './settings.html': 'ca5a2d6ba1351a18',
+  './tracker.html': 'a998932376f90e84'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -622,6 +622,9 @@ self.addEventListener('activate', e => {
       try { await self.registration.navigationPreload.disable(); } catch {}
     }
     await self.clients.claim();
+    if (CACHE_VERSION) {
+      await broadcastToWindowClients({ type: 'SW_ACTIVATED', version: CACHE_VERSION });
+    }
     if (keys.includes(DETAIL_CACHE_NAME)) {
       await cleanupLegacyDetailCache();
     }
@@ -756,8 +759,20 @@ self.addEventListener('fetch', e => {
   }
 
   if (isDataRequest) {
-    if (forceRefresh) {
-      e.respondWith(networkFirstWithCache(targetCacheName));
+    if (forceRefresh || (pendingUpgradeDetected && !isDetailRequest)) {
+      e.respondWith(
+        fetch(e.request, { cache: 'no-cache' })
+          .then(res => (pendingUpgradeDetected && !isDetailRequest
+            ? (res?.ok ? sanitizeResponse(res) : res)
+            : cacheResponseIfOk(res, getCache(targetCacheName), reqUrl)))
+          .catch(() =>
+            getCache(targetCacheName)
+              .then(async c => {
+                const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
+                return sanitizeOrOffline(cached);
+              })
+          )
+      );
       return;
     }
     e.respondWith(
@@ -838,6 +853,8 @@ self.addEventListener('fetch', e => {
       const html = await res.clone().text();
       const m = html.match(/\?v=([0-9A-Za-z._-]+)/);
       if (m && CACHE_VERSION && m[1] !== String(CACHE_VERSION)) {
+        pendingUpgradeDetected = true;
+        upgradeConfirmed = true;
         await triggerWorkerUpdate();
         return;
       }
@@ -850,17 +867,20 @@ self.addEventListener('fetch', e => {
   };
 
   if (isNavDoc) {
-    // Cache-first for versioned HTML shells: serve cached pages immediately without
-    // speculative network refetches, HTML decoding, or CacheStorage rewrites on hits.
-    // On cache misses, stream the network response immediately and verify/cache it in e.waitUntil().
+    // Network-first for HTML navigations so deployments take effect immediately on the first load
+    // without requiring multiple reloads, streaming the network response and falling back to cache offline.
     let bgCachePromise = Promise.resolve();
     const scheduleNavCache = res => {
       try {
         bgCachePromise = cacheNavigationIfSameVersion(res.clone(), navCachePromise, cacheKey);
       } catch {}
     };
-    const offlineFallback = () => matchSanitizedOrOffline(navCachePromise, './index.html');
-    const fetchMissAndCache = () => fetch(e.request, { cache: 'no-cache' })
+    const offlineFallback = () => navCachePromise
+      .then(async cache => (await cache.match(cacheKey)) || (await cache.match('./index.html')))
+      .then(sanitizeOrOffline)
+      .catch(offlineResponse);
+
+    const navResponsePromise = fetch(e.request, { cache: 'no-cache' })
       .then(res => Promise.resolve(cleanIfRedirected(res)).then(clean => {
         if (clean && clean.ok && clean.status === 200 && !clean.redirected) {
           scheduleNavCache(clean);
@@ -868,12 +888,6 @@ self.addEventListener('fetch', e => {
         return clean;
       }))
       .catch(offlineFallback);
-
-    const navResponsePromise = navCachePromise
-      .then(cache => cache.match(cacheKey))
-      .then(cached => (cached ? cleanIfRedirected(cached) : fetchMissAndCache()))
-      .catch(fetchMissAndCache)
-      .then(res => res || offlineFallback());
 
     e.respondWith(navResponsePromise);
     if (typeof e.waitUntil === 'function') {
@@ -1556,6 +1570,8 @@ self.addEventListener('message', e => {
       await commitFiredAlertsInSw(fired, incomingTags, typeof data.dayKey === 'string' ? data.dayKey : '', { excludeClientId: sourceClientId });
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
+  } else if (data.type === 'SKIP_WAITING') {
+    if (typeof self.skipWaiting === 'function') self.skipWaiting();
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
     const replyPort = e.ports?.[0];
     const work = warmSecondaryRoutes().then(() => {
