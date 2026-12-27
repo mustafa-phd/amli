@@ -157,7 +157,8 @@ const D1_SCHEMA_INIT_SQL = Object.freeze([
   `CREATE INDEX IF NOT EXISTS idx_push_schedules_fire_at ON push_schedules (fire_at_utc)`,
   `CREATE INDEX IF NOT EXISTS idx_push_schedules_bucket_station ON push_schedules (bucket_id, fire_at_utc, station_id)`,
   `DROP INDEX IF EXISTS idx_push_schedules_bucket`,
-  `CREATE INDEX IF NOT EXISTS idx_push_buckets_inactive ON push_buckets (last_active_utc) WHERE subscriber_count <= 0`,
+  `CREATE INDEX IF NOT EXISTS idx_push_buckets_last_active ON push_buckets (last_active_utc, subscriber_count)`,
+  `DROP INDEX IF EXISTS idx_push_buckets_inactive`,
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_due ON push_buckets (COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`,
   `PRAGMA table_info(push_buckets)`,
   `PRAGMA table_info(push_schedules)`
@@ -1455,7 +1456,8 @@ async function dispatchDueSchedules(env, {
 /**
  * Daily replenishment & cleanup Cron (`15 2 * * *`).
  * - Prunes old schedule rows (> 3 days past fire_at_utc).
- * - Prunes inactive zero-subscriber buckets (> 30 days stale) via `idx_push_buckets_inactive`.
+ * - Prunes inactive zero-subscriber buckets (> 30 days) and stale active buckets (> 60 days)
+ *   via covering index `idx_push_buckets_last_active`.
  * - Incrementally computes uncovered civil days for active buckets whose `schedule_through_utc`
  *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`,
  *   bounded deterministically by bucket-days (`REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18`) and row
@@ -1491,7 +1493,7 @@ async function replenishAndCleanupSchedules(env, {
     ).bind(cleanupCutoffSec);
 
     const pruneBucketsStmt = db.prepare(
-      `DELETE FROM push_buckets WHERE (subscriber_count <= 0 AND last_active_utc < ?) OR last_active_utc < ?`
+      `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
     ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec);
 
     const dueBucketsStmt = db.prepare(`
@@ -1591,7 +1593,9 @@ export {
   MAX_WAIT_MS,
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
+  INACTIVE_BUCKET_RETENTION_SEC,
   STALE_BUCKET_RETENTION_SEC,
+  D1_SCHEMA_INIT_SQL,
   MAX_SUBREQUESTS_PER_INVOCATION,
   MAX_DUE_ROWS_PER_RUN,
   D1_MULTI_INSERT_ROWS,

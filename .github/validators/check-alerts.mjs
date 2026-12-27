@@ -2,6 +2,7 @@
  * Unified Alerts & Web Push Validator (Schedule + Audio + Notification UI + Web Push Worker).
  * Merges check-alerts-schedule.mjs, check-alerts-audio.mjs, and check-web-push.mjs.
  */
+import { DatabaseSync } from "node:sqlite";
 import {
   runCli, readText, repoPath, createAssert, runSourceChecks,
   withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
@@ -67,7 +68,9 @@ import {
 import {
   D1_MULTI_INSERT_ROWS,
   D1_REPLENISH_BATCH_STMTS,
+  D1_SCHEMA_INIT_SQL,
   DAILY_REPLENISH_CRON,
+  INACTIVE_BUCKET_RETENTION_SEC,
   MAX_DUE_ROWS_PER_RUN,
   MAX_STALE_SEC,
   MAX_SUBREQUESTS_PER_INVOCATION,
@@ -3491,7 +3494,7 @@ function createMockD1(options = {}) {
       return { results: [], meta: { changes: removed } };
     }
 
-    if (q.startsWith("DELETE FROM push_schedules WHERE bucket_id = ? AND status = 'pending'")) {
+    if (q.startsWith("DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending'")) {
       const [bucketId, nowSec, checkBucketId] = params;
       const b = buckets.get(checkBucketId || bucketId);
       if (!b || b.subscriber_count > 0) {
@@ -3507,13 +3510,13 @@ function createMockD1(options = {}) {
       return { results: [], meta: { changes: removed } };
     }
 
-    if (q.startsWith("DELETE FROM push_buckets WHERE (subscriber_count <= 0") || q.startsWith("DELETE FROM push_buckets WHERE subscriber_count <= 0")) {
+    if (q.startsWith("DELETE FROM push_buckets WHERE last_active_utc < ?")) {
       const inactiveCutoff = params[0];
       const staleCutoff = params.length >= 2 ? params[1] : -Infinity;
       let removed = 0;
       const deletedBucketIds = new Set();
       for (const [bid, b] of buckets.entries()) {
-        if ((b.subscriber_count <= 0 && b.last_active_utc < inactiveCutoff) || b.last_active_utc < staleCutoff) {
+        if (b.last_active_utc < inactiveCutoff && (b.subscriber_count <= 0 || b.last_active_utc < staleCutoff)) {
           buckets.delete(bid);
           deletedBucketIds.add(bid);
           removed++;
@@ -7407,7 +7410,7 @@ export async function validateWebPush() {
       "worker/precompute.js must export serializeDeedSlotChunks instead of removed chunkDeedsForSlot"
     );
 
-    // 13b. Subscribe query covering-index & migration 0004 regression guard
+    // 13b. Subscribe query covering-index, empty-bucket delete, & migration 0004/0005 SQLite plan regression guards
     const mig0004Src = readText("migrations/0004_push_schedules_covering_index.sql");
     assert(
       mig0004Src.includes("idx_push_schedules_bucket_station") &&
@@ -7421,6 +7424,249 @@ export async function validateWebPush() {
       !workerIndexSrc.includes("SELECT COUNT(1) FROM push_schedules"),
       "handlePushSubscribe must use 48h window bound and EXISTS checks instead of full-horizon COUNT(1) scans"
     );
+
+    // 13b-i. Empty-bucket delete (+status = 'pending') & handlePushSubscribe freshness plans on D1_SCHEMA_INIT_SQL without ANALYZE
+    {
+      const emptyDeleteMatch = workerIndexSrc.match(
+        /function buildDeleteEmptyBucketPendingSchedulesStatement\([^)]*\)\s*\{\s*return db\.prepare\(\s*`([^`]+)`/
+      );
+      assert(Boolean(emptyDeleteMatch), "Could not locate buildDeleteEmptyBucketPendingSchedulesStatement SQL in worker/index.js");
+      const emptyDeleteSql = emptyDeleteMatch[1].trim();
+      assert(
+        emptyDeleteSql.includes("AND +status = 'pending'"),
+        `buildDeleteEmptyBucketPendingSchedulesStatement must use unary +status = 'pending' (got: ${emptyDeleteSql})`
+      );
+
+      const subscribeFreshnessMatch = workerIndexSrc.match(
+        /`(SELECT bucket_id, pre_offsets_json, schedule_through_utc,[\s\S]*?FROM push_buckets WHERE bucket_id = \?)`/
+      );
+      assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe freshness SELECT SQL in worker/index.js");
+      const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
+
+      const sqliteDb = new DatabaseSync(":memory:");
+      try {
+        sqliteDb.exec("PRAGMA foreign_keys = ON;");
+        for (const stmt of D1_SCHEMA_INIT_SQL) {
+          sqliteDb.exec(`${stmt};`);
+        }
+
+        // Verify query plans WITHOUT running ANALYZE (matching Cloudflare D1 behavior)
+        const deletePlanDetails = sqliteDb
+          .prepare(`EXPLAIN QUERY PLAN ${emptyDeleteSql}`)
+          .all("b_empty", 1_800_000_000, "b_empty")
+          .map(r => r.detail);
+        assert(
+          deletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
+          deletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
+          `Empty-bucket delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(deletePlanDetails)}`
+        );
+
+        const freshnessPlanDetails = sqliteDb
+          .prepare(`EXPLAIN QUERY PLAN ${subscribeFreshnessSql}`)
+          .all(1_800_000_000, 1_800_172_800, 1_800_000_000, 1_800_000_000, "b_empty")
+          .map(r => r.detail);
+        const coveringMatches = freshnessPlanDetails.filter(d =>
+          d.includes("COVERING INDEX idx_push_schedules_bucket_station")
+        );
+        assert(
+          coveringMatches.length === 3,
+          `handlePushSubscribe freshness lookup must use COVERING INDEX idx_push_schedules_bucket_station for all 3 subqueries (got ${coveringMatches.length}): ${JSON.stringify(freshnessPlanDetails)}`
+        );
+
+        // Verify exact deletion semantics on real SQLite
+        const nowSec = 1_800_000_000;
+        const insertBucket = sqliteDb.prepare(
+          `INSERT INTO push_buckets (bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, subscriber_count, schedule_through_utc, created_at_utc, updated_at_utc, last_active_utc, hijri_offset)
+           VALUES (?, 33.3, 44.4, 'Asia/Baghdad', 'Baghdad', '{}', '[]', ?, '2027-01-20', ?, ?, ?, 0)`
+        );
+        insertBucket.run("b_empty", 0, nowSec - 1000, nowSec, nowSec);
+        insertBucket.run("b_active", 2, nowSec - 1000, nowSec, nowSec);
+
+        const insertSched = sqliteDb.prepare(
+          `INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status)
+           VALUES (?, ?, 'subh', 'الفجر', 0, 0, '05:00', ?, ?, ?)`
+        );
+        insertSched.run("b_empty", "t_empty", "past_pending", nowSec - 60, "pending");
+        insertSched.run("b_empty", "t_empty", "future_pending", nowSec + 60, "pending");
+        insertSched.run("b_empty", "t_empty", "future_sent", nowSec + 120, "sent");
+        insertSched.run("b_active", "t_active", "active_future_pending", nowSec + 60, "pending");
+
+        const delActiveRes = sqliteDb.prepare(emptyDeleteSql).run("b_active", nowSec, "b_active");
+        assert(delActiveRes.changes === 0, `Active bucket must delete 0 pending schedules (got ${delActiveRes.changes})`);
+
+        const delEmptyRes = sqliteDb.prepare(emptyDeleteSql).run("b_empty", nowSec, "b_empty");
+        assert(delEmptyRes.changes === 1, `Empty bucket must delete exactly 1 future pending schedule (got ${delEmptyRes.changes})`);
+
+        const remainingTags = sqliteDb
+          .prepare(`SELECT tag FROM push_schedules ORDER BY tag ASC`)
+          .all()
+          .map(r => r.tag);
+        assert(
+          JSON.stringify(remainingTags) === JSON.stringify(["active_future_pending", "future_sent", "past_pending"]),
+          `Unexpected remaining schedules after empty-bucket delete: ${JSON.stringify(remainingTags)}`
+        );
+      } finally {
+        sqliteDb.close();
+      }
+    }
+
+    // 13b-ii. Migration 0005 covering index & factored pruneBucketsStmt regression guard on full migration schema
+    {
+      assert(
+        INACTIVE_BUCKET_RETENTION_SEC === 30 * 24 * 3600 &&
+        STALE_BUCKET_RETENTION_SEC === 60 * 24 * 3600 &&
+        INACTIVE_BUCKET_RETENTION_SEC <= STALE_BUCKET_RETENTION_SEC,
+        `Factored prune predicate requires INACTIVE_BUCKET_RETENTION_SEC (${INACTIVE_BUCKET_RETENTION_SEC}) <= STALE_BUCKET_RETENTION_SEC (${STALE_BUCKET_RETENTION_SEC})`
+      );
+
+      const mig0005Src = readText("migrations/0005_push_buckets_last_active_index.sql");
+      assert(
+        mig0005Src.includes("idx_push_buckets_last_active") &&
+        mig0005Src.includes("(last_active_utc, subscriber_count)") &&
+        mig0005Src.includes("DROP INDEX IF EXISTS idx_push_buckets_inactive"),
+        "migrations/0005_push_buckets_last_active_index.sql must create idx_push_buckets_last_active and drop idx_push_buckets_inactive"
+      );
+      assert(
+        D1_SCHEMA_INIT_SQL.some(s => s.includes("CREATE INDEX IF NOT EXISTS idx_push_buckets_last_active ON push_buckets (last_active_utc, subscriber_count)")) &&
+        D1_SCHEMA_INIT_SQL.some(s => s.includes("DROP INDEX IF EXISTS idx_push_buckets_inactive")) &&
+        !D1_SCHEMA_INIT_SQL.some(s => s.includes("CREATE INDEX IF NOT EXISTS idx_push_buckets_inactive")),
+        "D1_SCHEMA_INIT_SQL must mirror migration 0005 (create idx_push_buckets_last_active and drop idx_push_buckets_inactive)"
+      );
+
+      const sqliteDb = new DatabaseSync(":memory:");
+      try {
+        sqliteDb.exec("PRAGMA foreign_keys = ON;");
+        for (const migPath of [
+          "migrations/0001_push_schedules.sql",
+          "migrations/0002_push_buckets_indexes.sql",
+          "migrations/0003_push_fasting_and_hijri_offset.sql",
+          "migrations/0004_push_schedules_covering_index.sql",
+          "migrations/0005_push_buckets_last_active_index.sql"
+        ]) {
+          sqliteDb.exec(readText(migPath));
+        }
+
+        const bucketIndexes = sqliteDb
+          .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
+          .all()
+          .map(r => r.name);
+        assert(
+          bucketIndexes.includes("idx_push_buckets_last_active") &&
+          !bucketIndexes.includes("idx_push_buckets_inactive"),
+          `Full migration schema must have idx_push_buckets_last_active and drop idx_push_buckets_inactive (got: ${JSON.stringify(bucketIndexes)})`
+        );
+
+        const nowDate = new Date("2026-12-25T02:15:00Z");
+        const nowSec = Math.floor(nowDate.getTime() / 1000);
+        const DAY = 24 * 3600;
+        const futureThrough = "2027-01-20";
+        const insertBucket = sqliteDb.prepare(
+          `INSERT INTO push_buckets (bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, subscriber_count, schedule_through_utc, created_at_utc, updated_at_utc, last_active_utc, hijri_offset)
+           VALUES (?, 33.3, 44.4, 'Asia/Baghdad', 'Baghdad', '{}', '[]', ?, ?, ?, ?, ?, 0)`
+        );
+        const insertSched = sqliteDb.prepare(
+          `INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status)
+           VALUES (?, ?, 'subh', 'الفجر', 0, 0, '05:00', ?, ?, 'pending')`
+        );
+
+        const fixtures = [
+          { id: "inactive_old_31d", subs: 0, ageDays: 31, shouldDelete: true },
+          { id: "active_stale_61d", subs: 3, ageDays: 61, shouldDelete: true },
+          { id: "active_mid_45d", subs: 2, ageDays: 45, shouldDelete: false },
+          { id: "inactive_recent_15d", subs: 0, ageDays: 15, shouldDelete: false },
+          { id: "active_fresh_5d", subs: 1, ageDays: 5, shouldDelete: false }
+        ];
+        for (const f of fixtures) {
+          const ts = nowSec - f.ageDays * DAY;
+          insertBucket.run(f.id, f.subs, futureThrough, ts, ts, ts);
+          insertSched.run(f.id, `topic_${f.id}`, `tag_${f.id}`, nowSec + 3600);
+        }
+
+        // Capture exact pruneBucketsStmt SQL executed by replenishAndCleanupSchedules on real SQLite
+        let capturedPruneBucketsSql = "";
+        let capturedPruneBucketsParams = [];
+        const sqliteD1 = {
+          prepare(sql) {
+            let bound = [];
+            const stmt = {
+              sql,
+              bind(...args) {
+                bound = args;
+                return stmt;
+              },
+              _exec() {
+                const trimmed = sql.trim();
+                if (trimmed.startsWith("DELETE FROM push_buckets")) {
+                  capturedPruneBucketsSql = trimmed;
+                  capturedPruneBucketsParams = bound;
+                }
+                const prepared = sqliteDb.prepare(sql);
+                if (/^(SELECT|PRAGMA)\b/i.test(trimmed)) {
+                  return { results: prepared.all(...bound), meta: { changes: 0 } };
+                }
+                const info = prepared.run(...bound);
+                return { results: [], meta: { changes: Number(info.changes || 0) } };
+              },
+              async all() { return stmt._exec(); },
+              async run() { return stmt._exec(); },
+              async first() { return stmt._exec().results[0] || null; }
+            };
+            return stmt;
+          },
+          async batch(stmts) {
+            return stmts.map(s => s._exec());
+          }
+        };
+
+        const pruneRes = await replenishAndCleanupSchedules({ DB: sqliteD1 }, { now: nowDate });
+        assert(
+          Boolean(capturedPruneBucketsSql) && capturedPruneBucketsParams.length === 2,
+          `replenishAndCleanupSchedules must execute pruneBucketsStmt with 2 bound cutoffs (got sql=${capturedPruneBucketsSql})`
+        );
+
+        // Verify EXPLAIN QUERY PLAN before ANALYZE
+        const eqpBefore = sqliteDb
+          .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
+          .all(...capturedPruneBucketsParams)
+          .map(r => r.detail);
+        assert(
+          eqpBefore.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
+          eqpBefore.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
+          `pruneBucketsStmt EXPLAIN QUERY PLAN (before ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqpBefore)}`
+        );
+
+        // Verify EXPLAIN QUERY PLAN after ANALYZE
+        sqliteDb.exec("ANALYZE;");
+        const eqpAfter = sqliteDb
+          .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
+          .all(...capturedPruneBucketsParams)
+          .map(r => r.detail);
+        assert(
+          eqpAfter.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
+          eqpAfter.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
+          `pruneBucketsStmt EXPLAIN QUERY PLAN (after ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqpAfter)}`
+        );
+
+        // Verify exact retention edge cases and ON DELETE CASCADE behavior
+        const expectedRemaining = fixtures.filter(f => !f.shouldDelete).map(f => f.id).sort();
+        const actualBuckets = sqliteDb
+          .prepare(`SELECT bucket_id FROM push_buckets ORDER BY bucket_id ASC`)
+          .all()
+          .map(r => r.bucket_id);
+        const actualSchedBuckets = sqliteDb
+          .prepare(`SELECT bucket_id FROM push_schedules ORDER BY bucket_id ASC`)
+          .all()
+          .map(r => r.bucket_id);
+        assert(
+          pruneRes.prunedBuckets === 2 &&
+          JSON.stringify(actualBuckets) === JSON.stringify(expectedRemaining) &&
+          JSON.stringify(actualSchedBuckets) === JSON.stringify(expectedRemaining),
+          `Factored pruneBucketsStmt retention/cascade mismatch (pruned=${pruneRes.prunedBuckets}, buckets=${JSON.stringify(actualBuckets)}, schedBuckets=${JSON.stringify(actualSchedBuckets)}, expected=${JSON.stringify(expectedRemaining)})`
+        );
+      } finally {
+        sqliteDb.close();
+      }
+    }
 
     // 13c. Warm UNREGISTERED token recovery across 22 added + 22 removed topics (<= 26 external fetches, succeeds in 1 request)
     //      + updateFcmTopicSubscriptions subrequest budget exhaustion handling

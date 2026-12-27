@@ -104,7 +104,7 @@ function buildDecrementBucketSubscribersStatement(db, bucketId, nowSec) {
 
 function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
   return db.prepare(
-    `DELETE FROM push_schedules WHERE bucket_id = ? AND status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0)`
+    `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0)`
   ).bind(bucketId, nowSec, bucketId);
 }
 
