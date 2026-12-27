@@ -1,7 +1,7 @@
 // Page entry module: My Library & Custom Collections (library.html).
 import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
 import { readSavedDeedMetaCache } from "../saved-deed-meta.js";
-import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter } from "../ui-helpers.js";
+import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore } from "../ui-helpers.js";
 import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames } from "../state.js";
 import { preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../ui-helpers.js";
@@ -41,8 +41,6 @@ import {
   getSearchQuerySpec
 } from "../search-helpers.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
-
-const EXTRA_DEED_FORMS = Object.freeze({ one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" });
 
 function createLibCard(it, showShelf = false, dateObj = null, options = null) {
   const itemId = "m-" + it.id;
@@ -444,17 +442,7 @@ function buildCollectionPickerRow(it, { rowTemplate, savedSet, targetCol, select
   return row;
 }
 
-function filterPickerCatalogItems(query) {
-  const catalog = getPickerCatalogItems();
-  const querySpec = getSearchQuerySpec(query);
-  if (!querySpec) return catalog;
-  const matched = [];
-  for (let i = 0; i < catalog.length; i++) {
-    const it = catalog[i];
-    if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
-  }
-  return sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
-}
+const filterPickerCatalogItems = query => filterLibraryItems(getPickerCatalogItems(), query);
 
 function renderCollectionDeedPickerList({ announce = false, frameChunked = false } = {}) {
   if (!activePickerState) return;
@@ -520,9 +508,16 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
       });
       listEl.appendChild(frag);
       activePickerState.renderedCount = prevCount + nextSlice.length;
-      syncPickerFooter(activePickerState.renderedCount, filtered.length, firstNewRow);
-      focusElementSafely(firstNewRow);
-      announceStatus(`تم تحميل ${formatArCount(nextSlice.length, EXTRA_DEED_FORMS)}، يُعرض الآن ${activePickerState.renderedCount} من ${filtered.length}`);
+      syncPaginatedLoadMore({
+        footerEl,
+        countEl,
+        moreBtn,
+        shownCount: activePickerState.renderedCount,
+        totalCount: filtered.length,
+        addedCount: nextSlice.length,
+        alwaysShowOf: true,
+        focusTarget: firstNewRow
+      });
       return;
     }
   }
@@ -632,6 +627,14 @@ function buildCollectionPickerModalHtml(targetCol, cleanInitial) {
 }
 
 function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
+  const resetPickerQuery = (nextQuery, { cancelScheduledRender = false } = {}) => {
+    runIdleLibrarySearchPrecomputation.pause();
+    scheduleIdleLibrarySearchResume.cancel();
+    cancelActivePickerFrameBatch();
+    if (cancelScheduledRender) schedulePickerSearchRender.cancel();
+    activePickerState.query = nextQuery;
+    activePickerState.limit = DEED_PICKER_PAGE_SIZE;
+  };
   if (searchInput) {
     searchInput.onfocus = () => {
       if (!activePickerState || !state.dataLoaded) return;
@@ -640,11 +643,7 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
     };
     searchInput.oninput = e => {
       if (!activePickerState) return;
-      runIdleLibrarySearchPrecomputation.pause();
-      scheduleIdleLibrarySearchResume.cancel();
-      cancelActivePickerFrameBatch();
-      activePickerState.query = e && e.target ? String(e.target.value || "") : "";
-      activePickerState.limit = DEED_PICKER_PAGE_SIZE;
+      resetPickerQuery(e && e.target ? String(e.target.value || "") : "");
       if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
       if (typeof window !== "undefined") schedulePickerSearchRender();
       else renderCollectionDeedPickerList({ announce: true, frameChunked: true });
@@ -653,12 +652,7 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
   if (clearBtn) {
     clearBtn.onclick = () => {
       if (!activePickerState) return;
-      runIdleLibrarySearchPrecomputation.pause();
-      scheduleIdleLibrarySearchResume.cancel();
-      cancelActivePickerFrameBatch();
-      schedulePickerSearchRender.cancel();
-      activePickerState.query = "";
-      activePickerState.limit = DEED_PICKER_PAGE_SIZE;
+      resetPickerQuery("", { cancelScheduledRender: true });
       if (searchInput) {
         searchInput.value = "";
         searchInput.focus();
@@ -1410,10 +1404,15 @@ function renderLibraryTab(options = {}) {
           const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
           const addedCount = renderedCount - prevRendered;
           const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
-          syncPaginatedDeedFooter({ footerEl: moreWrap, moreBtn, shownCount: renderedCount, totalCount: filteredItems.length, focusTargetOnHide: focusTarget });
-          if (renderedCount >= filteredItems.length) moreWrap.remove();
-          else focusElementSafely(focusTarget);
-          if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, EXTRA_DEED_FORMS)}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
+          syncPaginatedLoadMore({
+            footerEl: moreWrap,
+            moreBtn,
+            shownCount: renderedCount,
+            totalCount: filteredItems.length,
+            addedCount,
+            focusTarget,
+            removeFooterWhenDone: true
+          });
         }
       });
       moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);

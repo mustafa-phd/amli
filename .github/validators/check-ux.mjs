@@ -103,6 +103,7 @@ import {
 } from "../../assets/js/pages/library.js";
 import {
   computeItemSearchFields,
+  createFacetOrderCache,
   getCanonicalShelf,
   getSafeMainSearchText,
   getSearchQuerySpec,
@@ -2937,6 +2938,7 @@ async function validateCalendarUx() {
         CANONICAL_SHELF_ORDER: ["أدعية", "زيارات"],
         isItemInAnyCollection: () => false,
         getSearchQuerySpec: () => null,
+        createFacetOrderCache,
         getItemTemporalCategory: () => "anytime",
         debouncedRenderGlobalSearch: { cancel() {} },
         getInitialGlobalSearchPageSize: () => 20,

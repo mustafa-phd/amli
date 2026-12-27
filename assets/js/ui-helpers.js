@@ -868,6 +868,48 @@ export function syncPaginatedDeedFooter({
   }
 }
 
+const AR_EXTRA_DEED_FORMS = Object.freeze({
+  one: "عمل إضافي واحد",
+  two: "عملين إضافيين",
+  few: "أعمال إضافية",
+  many: "عملاً إضافياً",
+  other: "عمل إضافي"
+});
+
+export function syncPaginatedLoadMore({
+  footerEl = null,
+  countEl = null,
+  moreBtn = null,
+  shownCount = 0,
+  totalCount = 0,
+  addedCount = 0,
+  alwaysShowOf = false,
+  focusTarget = null,
+  focusTargetOnHide = focusTarget,
+  useHideAndMoveFocus = false,
+  removeFooterWhenDone = false,
+  itemForms = AR_EXTRA_DEED_FORMS
+} = {}) {
+  syncPaginatedDeedFooter({
+    footerEl,
+    countEl,
+    moreBtn,
+    shownCount,
+    totalCount,
+    alwaysShowOf,
+    focusTargetOnHide,
+    useHideAndMoveFocus
+  });
+  if (removeFooterWhenDone && footerEl && shownCount >= totalCount) {
+    footerEl.remove();
+  } else if (focusTarget) {
+    focusElementSafely(focusTarget);
+  }
+  if (addedCount > 0) {
+    announceStatus(`تم تحميل ${formatArCount(addedCount, itemForms)}، يُعرض الآن ${shownCount} من ${totalCount}`);
+  }
+}
+
 export function bindChecklistAccordionToggles(container) {
   if (!container) return;
   $$(".acc-toggle", container).forEach(btn => {

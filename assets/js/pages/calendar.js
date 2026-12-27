@@ -3,7 +3,7 @@ import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, isDesktopViewport, subscribeDesktopViewport } from "../state.js";
 import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick } from "../ui-helpers.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged } from "../state.js";
-import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter } from "../ui-helpers.js";
+import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -26,6 +26,7 @@ import {
   matchesItemSearchQuery,
   matchesExpandedQuery,
   createChunkedIdlePrecomputer,
+  createFacetOrderCache,
   sortSearchMatches,
   isDiscoverableEntry,
   getSearchQuerySpec
@@ -188,18 +189,14 @@ function initSearchAccordions() {
   }
   if (!searchCatsDropdownGlobalBound && typeof document !== "undefined" && typeof document.addEventListener === "function") {
     searchCatsDropdownGlobalBound = true;
-    document.addEventListener("click", e => {
+    const onOutsideCatsInteraction = e => {
       const { section, panel } = getSearchAccordionElements("cats");
       if (!panel || panel.hidden) return;
       if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
       setSearchCatsDropdownOpen(false);
-    });
-    document.addEventListener("focusin", e => {
-      const { section, panel } = getSearchAccordionElements("cats");
-      if (!panel || panel.hidden) return;
-      if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
-      setSearchCatsDropdownOpen(false);
-    });
+    };
+    document.addEventListener("click", onOutsideCatsInteraction);
+    document.addEventListener("focusin", e => { onOutsideCatsInteraction(e); });
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape") return;
       const { panel } = getSearchAccordionElements("cats");
@@ -323,17 +320,22 @@ function createSearchFacetController({
     return b;
   }
 
-  function render(entriesOverride = null) {
-    const listEl = $(listSelector);
-    if (!state.dataLoaded) return;
+  function prepareVisibleUpdate(entriesOverride) {
+    if (!state.dataLoaded) return null;
     const entries = resolveEntries(entriesOverride);
     if (isPanelHidden()) {
       pendingEntries = entries;
       syncSummary(entries);
-      return;
+      return null;
     }
     pendingEntries = null;
-    const cacheRef = getCacheRef();
+    return { entries, listEl: $(listSelector), cacheRef: getCacheRef() };
+  }
+
+  function render(entriesOverride = null) {
+    const ctx = prepareVisibleUpdate(entriesOverride);
+    if (!ctx) return;
+    const { entries, listEl, cacheRef } = ctx;
     if (listEl) {
       if (renderedRef === cacheRef && listEl.children && listEl.children.length === entries.length) {
         syncSelection(entries);
@@ -355,16 +357,9 @@ function createSearchFacetController({
   }
 
   function refreshSelection(entriesOverride = null) {
-    if (!state.dataLoaded) return;
-    const entries = resolveEntries(entriesOverride);
-    if (isPanelHidden()) {
-      pendingEntries = entries;
-      syncSummary(entries);
-      return;
-    }
-    pendingEntries = null;
-    const listEl = $(listSelector);
-    const cacheRef = getCacheRef();
+    const ctx = prepareVisibleUpdate(entriesOverride);
+    if (!ctx) return;
+    const { entries, listEl, cacheRef } = ctx;
     if (listEl && listEl.children && listEl.children.length > 0 && renderedRef === cacheRef) {
       syncSelection(entries);
     } else {
@@ -391,19 +386,13 @@ function createSearchFacetController({
   return { syncSelection, render, refreshSelection, flushIfPending, select };
 }
 
-let actTypesCache = { dataRef: null, dataLen: -1, baseOrder: null };
-
 function sortActTypeBaseOrder(counts) {
   return Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1] || compareAr(a[0], b[0]))
     .map(([type]) => type);
 }
 
-function getSearchActTypesBase() {
-  const items = Array.isArray(state.data) ? state.data : [];
-  if (actTypesCache.dataRef === items && actTypesCache.dataLen === items.length && actTypesCache.baseOrder) {
-    return actTypesCache.baseOrder;
-  }
+function getSearchActTypesBase(items = state.data) {
   const counts = new Map();
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -412,10 +401,10 @@ function getSearchActTypesBase() {
     if (!itemType) continue;
     counts.set(itemType, (counts.get(itemType) || 0) + 1);
   }
-  const baseOrder = sortActTypeBaseOrder(counts);
-  actTypesCache = { dataRef: items, dataLen: items.length, baseOrder };
-  return baseOrder;
+  return sortActTypeBaseOrder(counts);
 }
+
+const actTypesCache = createFacetOrderCache(getSearchActTypesBase, sortActTypeBaseOrder);
 
 function syncSearchActTypesSelection(typesOverride = null) {
   const actsTotal = $("#searchActsTotal");
@@ -437,7 +426,7 @@ function syncSearchActTypesSelection(typesOverride = null) {
 const actTypesFacet = createSearchFacetController({
   listSelector: "#searchActsList",
   panelSelector: "#searchActsPanel",
-  getCacheRef: () => actTypesCache.baseOrder,
+  getCacheRef: () => actTypesCache.getOrderRef(),
   isActive: val => {
     const activeType = state.globalSearchType || "all";
     return val === "all" ? activeType === "all" : activeType === val;
@@ -449,19 +438,13 @@ const actTypesFacet = createSearchFacetController({
   }
 });
 
-let categoriesCache = { dataRef: null, dataLen: -1, baseOrder: null };
-
 function sortCategoryBaseOrder(counts) {
   return Array.from(counts.entries())
     .sort(compareCanonicalShelfEntries)
     .map(([label]) => label);
 }
 
-function getSearchCategoriesOrder() {
-  const items = Array.isArray(state.data) ? state.data : [];
-  if (categoriesCache.dataRef === items && categoriesCache.dataLen === items.length && categoriesCache.baseOrder) {
-    return categoriesCache.baseOrder;
-  }
+const categoriesCache = createFacetOrderCache(items => {
   const counts = new Map();
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -469,10 +452,8 @@ function getSearchCategoriesOrder() {
     const shelf = getCanonicalShelf(it);
     counts.set(shelf, (counts.get(shelf) || 0) + 1);
   }
-  const baseOrder = sortCategoryBaseOrder(counts);
-  categoriesCache = { dataRef: items, dataLen: items.length, baseOrder };
-  return baseOrder;
-}
+  return sortCategoryBaseOrder(counts);
+}, sortCategoryBaseOrder);
 
 function compareCanonicalShelfEntries(a, b) {
   const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
@@ -522,7 +503,7 @@ function syncSearchCategoriesSelection() {
 const categoriesFacet = createSearchFacetController({
   listSelector: "#desktopCatList",
   panelSelector: "#searchCatsPanel",
-  getCacheRef: () => categoriesCache.baseOrder,
+  getCacheRef: () => categoriesCache.getOrderRef(),
   isActive: val => {
     const isSavedActive = state.globalSearchTemporal === "saved";
     const activeCat = state.globalSearchCategory || "all";
@@ -604,25 +585,8 @@ function evaluateGlobalSearchState(
     }
   }
 
-  let actBaseOrder;
-  if (actTypesCache.dataRef === items && actTypesCache.dataLen === items.length && actTypesCache.baseOrder) {
-    actBaseOrder = actTypesCache.baseOrder;
-  } else if (isUnfilteredPass) {
-    actBaseOrder = sortActTypeBaseOrder(actCounts);
-    actTypesCache = { dataRef: items, dataLen: items.length, baseOrder: actBaseOrder };
-  } else {
-    actBaseOrder = getSearchActTypesBase();
-  }
-
-  let catBaseOrder;
-  if (categoriesCache.dataRef === items && categoriesCache.dataLen === items.length && categoriesCache.baseOrder) {
-    catBaseOrder = categoriesCache.baseOrder;
-  } else if (isUnfilteredPass) {
-    catBaseOrder = sortCategoryBaseOrder(catCounts);
-    categoriesCache = { dataRef: items, dataLen: items.length, baseOrder: catBaseOrder };
-  } else {
-    catBaseOrder = getSearchCategoriesOrder();
-  }
+  const actBaseOrder = isUnfilteredPass ? actTypesCache.getFromCounts(items, actCounts) : actTypesCache.get(items);
+  const catBaseOrder = isUnfilteredPass ? categoriesCache.getFromCounts(items, catCounts) : categoriesCache.get(items);
 
   const matches = querySpec
     ? sortSearchMatches(plainMatches, querySpec, it => {
@@ -988,11 +952,17 @@ function appendNextGlobalSearchPage() {
   });
   gsCachedRenderedCount += slice.length;
 
-  syncGlobalSearchFooterUi(countEl, loadMoreBtn, gsCachedRenderedCount, gsCachedCombined.length, firstNewCard);
-  if (firstNewCard) {
-    focusElementSafely(firstNewCard);
-  }
-  announceStatus(`تم تحميل ${formatArCount(slice.length, { one: "نتيجة إضافية واحدة", two: "نتيجتين إضافيتين", few: "نتائج إضافية", many: "نتيجة إضافية", other: "نتيجة إضافية" })}، يُعرض الآن ${gsCachedRenderedCount} من ${gsCachedCombined.length}`);
+  syncPaginatedLoadMore({
+    countEl,
+    moreBtn: loadMoreBtn,
+    shownCount: gsCachedRenderedCount,
+    totalCount: gsCachedCombined.length,
+    addedCount: slice.length,
+    focusTarget: firstNewCard,
+    focusTargetOnHide: firstNewCard || $("#globalSearchInput"),
+    useHideAndMoveFocus: true,
+    itemForms: { one: "نتيجة إضافية واحدة", two: "نتيجتين إضافيتين", few: "نتائج إضافية", many: "نتيجة إضافية", other: "نتيجة إضافية" }
+  });
   return true;
 }
 
