@@ -353,8 +353,8 @@ const ALERT_SOURCE_CHECKS = [
   },
   {
     file: "assets/js/catalog-store.js",
-    mustInclude: ["coreHooks.schedulePostPaintIdleWork", "onFirstUserInteraction"],
-    mustMatch: [[/hydrateCatalogState\(fresh\);\s*scheduleColdCatalogPersist\(fresh\);/, "catalog-store.js must schedule cold persistence after hydrateCatalogState(fresh) via scheduleColdCatalogPersist + onFirstUserInteraction"]]
+    mustInclude: ["loadCatalogIndex", "loadCalendarSchedule"],
+    mustExclude: ["scheduleColdCatalogPersist", "writeCatalogToIdb", "hydrateColdManifestHashesAsync"]
   },
   {
     file: "sw.js",
@@ -571,6 +571,12 @@ async function validateAlertsAudio() {
 
               coldDoc.dispatch(ic.eventType);
               assert(coldDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${ic.label}) must remove all interaction listeners after ${ic.eventType}`);
+              assert(idleTasks.length === 0, `scheduleDeferredAlertSync (${ic.label}) must defer idle scheduling until after interaction paint (quiet: true)`);
+              const quietEntries = Array.from(activeTimers.entries()).filter(([, entry]) => entry.delay === 0);
+              assert(quietEntries.length === 1, `scheduleDeferredAlertSync (${ic.label}) must queue 1 quiet post-interaction timer (got ${quietEntries.length})`);
+              const [quietId, quietEntry] = quietEntries[0];
+              activeTimers.delete(quietId);
+              quietEntry.fn();
 
               let idleCb = null;
               if (ic.useRic) {
@@ -1370,45 +1376,59 @@ async function validateAlertsAudio() {
           setGlobal("document", undefined);
         }
 
-        // 9b. Cold catalog persistence defers catalog-sync.js import until user interaction or tab hide
+        // 9b. Post-interaction quiet scheduling in onFirstUserInteraction defers work past paint while flushing immediately on visibilitychange hidden
         {
-          const coldCatalogStore = await import("../../assets/js/catalog-store.js?coldPersistCheck=1");
-          const prevPostPaint = coreHooks.schedulePostPaintIdleWork;
-          const scheduledIdleFns = [];
-          coreHooks.schedulePostPaintIdleWork = (fn, timeoutMs) => {
-            scheduledIdleFns.push({ fn, timeoutMs });
-          };
-          const makeColdDoc = () => createMockDocument().doc;
+          const prevSetTimeout9b = globalThis.setTimeout;
+          const prevClearTimeout9b = globalThis.clearTimeout;
+          const quietTimers = [];
+          let nextQuietTid = 1;
+          setGlobal("setTimeout", (fn, delay) => {
+            const id = nextQuietTid++;
+            quietTimers.push({ id, fn, delay });
+            return id;
+          });
+          setGlobal("clearTimeout", id => {
+            const idx = quietTimers.findIndex(t => t.id === id);
+            if (idx >= 0) quietTimers.splice(idx, 1);
+          });
           try {
-            // Cold visit with document.addEventListener defers idle persist until tab hide or user interaction
-            const docVis = makeColdDoc();
-            setGlobal("document", docVis);
-            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 1 }] });
-            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 2 }] });
-            assert(scheduledIdleFns.length === 0, "Cold scheduleColdCatalogPersist must NOT schedule idle persist before interaction or tab hide");
-            assert(docVis.listenerCount("pointerdown") === 1 && docVis.listenerCount("keydown") === 1 && docVis.listenerCount("click") === 1 && docVis.listenerCount("visibilitychange") === 1, `Cold scheduleColdCatalogPersist must deduplicate interaction + visibilitychange listeners (got ${docVis.listenerCount()})`);
-            docVis.dispatch("visibilitychange");
-            assert(scheduledIdleFns.length === 0 && docVis.listenerCount("visibilitychange") === 1, "visibilitychange while visible must NOT trigger cold catalog persist");
-            docVis.visibilityState = "hidden";
-            docVis.dispatch("visibilitychange");
-            assert(scheduledIdleFns.length === 1 && docVis.listenerCount() === 0, "visibilitychange to hidden must flush cold catalog persist and clean up listeners");
-
-            // User interaction also triggers cold catalog persist
-            scheduledIdleFns.length = 0;
-            const docInteract = makeColdDoc();
+            let quietFired = 0;
+            const docInteract = createMockDocument().doc;
+            docInteract.hidden = false;
             setGlobal("document", docInteract);
-            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 3 }] });
-            assert(scheduledIdleFns.length === 0, "Cold scheduleColdCatalogPersist must wait for interaction");
+            onFirstUserInteraction(() => { quietFired++; }, { quiet: true, includeVisibilityHidden: true });
             docInteract.dispatch("pointerdown");
-            assert(scheduledIdleFns.length === 1 && docInteract.listenerCount() === 0, "pointerdown must flush cold catalog persist and clean up all listeners");
+            assert(quietFired === 0 && frames.getPendingCount() === 1 && quietTimers.length === 0, "Quiet onFirstUserInteraction must NOT invoke callback synchronously during pointerdown");
+            frames.flushNext();
+            assert(quietFired === 0 && quietTimers.length === 1 && quietTimers[0].delay === 0, "Quiet onFirstUserInteraction must schedule setTimeout(..., 0) after interaction paint rAF");
+            quietTimers.shift().fn();
+            assert(quietFired === 1 && docInteract.listenerCount() === 0, "Quiet onFirstUserInteraction must invoke callback once after paint frame and clean up listeners");
 
-            // Missing document.addEventListener falls back to immediate idle scheduling
-            scheduledIdleFns.length = 0;
-            setGlobal("document", { querySelector() { return null; } });
-            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 4 }] });
-            assert(scheduledIdleFns.length === 1, "scheduleColdCatalogPersist must fall back to immediate idle persist when document.addEventListener is unavailable");
+            // visibilitychange to hidden flushes immediately
+            let visFired = 0;
+            const docVis = createMockDocument().doc;
+            docVis.hidden = false;
+            setGlobal("document", docVis);
+            onFirstUserInteraction(() => { visFired++; }, { quiet: true, includeVisibilityHidden: true });
+            docVis.visibilityState = "hidden";
+            docVis.hidden = true;
+            docVis.dispatch("visibilitychange");
+            assert(visFired === 1 && docVis.listenerCount() === 0, "Quiet onFirstUserInteraction with includeVisibilityHidden must flush immediately on tab hide");
+
+            // cleanup cancels pending quiet callback
+            let cancelFired = 0;
+            const docCancel = createMockDocument().doc;
+            docCancel.hidden = false;
+            setGlobal("document", docCancel);
+            const stopQuiet = onFirstUserInteraction(() => { cancelFired++; }, { quiet: true });
+            docCancel.dispatch("keydown");
+            stopQuiet();
+            frames.flush();
+            while (quietTimers.length) quietTimers.shift().fn();
+            assert(cancelFired === 0, "Canceling quiet onFirstUserInteraction must prevent deferred callback execution");
           } finally {
-            coreHooks.schedulePostPaintIdleWork = prevPostPaint;
+            setGlobal("setTimeout", prevSetTimeout9b);
+            setGlobal("clearTimeout", prevClearTimeout9b);
             setGlobal("document", undefined);
           }
         }

@@ -1,118 +1,13 @@
-// Route-scoped ES module: lean cold-boot catalog loader, state hydration, manifest hash checks, and lazy IndexedDB sync wrappers.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer, createLazyModuleLoader } from "./state.js";
+// Route-scoped ES module: lean catalog loader via SW CacheStorage/fetch, state hydration, and manifest hash checks.
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, clearTimer, createLazyModuleLoader } from "./state.js";
 import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 
-const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
-const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
-const IDB_READ_TIMEOUT_MS = 1500;
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
-let pendingColdPersistBundle = null;
-let pendingColdManifestPromise = null;
-let cancelColdPersistListener = null;
-let coldPersistListenerDoc = null;
-
-function flushPendingColdCatalogPersist() {
-  const pending = pendingColdPersistBundle;
-  pendingColdPersistBundle = null;
-  if (cancelColdPersistListener) {
-    const cancel = cancelColdPersistListener;
-    cancelColdPersistListener = null;
-    coldPersistListenerDoc = null;
-    cancel();
-  }
-  if (!pending || !Array.isArray(pending.data) || !pending.data.length) return;
-  scheduleIdlePersist(() => { writeCatalogToIdb(pending).catch(() => {}); }, 2000);
-}
-
-function scheduleColdCatalogPersist(bundle) {
-  if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return;
-  if (catalogSyncLoader.get() || typeof document === "undefined" || typeof document.addEventListener !== "function") {
-    pendingColdPersistBundle = null;
-    if (cancelColdPersistListener) {
-      cancelColdPersistListener();
-      cancelColdPersistListener = null;
-      coldPersistListenerDoc = null;
-    }
-    scheduleIdlePersist(() => { writeCatalogToIdb(bundle).catch(() => {}); }, 2000);
-    return;
-  }
-  pendingColdPersistBundle = bundle;
-  if (cancelColdPersistListener && coldPersistListenerDoc === document) return;
-  if (cancelColdPersistListener) {
-    cancelColdPersistListener();
-    cancelColdPersistListener = null;
-    coldPersistListenerDoc = null;
-  }
-  coldPersistListenerDoc = document;
-  cancelColdPersistListener = onFirstUserInteraction(() => {
-    flushPendingColdCatalogPersist();
-  }, { includeVisibilityHidden: true });
-}
-
-const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"), {
-  onLoad() {
-    if (pendingColdPersistBundle) {
-      flushPendingColdCatalogPersist();
-    }
-  }
-});
+const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"));
 
 function loadCatalogSyncModule() {
   return catalogSyncLoader.load();
-}
-
-function scheduleIdlePersist(fn, timeoutMs = 2000) {
-  if (typeof fn !== "function") return;
-  if (typeof coreHooks.schedulePostPaintIdleWork === "function") {
-    coreHooks.schedulePostPaintIdleWork(fn, timeoutMs);
-  } else if (typeof coreHooks.scheduleIdleWork === "function") {
-    coreHooks.scheduleIdleWork(fn, timeoutMs);
-  } else if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(fn, { timeout: timeoutMs });
-  } else if (typeof setTimeout === "function") {
-    setTimeout(fn, 32);
-  } else {
-    fn();
-  }
-}
-
-async function writeCatalogToIdb(bundle) {
-  if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return false;
-  if (pendingColdManifestPromise) await pendingColdManifestPromise;
-  const mod = await loadCatalogSyncModule();
-  return mod.writeCatalogToIdb(bundle);
-}
-
-function hydrateColdManifestHashesAsync(bundle, { needsIndex, indexFilename, needsCalendarBundle }) {
-  const task = loadCatalogManifest()
-    .then(manifest => {
-      if (!manifest) return null;
-      state.catalogManifest = manifest;
-      const manifestHashes = {};
-      const hIndex = needsIndex && Array.isArray(bundle.data) && bundle.data.length > 0
-        ? getManifestFileHash(manifest, indexFilename)
-        : null;
-      const hSchedule = needsCalendarBundle && (bundle.calendarSchedule || bundle.hijriDayBuckets)
-        ? getManifestFileHash(manifest, "calendar_schedule.json")
-        : null;
-      if (hIndex) manifestHashes[indexFilename] = hIndex;
-      if (hSchedule) manifestHashes["calendar_schedule.json"] = hSchedule;
-      if (Object.keys(manifestHashes).length > 0) {
-        state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
-        bundle.manifestHashes = {
-          ...(isPlainRecord(bundle.manifestHashes) ? bundle.manifestHashes : {}),
-          ...manifestHashes
-        };
-      }
-      return manifestHashes;
-    })
-    .catch(() => null)
-    .finally(() => {
-      if (pendingColdManifestPromise === task) pendingColdManifestPromise = null;
-    });
-  pendingColdManifestPromise = task;
-  return task;
 }
 
 async function resolveDeedByIdForUrl(deedId) {
@@ -464,8 +359,6 @@ function loadCatalogInBackground(catalogNeeds) {
   }
   const useHomeIndex = Boolean(needs.homeIndex);
   const catalogScope = useHomeIndex ? "home" : "full";
-  const indexFilename = useHomeIndex ? "mafatih_home_index.json" : "mafatih_index.json";
-  const idbKey = useHomeIndex ? MAFATIH_IDB_HOME_CATALOG_KEY : MAFATIH_IDB_CATALOG_KEY;
   const hasNeededIndex = !needs.index || (state.dataLoaded && (useHomeIndex || state.catalogScope === "full"));
   const hasNeededSchedule = !needs.schedule || Boolean(state.calendarSchedule);
   const hasNeededBuckets = !needs.buckets || Boolean(state.hijriDayBuckets);
@@ -509,64 +402,11 @@ function loadCatalogInBackground(catalogNeeds) {
     });
   };
 
-  const scopeWarmKey = useHomeIndex ? MAFATIH_CATALOG_IDB_WARM_HOME_KEY : MAFATIH_CATALOG_IDB_WARM_FULL_KEY;
-  const hasLocalStorage = typeof localStorage !== "undefined";
-  const hasHomeWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_HOME_KEY) === "1";
-  const hasFullWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) === "1";
-  const isScopeWarm = useHomeIndex ? hasHomeWarmFlag : hasFullWarmFlag;
-  const isLegacyWarmOnly = hasLocalStorage && !hasHomeWarmFlag && !hasFullWarmFlag && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1";
-  const hasCachedDb = Boolean(catalogSyncLoader.get()?.hasCachedLibraryDb?.());
-  const skipColdIdbRead = Boolean(!hasCachedDb && hasLocalStorage && !isScopeWarm && !isLegacyWarmOnly);
-
-  const warmReadPromise = skipColdIdbRead
-    ? Promise.resolve({ cached: null, syncMod: null })
-    : loadCatalogSyncModule()
-      .then(async syncMod => ({
-        cached: await syncMod.readCatalogFromIdb(idbKey, IDB_READ_TIMEOUT_MS),
-        syncMod
-      }))
-      .catch(() => ({ cached: null, syncMod: null }));
-
-  state.dataPromise = warmReadPromise
-    .then(({ cached, syncMod }) => {
-      if (cached) {
-        hydrateCatalogState(cached);
-        const storedLsOnHydrate = readStoredManifestHashes();
-        manifestHashesHydratedFromStorage = true;
-        state.manifestHashes = {
-          ...(isPlainRecord(cached.manifestHashes) ? cached.manifestHashes : {}),
-          ...storedLsOnHydrate
-        };
-        if (syncMod && typeof syncMod.revalidateCachedBundle === "function") {
-          syncMod.revalidateCachedBundle(cached, { needs, catalogScope, indexFilename, useHomeIndex })
-            .then(fresh => {
-              if (!fresh || fresh.notModified || !Array.isArray(fresh.data) || !fresh.data.length) return;
-              hydrateCatalogState(fresh);
-              scheduleIdlePersist(() => { syncMod.writeCatalogToIdb(fresh).catch(() => {}); }, 2000);
-            })
-            .catch(() => {});
-        }
-        state.dataPromise = null;
-        return state.data;
-      }
-      if (typeof safeRemoveStorageItem === "function") {
-        if (safeGetStorageItem(scopeWarmKey) === "1") {
-          safeRemoveStorageItem(scopeWarmKey);
-        } else if (
-          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_HOME_KEY) !== "1" &&
-          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) !== "1" &&
-          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1"
-        ) {
-          safeRemoveStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY);
-        }
-      }
-      return fetchColdBundle().then(fresh => {
-        hydrateCatalogState(fresh);
-        scheduleColdCatalogPersist(fresh);
-        hydrateColdManifestHashesAsync(fresh, { needsIndex: needs.index, indexFilename, needsCalendarBundle });
-        state.dataPromise = null;
-        return state.data;
-      });
+  state.dataPromise = fetchColdBundle()
+    .then(fresh => {
+      hydrateCatalogState(fresh);
+      state.dataPromise = null;
+      return state.data;
     })
     .catch(err => {
       state.dataError = err || new Error("Failed to load catalog");
@@ -593,10 +433,6 @@ Object.assign(coreHooks, {
 
 export {
   MAFATIH_MANIFEST_HASHES_KEY,
-  MAFATIH_IDB_CATALOG_KEY,
-  MAFATIH_IDB_HOME_CATALOG_KEY,
-  IDB_READ_TIMEOUT_MS,
-  writeCatalogToIdb,
   hydrateCatalogState,
   resolveDeedByIdForUrl,
   getManifestFileHash,
@@ -613,6 +449,5 @@ export {
   normalizeIndexMeta,
   normalizeScheduleMeta,
   createCatalogBundle,
-  scheduleColdCatalogPersist,
   loadCatalogInBackground
 };

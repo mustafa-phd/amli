@@ -94,9 +94,7 @@
         const meta = rawMeta && typeof rawMeta === "object" && !Array.isArray(rawMeta) ? rawMeta : null;
         if (!meta || [...savedIds].some(id => !(typeof meta[id]?.title === "string" && meta[id].title.trim()))) {
           addLink("modulepreload", "./assets/js/catalog-store.min.js");
-          if (store.get("mafatih_catalog_idb_warm_full_v1") !== "1" && store.get("mafatih_catalog_idb_warm_v1") !== "1") {
-            addLink("preload", "./data/mafatih_index.json", 1, "high");
-          }
+          addLink("preload", "./data/mafatih_index.json", 1, "high");
         }
       }
     }

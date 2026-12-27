@@ -44,9 +44,6 @@ const WORSHIP_HISTORY_MAX_DAYS = 90;
 const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
 const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
 const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
-const MAFATIH_CATALOG_IDB_WARM_KEY = "mafatih_catalog_idb_warm_v1";
-const MAFATIH_CATALOG_IDB_WARM_HOME_KEY = "mafatih_catalog_idb_warm_home_v1";
-const MAFATIH_CATALOG_IDB_WARM_FULL_KEY = "mafatih_catalog_idb_warm_full_v1";
 const CANONICAL_SHELF_ORDER = [
   "التعقيبات والأذكار",
   "الأدعية المأثورة",
@@ -914,7 +911,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=137";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=138";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1119,9 +1116,23 @@ function onFirstUserInteraction(callback, options = {}) {
   }
   const doc = document;
   const includeVisibilityHidden = Boolean(options && options.includeVisibilityHidden);
+  const quiet = Boolean(options && options.quiet);
   let fired = false;
+  let pendingQuiet = false;
+  let quietRafId = null;
+  let quietTimerId = null;
+  let cancelled = false;
 
-  const cleanup = () => {
+  const clearQuietSchedule = () => {
+    if (quietRafId !== null) {
+      cancelRaf(quietRafId);
+      quietRafId = null;
+    }
+    quietTimerId = clearTimer(quietTimerId);
+    pendingQuiet = false;
+  };
+
+  const removeListeners = () => {
     for (let i = 0; i < FIRST_INTERACT_EVENTS.length; i++) {
       try { doc.removeEventListener(FIRST_INTERACT_EVENTS[i], onInteract, true); } catch {}
     }
@@ -1130,21 +1141,58 @@ function onFirstUserInteraction(callback, options = {}) {
     }
   };
 
-  const trigger = ev => {
-    if (fired) return;
+  const cleanup = () => {
+    cancelled = true;
+    clearQuietSchedule();
+    removeListeners();
+  };
+
+  const invoke = ev => {
+    if (fired || cancelled) return;
     fired = true;
-    cleanup();
+    clearQuietSchedule();
+    removeListeners();
     callback(ev);
+  };
+
+  const trigger = (ev, immediate = false) => {
+    if (fired || cancelled) return;
+    if (!quiet || immediate) {
+      invoke(ev);
+      return;
+    }
+    if (pendingQuiet) return;
+    pendingQuiet = true;
+    for (let i = 0; i < FIRST_INTERACT_EVENTS.length; i++) {
+      try { doc.removeEventListener(FIRST_INTERACT_EVENTS[i], onInteract, true); } catch {}
+    }
+    const scheduleTick = () => {
+      quietRafId = null;
+      if (fired || cancelled) return;
+      if (typeof setTimeout === "function") {
+        quietTimerId = setTimeout(() => {
+          quietTimerId = null;
+          invoke(ev);
+        }, 0);
+      } else {
+        invoke(ev);
+      }
+    };
+    if (typeof requestAnimationFrame === "function" && !doc.hidden) {
+      quietRafId = requestAnimationFrame(scheduleTick);
+    } else {
+      scheduleTick();
+    }
   };
 
   const onInteract = ev => {
     try { interactedDocuments.add(doc); } catch {}
-    trigger(ev);
+    trigger(ev, false);
   };
 
   const onVisChange = ev => {
     if (doc.visibilityState === "hidden") {
-      trigger(ev);
+      trigger(ev, true);
     }
   };
 
@@ -1274,9 +1322,6 @@ export {
   invalidateStorageCacheKey,
   clearStorageCache,
   MAFATIH_MANIFEST_HASHES_KEY,
-  MAFATIH_CATALOG_IDB_WARM_KEY,
-  MAFATIH_CATALOG_IDB_WARM_HOME_KEY,
-  MAFATIH_CATALOG_IDB_WARM_FULL_KEY,
   CANONICAL_SHELF_ORDER,
   getFastingDayRuling,
   getFastingDayInfo,
@@ -1950,9 +1995,10 @@ const openModalDialogStack = [];
 const boundDialogCloseSafeguard = new WeakSet();
 const popoverRestoreFocusMap = new WeakMap();
 
-function pruneModalDialogStack() {
+function pruneModalDialogStack(keepDlg = null) {
   for (let i = openModalDialogStack.length - 1; i >= 0; i--) {
     const dlg = openModalDialogStack[i];
+    if (dlg && dlg === keepDlg && dlg.isConnected !== false) continue;
     if (!dlg || dlg.isConnected === false || dlg.open === false || dlg.hidden) {
       openModalDialogStack.splice(i, 1);
     }
@@ -1975,9 +2021,9 @@ function removeDialogFromStack(dlg) {
   return true;
 }
 
-function syncModalScrollLock() {
+function syncModalScrollLock(openingDlg = null) {
   if (typeof document === "undefined" || !document.documentElement) return;
-  pruneModalDialogStack();
+  pruneModalDialogStack(openingDlg);
   if (openModalDialogStack.length > 0) {
     document.documentElement.dataset.modalOpen = "true";
   } else {
@@ -1985,18 +2031,23 @@ function syncModalScrollLock() {
   }
 }
 
-function syncHostedOverlays(targetHost = getOverlayHost()) {
-  if (typeof document === "undefined" || !targetHost || typeof targetHost.appendChild !== "function") return;
+function syncHostedOverlays(targetHost = getOverlayHost(), { promoteVisible = true } = {}) {
+  if (typeof document === "undefined" || !targetHost || typeof targetHost.appendChild !== "function") return null;
   for (const id of HOSTED_LIVE_REGION_IDS) {
     const el = document.getElementById(id);
     if (el && el.parentNode !== targetHost) targetHost.appendChild(el);
   }
+  let visiblePopovers = null;
   for (const id of HOSTED_POPOVER_IDS) {
     const pop = document.getElementById(id);
     if (!pop) continue;
     if (pop.parentNode !== targetHost) targetHost.appendChild(pop);
-    if (!pop.hidden) showTopLayerPopover(pop, { forcePromote: true });
+    if (!pop.hidden) {
+      if (promoteVisible) showTopLayerPopover(pop, { forcePromote: true });
+      else (visiblePopovers || (visiblePopovers = [])).push(pop);
+    }
   }
+  return visiblePopovers;
 }
 
 export function showTopLayerPopover(el, { forcePromote = false } = {}) {
@@ -2092,12 +2143,17 @@ export function openNativeDialog(dlg) {
       syncModalScrollLock();
     });
   }
+  syncModalScrollLock(dlg);
+  const visiblePopovers = syncHostedOverlays(dlg, { promoteVisible: false });
   dlg.hidden = false;
   if (typeof dlg.showModal === "function" && !dlg.open) {
     try { dlg.showModal(); } catch {}
   }
-  syncHostedOverlays(dlg);
-  syncModalScrollLock();
+  if (visiblePopovers) {
+    for (let i = 0; i < visiblePopovers.length; i++) {
+      showTopLayerPopover(visiblePopovers[i], { forcePromote: true });
+    }
+  }
 }
 
 export function closeNativeDialog(dlg) {
