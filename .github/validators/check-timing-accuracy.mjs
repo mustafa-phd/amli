@@ -413,6 +413,17 @@ function validateTimingWindows(datasets) {
         !isPurposeSpecificAnchoredSpan;
       assert(!(hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow),  `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})` );
     }
+    if (item.home_section === "bedtime") {
+      assert(item.schedule_mode === "anytime" && (item.schedule_anchor === null || item.schedule_anchor === undefined), `ID ${idStr}: bedtime/sleep deed (home_section='bedtime') must remain schedule_mode='anytime' with schedule_anchor=null (got mode=${JSON.stringify(item.schedule_mode)}, anchor=${JSON.stringify(item.schedule_anchor)})`);
+    }
+    if (w.recurrence === "daily" && item.schedule_mode === "timed") {
+      const dualText = `${item.title || ""} ${w.label_ar || ""}`;
+      if (/صباح/.test(dualText) && /(?:مساء|الليل)/.test(dualText)) {
+        const hasDualWin = Array.isArray(w.windows) && w.windows.length >= 2;
+        const hasDualTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length >= 2;
+        assert(hasDualWin || hasDualTriggers, `ID ${idStr}: daily timed deed mentioning both morning and evening/night must declare dual windows[] or prayer_triggers[]`);
+      }
+    }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
       const canonicalTiming = item.canonical_id !== undefined ? timing[String(item.canonical_id)] : null;
       const matchesCanonicalTiming = Boolean(canonicalTiming) && (
@@ -727,9 +738,9 @@ function validateTimingWindows(datasets) {
       msg: (id, it, ew) => `ID ${id}: expected daily anytime schedule in أعمال اليوم (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
     },
     {
-      ids: ["561", "672", "674"], item: { schedule_mode: "timed", schedule_anchor: "eve_deeds" }, ew: { recurrence: "daily", start_anchor: "isha", end_anchor: "next_fajr" },
+      ids: ["561", "672", "674"], item: { schedule_mode: "anytime", schedule_anchor: null }, ew: { recurrence: "daily", start_anchor: "isha", end_anchor: "next_fajr" },
       check: (_it, ew) => !(Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length > 0),
-      msg: (id, it, ew) => `ID ${id}: expected daily timed nocturnal schedule in أعمال الليلة (eve_deeds) (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
+      msg: (id, it, ew) => `ID ${id}: expected daily anytime bedtime schedule in أعمال ومناسبات اليوم (got mode=${JSON.stringify(it?.schedule_mode)}, anchor=${JSON.stringify(it?.schedule_anchor)}, ew=${JSON.stringify(ew)})`
     },
     {
       ids: ["431", "432"], item: { schedule_mode: "anytime" }, ew: { recurrence: "daily", start_anchor: "fajr", end_anchor: "sunrise" },
@@ -1070,10 +1081,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const { map: friIshaById } = buildSlice(ishaPlus20, { invalidate: true });
       for (const id of [444, 558, 559, 560, 561, 675, 696]) {
         const st = friIshaById.get(id);
-        assert(st && st.untimed === false && st.parentStationId === "eve_deeds", `Fix 6b: Bedtime ID ${id} must live in أعمال الليلة (eve_deeds) as a timed nocturnal deed, not isha or anytime_daily (got parent=${st?.parentStationId}, untimed=${st?.untimed})`);
+        assert(st && st.untimed === true && st.parentStationId === "anytime_daily", `Fix 6b: Bedtime ID ${id} must stay in أعمال ومناسبات اليوم (anytime_daily) as untimed, not isha or eve_deeds (got parent=${st?.parentStationId}, untimed=${st?.untimed})`);
       }
 
-      // Fix 7: eve_deeds carries all 10 daily nocturnal deeds on ordinary nights (including 562), while 461 stays in anytime_daily
+      // Fix 7: bedtime/sleep deeds & ordinary untimed deeds stay in anytime_daily, and empty eve_deeds is hidden on ordinary nights
       const ordBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const afterMid = new Date(ordBase.sunnah.middleOfTheNight.getTime() + 30 * 60000);
       const { map: ordById } = buildSlice(afterMid, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
@@ -1081,9 +1092,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
       assert(st461 && st461.parentStationId !== "eve_deeds" && st461.parentStationId === "anytime_daily", `Fix 7: ordinary post-midnight item 461 must live in 'anytime_daily', not 'eve_deeds' (got ${JSON.stringify(st461?.parentStationId)})`);
       const eveList = worshipCache.groupedMafatih?.get("eve_deeds") || [];
       const eveIdSet = new Set(eveList.map(d => d?.rawItem?.id));
-      assert(eveList.length >= 10, `Fix 7: eve_deeds must include all daily nocturnal deeds on an ordinary night (found ${eveList.length} items)`);
+      const ordAnytimeSet = new Set((worshipCache.anytimeDeeds || []).map(d => d?.rawItem?.id));
+      assert(eveList.length === 0, `Fix 7: eve_deeds must have 0 items on an ordinary night (found ${eveList.length} items)`);
       for (const reqId of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) {
-        assert(eveIdSet.has(reqId), `Fix 7: daily nocturnal ID ${reqId} must appear in eve_deeds on an ordinary night`);
+        assert(!eveIdSet.has(reqId) && ordAnytimeSet.has(reqId), `Fix 7: bedtime/sleep ID ${reqId} must stay in anytimeDeeds and NOT in eve_deeds on an ordinary night`);
       }
 
       const filteredWithLayl = WorshipSchedule.filterWorshipSchedule(
@@ -1092,11 +1104,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
         worshipCache.anytimeDeeds,
         { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true }
       );
-      assert(filteredWithLayl.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: eve_deeds must be visible on an ordinary night when adhkar is enabled");
+      assert(!filteredWithLayl.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: empty eve_deeds must stay hidden on an ordinary night");
       assert(!filteredWithLayl.coreStations.some(s => s.id === "sahar"), "Fix 7: empty sahar must stay hidden on an ordinary night");
       const anytimeWithLaylIds = new Set((filteredWithLayl.anytimeDeeds || []).map(d => d.rawItem?.id));
-      const eveWithLaylIds = new Set((filteredWithLayl.groupedMafatih.get("eve_deeds") || []).map(d => d.rawItem?.id));
-      assert(anytimeWithLaylIds.has(461) && eveWithLaylIds.has(562), "Fix 7: ID 461 must appear in anytimeDeeds and ID 562 must appear in eve_deeds");
+      assert(anytimeWithLaylIds.has(461) && anytimeWithLaylIds.has(562), "Fix 7: IDs 461 and 562 must appear in anytimeDeeds («أعمال ومناسبات اليوم»)");
 
       const filteredNoAdhkar = WorshipSchedule.filterWorshipSchedule(
         worshipCache.coreStations,
@@ -1133,7 +1144,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
         const anytimeIds = new Set(filteredDef.anytimeDeeds.map(d => d?.rawItem?.id));
         const eveIdsDef = new Set((filteredDef.groupedMafatih.get("eve_deeds") || []).map(d => d?.rawItem?.id));
         assert(anytimeIds.has(461), `Fix 7 (${tc.label}): ID 461 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
-        assert(eveIdsDef.has(562), `Fix 7 (${tc.label}): ID 562 must appear in أعمال الليلة (eve_deeds) under DEFAULT_TIMER_FILTERS`);
+        assert(anytimeIds.has(562) && !eveIdsDef.has(562), `Fix 7 (${tc.label}): bedtime/wake-up ID 562 must appear in أعمال اليوم (anytimeDeeds) and NOT in eve_deeds under DEFAULT_TIMER_FILTERS`);
         for (const hiddenId of [364, 365, 445, 578, 446]) {
           assert(!visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId), `Fix 7 (${tc.label}): hidden night-prayer/nafila ID ${hiddenId} must not appear under DEFAULT_TIMER_FILTERS`);
         }
@@ -3836,7 +3847,7 @@ function validateDynamicStationAttachment(datasets) {
             { ids: [433], parent: "subh", triggerPos: "after" },
             { ids: [404, 410], parent: "morning_deeds", standalone: false },
             { ids: [461], parent: "anytime_daily" },
-            { ids: [...BEDTIME_ISHA_IDS], parent: "eve_deeds" },
+            { ids: [...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
             { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
             { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
           ],
@@ -3871,7 +3882,7 @@ function validateDynamicStationAttachment(datasets) {
           rules: [
             { ids: [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS], parent: "maghrib" },
             { ids: [461], parent: "anytime_daily" },
-            { ids: [...BEDTIME_ISHA_IDS], parent: "eve_deeds" },
+            { ids: [...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
             { ids: [441, 550, 9, 447, 448, 554, 556, 557], parent: "ghuroob", activeAt: t1920 },
             { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
           ],
@@ -4703,7 +4714,8 @@ async function validateNormArMemoization(datasets) {
 function validateNightDeedsAndDayBoundaries(ds) {
   const { errors, assert } = createAssert();
   const { full, byId, buckets } = ds;
-  const DAILY_NOCTURNAL_IDS = [444, 558, 559, 560, 561, 562, 672, 674, 675, 696];
+  const BEDTIME_UNTIMED_IDS = [444, 558, 559, 560, 561, 562, 672, 674, 675, 696];
+  const DUAL_MORNING_GHUROOB_IDS = [9, 52, 447, 448, 554, 556, 557];
 
   withFullCatalogWorshipEnv(
     {
@@ -4715,49 +4727,79 @@ function validateNightDeedsAndDayBoundaries(ds) {
     },
     () => {
 
-    // 1. Ordinary night (7 Safar 1448): eve_deeds must carry all 10 daily nocturnal deeds
+    // 1. Ordinary night (7 Safar 1448): bedtime/sleep duas stay in anytimeDeeds («أعمال ومناسبات اليوم»),
+    //    NEVER in eve_deeds; empty eve_deeds is hidden by filterWorshipSchedule.
     const ordNight = new Date("2026-07-21T17:30:00Z"); // 20:30 Baghdad
     const ordSlice = buildSlice(ordNight, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
     const ordEve = ordSlice.grouped.get("eve_deeds") || [];
     const ordEveIds = ordEve.map(d => d?.rawItem?.id);
-    assert(ordEve.length >= 10, `Night-deeds regression: ordinary night eve_deeds must have >= 10 deeds (got ${ordEve.length})`);
-    for (const id of DAILY_NOCTURNAL_IDS) {
-      assert(ordEveIds.includes(id), `Night-deeds regression: ordinary night eve_deeds missing daily nocturnal ID ${id}`);
+    const ordAnytimeIds = ordSlice.anytime.map(d => d?.rawItem?.id);
+    assert(ordEve.length === 0, `Bedtime/untimed regression: ordinary night eve_deeds must have 0 deeds (got ${ordEve.length}: ${JSON.stringify(ordEveIds)})`);
+    for (const id of BEDTIME_UNTIMED_IDS) {
+      assert(!ordEveIds.includes(id), `Bedtime/untimed regression: ID ${id} must NOT appear in eve_deeds`);
+      assert(ordAnytimeIds.includes(id), `Bedtime/untimed regression: ID ${id} must stay in anytimeDeeds («أعمال ومناسبات اليوم»)`);
+    }
+    const ordFiltered = WorshipSchedule.filterWorshipSchedule(ordSlice.core, ordSlice.grouped, ordSlice.anytime, WorshipSchedule.DEFAULT_TIMER_FILTERS);
+    assert(!ordFiltered.coreStations.some(s => s && s.id === "eve_deeds"), "Empty eve_deeds station must be hidden on ordinary nights");
+
+    // 2. Dual morning + evening/night repetition: deeds prescribed for both morning and evening/night
+    //    must attach to BOTH their morning station AND their evening/night station with distinct timestamps.
+    const daytimeMorning = new Date("2026-07-21T07:00:00Z"); // 10:00 Baghdad
+    const daySlice = buildSlice(daytimeMorning, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
+    const morningIds = (daySlice.grouped.get("morning_deeds") || []).map(d => d?.rawItem?.id);
+    const ghuroobIds = (daySlice.grouped.get("ghuroob") || []).map(d => d?.rawItem?.id);
+    const subhIds = (daySlice.grouped.get("subh") || []).map(d => d?.rawItem?.id);
+    const maghribIds = (daySlice.grouped.get("maghrib") || []).map(d => d?.rawItem?.id);
+    for (const id of DUAL_MORNING_GHUROOB_IDS) {
+      assert(morningIds.includes(id) && ghuroobIds.includes(id), `Dual morning+evening repetition: ID ${id} must appear in both morning_deeds and ghuroob drawers`);
+      const mDeed = (daySlice.grouped.get("morning_deeds") || []).find(d => d?.rawItem?.id === id);
+      const gDeed = (daySlice.grouped.get("ghuroob") || []).find(d => d?.rawItem?.id === id);
+      assert(mDeed && gDeed && mDeed.time && gDeed.time && mDeed.time.getTime() !== gDeed.time.getTime(), `Dual morning+evening repetition: ID ${id} must have distinct morning and evening timestamps`);
+    }
+    assert(morningIds.includes(552) && maghribIds.includes(552), "Dual morning+evening repetition: ID 552 must appear in both morning_deeds and maghrib drawers");
+    assert(subhIds.includes(429) && maghribIds.includes(429), "Dual morning+evening repetition: ID 429 must appear in both subh and maghrib drawers");
+    const dayAnytimeIds = daySlice.anytime.map(d => d?.rawItem?.id);
+    for (const id of BEDTIME_UNTIMED_IDS) {
+      assert(dayAnytimeIds.includes(id), `Bedtime/untimed regression: daytime anytimeDeeds missing ID ${id}`);
     }
 
-    // 2. Rajab night (2026-12-27 19:00 Baghdad = 19 Rajab 1448 night): must include 96, 103, 105 + 10 daily, sorted occasion -> daily
+    // 2b. Annual dual morning+evening deed ID 182 (1-9 Dhu al-Hijjah) repeats in both morning_deeds and ghuroob
+    const dhulHijjahDay = new Date("2026-05-20T07:00:00Z"); // 10:00 Baghdad
+    const dhSlice = buildSlice(dhulHijjahDay, { hijri: { year: 1447, month: 12, day: 3 }, invalidate: true });
+    const dhMorningIds = (dhSlice.grouped.get("morning_deeds") || []).map(d => d?.rawItem?.id);
+    const dhGhuroobIds = (dhSlice.grouped.get("ghuroob") || []).map(d => d?.rawItem?.id);
+    assert(dhMorningIds.includes(182) && dhGhuroobIds.includes(182), "Dual annual morning+evening repetition: ID 182 must appear in both morning_deeds and ghuroob on 3 Dhu al-Hijjah");
+
+    // 3. Rajab night (2026-12-27 19:00 Baghdad = 19 Rajab 1448 night): genuine nocturnal deeds (96, 103, 105)
+    //    in eve_deeds, with bedtime deeds absent from eve_deeds and present in anytimeDeeds.
     const rajabNight = new Date("2026-12-27T16:00:00Z"); // 19:00 Baghdad (post-Maghrib)
     const rajabSlice = buildSlice(rajabNight, { hijri: null, invalidate: true });
     const rajabEve = rajabSlice.grouped.get("eve_deeds") || [];
     const rajabEveIds = rajabEve.map(d => d?.rawItem?.id);
-    assert(rajabEve.length >= 13, `Night-deeds regression: Rajab night eve_deeds must have >= 13 deeds (got ${rajabEve.length})`);
-    for (const id of [96, 103, 105, ...DAILY_NOCTURNAL_IDS]) {
+    assert(rajabEve.length >= 3, `Night-deeds regression: Rajab night eve_deeds must have >= 3 genuine nocturnal deeds (got ${rajabEve.length})`);
+    for (const id of [96, 103, 105]) {
       assert(rajabEveIds.includes(id), `Night-deeds regression: Rajab night eve_deeds missing ID ${id}`);
     }
-    const sortedRajabEve = WorshipSchedule.sortDrawerDeeds(rajabNight, rajabEve);
-    const firstDailyIdx = sortedRajabEve.findIndex(d => DAILY_NOCTURNAL_IDS.includes(d?.rawItem?.id));
-    for (const occId of [96, 103, 105]) {
-      const occIdx = sortedRajabEve.findIndex(d => d?.rawItem?.id === occId);
-      assert(occIdx >= 0 && occIdx < firstDailyIdx, `Night-deeds sorting: Rajab occasion ID ${occId} (idx=${occIdx}) must sort ahead of daily nocturnal deeds (firstDailyIdx=${firstDailyIdx})`);
+    for (const id of BEDTIME_UNTIMED_IDS) {
+      assert(!rajabEveIds.includes(id), `Bedtime/untimed regression: Rajab night eve_deeds must NOT include bedtime ID ${id}`);
     }
+    const rajabFiltered = WorshipSchedule.filterWorshipSchedule(rajabSlice.core, rajabSlice.grouped, rajabSlice.anytime, WorshipSchedule.DEFAULT_TIMER_FILTERS);
+    assert(rajabFiltered.coreStations.some(s => s && s.id === "eve_deeds"), "Non-empty eve_deeds station must be visible on Rajab night");
 
-    // 3. Laylat al-Jumu'ah in Rajab (Thursday 2026-12-24 19:00 Baghdad = 16 Rajab night): occasion -> weekly -> daily
+    // 4. Laylat al-Jumu'ah in Rajab (Thursday 2026-12-24 19:00 Baghdad = 16 Rajab night): weekly -> monthly
     const jumuahRajabNight = new Date("2026-12-24T16:00:00Z");
     const jumuahSlice = buildSlice(jumuahRajabNight, { hijri: null, invalidate: true });
     const jumuahEve = WorshipSchedule.sortDrawerDeeds(jumuahRajabNight, jumuahSlice.grouped.get("eve_deeds") || []);
     const jumuahEveIds = jumuahEve.map(d => d?.rawItem?.id);
-    assert(jumuahEve.length >= 17, `Night-deeds regression: Laylat al-Jumu'ah in Rajab must have >= 17 deeds (got ${jumuahEve.length})`);
+    assert(jumuahEve.length >= 7, `Night-deeds regression: Laylat al-Jumu'ah in Rajab must have >= 7 deeds (got ${jumuahEve.length})`);
     for (const weeklyId of [18, 51, 499, 501]) {
       assert(jumuahEveIds.includes(weeklyId), `Night-deeds regression: Laylat al-Jumu'ah missing weekly night ID ${weeklyId}`);
     }
     const minMonthIdx = Math.min(...[96, 103, 105].map(id => jumuahEveIds.indexOf(id)));
-    const maxMonthIdx = Math.max(...[96, 103, 105].map(id => jumuahEveIds.indexOf(id)));
-    const minWeeklyIdx = Math.min(...[18, 51, 499, 501].map(id => jumuahEveIds.indexOf(id)));
     const maxWeeklyIdx = Math.max(...[18, 51, 499, 501].map(id => jumuahEveIds.indexOf(id)));
-    const minDailyIdx = Math.min(...DAILY_NOCTURNAL_IDS.map(id => jumuahEveIds.indexOf(id)));
-    assert(maxWeeklyIdx < minMonthIdx && maxMonthIdx < minDailyIdx, `Night-deeds sorting: expected weekly (${minWeeklyIdx}..${maxWeeklyIdx}) < monthly (${minMonthIdx}..${maxMonthIdx}) < daily (${minDailyIdx})`);
+    assert(maxWeeklyIdx < minMonthIdx, `Night-deeds sorting: expected weekly (${maxWeeklyIdx}) < monthly (${minMonthIdx})`);
 
-    // 4. Strict day-boundary separation: post-Maghrib (19:00) vs post-midnight (00:05 AM)
+    // 5. Strict day-boundary separation: post-Maghrib (19:00) vs post-midnight (00:05 AM)
     const islamicAt1900 = computeAutoHijriDate(rajabNight);
     const civilAt1900 = resolveCivilHijriDate(rajabNight);
     assert(islamicAt1900.month === 7 && islamicAt1900.day === 19, `Day-boundary: Hijri date at 19:00 must roll at sunset to 19 Rajab (got ${islamicAt1900.month}-${islamicAt1900.day})`);
@@ -4790,7 +4832,7 @@ function validateNightDeedsAndDayBoundaries(ds) {
     name: "night-deeds-day-boundaries",
     ok: errors.length === 0,
     errors,
-    summary: "Night deeds (eve_deeds) completeness, specificity sorting (occasion -> weekly -> daily), and strict sunset vs 12:00 AM civil day-boundary separation verified"
+    summary: "Bedtime/untimed placement in anytimeDeeds, dual morning+evening repetition, genuine eve_deeds specificity sorting, and strict sunset vs 12:00 AM civil day-boundary separation verified"
   };
 }
 

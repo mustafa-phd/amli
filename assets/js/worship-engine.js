@@ -473,7 +473,7 @@ const ANCHOR_TO_STATION_ID = Object.freeze({
 });
 
 function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, showShuruq, isMatchedAsEve = false, options = null) {
-  if (effectiveMode !== "timed") return "anytime_daily";
+  if (effectiveMode !== "timed" || (it && it.home_section === "bedtime")) return "anytime_daily";
   if ((classified && (classified.isTalisman || classified.isAntiSihr)) && effectiveAnchor === "sahar") {
     return "anytime_daily";
   }
@@ -514,11 +514,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger];
   } else if (
     effectiveAnchor === "eve_deeds" ||
-    hasSpan("sunset", "next_fajr") ||
-    hasSpan("isha", "next_fajr")
+    hasSpan("sunset", "next_fajr")
   ) {
-    anchorToMap = "eve_deeds";
-  } else if (hasSpan("midnight", "next_fajr") && effectiveAnchor !== "layl" && !isNightPrayerSpecificDeed(it)) {
     anchorToMap = "eve_deeds";
   } else if (resolvedWindow && typeof resolvedWindow.startAnchor === "string" && DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor]) {
     anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor];
