@@ -23,6 +23,7 @@ import {
   walkFiles
 } from "./lib/harness.mjs";
 import { getCanonicalShelf, isCompositeBleedMain, normArSearch } from "../../assets/js/search-helpers.js";
+import { isClockStandaloneTimedDeed } from "../../assets/js/alert-rules.js";
 
 function rebuildCatalogManifest({
   manifest,
@@ -190,7 +191,7 @@ export function buildTimedDeedsManifest(homeIndex) {
   const out = [];
   for (let i = 0; i < homeIndex.length; i++) {
     const it = homeIndex[i];
-    if (!it || it.schedule_mode !== "timed" || !it.execution_window || !it.id || !it.title) continue;
+    if (!isClockStandaloneTimedDeed(it)) continue;
     out.push({
       id: it.id,
       title: it.title,

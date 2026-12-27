@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, isExcusedPauseActiveCached } from "./state.js";
-import { HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
+import { HIJRI_OCCASION_TITLE, formatNotificationTitle, isClockStandaloneTimedDeed, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
@@ -316,6 +316,7 @@ function collectAlertStationsFromList(
     }
     if (st.isCore === false && st.rawItem?.id) {
       const rawItem = st.rawItem;
+      if (st.isStandaloneTimed !== true && !isClockStandaloneTimedDeed(rawItem)) continue;
       const rawId = rawItem.id;
       const title = rawItem.title || st.name || "";
       if (!title) continue;
@@ -563,8 +564,9 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
       : (st => isAlertStationExcusedMuted(st, targetDate))
   });
   if (hasAnyTimedDeedAlertPref(prefs) && Array.isArray(state.data) && state.data.length > 0) {
+    const clockDeeds = state.data.filter(isClockStandaloneTimedDeed);
     const deedInstances = resolveTimedDeedInstancesForDay({
-      items: state.data,
+      items: clockDeeds,
       schedule: dayBase,
       dayHijri: fastHijri,
       nextNightHijri: targetNightHijri,
@@ -608,8 +610,9 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!targetNightHijri) return [];
   const civilDow = TzDate.getCivilDate(now, tz).dow;
   const nightMLen = monthLen(targetNightHijri.year, targetNightHijri.month);
+  const clockDeeds = state.data.filter(isClockStandaloneTimedDeed);
   const deedInstances = resolveTimedDeedInstancesForDay({
-    items: state.data,
+    items: clockDeeds,
     schedule: todayBase,
     dayHijri: null,
     nextNightHijri: targetNightHijri,
@@ -1380,15 +1383,19 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     notifyServiceWorkerAlertFired(allMarkedTags, keyPrefix, validDayKeys);
     if (!firedTags.length) return;
 
-    const showFgNotif = (title, body, tag, data, actions = null) => showPrayerNotification(title, {
-      icon: "./assets/icons/icon-192.png",
-      tag,
-      dir: "rtl",
-      lang: "ar",
-      body,
-      ...(actions ? { actions } : {}),
-      data
-    });
+    const showFgNotif = (title, body, tag, data, actions = null) => {
+      const isAdhan = data?.alertKind === "adhan";
+      return showPrayerNotification(title, {
+        icon: "./assets/icons/icon-192.png",
+        tag,
+        dir: "rtl",
+        lang: "ar",
+        body,
+        ...(isAdhan ? { silent: false, renotify: true, requireInteraction: true, vibrate: [300, 150, 300, 150, 400] } : {}),
+        ...(actions ? { actions } : {}),
+        data
+      });
+    };
     const emitIndividualCandidate = ({ fk, desc }) => showFgNotif(desc.title, desc.body, fk, desc.notifData, desc.notifActions);
     if (dueCandidates.length <= MAX_FOREGROUND_NOTIFICATIONS_PER_PASS) {
       for (const candidate of dueCandidates) emitIndividualCandidate(candidate);
@@ -1404,7 +1411,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
       const names = overflow.map(c => (c.st?.name || "").trim()).filter(Boolean);
       const preview = names.slice(0, 2).join("، ");
       const rest = overflow.length - Math.min(names.length, 2);
-      const summaryTitle = isDeedOnly ? "إعمالي — تنبيهات أعمال متعددة" : "إعمالي — تنبيهات متعددة";
+      const summaryTitle = formatNotificationTitle(isDeedOnly ? "تنبيهات أعمال متعددة" : "تنبيهات متعددة");
       const summaryBody = preview
         ? (rest > 0 ? `لديك ${overflow.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${overflow.length} تنبيهات: ${preview}`)
         : `لديك ${overflow.length} تنبيهات`;

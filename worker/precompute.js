@@ -17,6 +17,7 @@ import TzDate, {
   getFastingDayInfo
 } from "../assets/js/state.js";
 import {
+  isClockStandaloneTimedDeed,
   resolveHijriOccasionsForDay,
   resolveTimedDeedAlertTarget,
   PUSH_STATIONS,
@@ -34,7 +35,7 @@ const utf8Encoder = new TextEncoder();
 
 const TIMED_DEEDS_CATALOG = Object.freeze(
   (Array.isArray(timedDeedsManifest) ? timedDeedsManifest : [])
-    .filter(it => it && it.execution_window && it.id && it.title)
+    .filter(it => it && it.execution_window && it.id && it.title && isClockStandaloneTimedDeed({ ...it, schedule_mode: "timed" }))
     .map(it => {
       const slotJson = JSON.stringify({ id: it.id, t: it.title });
       return Object.freeze({
