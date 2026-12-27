@@ -31,6 +31,11 @@ const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
 ).length;
 const OBLIGATORY_PRIORITY_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
 const NAFILAH_STATION_SET = new Set(NAWAFIL_ALERT_STATION_IDS);
+const CLOCK_STANDALONE_DEED_IDS = new Set([
+  304,
+  449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
+  503
+]);
 const utf8Encoder = new TextEncoder();
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
@@ -1015,6 +1020,32 @@ function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", h
   return false;
 }
 
+function filterClockStandaloneDeeds(stationNameJson) {
+  let raw;
+  if (typeof stationNameJson === "string") {
+    try {
+      raw = JSON.parse(stationNameJson || "[]");
+    } catch {
+      return [];
+    }
+  } else if (Array.isArray(stationNameJson)) {
+    raw = stationNameJson;
+  } else {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const filtered = [];
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== "object") continue;
+    const id = Number(entry.id);
+    if (Number.isInteger(id) && CLOCK_STANDALONE_DEED_IDS.has(id)) {
+      filtered.push(entry);
+    }
+  }
+  return filtered;
+}
+
 function buildPushNotificationPayload(row) {
   const stationId = typeof row.station_id === "string" ? row.station_id : "";
   const base = {
@@ -1026,12 +1057,9 @@ function buildPushNotificationPayload(row) {
     fireAtUtc: String(row.fire_at_utc)
   };
   if (stationId.startsWith("deeds_slot_")) {
-    let parsedDeeds = [];
-    try {
-      const raw = JSON.parse(row.station_name || "[]");
-      if (Array.isArray(raw)) parsedDeeds = raw;
-    } catch {}
-    const first = parsedDeeds[0] && typeof parsedDeeds[0] === "object" ? parsedDeeds[0] : null;
+    const parsedDeeds = filterClockStandaloneDeeds(row.station_name);
+    const filteredDeedsJson = JSON.stringify(parsedDeeds);
+    const first = parsedDeeds[0] || null;
     const copy = buildTimedDeedNotificationCopy({
       deedId: first?.id ?? "",
       deedTitle: typeof first?.t === "string" ? first.t : "",
@@ -1045,7 +1073,7 @@ function buildPushNotificationPayload(row) {
       body: copy.body,
       stationName: copy.stationName,
       slotKey,
-      deeds: row.station_name,
+      deeds: filteredDeedsJson,
       alertKind: copy.alertKind,
       url: copy.url
     };
@@ -1271,6 +1299,7 @@ async function dispatchDueSchedules(env, {
     configured,
     queried,
     sent: 0,
+    skipped: 0,
     failed: 0,
     retried: 0,
     expired: 0,
@@ -1305,21 +1334,38 @@ async function dispatchDueSchedules(env, {
   const summary = createSummary(true, claimed.length);
 
   const preCheckMs = nowFn();
+  const preCheckSec = Math.floor(preCheckMs / 1000);
   const activeGroups = [];
-  const preExpiredOutcomes = [];
+  const preOutcomes = [];
   const buildExpiredOutcomes = group => group.items.map(item => {
     summary.expired++;
     return makeOutcome(item.id, "failed", "Expired before dispatch");
   });
   for (const group of groups) {
     if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
-      preExpiredOutcomes.push(...buildExpiredOutcomes(group));
+      preOutcomes.push(...buildExpiredOutcomes(group));
     } else {
-      activeGroups.push(group);
+      const dispatchableItems = [];
+      for (const item of group.items) {
+        if (typeof item.station_id === "string" && item.station_id.startsWith("deeds_slot_")) {
+          const filteredDeeds = filterClockStandaloneDeeds(item.station_name);
+          if (filteredDeeds.length === 0) {
+            summary.skipped++;
+            preOutcomes.push(makeOutcome(item.id, "sent", "Skipped non-Clock legacy deeds_slot", preCheckSec));
+            continue;
+          }
+          dispatchableItems.push({ ...item, station_name: JSON.stringify(filteredDeeds) });
+        } else {
+          dispatchableItems.push(item);
+        }
+      }
+      if (dispatchableItems.length > 0) {
+        activeGroups.push({ fireAtUtc: group.fireAtUtc, items: dispatchableItems });
+      }
     }
   }
 
-  await markScheduleOutcomes(db, preExpiredOutcomes);
+  await markScheduleOutcomes(db, preOutcomes);
 
   if (!activeGroups.length) {
     return summary;
@@ -1605,6 +1651,7 @@ export {
   PRECOMPUTE_HORIZON_DAYS,
   PUSH_STATIONS,
   DAILY_PUSH_STATION_COUNT,
+  CLOCK_STANDALONE_DEED_IDS,
   MAX_WAIT_MS,
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
@@ -1642,6 +1689,7 @@ export {
   parsePreOffsetsJson,
   computeIncrementalStartDayOffset,
   hasUpcomingHijriOccasionInHorizon,
+  filterClockStandaloneDeeds,
   buildPushNotificationPayload,
   buildBucketScheduleStatements,
   isD1SchemaError,

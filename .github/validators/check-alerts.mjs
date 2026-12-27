@@ -67,6 +67,7 @@ import {
   pruneUnusedAdhanCache
 } from "../../assets/js/adhan-audio.js";
 import {
+  CLOCK_STANDALONE_DEED_IDS,
   D1_MULTI_INSERT_ROWS,
   D1_REPLENISH_BATCH_STMTS,
   D1_SCHEMA_INIT_SQL,
@@ -91,6 +92,7 @@ import {
   createSubrequestBudget,
   dispatchDueSchedules,
   ensureD1Schema,
+  filterClockStandaloneDeeds,
   formatLocalTimeArabic,
   getFcmAccessToken,
   hasUpcomingHijriOccasionInHorizon,
@@ -5572,6 +5574,112 @@ export async function validateWebPush() {
           manifestData.every((it, idx) => it.id === expectedTimed[idx].id && it.title === expectedTimed[idx].title),
           `worker/timed-deeds-manifest.json must be compact (<65KB) and match all ${expectedTimed.length} timed deeds in mafatih_home_index.json (bytes=${manifestRaw.length}, count=${manifestData.length})`
         );
+        const manifestIdSet = new Set(manifestData.map(it => it.id));
+        assert(
+          CLOCK_STANDALONE_DEED_IDS instanceof Set &&
+          CLOCK_STANDALONE_DEED_IDS.size === manifestIdSet.size &&
+          Array.from(manifestIdSet).every(id => CLOCK_STANDALONE_DEED_IDS.has(id)),
+          `worker/core.js CLOCK_STANDALONE_DEED_IDS must match worker/timed-deeds-manifest.json IDs in lockstep (core=${JSON.stringify(Array.from(CLOCK_STANDALONE_DEED_IDS))}, manifest=${JSON.stringify(Array.from(manifestIdSet))})`
+        );
+
+        // 6e-legacy. dispatchDueSchedules and buildPushNotificationPayload must filter pre-PR#763 legacy D1 deeds_slot_* rows
+        {
+          const legacyOnlyJson = JSON.stringify([
+            { id: 3, t: "التعقيبات المشتركة" },
+            { id: 8, t: "دعاء الفرج" }
+          ]);
+          const mixedLegacyJson = JSON.stringify([
+            { id: 3, t: "التعقيبات المشتركة" },
+            { id: 503, t: "صلاة الوصية" }
+          ]);
+          assert(
+            filterClockStandaloneDeeds(legacyOnlyJson).length === 0 &&
+            JSON.stringify(filterClockStandaloneDeeds(mixedLegacyJson)) === JSON.stringify([{ id: 503, t: "صلاة الوصية" }]),
+            "filterClockStandaloneDeeds must strip non-Clock prayer-drawer deeds and retain Clock standalone deeds"
+          );
+
+          const directMixedPayload = buildPushNotificationPayload(makeScheduleRow({
+            station_id: "deeds_slot_29970001",
+            station_name: mixedLegacyJson,
+            formatted_time: "05:05 م",
+            tag: "2026-12-25-deeds_slot_29970001",
+            fire_at_utc: baseMinSec + 7200
+          }));
+          assert(
+            directMixedPayload.deeds === JSON.stringify([{ id: 503, t: "صلاة الوصية" }]) &&
+            directMixedPayload.title === "صلاة الوصية — إعمالي" &&
+            directMixedPayload.url === "/aml?id=503",
+            `buildPushNotificationPayload must filter mixed legacy deeds_slot_* rows (got ${JSON.stringify(directMixedPayload)})`
+          );
+
+          // Legacy-only D1 deeds_slot_* row: 0 FCM/OAuth fetches, marked completed ('sent') in D1, never retries
+          const legacyOnlyMinSec = baseMinSec + 10800;
+          let legacyOnlyFetchCalls = 0;
+          const { db: legacyOnlyDb, res: legacyOnlyRes } = await runCronDispatch({
+            nowSec: legacyOnlyMinSec,
+            resetTokenCache: true,
+            rows: [
+              makeBaghdadRow({
+                topic: `amli_${baghdadBucketId}_deeds`,
+                station_id: "deeds_slot_legacy_only",
+                station_name: legacyOnlyJson,
+                formatted_time: "05:40 ص",
+                tag: "2026-12-25-deeds_slot_legacy_only",
+                fire_at_utc: legacyOnlyMinSec + 10
+              })
+            ],
+            onRequest: () => { legacyOnlyFetchCalls++; }
+          });
+          const legacyOnlyRow = getSchedules(legacyOnlyDb).find(r => r.tag === "2026-12-25-deeds_slot_legacy_only");
+          assert(
+            legacyOnlyFetchCalls === 0 &&
+            legacyOnlyRes.sent === 0 &&
+            legacyOnlyRes.skipped === 1 &&
+            legacyOnlyRes.failed === 0 &&
+            legacyOnlyRow?.status === "sent",
+            `Legacy non-Clock deeds_slot_* row must be skipped with 0 fetches and marked sent in D1 (fetches=${legacyOnlyFetchCalls}, res=${JSON.stringify(legacyOnlyRes)}, row=${JSON.stringify(legacyOnlyRow)})`
+          );
+          const { res: legacyOnlyRerun } = await runCronDispatch({
+            db: legacyOnlyDb,
+            nowSec: legacyOnlyMinSec,
+            onRequest: () => { legacyOnlyFetchCalls++; }
+          });
+          assert(
+            legacyOnlyRerun.queried === 0 && legacyOnlyFetchCalls === 0,
+            `Skipped legacy deeds_slot_* row must not retry on subsequent cron runs (rerun=${JSON.stringify(legacyOnlyRerun)}, fetches=${legacyOnlyFetchCalls})`
+          );
+
+          // Mixed legacy D1 deeds_slot_* row: sends FCM with ONLY Clock standalone deed (#503 صلاة الوصية)
+          const mixedLegacyMinSec = baseMinSec + 14400;
+          const mixedSentPayloads = [];
+          const { db: mixedLegacyDb, res: mixedLegacyRes } = await runCronDispatch({
+            nowSec: mixedLegacyMinSec,
+            rows: [
+              makeBaghdadRow({
+                topic: `amli_${baghdadBucketId}_deeds`,
+                station_id: "deeds_slot_legacy_mixed",
+                station_name: mixedLegacyJson,
+                formatted_time: "05:05 م",
+                tag: "2026-12-25-deeds_slot_legacy_mixed",
+                fire_at_utc: mixedLegacyMinSec + 5
+              })
+            ],
+            onSend: parsed => {
+              mixedSentPayloads.push(parsed.message.data);
+              return jsonResponse({ name: "ok" });
+            }
+          });
+          const mixedLegacyRow = getSchedules(mixedLegacyDb).find(r => r.tag === "2026-12-25-deeds_slot_legacy_mixed");
+          assert(
+            mixedLegacyRes.sent === 1 &&
+            mixedLegacyRes.failed === 0 &&
+            mixedLegacyRow?.status === "sent" &&
+            mixedSentPayloads.length === 1 &&
+            mixedSentPayloads[0].deeds === JSON.stringify([{ id: 503, t: "صلاة الوصية" }]) &&
+            mixedSentPayloads[0].title === "صلاة الوصية — إعمالي",
+            `Mixed legacy deeds_slot_* row must send FCM with ONLY #503 صلاة الوصية (res=${JSON.stringify(mixedLegacyRes)}, payloads=${JSON.stringify(mixedSentPayloads)})`
+          );
+        }
 
         const chunkDb = createMockD1();
         seedBucket(chunkDb);
@@ -5689,8 +5797,8 @@ export async function validateWebPush() {
     const deedBatchPayload = buildPushNotificationPayload(makeScheduleRow({
       station_id: "deeds_slot_29969430",
       station_name: JSON.stringify([
-        { id: 3, t: "التعقيبات المشتركة" },
-        { id: 9, t: "دعاء الصباح" }
+        { id: 304, t: "دعاء الندبة" },
+        { id: 503, t: "صلاة الوصية" }
       ]),
       formatted_time: "05:40 ص",
       tag: "2026-12-25-deeds_slot_29969430",
@@ -5701,14 +5809,14 @@ export async function validateWebPush() {
     const fanned = shownNotifs.slice(beforeCount);
     assert(
       fanned.length === 2 &&
-      fanned[0].title === "التعقيبات المشتركة — إعمالي" &&
-      fanned[0].opts.tag === "2026-12-25-deed-3-29969430" &&
+      fanned[0].title === "دعاء الندبة — إعمالي" &&
+      fanned[0].opts.tag === "2026-12-25-deed-304-29969430" &&
       fanned[0].opts.data?.alertKind === "dua" &&
-      fanned[0].opts.data?.url === "/aml?id=3" &&
-      fanned[1].title === "دعاء الصباح — إعمالي" &&
-      fanned[1].opts.tag === "2026-12-25-deed-9-29969430" &&
+      fanned[0].opts.data?.url === "/aml?id=304" &&
+      fanned[1].title === "صلاة الوصية — إعمالي" &&
+      fanned[1].opts.tag === "2026-12-25-deed-503-29969430" &&
       fanned[1].opts.data?.alertKind === "dua" &&
-      fanned[1].opts.data?.url === "/aml?id=9",
+      fanned[1].opts.data?.url === "/aml?id=503",
       `SW push handler must fan out deeds_slot_* into individual notifications per deed (got ${JSON.stringify(fanned)})`
     );
     // Re-dispatching the exact same deeds_slot_* push must silently coalesce instead of re-alerting or dropping silently
@@ -5716,7 +5824,7 @@ export async function validateWebPush() {
     const coalescedDeed = shownNotifs[shownNotifs.length - 1];
     assert(
       shownNotifs.length === beforeCount + 3 &&
-      coalescedDeed?.opts?.tag === "2026-12-25-deed-3-29969430" &&
+      coalescedDeed?.opts?.tag === "2026-12-25-deed-304-29969430" &&
       coalescedDeed?.opts?.silent === true &&
       coalescedDeed?.opts?.renotify === false &&
       coalescedDeed?.opts?.data?.coalesced === true,
