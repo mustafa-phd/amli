@@ -383,35 +383,42 @@ function buildQadaCalcRangeError(kind) {
   return `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (${head}).`;
 }
 
+function validateQadaDurationInput(src, {
+  rangeKind, includeHijri, isFasting, baseFields = {}, baseOverrides = {},
+  extraFields = null, emptyError, emptyOverrides = null, buildComputed
+}) {
+  const dur = parseQadaDurationFields(src, { includeHijri, isFasting });
+  const extras = extraFields ? extraFields(src) : { ok: true, overrides: {} };
+  const parsedFields = { ...baseFields, ...dur.fields };
+  if (!dur.ok || !extras.ok) {
+    return buildQadaCalcResult(parsedFields, { ...baseOverrides, ...extras.overrides, error: buildQadaCalcRangeError(rangeKind) });
+  }
+  const { computedFields, values, resultOverrides = {} } = buildComputed(parsedFields, dur.durationDays, extras);
+  if (values.every(v => v === 0)) {
+    return buildQadaCalcResult(parsedFields, { ...baseOverrides, ...(emptyOverrides || {}), error: emptyError });
+  }
+  if (values.some(v => v > QADA_MAX_COUNT)) {
+    return buildQadaCalcResult(computedFields, { ...baseOverrides, ...resultOverrides, error: "القيمة المدخلة تتجاوز الحد المسموح به." });
+  }
+  return buildQadaCalcResult(computedFields, { ...baseOverrides, ...resultOverrides, ok: true });
+}
+
 function computeQadaDurationCalculation(input = {}) {
   const src = isPlainRecord(input) ? input : {};
-  const mode = src.mode === "set" ? "set" : "add";
-  const dur = parseQadaDurationFields(src, { includeHijri: true, isFasting: false });
-  const fRes = parseQadaCalcField(src.fastingDays, QADA_CALC_LIMITS.fastingDays);
-  const aRes = parseQadaCalcField(src.ayatCount, QADA_CALC_LIMITS.ayatCount);
-  const parsedFields = { mode, ...dur.fields };
-
-  if (!dur.ok || !fRes.ok || !aRes.ok) {
-    return buildQadaCalcResult(parsedFields, {
-      error: buildQadaCalcRangeError("full"),
-      fastingDays: fRes.value,
-      ayatCount: aRes.value
-    });
-  }
-
-  const prayerDays = dur.durationDays;
-  const fastingDays = fRes.value;
-  const ayatCount = aRes.value;
-  if (prayerDays === 0 && fastingDays === 0 && ayatCount === 0) {
-    return buildQadaCalcResult(parsedFields, {
-      error: "يرجى إدخال مدة واحدة على الأقل (سنوات فريضة أو رمضان أو أيام أو أشهر أو سنوات أو صيام أو آيات) لحساب القضاء."
-    });
-  }
-  const computedFields = { ...parsedFields, prayerDays, fastingDays, ayatCount };
-  if (prayerDays > QADA_MAX_COUNT || fastingDays > QADA_MAX_COUNT || ayatCount > QADA_MAX_COUNT) {
-    return buildQadaCalcResult(computedFields, { error: "القيمة المدخلة تتجاوز الحد المسموح به." });
-  }
-  return buildQadaCalcResult(computedFields, { ok: true });
+  return validateQadaDurationInput(src, {
+    rangeKind: "full", includeHijri: true, isFasting: false,
+    baseFields: { mode: src.mode === "set" ? "set" : "add" },
+    extraFields: s => {
+      const f = parseQadaCalcField(s.fastingDays, QADA_CALC_LIMITS.fastingDays);
+      const a = parseQadaCalcField(s.ayatCount, QADA_CALC_LIMITS.ayatCount);
+      return { ok: f.ok && a.ok, overrides: { fastingDays: f.value, ayatCount: a.value } };
+    },
+    emptyError: "يرجى إدخال مدة واحدة على الأقل (سنوات فريضة أو رمضان أو أيام أو أشهر أو سنوات أو صيام أو آيات) لحساب القضاء.",
+    buildComputed: (parsedFields, prayerDays, { overrides: { fastingDays, ayatCount } }) => ({
+      computedFields: { ...parsedFields, prayerDays, fastingDays, ayatCount },
+      values: [prayerDays, fastingDays, ayatCount]
+    })
+  });
 }
 
 function applyQadaDurationCalculation(input = {}, now = new Date()) {
@@ -850,11 +857,18 @@ function bindTrackerDateNavHandlers() {
   });
 }
 
+function syncFastingActionBtn(btn, { hidden = false, text, pressed, onClick = null } = {}) {
+  if (!btn) return;
+  setHiddenIfChanged(btn, hidden);
+  if (text !== undefined) setTextIfChanged(btn, text);
+  if (pressed !== undefined) setAttrIfChanged(btn, "aria-pressed", String(pressed));
+  btn.onclick = hidden ? null : onClick;
+}
+
 function renderTrackerFastingBox(dateCtx, now) {
   const box = $("#trackerFastingBox");
   const row = $("#trackerFastingRow");
   if (!box && !row) return;
-  const countValEl = $("#trackerFastingCountVal");
   const titleEl = $("#trackerFastingTitle");
   const subEl = $("#trackerFastingSub");
   const actionsEl = $("#trackerFastingActions");
@@ -872,13 +886,10 @@ function renderTrackerFastingBox(dateCtx, now) {
   const status = getWorshipDayFastingStatus(state.worshipHistory, hijriKey);
   const isFasted = !isProhibited && status === "fasted";
   const isMissed = isObligatory && status === "missed";
-  const fastedToastMsg = isObligatory || isDiscouraged
-    ? "تم تسجيل صيام اليوم"
-    : "تم تسجيل صيام يوم مستحب";
-  const stats = computeWorshipStreaksMemoized(state.worshipHistory, now);
-  const fastedCount = Number(stats.fastedDays) || 0;
+  const fastedToastMsg = isObligatory || isDiscouraged ? "تم تسجيل صيام اليوم" : "تم تسجيل صيام يوم مستحب";
+  const fastedCount = Number(computeWorshipStreaksMemoized(state.worshipHistory, now).fastedDays) || 0;
 
-  setTextIfChanged(countValEl, String(fastedCount));
+  setTextIfChanged($("#trackerFastingCountVal"), String(fastedCount));
 
   const handleAddFastingQada = () => {
     if (adjustQadaCategory("fasting", 1, now)) {
@@ -886,16 +897,15 @@ function renderTrackerFastingBox(dateCtx, now) {
       toast("تمت إضافة يوم صيام واحد إلى سجل القضاء");
     }
   };
-
   const handleToggleFastingStatus = (targetStatus, enabledMsg, clearedMsg) => {
     const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === targetStatus ? "" : targetStatus;
     setWorshipDayFastingStatus(hijriKey, nextStatus, now);
     renderTrackerFastingBox(dateCtx, now);
-    if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
-      renderTrackerHistory(now);
-    }
+    if (!patchTrackerHistoryCellInPlace(hijriKey, now)) renderTrackerHistory(now);
     toast(nextStatus === targetStatus ? enabledMsg : clearedMsg);
   };
+  const toggleFastedHandler = () => handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
+  const toggleMissedHandler = () => handleToggleFastingStatus("missed", "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء", "تم إلغاء تسجيل عدم الصيام");
 
   for (const node of [box, row]) {
     if (!node) continue;
@@ -913,44 +923,39 @@ function renderTrackerFastingBox(dateCtx, now) {
         : (isFasted ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء` : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`));
     box.onclick = isProhibited ? null : () => {
       if (dayExcused) { toast("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
-      handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
+      toggleFastedHandler();
     };
   }
   setTextIfChanged(titleEl, isObligatory
     ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
     : (isPastDay ? "صيام يوم سابق" : "صيام اليوم"));
-  if (isProhibited) {
-    setTextIfChanged(subEl, "يوم عيد — يحرم صيامه شرعاً");
-    setHiddenIfChanged(actionsEl, true);
-    for (const b of [toggleBtn, missedBtn, qadaBtn]) { if (b) { setHiddenIfChanged(b, true); b.onclick = null; } }
-    return;
-  }
-  if (dayExcused) {
-    setTextIfChanged(subEl, isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي");
-    setHiddenIfChanged(actionsEl, !isObligatory);
-    setHiddenIfChanged(toggleBtn, true);
-    setHiddenIfChanged(missedBtn, true);
-    if (qadaBtn) { setHiddenIfChanged(qadaBtn, !isObligatory); qadaBtn.onclick = handleAddFastingQada; }
-    return;
-  }
-  setHiddenIfChanged(actionsEl, false);
-  setTextIfChanged(subEl, isFasted
-    ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
-    : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
-      : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
-        : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك"));
-  if (toggleBtn) {
-    setHiddenIfChanged(toggleBtn, false);
-    setTextIfChanged(toggleBtn, isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم"));
-    setAttrIfChanged(toggleBtn, "aria-pressed", String(isFasted));
-    toggleBtn.onclick = () => handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
-  }
-  if (missedBtn) {
-    setHiddenIfChanged(missedBtn, !isObligatory);
-    setAttrIfChanged(missedBtn, "aria-pressed", String(isMissed));
-    missedBtn.onclick = () => handleToggleFastingStatus("missed", "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء", "تم إلغاء تسجيل عدم الصيام");
-  }
-  if (qadaBtn) { setHiddenIfChanged(qadaBtn, !isMissed); qadaBtn.onclick = handleAddFastingQada; }
+
+  const view = isProhibited
+    ? { sub: "يوم عيد — يحرم صيامه شرعاً", actionsHidden: true, toggle: { hidden: true }, missed: { hidden: true }, qada: { hidden: true } }
+    : dayExcused
+      ? {
+          sub: isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي",
+          actionsHidden: !isObligatory,
+          toggle: { hidden: true },
+          missed: { hidden: true },
+          qada: { hidden: !isObligatory, onClick: handleAddFastingQada }
+        }
+      : {
+          sub: isFasted
+            ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
+            : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
+              : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
+                : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك"),
+          actionsHidden: false,
+          toggle: { hidden: false, text: isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم"), pressed: isFasted, onClick: toggleFastedHandler },
+          missed: { hidden: !isObligatory, pressed: isMissed, onClick: toggleMissedHandler },
+          qada: { hidden: !isMissed, onClick: handleAddFastingQada }
+        };
+  setTextIfChanged(subEl, view.sub);
+  setHiddenIfChanged(actionsEl, view.actionsHidden);
+  syncFastingActionBtn(toggleBtn, view.toggle);
+  syncFastingActionBtn(missedBtn, view.missed);
+  syncFastingActionBtn(qadaBtn, view.qada);
 }
 
 const trackerPrayerTimesCache = {
@@ -1035,6 +1040,43 @@ function computeTrackerObligatoryTimes(now = new Date()) {
   return times;
 }
 
+function syncPrayerBtnTime(btn, timeStr) {
+  const timeEl = btn.querySelector?.(".tracker-prayer-time");
+  if (timeStr) {
+    if (timeEl) {
+      setTextIfChanged(timeEl, timeStr);
+      setHiddenIfChanged(timeEl, false);
+    } else {
+      const lastNode = btn.lastChild;
+      if (!(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || "")) && typeof document.createTextNode === "function") btn.appendChild(document.createTextNode(" "));
+      const span = document.createElement("span");
+      span.className = "tracker-prayer-time";
+      span.textContent = timeStr;
+      btn.appendChild(span);
+    }
+  } else if (timeEl) {
+    if ("hidden" in timeEl) setHiddenIfChanged(timeEl, true);
+    else if (typeof timeEl.remove === "function") {
+      const prevNode = timeEl.previousSibling;
+      if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) prevNode.remove ? prevNode.remove() : btn.removeChild?.(prevNode);
+      timeEl.remove();
+    }
+  }
+}
+
+function syncPrayerBtnDoneState(btn, done, shortLabel, timeStr, formattedDate, { forceIcon = false } = {}) {
+  setAttrIfChanged(btn, "aria-pressed", String(done));
+  setAttrIfChanged(btn, "aria-label", buildAccessibleButtonLabel(timeStr ? [shortLabel, timeStr] : [shortLabel, formattedDate], done ? "إلغاء الإكمال" : "تحديد كمكتمل"));
+  const doneStr = String(done);
+  const nextSig = `${done ? 1 : 0}|${shortLabel}|${timeStr}`;
+  const iconWrap = btn.querySelector?.(".tracker-prayer-icon");
+  if (iconWrap && (forceIcon || btn.dataset.done !== doneStr)) {
+    iconWrap.innerHTML = ic(done ? "check_circle-fill" : "radio_button_unchecked", "s20");
+  }
+  btn.dataset.done = doneStr;
+  if (btn.dataset.renderSig !== nextSig) btn.dataset.renderSig = nextSig;
+}
+
 function renderTrackerChecklist(now) {
   const obGrid = $("#trackerObligatoryGrid");
   const obBadge = $("#trackerTodayObligatoryBadge");
@@ -1044,45 +1086,25 @@ function renderTrackerChecklist(now) {
   const dateCtx = resolveTrackerDateContext(now);
   const hijriKey = dateCtx.activeDateKey;
   const isPastDay = dateCtx.isPastDay;
-  const hasWorshipEngine = typeof coreHooks.buildWorshipStations === "function";
-  const stationsFresh = Boolean(
-    state.stations.length &&
-    typeof coreHooks.isWorshipCacheValid === "function" &&
-    coreHooks.isWorshipCacheValid(refNow)
-  );
-  const builtStations = stationsFresh
-    ? state.stations
-    : (hasWorshipEngine ? buildWorshipStations(refNow) : state.stations);
+  const stationsFresh = Boolean(state.stations.length && typeof coreHooks.isWorshipCacheValid === "function" && coreHooks.isWorshipCacheValid(refNow));
+  const builtStations = stationsFresh ? state.stations : (typeof coreHooks.buildWorshipStations === "function" ? buildWorshipStations(refNow) : state.stations);
   const stations = Array.isArray(builtStations) ? builtStations : [];
-  if (!stationsFresh && stations.length) {
-    state.stations = stations;
-  }
+  if (!stationsFresh && stations.length) state.stations = stations;
   const stationMap = new Map(stations.map(s => [s.id, s]));
   const directTimes = (!isPastDay && stationMap.size === 0) ? computeTrackerObligatoryTimes(refNow) : null;
 
   const card = $("#trackerChecklistCard");
   toggleClassIfChanged(card, "is-past-day", isPastDay);
   setTextIfChanged($("#trackerChecklistTitleText"), isPastDay ? "متابعة صلوات يوم سابق" : "متابعة صلوات اليوم");
-  setTextIfChanged($("#trackerSelectedDateLabel"), isPastDay
-    ? dateCtx.formattedDate
-    : (dateCtx.formattedDate ? `اليوم — ${dateCtx.formattedDate}` : "اليوم"));
+  setTextIfChanged($("#trackerSelectedDateLabel"), isPastDay ? dateCtx.formattedDate : (dateCtx.formattedDate ? `اليوم — ${dateCtx.formattedDate}` : "اليوم"));
   setHiddenIfChanged($("#trackerPastDayBadge"), !isPastDay);
-  const prevBtn = $("#trackerPrevDayBtn");
-  const nextBtn = $("#trackerNextDayBtn");
   const returnTodayBtn = $("#trackerReturnTodayBtn");
-  const dateNav = $("#trackerDateNav");
-  syncBoundStepperFocus(dateNav, {
-    decBtn: prevBtn,
-    incBtn: nextBtn,
-    decDisabled: dateCtx.isAtMin,
-    incDisabled: dateCtx.isAtToday,
-    fallbackEl: returnTodayBtn,
-    onUpdate: () => {
-      setHiddenIfChanged(returnTodayBtn, !isPastDay);
-    }
+  syncBoundStepperFocus($("#trackerDateNav"), {
+    decBtn: $("#trackerPrevDayBtn"), incBtn: $("#trackerNextDayBtn"),
+    decDisabled: dateCtx.isAtMin, incDisabled: dateCtx.isAtToday, fallbackEl: returnTodayBtn,
+    onUpdate: () => setHiddenIfChanged(returnTodayBtn, !isPastDay)
   });
-  const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
-  syncTrackerExcusedStateUI(card, dayExcused);
+  syncTrackerExcusedStateUI(card, isWorshipDayExcused(state.worshipHistory, hijriKey));
   renderTrackerFastingBox(dateCtx, refNow);
 
   const syncObligatoryBadge = count => {
@@ -1094,13 +1116,10 @@ function renderTrackerChecklist(now) {
   let obDone = 0;
   const existingBtns = obGrid.children;
   const canReuseBtns = Boolean(
-    existingBtns &&
-    existingBtns.length === OBLIGATORY_PRAYER_IDS.length &&
+    existingBtns?.length === OBLIGATORY_PRAYER_IDS.length &&
     OBLIGATORY_PRAYER_IDS.every((pid, idx) => existingBtns[idx]?.dataset?.stationId === pid)
   );
-  if (!canReuseBtns) {
-    obGrid.innerHTML = "";
-  }
+  if (!canReuseBtns) obGrid.innerHTML = "";
 
   OBLIGATORY_PRAYER_IDS.forEach((pid, idx) => {
     const st = stationMap.get(pid);
@@ -1116,13 +1135,6 @@ function renderTrackerChecklist(now) {
     if (isNewBtn) btn = el("button", { type: "button", className: "tracker-prayer-btn sl", dataset: { stationId: pid } });
     if (btn.dataset.dateKey !== hijriKey) btn.dataset.dateKey = hijriKey;
 
-    const syncPrayerBtnAria = done => {
-      setAttrIfChanged(btn, "aria-pressed", String(done));
-      const nextAriaLabel = buildAccessibleButtonLabel(timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate], done ? "إلغاء الإكمال" : "تحديد كمكتمل");
-      setAttrIfChanged(btn, "aria-label", nextAriaLabel);
-    };
-    syncPrayerBtnAria(prog.done);
-
     const nextSig = `${prog.done ? 1 : 0}|${shortLabel}|${timeStr}`;
     const iconWrap = !isNewBtn ? btn.querySelector?.(".tracker-prayer-icon") : null;
     const renderFullPrayerBtn = () => {
@@ -1134,65 +1146,20 @@ function renderTrackerChecklist(now) {
       renderFullPrayerBtn();
       obGrid.appendChild(btn);
     } else if (iconWrap) {
-      const doneStr = String(prog.done);
-      if (btn.dataset.done !== doneStr) {
-        iconWrap.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
-        btn.dataset.done = doneStr;
-      }
       setTextIfChanged(btn.querySelector?.(".tracker-prayer-name"), shortLabel);
-      const timeEl = btn.querySelector?.(".tracker-prayer-time");
-      if (timeStr) {
-        if (timeEl) {
-          setTextIfChanged(timeEl, timeStr);
-          setHiddenIfChanged(timeEl, false);
-        } else {
-          const lastNode = btn.lastChild;
-          if (!(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || "")) && typeof document.createTextNode === "function") btn.appendChild(document.createTextNode(" "));
-          const span = document.createElement("span");
-          span.className = "tracker-prayer-time";
-          span.textContent = timeStr;
-          btn.appendChild(span);
-        }
-      } else if (timeEl) {
-        if ("hidden" in timeEl) {
-          setHiddenIfChanged(timeEl, true);
-        } else if (typeof timeEl.remove === "function") {
-          const prevNode = timeEl.previousSibling;
-          if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) {
-            prevNode.remove ? prevNode.remove() : btn.removeChild?.(prevNode);
-          }
-          timeEl.remove();
-        }
-      }
-      if (btn.dataset.renderSig !== nextSig) btn.dataset.renderSig = nextSig;
+      syncPrayerBtnTime(btn, timeStr);
     } else if (btn.dataset.renderSig !== nextSig) {
       renderFullPrayerBtn();
     }
+    syncPrayerBtnDoneState(btn, prog.done, shortLabel, timeStr, dateCtx.formattedDate);
 
     btn.onclick = () => {
-      const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
-      const isDone = Boolean(res && res.done);
-      syncPrayerBtnAria(isDone);
-      const curIconWrap = btn.querySelector?.(".tracker-prayer-icon");
-      if (curIconWrap) {
-        curIconWrap.innerHTML = ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s20");
-      }
-      btn.dataset.done = String(isDone);
-      btn.dataset.renderSig = `${isDone ? 1 : 0}|${shortLabel}|${timeStr}`;
-      if (obBadge) {
-        let doneCount = 0;
-        for (let k = 0; k < OBLIGATORY_PRAYER_IDS.length; k++) {
-          if (getItemProgress(hijriKey, OBLIGATORY_PRAYER_IDS[k]).done) doneCount++;
-        }
-        syncObligatoryBadge(doneCount);
-      }
-      if (!patchTrackerHistoryCellInPlace(hijriKey, refNow)) {
-        renderTrackerHistory(refNow);
-      }
+      const isDone = Boolean(toggleItemCompleteAll(hijriKey, pid, totalSteps)?.done);
+      syncPrayerBtnDoneState(btn, isDone, shortLabel, timeStr, dateCtx.formattedDate, { forceIcon: true });
+      if (obBadge) syncObligatoryBadge(OBLIGATORY_PRAYER_IDS.filter(id => getItemProgress(hijriKey, id).done).length);
+      if (!patchTrackerHistoryCellInPlace(hijriKey, refNow)) renderTrackerHistory(refNow);
       syncQadaAccrualBannerOnly(refNow);
-      if (hijriKey === getHijriDateKey(state.hijri)) {
-        coreHooks.refreshWorshipProgressUI?.();
-      }
+      if (hijriKey === getHijriDateKey(state.hijri)) coreHooks.refreshWorshipProgressUI?.();
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
       toast(isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`);
     };
@@ -1262,18 +1229,23 @@ function buildTrackerHistoryCellInnerHtml(cell) {
   return `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${countLabel}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
 }
 
+function buildTrackerHistoryCellAttrs(cell) {
+  return {
+    type: "button",
+    className: cell.className,
+    "data-date-key": cell.key,
+    ...(cell.isFuture ? { disabled: true } : { "aria-pressed": String(cell.isSelected) })
+  };
+}
+
 function buildTrackerHistoryCellHtml(cell) {
-  if (cell.isFuture) {
-    return `<button type="button" class="${cell.className}" data-date-key="${cell.key}" disabled>${buildTrackerHistoryCellInnerHtml(cell)}</button>`;
-  }
-  return `<button type="button" class="${cell.className}" data-date-key="${cell.key}" aria-pressed="${String(cell.isSelected)}">${buildTrackerHistoryCellInnerHtml(cell)}</button>`;
+  const attrs = buildTrackerHistoryCellAttrs(cell);
+  const stateAttr = attrs.disabled ? "disabled" : `aria-pressed="${attrs["aria-pressed"]}"`;
+  return `<button type="button" class="${attrs.className}" data-date-key="${attrs["data-date-key"]}" ${stateAttr}>${buildTrackerHistoryCellInnerHtml(cell)}</button>`;
 }
 
 function createTrackerHistoryCellElement(cell) {
-  const attrs = cell.isFuture
-    ? { type: "button", className: cell.className, "data-date-key": cell.key, disabled: true }
-    : { type: "button", className: cell.className, "data-date-key": cell.key, "aria-pressed": String(cell.isSelected) };
-  const btn = el("button", attrs);
+  const btn = el("button", buildTrackerHistoryCellAttrs(cell));
   btn.innerHTML = buildTrackerHistoryCellInnerHtml(cell);
   return btn;
 }
@@ -1744,27 +1716,21 @@ function parseLiveQadaPace(rawPace, fallbackPace) {
 function computeQadaCustomAddInput(raw = {}) {
   const customType = raw.customType === "fasting" ? "fasting" : "prayer";
   const isFasting = customType === "fasting";
-  const dur = parseQadaDurationFields(raw, { includeHijri: isFasting, isFasting });
-  const parsedFields = dur.fields;
-  const customBase = { allZero: false, customType, durationDays: 0 };
-  if (!dur.ok) {
-    return buildQadaCalcResult(parsedFields, { ...customBase, error: buildQadaCalcRangeError(customType) });
-  }
-  const durationDays = dur.durationDays;
-  if (durationDays === 0) {
-    return buildQadaCalcResult(parsedFields, {
-      ...customBase,
-      allZero: true,
-      error: isFasting
-        ? "يرجى إدخال مدة واحدة على الأقل (رمضان أو سنوات فريضة أو أيام أو أشهر أو سنوات) للإضافة إلى السجل."
-        : "يرجى إدخال مدة واحدة على الأقل (أيام أو أشهر أو سنوات) للإضافة إلى السجل."
-    });
-  }
-  const computedFields = { ...parsedFields, prayerDays: isFasting ? 0 : durationDays, fastingDays: isFasting ? durationDays : 0 };
-  if (durationDays > QADA_MAX_COUNT) {
-    return buildQadaCalcResult(computedFields, { ...customBase, durationDays, error: "القيمة المدخلة تتجاوز الحد المسموح به." });
-  }
-  return buildQadaCalcResult(computedFields, { ...customBase, ok: true, durationDays });
+  return validateQadaDurationInput(raw, {
+    rangeKind: customType,
+    includeHijri: isFasting,
+    isFasting,
+    baseOverrides: { allZero: false, customType, durationDays: 0 },
+    emptyOverrides: { allZero: true },
+    emptyError: isFasting
+      ? "يرجى إدخال مدة واحدة على الأقل (رمضان أو سنوات فريضة أو أيام أو أشهر أو سنوات) للإضافة إلى السجل."
+      : "يرجى إدخال مدة واحدة على الأقل (أيام أو أشهر أو سنوات) للإضافة إلى السجل.",
+    buildComputed: (parsedFields, durationDays) => ({
+      computedFields: { ...parsedFields, prayerDays: isFasting ? 0 : durationDays, fastingDays: isFasting ? durationDays : 0 },
+      values: [durationDays],
+      resultOverrides: { durationDays }
+    })
+  });
 }
 
 const QADA_PROJECTION_SUBTEXT = {
