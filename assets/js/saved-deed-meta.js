@@ -1,15 +1,5 @@
 // Domain module: Saved deed metadata cache for bookmarks & collections.
-import {
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  readLocalStorageJson,
-  state,
-  isPlainRecord,
-  safeGetStorageItem,
-  safeSetStorageItem,
-  safeRemoveStorageItem,
-  registerStorageCacheResetListener
-} from "./state.js";
+import { BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener } from "./state.js";
 
 const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);

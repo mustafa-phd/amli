@@ -1,37 +1,9 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import * as StateMod from "../state.js";
-import {
-  $,
-  el,
-  setTextIfChanged,
-  coreHooks,
-  lazyHooks,
-  OBLIGATORY_PRAYER_IDS,
-  WORSHIP_TOGGLES,
-  ALERT_CATCHUP_MS,
-  autoEnableAlertsForOptionalOptions,
-  normalizeAlertPrefs,
-  state,
-  SVG_SPRITE_HREF,
-  hasResolvedLocation,
-  ic,
-  setSvgIcon,
-  announceStatus,
-  formatArCount,
-  AR_DEED_FORMS,
-  createLazyModuleLoader,
-  notifyBackupDataChanged,
-  isViewportMinWidth,
-  hasUserActivated,
-  onFirstUserInteraction,
-  cancelRaf,
-  clearTimer,
-  transitionContainerSafely,
-  onChromeHeightChange,
-  DAY_MS,
-  MAX_TIMEOUT_MS,
-  SHELF_FILTER_KEY
-} from "../state.js";
+import * as ShellDomMod from "../shell-dom.js";
+import { ALERT_CATCHUP_MS, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions, normalizeAlertPrefs } from "../alert-prefs.js";
+import { hasUserActivated, onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } from "../shell-dom.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isViewportMinWidth, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
   bootPage,
@@ -129,7 +101,7 @@ const bindModalWarmup = (...args) => (
 function setDrawerOpenState(wrap, toggleBtn, panel, isOpen) {
   if (!isOpen) {
     const list = wrap?._refs?.drawerList || panel?.querySelector?.(".w-drawer-list");
-    if (StateMod.cancelNodeBatch?.(list) && wrap?._refs) {
+    if (ShellDomMod.cancelNodeBatch?.(list) && wrap?._refs) {
       wrap._refs.drawerSig = "";
     }
   }
@@ -448,7 +420,7 @@ function syncStickyClockVisibility() {
     else bar.setAttribute("inert", "");
     const btn = $("#stickyClockMainBtn", bar);
     if (btn) btn.tabIndex = shouldShow ? 0 : -1;
-    StateMod.scheduleChromeHeightSync();
+    ShellDomMod.scheduleChromeHeightSync();
   }
 }
 
@@ -457,9 +429,9 @@ function initStickyClockObserver() {
   const heroWrap = $("#heroClockWrap");
   if (!bar || !heroWrap) return;
 
-  const { appBarH } = typeof StateMod.getCachedChromeHeights === "function"
-    ? StateMod.getCachedChromeHeights()
-    : StateMod.syncChromeHeights();
+  const { appBarH } = typeof ShellDomMod.getCachedChromeHeights === "function"
+    ? ShellDomMod.getCachedChromeHeights()
+    : ShellDomMod.syncChromeHeights();
   stickyClockState.appBarH = appBarH;
   stickyClockState.lastVisible = bar.classList.contains("is-visible");
 
@@ -476,7 +448,7 @@ function initStickyClockObserver() {
   if (!stickyClockState.initialized && typeof window !== "undefined") {
     stickyClockState.initialized = true;
     const onResize = () => {
-      StateMod.scheduleChromeHeightSync();
+      ShellDomMod.scheduleChromeHeightSync();
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
@@ -976,7 +948,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
       }
     }
   } else if (refs.drawerToggleBtn) {
-    StateMod.cancelNodeBatch?.(refs.drawerList);
+    ShellDomMod.cancelNodeBatch?.(refs.drawerList);
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
@@ -1158,7 +1130,7 @@ function isTwoColumnLayout() {
 }
 
 function cancelAnytimeShelfBatch(refs, { resetSig = false } = {}) {
-  if (StateMod.cancelNodeBatch?.(refs, "cancelBatch") && resetSig) {
+  if (ShellDomMod.cancelNodeBatch?.(refs, "cancelBatch") && resetSig) {
     refs.deedSig = null;
   }
 }
@@ -1191,8 +1163,8 @@ function bindAnytimeShelfLayoutSync() {
       syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
-  if (typeof StateMod?.subscribeDesktopViewport === "function") {
-    if (StateMod.subscribeDesktopViewport(onChange)) {
+  if (typeof ShellDomMod?.subscribeDesktopViewport === "function") {
+    if (ShellDomMod.subscribeDesktopViewport(onChange)) {
       anytimeShelfLayoutSyncBound = true;
     }
     return;
@@ -1215,7 +1187,7 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   const refs = shelf._refs;
   const showShelfToolbar = !isLoadingShell && Array.isArray(anytimeDeeds) && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
   if (!showShelfToolbar) {
-    StateMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, false, worshipRenderState.drawerFilters.get(SHELF_FILTER_KEY), {
+    ShellDomMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, false, worshipRenderState.drawerFilters.get(SHELF_FILTER_KEY), {
       toolbar: refs.toolbar,
       selector: ".anytime-shelf-toolbar",
       resetOnHide: true
@@ -1225,12 +1197,12 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   }
   if (refs.panel.hidden) return;
   if (!refs.toolbar) {
-    const { bar } = StateMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, true, getDrawerFilterState(SHELF_FILTER_KEY), {
+    const { bar } = ShellDomMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, true, getDrawerFilterState(SHELF_FILTER_KEY), {
       selector: ".anytime-shelf-toolbar",
       extraClass: "anytime-shelf-toolbar",
       placeholder: "بحث في اليوم...",
       ariaLabel: "البحث في أعمال ومناسبات اليوم",
-      createShell: StateMod.createDeedFilterToolbarShell
+      createShell: ShellDomMod.createDeedFilterToolbarShell
     });
     if (bar) refs.toolbar = bar;
   }
@@ -1371,7 +1343,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     : (rawShelfQuery ? normArSearch(rawShelfQuery) : "");
   const shelfFallbackTokens = !compiledShelfQuery && shelfQuery ? shelfQuery.split(" ").filter(Boolean) : null;
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
-  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = StateMod.filterDeedsAndFormatStatus(isLoadingShell ? [] : anytimeDeeds, {
+  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = ShellDomMod.filterDeedsAndFormatStatus(isLoadingShell ? [] : anytimeDeeds, {
     dateKey,
     getItemProgress,
     remainingOnly: shelfRemainingOnly,
@@ -1409,7 +1381,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     } else {
       const sectionDefs = WorshipSchedule.DAILY_UNTIMED_SECTIONS || [];
       const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
-      StateMod.reconcileDeedRowList(refs.grid, visibleDeeds, {
+      ShellDomMod.reconcileDeedRowList(refs.grid, visibleDeeds, {
         getExistingItemKey: child => (child.classList.contains("shelf-deed-btn") && child.dataset.itemId) || "",
         getExistingHeaderKey: child => (child.classList.contains("shelf-group-title") && child.dataset.shelfSection) || "",
         buildSpecs: (deeds, { takeExistingHeader, takeExistingItem }) => {
@@ -1466,7 +1438,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
           const b = btn._refs;
           b.deed = deed;
           btn.classList.toggle("is-done", dDone);
-          StateMod.syncDeedCompletionStatus(btn, dDone);
+          ShellDomMod.syncDeedCompletionStatus(btn, dDone);
           setTextIfChanged(b.titleEl, titleStr);
           if (kindStr) {
             if (!b.metaEl) btn.appendChild(b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr));
@@ -1488,7 +1460,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
-    StateMod.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
+    ShellDomMod.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
   }
 
   if (!isLoadingShell && announce) {
@@ -2446,7 +2418,7 @@ function flushWorshipToggleRender() {
           const [key, enabled] = alertEntries[i];
           const changed = enabled
             ? autoEnableAlertsForOptionalOptions(key)
-            : StateMod.autoDisableAlertsForOptionalOptions(key);
+            : autoDisableAlertsForOptionalOptions(key);
           if (changed) changedAlert = true;
         }
       }

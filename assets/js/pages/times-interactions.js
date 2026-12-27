@@ -1,7 +1,8 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
-import * as StateMod from "../state.js";
-import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import * as ShellDomMod from "../shell-dom.js";
+import { autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions } from "../alert-prefs.js";
+import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, state, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
@@ -357,7 +358,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   resetOnHide = false,
   onChange = null
 } = {}) {
-  const { bar, searchInput, clearBtn, remChip, adoptedEarlyInput } = StateMod.syncDeedFilterToolbarDom(containerEl, beforeEl, show, filterState, {
+  const { bar, searchInput, clearBtn, remChip, adoptedEarlyInput } = ShellDomMod.syncDeedFilterToolbarDom(containerEl, beforeEl, show, filterState, {
     toolbar,
     extraClass,
     placeholder,
@@ -470,7 +471,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   const normQuery = compiledQuery ? compiledQuery.normQuery : "";
   const remainingOnly = showToolbar && Boolean(filterState.remainingOnly);
 
-  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = StateMod.filterDeedsAndFormatStatus(allDeeds, {
+  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = ShellDomMod.filterDeedsAndFormatStatus(allDeeds, {
     dateKey,
     getDeedId: getDrawerDeedId,
     getItemProgress,
@@ -488,7 +489,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       if (announce) announceStatus(emptyMsg);
       return;
     }
-    StateMod.cancelNodeBatch?.(listEl);
+    ShellDomMod.cancelNodeBatch?.(listEl);
     const emptyLi = buildResettableDeedEmptyNode({
       tag: "li",
       className: "w-drawer-empty",
@@ -540,11 +541,11 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     announceMatches();
     return;
   }
-  StateMod.cancelNodeBatch?.(listEl);
+  ShellDomMod.cancelNodeBatch?.(listEl);
   announceMatches();
 
   listEl._renderSig = matchSig;
-  StateMod.reconcileDeedRowList(listEl, visibleDeeds, {
+  ShellDomMod.reconcileDeedRowList(listEl, visibleDeeds, {
     getExistingItemKey: child => (
       child.classList.contains("w-drawer-item-row") && child._refs && child._refs.itemId
         ? child._refs.itemId
@@ -592,7 +593,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         r.deed = deed;
         r.triggerBtn = triggerBtn;
         r.btn.classList.toggle("is-done", done);
-        StateMod.syncDeedCompletionStatus(r.btn, done);
+        ShellDomMod.syncDeedCompletionStatus(r.btn, done);
         if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
         if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
         if (done && !r.doneIcon) {
@@ -612,7 +613,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
           class: done ? "w-drawer-item sl is-done" : "w-drawer-item sl",
           dataset: { itemId: deedId }
         }, doneIcon, body, cloneDrawerChevIcon());
-        StateMod.syncDeedCompletionStatus(btn, done);
+        ShellDomMod.syncDeedCompletionStatus(btn, done);
         row = el("li", { class: "w-drawer-item-row" }, btn);
         row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
         btn.onclick = e => {
@@ -727,7 +728,7 @@ function handleTimerFilterToggle(key, ctx = {}) {
     else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
   }
   const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
-  const disabledAlert = disabledKeys.length > 0 && StateMod.autoDisableAlertsForOptionalOptions(disabledKeys);
+  const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
   renderTimerFilterBar(ctx);
   if (state.activeModal?.isMonthlyTimetable && prev.nightPrayer !== next.nightPrayer) {
     lazyHooks.renderMonthlyTimetableBody?.();
@@ -1300,7 +1301,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
             const dId = btn.dataset.itemId;
             const dDone = dId ? getItemProgress(dateKey, dId).done : false;
             btn.classList.toggle("is-done", dDone);
-            StateMod.syncDeedCompletionStatus(btn, dDone);
+            ShellDomMod.syncDeedCompletionStatus(btn, dDone);
             const existingIc = btn.querySelector(".w-drawer-item-done-ic");
             const rowRefs = btn.parentElement && btn.parentElement._refs;
             if (dDone && !existingIc) {
@@ -1319,5 +1320,5 @@ export function refreshWorshipProgressUI(ctx = {}) {
       refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
     }
   });
-  StateMod.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), dateKey, getItemProgress);
+  ShellDomMod.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), dateKey, getItemProgress);
 }

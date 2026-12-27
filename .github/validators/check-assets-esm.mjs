@@ -15,9 +15,8 @@ import {
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
-import {
-  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds, cloneDefaultCalcSettings, resolveCombinedPrayerStarts
-} from "../../assets/js/state.js";
+import { lookupDayBucketIds, cloneDefaultCalcSettings, resolveCombinedPrayerStarts } from "../../assets/js/tz-calc.js";
+import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
 import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/js/alert-rules.js";
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
@@ -3194,12 +3193,16 @@ export async function validateSwCacheSafety() {
 
 // --- Performance Validator (Runtime + Budgets & Preloads) ---
 
-const ASSET_SIZE_BUDGETS = Object.freeze({ coreAppBytes: 115000, baseCssBytes: 45000, baseCssGzBytes: 9500 });
+const ASSET_SIZE_BUDGETS = Object.freeze({ coreAppBytes: 115000, stateBytes: 50000, stateMinBytes: 35000, baseCssBytes: 45000, baseCssGzBytes: 9500 });
 
 function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
   const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
+  const stateBytes = statSync(repoPath("assets/js/state.js")).size;
+  const stateMinBytes = statSync(repoPath("assets/js/state.min.js")).size;
   const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
   assert(coreAppBytes < ASSET_SIZE_BUDGETS.coreAppBytes, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
+  assert(stateBytes < ASSET_SIZE_BUDGETS.stateBytes, `assets/js/state.js exceeds 50,000 B raw budget: ${stateBytes}`);
+  assert(stateMinBytes < ASSET_SIZE_BUDGETS.stateMinBytes, `assets/js/state.min.js exceeds 35,000 B minified budget: ${stateMinBytes}`);
   assert(baseCssBytes < ASSET_SIZE_BUDGETS.baseCssBytes, `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`);
   let baseCssGzBytes = null;
   if (checkGzip) {
@@ -3207,7 +3210,7 @@ function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = 
     baseCssGzBytes = gzipSync(Buffer.from(cssText, "utf8"), { level: 9 }).length;
     assert(baseCssGzBytes < ASSET_SIZE_BUDGETS.baseCssGzBytes, `assets/css/base.css exceeds ${ASSET_SIZE_BUDGETS.baseCssGzBytes.toLocaleString()} B gz9 budget: ${baseCssGzBytes}`);
   }
-  return { coreAppBytes, baseCssBytes, baseCssGzBytes };
+  return { coreAppBytes, stateBytes, stateMinBytes, baseCssBytes, baseCssGzBytes };
 }
 
 // === PART 1: Hydration & Classifier Memoization ===
@@ -4708,12 +4711,12 @@ async function validatePerfBudgets() {
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 8 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 11 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 6, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 11 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 11 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 10 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 9 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 14 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 8, allowReaderModules: true }
   ];
   runSourceChecks(assert, pageEntries.map(({ html }) => ({
     file: html,
@@ -4747,6 +4750,9 @@ async function validatePerfBudgets() {
     }
     assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload deleted worship-schedule.min.js`);
     if (html === "aml.html") assert(!actualSet.has("./assets/js/catalog-store.min.js"), "aml.html must not modulepreload catalog-store.min.js");
+    if (html === "calendar.html" || html === "library.html" || html === "tracker.html" || html === "aml.html") {
+      assert(!actualSet.has("./assets/js/alert-prefs.min.js"), `${html} must not statically import or modulepreload alert-prefs.min.js`);
+    }
     if (html === "tracker.html") {
       for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
     }
@@ -4877,7 +4883,8 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "function writeCatalogToIdb", "function scheduleColdCatalogPersist", "function hydrateColdManifestHashesAsync", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedDetails"], mustExclude: ["yieldToIdleSlice", "async function writeCatalogToIdb", "async function readCatalogFromIdb", "async function revalidateCachedBundle"], mustMatch: [/async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
   { file: "assets/js/worship-engine.js", mustExclude: ["day-rule-matcher", "dayRuleMatcherLoader", "ensureDayRuleMatcherLoaded"], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
-  { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock(", 'document.documentElement.dataset.modalOpen = "true"', "function createLazyModuleLoader("], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host", "mafatih_catalog_idb_warm_v1"], mustMatch: [/function createLazyModuleLoader\([\s\S]*?\.catch\([\s\S]*?pendingPromise = null;/] },
+  { file: "assets/js/state.js", mustInclude: ["function createLazyModuleLoader("], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host", "mafatih_catalog_idb_warm_v1"], mustMatch: [/function createLazyModuleLoader\([\s\S]*?\.catch\([\s\S]*?pendingPromise = null;/] },
+  { file: "assets/js/shell-dom.js", mustInclude: ["function syncModalScrollLock(", 'document.documentElement.dataset.modalOpen = "true"'] },
   { file: "assets/js/theme-boot.js", mustInclude: ["data/details/chunk_", "window.__amlChunkPrefetch", "window.__ipGeoPrefetch", "./assets/js/location-ip.min.js", "https://get.geojs.io/v1/ip/geo.json"] },
   { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"], "./data/mafatih_index.json", "pendingSkEls"], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"], "mafatih_catalog_idb_warm_full_v1", "./data/hijri_day_buckets.json", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "window.__amlChunkPrefetch", "window.__ipGeoPrefetch"], mustNotMatch: [[/for \(const el of els\)[\s\S]{0,220}new MutationObserver/, "skeleton-boot.js must not register per-element MutationObserver loops for [data-sk] nodes"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
   { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
@@ -4894,7 +4901,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/css/overlays.css", mustInclude: [".tasbih-tap-btn{", ".modal-root{", ".dlg-body.dlg-body--flush-bottom{padding-bottom:0}", ".imsakiyah-table{", "modal-root--timetable"], mustMatch: [[/\.tasbih-tap-btn\{[^}]*will-change:transform;transition:transform 80ms/, "assets/css/overlays.css must promote .tasbih-tap-btn with will-change:transform and 80ms transform transition"], [/\.imsakiyah-time-cell\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .imsakiyah-time-cell"], [/\.loc-search-results\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-search-results"], [/\.loc-list\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-list"], [/\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .tasbih-dialog .tasbih-header-daily"], [/\.tasbih-dialog\s+\.dlg-body\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .tasbih-dialog .dlg-body"], [/\.tasbih-count-main\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-count-main"], [/\.tasbih-stage-num\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-stage-num"], [/\.tasbih-total-line\s+bdi\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-total-line bdi"], [/\.tasbih-header-daily\s+bdi\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-header-daily bdi"]], mustNotMatch: [[/\.dlg-body:has\(/i, "overlays.css must contain zero .dlg-body:has(...) selectors"]] },
   { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
   { file: "_headers", mustInclude: ["Link: </data/mafatih_home_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high", "Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high", "Link: </data/mafatih_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high"], mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
-  { file: "index.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_home_index.json">', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/calendar_schedule.json">', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'], mustExclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"], mustMatch: [/<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=\d+" defer fetchpriority="high"><\/script>/] },
+  { file: "index.html", mustInclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_home_index.json">', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/calendar_schedule.json">', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'], mustExclude: ['<link rel="preconnect" href="https://get.geojs.io"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"], mustMatch: [/<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=\d+" defer fetchpriority="high"><\/script>/] },
   { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
   { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },

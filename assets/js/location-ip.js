@@ -1,20 +1,6 @@
 // Lazy ES module: location-ip (IP geolocation and shared location helpers)
-import TzDate from "./state.js";
-import {
-  coreHooks,
-  lazyHooks,
-  IP_GEOLOCATION_ENDPOINT,
-  IP_GEOLOCATION_TIMEOUT_MS,
-  IP_GEOLOCATION_NEAREST_KM,
-  VALID_LOCATION_SOURCES,
-  isValidCoords,
-  hasResolvedLocation,
-  readSavedLocationRecord,
-  state,
-  isolateLtr,
-  announceStatus,
-  clearTimer
-} from "./state.js";
+import TzDate from "./tz-calc.js";
+import { coreHooks, lazyHooks, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, IP_GEOLOCATION_NEAREST_KM, VALID_LOCATION_SOURCES, isValidCoords, hasResolvedLocation, readSavedLocationRecord, state, isolateLtr, announceStatus, clearTimer } from "./state.js";
 
 const DEG2RAD = Math.PI / 180;
 

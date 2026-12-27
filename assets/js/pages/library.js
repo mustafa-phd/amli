@@ -3,7 +3,7 @@ import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY
 import { readSavedDeedMetaCache } from "../saved-deed-meta.js";
 import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore } from "../ui-helpers.js";
 import "../astro-engine.js";
-import { focusElementSafely, appendNodesInFrames } from "../state.js";
+import { focusElementSafely, appendNodesInFrames } from "../shell-dom.js";
 import { preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../ui-helpers.js";
 import {
   bootPage,

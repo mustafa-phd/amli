@@ -1,5 +1,6 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
-import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling, addHijriDays } from "./state.js";
+import { addHijriDays } from "./tz-calc.js";
+import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling } from "./state.js";
 import { normalizeQadaLedger } from "./qada-schema.js";
 import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, isObligatoryFastingHijriDate } from "./ui-helpers.js";
 

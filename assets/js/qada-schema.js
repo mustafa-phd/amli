@@ -1,11 +1,5 @@
 // Domain module: Qada ledger schema, normalization, and totals helpers.
-import {
-  coreHooks,
-  OBLIGATORY_PRAYER_IDS,
-  ISO_DATE_KEY_RE,
-  state,
-  isPlainRecord
-} from "./state.js";
+import { coreHooks, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, state, isPlainRecord } from "./state.js";
 
 const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
 const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
