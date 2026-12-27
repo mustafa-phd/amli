@@ -13,7 +13,7 @@ import {
 import {
   HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
-  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
+  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
 import { lookupDayBucketIds, cloneDefaultCalcSettings, resolveCombinedPrayerStarts } from "../../assets/js/tz-calc.js";
 import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
@@ -1767,8 +1767,9 @@ const mp3Res = (body, status = 200, extra = {}) => new Response(body, { status, 
 const bumpSwCacheName = (src, fromName, toName) => src.replace(`const CACHE_NAME = '${fromName}';`, `const CACHE_NAME = '${toName}';`);
 
 async function withOfflinePackEnv({ caches, navigator = {}, fetch, location, coreHooks: hookOverrides = {}, data, sourcesById = new Map() }, fn) {
-  const globals = { caches, navigator };
-  if (fetch) globals.fetch = fetch;
+  const mockCaches = caches ? null : createMockCaches({ stateful: true });
+  const globals = { caches: caches || mockCaches.cacheApi, navigator };
+  if (fetch) globals.fetch = (url, opts) => fetch(url, opts, mockCaches);
   if (location) globals.location = location;
   const statePatch = {
     offlinePack: { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null },
@@ -1795,7 +1796,7 @@ async function withOfflinePackEnv({ caches, navigator = {}, fetch, location, cor
     },
     async () => {
       resetDetailCacheHandle();
-      await fn();
+      await fn(mockCaches);
     }
   );
 }
@@ -2687,7 +2688,6 @@ export async function validateSwCacheSafety() {
     });
 
     // 4a. Controlled page: sw.js owns all 4 combined chunk + index cache.put calls; page does 0 put, 0 match, <=1 open
-    const controlled = createMockCaches({ stateful: true });
     let swPutCount = 0;
     let bodyCancelCount = 0;
     const recordedHashes = new Set();
@@ -2695,9 +2695,8 @@ export async function validateSwCacheSafety() {
       {
         data: sampleData,
         sourcesById: sampleSources,
-        caches: controlled.cacheApi,
         navigator: { serviceWorker: createMockServiceWorker() },
-        fetch: async url => {
+        fetch: async (url, _opts, controlled) => {
           const s = String(url);
           const res = makeMockResponse(samplePayloadFor(s), () => { bodyCancelCount += 1; });
           if (s.includes("/data/details/") || s.includes("/data/mafatih_index.json")) {
@@ -2709,7 +2708,7 @@ export async function validateSwCacheSafety() {
         },
         coreHooks: { recordManifestFileHash: key => recordedHashes.add(key) }
       },
-      async () => {
+      async controlled => {
         const packRes = await downloadOfflineLibraryPack();
         assert(packRes.complete === true, `Controlled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
         assert(swPutCount === 4 && controlled.stats.put === 0 && controlled.stats.match === 0 && controlled.stats.open <= 1, `Controlled page cache stats mismatch (swPut=${swPutCount}, put=${controlled.stats.put}, match=${controlled.stats.match}, open=${controlled.stats.open})`);
@@ -2718,15 +2717,13 @@ export async function validateSwCacheSafety() {
     );
 
     // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 4 page cache.put (incl. mafatih_index.json), and clear resets handle
-    const uncontrolled = createMockCaches({ stateful: true });
     await withOfflinePackEnv(
       {
         data: sampleData,
         sourcesById: sampleSources,
-        caches: uncontrolled.cacheApi,
         fetch: async url => jsonResponse(samplePayloadFor(url))
       },
-      async () => {
+      async uncontrolled => {
         const packRes1 = await downloadOfflineLibraryPack();
         assert(packRes1.complete === true && uncontrolled.stats.open === 1 && uncontrolled.stats.match === 0 && uncontrolled.stats.put === 4, `Uncontrolled download mismatch (complete=${packRes1.complete}, open=${uncontrolled.stats.open}, match=${uncontrolled.stats.match}, put=${uncontrolled.stats.put})`);
         assert(uncontrolled.store.get(DETAIL_CACHE_NAME)?.has("./data/mafatih_index.json"), "Uncontrolled downloadOfflineLibraryPack must store ./data/mafatih_index.json in DETAIL_CACHE_NAME");
@@ -2742,7 +2739,6 @@ export async function validateSwCacheSafety() {
 
     // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
     // and stale bucket or stale mafatih_index.json discovered during overlapping catalog hydration is downloaded in a delta pass.
-    const pipelined = createMockCaches({ stateful: true });
     let idbKeyReads = 0;
     const staleBucketSet = new Set();
     const fetchedUrls = [];
@@ -2751,7 +2747,6 @@ export async function validateSwCacheSafety() {
       {
         data: sampleData,
         sourcesById: sampleSources,
-        caches: pipelined.cacheApi,
         fetch: async (url, opts = {}) => {
           const s = String(url);
           fetchedUrls.push(s);
@@ -2764,7 +2759,7 @@ export async function validateSwCacheSafety() {
           readCachedDetailKeysFromIdb: async () => { idbKeyReads += 1; return []; }
         }
       },
-      async () => {
+      async pipelined => {
         const buckets = [0, 1, 2];
         const preInspected = await inspectCachedBuckets(buckets);
         assert(idbKeyReads === 1 && preInspected.indexCached === false, `Initial inspectCachedBuckets mismatch (idbReads=${idbKeyReads}, indexCached=${preInspected.indexCached})`);
@@ -2822,7 +2817,6 @@ export async function validateSwCacheSafety() {
           {
             data: [],
             sourcesById: new Map(),
-            caches: createMockCaches({ stateful: true }).cacheApi,
             fetch: async url => {
               const s = String(url);
               inMemFetched.push(s);
@@ -2863,7 +2857,6 @@ export async function validateSwCacheSafety() {
           {
             data: [],
             sourcesById: new Map(),
-            caches: createMockCaches({ stateful: true }).cacheApi,
             fetch: async url => {
               const s = String(url);
               if (s.includes("catalog_manifest.json")) {
@@ -2912,7 +2905,6 @@ export async function validateSwCacheSafety() {
           {
             data: packBuckets.map(b => ({ id: b * 5 })),
             sourcesById: sampleSources,
-            caches: createMockCaches({ stateful: true }).cacheApi,
             fetch: async url => {
               const s = String(url);
               if (s.includes("details/chunk_")) {
@@ -4236,14 +4228,11 @@ function validateReaderAutoScrollPerf() {
 
   // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, matchMedia swap guard, and listener-less mocks
   withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
-    const installMql = initialMatches => {
-      const s = { calls: 0, listener: null, removed: false, mql: { matches: initialMatches } };
-      s.mql.addEventListener = (ev, fn) => { if (ev === "change") s.listener = fn; };
-      s.mql.removeEventListener = (ev, fn) => { if (ev === "change" && fn === s.listener) s.removed = true; };
-      const mm = () => { s.calls++; return s.mql; };
-      setGlobal("window", { matchMedia: mm });
-      setGlobal("matchMedia", mm);
-      return s;
+    const installMql = (initialMatches, opts) => {
+      const m = createMockMatchMedia(initialMatches, opts);
+      setGlobal("window", { matchMedia: m.matchMedia });
+      setGlobal("matchMedia", m.matchMedia);
+      return m;
     };
 
     const m1 = installMql(false);
@@ -4251,34 +4240,28 @@ function validateReaderAutoScrollPerf() {
       assert(prefersReducedMotion() === false, "prefersReducedMotion() must return false when initial MQL matches is false");
     }
     assert(m1.calls === 1, `prefersReducedMotion() must cache MediaQueryList across repeated calls (got ${m1.calls} matchMedia calls)`);
-    assert(typeof m1.listener === "function", "prefersReducedMotion() must attach a 'change' listener to the cached MediaQueryList");
+    assert(m1.listenerCount() === 1, "prefersReducedMotion() must attach a 'change' listener to the cached MediaQueryList");
 
     for (const val of [true, false]) {
-      m1.mql.matches = val;
-      m1.listener({ matches: val });
+      m1.dispatchChange(val);
       assert(prefersReducedMotion() === val && m1.calls === 1, `prefersReducedMotion() must update cached boolean to ${val} without re-calling matchMedia`);
     }
 
     const m2 = installMql(true);
     assert(prefersReducedMotion() === true, "prefersReducedMotion() must detect replaced window.matchMedia function reference");
     assert(m1.removed === true, "prefersReducedMotion() must detach listener from previous MediaQueryList when matchMedia is replaced");
-    assert(m2.calls === 1 && typeof m2.listener === "function", "prefersReducedMotion() must attach a 'change' listener to replacement MediaQueryList");
-    m2.mql.matches = false;
-    m2.listener({ matches: false });
+    assert(m2.calls === 1 && m2.listenerCount() === 1, "prefersReducedMotion() must attach a 'change' listener to replacement MediaQueryList");
+    m2.dispatchChange(false);
     assert(prefersReducedMotion() === false && m2.calls === 1, "prefersReducedMotion() must update via standard change listener without extra matchMedia calls");
 
-    let calls3 = 0;
-    const mockMatchMedia3 = () => { calls3++; return { matches: true }; };
-    setGlobal("window", { matchMedia: mockMatchMedia3 });
-    setGlobal("matchMedia", mockMatchMedia3);
-    assert(prefersReducedMotion() === true && m2.removed === true && calls3 === 1, "prefersReducedMotion() must detach previous listener and handle listener-less MediaQueryList mocks without throwing");
+    const m3 = installMql(true, { withListeners: false });
+    assert(prefersReducedMotion() === true && m2.removed === true && m3.calls === 1, "prefersReducedMotion() must detach previous listener and handle listener-less MediaQueryList mocks without throwing");
   });
 
   // 3. Runtime: #appBar scroll listener registration skipped when absent (/aml) and bound once when present
   if (appBarBlock) {
     const runAppBarCheck = hasAppBar => {
       let queryCalls = 0;
-      const scrollListeners = [];
       const toggled = [];
       const mockBar = {
         classList: {
@@ -4287,18 +4270,17 @@ function validateReaderAutoScrollPerf() {
           }
         }
       };
+      const target = createMockEventTarget();
       const sandbox = {
         $: sel => {
           if (sel === "#appBar") queryCalls++;
           return hasAppBar && sel === "#appBar" ? mockBar : null;
         },
-        addEventListener: (ev, fn, opts) => {
-          if (ev === "scroll") scrollListeners.push({ fn, opts });
-        },
+        addEventListener: target.addEventListener,
         scrollY: 0
       };
       runInVmSandbox(appBarBlock, sandbox, { filename: "assets/js/state.js#appBar" });
-      return { queryCalls, scrollListeners, toggled, sandbox };
+      return { queryCalls, scrollListeners: target.listeners.get("scroll") || [], toggled, sandbox };
     };
 
     const amlRes = runAppBarCheck(false);
@@ -4320,37 +4302,24 @@ function validateReaderAutoScrollPerf() {
       .replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, "");
 
     let readerViewQueries = 0;
-    let matchMediaCalls = 0;
-    let mqlChangeCb = null;
     const scrollCalls = [];
     const frames = createFakeFrameScheduler();
     let scrollYVal = 0;
 
     const readerViewEl = createMockElement("div", "readerView");
     const autoScrollBtn = createMockElement("button", "readerAutoScrollBtn");
-    const mql = {
-      matches: false,
-      addEventListener(ev, fn) {
-        if (ev === "change") mqlChangeCb = fn;
-      },
-      removeEventListener() {}
-    };
-    const mockMatchMedia = () => {
-      matchMediaCalls++;
-      return mql;
-    };
+    const mqlMock = createMockMatchMedia(false);
 
-    const mockWin = {
+    const mockWin = createMockEventTarget({
       innerHeight: 800,
       get scrollY() { return scrollYVal; },
       scrollTo(opts) {
         scrollCalls.push(opts);
         if (opts && typeof opts.top === "number") scrollYVal = opts.top;
       },
-      matchMedia: mockMatchMedia,
-      addEventListener() {}
-    };
-    const mockDoc = {
+      matchMedia: mqlMock.matchMedia
+    });
+    const mockDoc = createNullQueryDoc({
       hidden: false,
       documentElement: { scrollHeight: 4000, clientHeight: 800, scrollTop: 0 },
       querySelector(sel) {
@@ -4360,9 +4329,8 @@ function validateReaderAutoScrollPerf() {
         }
         if (sel === "#readerAutoScrollBtn") return autoScrollBtn;
         return null;
-      },
-      querySelectorAll: () => []
-    };
+      }
+    });
 
     let cachedMqlInit = false, cachedReduced = false;
     const noop = () => {}, idFn = s => s;
@@ -4420,7 +4388,7 @@ function validateReaderAutoScrollPerf() {
     const started = api.startReaderAutoScroll();
     assert(started === true, "startReaderAutoScroll() must start when reader is visible and scrollable");
     const queriesAfterStart = readerViewQueries;
-    const matchMediaAfterStart = matchMediaCalls;
+    const matchMediaAfterStart = mqlMock.calls;
 
     // Run 30 frames (500 ms at ~16.67 ms/frame, speed 60 px/s -> ~30 px)
     let ts = 1000;
@@ -4432,11 +4400,10 @@ function validateReaderAutoScrollPerf() {
     assert(scrollCalls.length > 0 && scrollCalls.every(c => c && c.behavior === "instant"), `Auto-scroll frames must call window.scrollTo with behavior:'instant' (got ${JSON.stringify(scrollCalls.slice(0, 3))})`);
     assert(scrollYVal >= 25, `Auto-scroll over 500 ms at 60 px/s must advance scrollY smoothly (got ${scrollYVal} px)`);
     assert(readerViewQueries === queriesAfterStart, `stepReaderAutoScroll must perform 0 #readerView queries per frame (got ${readerViewQueries - queriesAfterStart} extra queries)`);
-    assert(matchMediaCalls === matchMediaAfterStart && matchMediaCalls === 1, `stepReaderAutoScroll must perform 0 extra matchMedia calls per frame (got ${matchMediaCalls} total)`);
+    assert(mqlMock.calls === matchMediaAfterStart && mqlMock.calls === 1, `stepReaderAutoScroll must perform 0 extra matchMedia calls per frame (got ${mqlMock.calls} total)`);
 
     // Toggling reduced-motion mid-scroll stops on the next frame
-    mql.matches = true;
-    mqlChangeCb?.({ matches: true });
+    mqlMock.dispatchChange(true);
     frames.flushNext(ts + 16.67);
     assert(api.isRunning() === false, "Auto-scroll must stop on the next frame when prefers-reduced-motion changes to reduce");
   }

@@ -5,7 +5,7 @@ import {
   existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
-  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
+  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
 import { getFastingDayInfo } from "../../assets/js/state.js";
@@ -538,7 +538,7 @@ export async function validateUxCore(datasets) {
     );
   }
 
-  withMockEnv({ globals: { document: { querySelector: () => null, getElementById: () => null } } }, () => {
+  withMockEnv({ globals: { document: createNullQueryDoc() } }, () => {
     let threw = false;
     try { toast("test", { actionLabel: "تراجع", onAction: () => {} }); } catch { threw = true; }
     assert(!threw, "toast() must safely no-op when #snack or #snackMsg is missing");
@@ -550,14 +550,12 @@ export async function validateUxCore(datasets) {
       { id: "t1", getAttribute: k => (k === "aria-selected" ? "false" : null) }
     ];
     withMockEnv({ globals: { document: { documentElement: { dir: "rtl" }, activeElement: tabs[0] } } }, () => {
-      const handlers = new Map();
       const activated = [];
-      const tablist = { dir: "rtl", addEventListener(ev, fn) { handlers.set(ev, fn); } };
+      const tablist = createMockEventTarget({ dir: "rtl" });
       bindTablistKeyboard(tablist, tabs, tab => activated.push(tab.id));
-      const keydown = handlers.get("keydown");
-      assert(typeof keydown === "function", "bindTablistKeyboard must attach keydown listener");
+      assert(tablist.listenerCount("keydown") === 1, "bindTablistKeyboard must attach keydown listener");
       let prevented = false;
-      keydown({ key: "ArrowLeft", preventDefault() { prevented = true; } });
+      tablist.dispatch("keydown", { key: "ArrowLeft", preventDefault() { prevented = true; } });
       assert(prevented && activated[0] === "t1", "RTL ArrowLeft must advance to next tab and call onActivate");
     });
   }
@@ -691,11 +689,8 @@ export async function validateUxCore(datasets) {
       });
       byId.get("modalRoot").hidden = false;
 
-      const listeners = new Map();
-      setGlobal("window", {
-        addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
-        removeEventListener(type, fn) { listeners.get(type)?.delete(fn); }
-      });
+      const mockWin = createMockEventTarget();
+      setGlobal("window", mockWin);
       setGlobal("document", doc);
       coreHooks.resetSharedModalState = key => { state.qiblaDialogOpen = key === "qiblaDialogOpen"; };
       coreHooks.showModal = () => { byId.get("modalRoot").hidden = false; };
@@ -705,10 +700,10 @@ export async function validateUxCore(datasets) {
       setGlobal("DeviceOrientationEvent", function DeviceOrientationEvent() {});
       const qiblaMod = await import("../../assets/js/qibla.js");
       qiblaMod.openQiblaDialog();
-      assert((listeners.get("deviceorientationabsolute")?.size || 0) === 1 && (listeners.get("deviceorientation")?.size || 0) === 1, "Qibla modal must automatically attach orientation listeners on open");
+      assert(mockWin.listenerCount("deviceorientationabsolute") === 1 && mockWin.listenerCount("deviceorientation") === 1, "Qibla modal must automatically attach orientation listeners on open");
       assert(byId.get("qiblaCtaBar").hidden === true && byId.get("qiblaHeadingCard").hidden === true, "Qibla CTA bar and heading card must stay hidden before live sensor heading arrives");
 
-      Array.from(listeners.get("deviceorientationabsolute"))[0]({ absolute: true, alpha: 180 });
+      mockWin.dispatch("deviceorientationabsolute", { absolute: true, alpha: 180 });
       assert(byId.get("qiblaCompassWrap").dataset.mode === "live", `Qibla compass must enter live mode automatically on sensor event (got ${byId.get("qiblaCompassWrap").dataset.mode})`);
       assert(byId.get("qiblaHeadingCard").hidden === false && byId.get("qiblaHeadingVal").textContent !== "—", "Qibla heading card must become visible with live heading in live mode");
       assert(byId.get("qiblaModePill").textContent === "وجّه السهم نحو الكعبة", `Live Qibla mode pill mismatch (got '${byId.get("qiblaModePill").textContent}')`);
@@ -720,7 +715,7 @@ export async function validateUxCore(datasets) {
       setGlobal("DeviceOrientationEvent", { requestPermission() { iosReqCalls++; return Promise.resolve("granted"); } });
       qiblaMod.openQiblaDialog();
       await Promise.resolve(); await Promise.resolve();
-      assert(iosReqCalls === 1 && (listeners.get("deviceorientation")?.size || 0) === 1 && byId.get("qiblaCtaBar").hidden === true, "iOS Qibla open must requestPermission and start live compass with no button shown");
+      assert(iosReqCalls === 1 && mockWin.listenerCount("deviceorientation") === 1 && byId.get("qiblaCtaBar").hidden === true, "iOS Qibla open must requestPermission and start live compass with no button shown");
       lazyHooks.stopQiblaCompass?.();
 
       // 5c. Qibla iOS permission rejected
@@ -795,10 +790,13 @@ export async function validateUxCore(datasets) {
           elements: [...QIBLA_EL_IDS, "qiblaPickLocBtn"]
         });
         qById.get("modalRoot").hidden = false;
-        const qListeners = new Map();
-        const screenListeners = new Set();
+        const qWin = createMockEventTarget();
+        const screenOrientation = createMockEventTarget();
         let mockScreenAngle = 0;
         let screenAngleReads = 0;
+        Object.defineProperty(screenOrientation, "angle", {
+          get() { screenAngleReads++; return mockScreenAngle; }
+        });
         withMockEnv(
           {
             globals: {
@@ -808,17 +806,8 @@ export async function validateUxCore(datasets) {
               requestAnimationFrame: qFrames.requestAnimationFrame,
               cancelAnimationFrame: qFrames.cancelAnimationFrame,
               DeviceOrientationEvent: function DeviceOrientationEvent() {},
-              window: {
-                addEventListener(type, fn) { if (!qListeners.has(type)) qListeners.set(type, new Set()); qListeners.get(type).add(fn); },
-                removeEventListener(type, fn) { qListeners.get(type)?.delete(fn); }
-              },
-              screen: {
-                orientation: {
-                  get angle() { screenAngleReads++; return mockScreenAngle; },
-                  addEventListener(type, fn) { if (type === "change") screenListeners.add(fn); },
-                  removeEventListener(type, fn) { if (type === "change") screenListeners.delete(fn); }
-                }
-              }
+              window: qWin,
+              screen: { orientation: screenOrientation }
             },
             state: ["coords", "locationStatus", "qiblaDialogOpen"],
             coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
@@ -831,30 +820,28 @@ export async function validateUxCore(datasets) {
             qiblaMod.openQiblaDialog();
             assert(!qById.get("dlgBody").innerHTML.includes("qiblaTargetBar"), "Rendered Qibla dialog must NOT include #qiblaTargetBar");
             assert(!qById.get("dlgBody").innerHTML.includes("qiblaLocPill") && !qById.get("dlgBody").innerHTML.includes("qibla-loc-pill"), "Rendered Qibla dialog must NOT include bottom-left #qiblaLocPill badge");
-            assert(!qListeners.has("orientationchange"), "openQiblaDialog must NOT register deprecated window orientationchange listener");
-            assert(screenListeners.size === 1, "openQiblaDialog must register exactly one screen.orientation change listener");
+            assert(!qWin.listeners.has("orientationchange"), "openQiblaDialog must NOT register deprecated window orientationchange listener");
+            assert(screenOrientation.listenerCount("change") === 1, "openQiblaDialog must register exactly one screen.orientation change listener");
 
-            const onRel = Array.from(qListeners.get("deviceorientation"))[0];
-            onRel({ absolute: false, alpha: 30, beta: 0, gamma: 0 });
+            qWin.dispatch("deviceorientation", { absolute: false, alpha: 30, beta: 0, gamma: 0 });
             assert(qById.get("qiblaCompassWrap").dataset.mode === "waiting", `Relative deviceorientation must NOT hijack compass into live mode (got ${qById.get("qiblaCompassWrap").dataset.mode})`);
 
-            const onAbs = Array.from(qListeners.get("deviceorientationabsolute"))[0];
-            onAbs({ absolute: true, alpha: 146, beta: 45, gamma: 20 });
+            qWin.dispatch("deviceorientationabsolute", { absolute: true, alpha: 146, beta: 45, gamma: 20 });
             assert(qById.get("qiblaCompassWrap").dataset.mode === "live", `Absolute orientation event must enter live mode (got ${qById.get("qiblaCompassWrap").dataset.mode})`);
             assert(qById.get("qiblaModePill").textContent === "أنت متجه نحو القبلة", `Tilted absolute heading facing Kaaba must align (got '${qById.get("qiblaModePill").textContent}')`);
 
-            onRel({ absolute: false, alpha: 326, beta: 0, gamma: 0 });
+            qWin.dispatch("deviceorientation", { absolute: false, alpha: 326, beta: 0, gamma: 0 });
             assert(qById.get("qiblaHeadingVal").textContent === "214.0°", `Subsequent relative event must NOT alter heading (got '${qById.get("qiblaHeadingVal").textContent}')`);
 
             const readsBeforeChange = screenAngleReads;
             mockScreenAngle = 90;
-            for (const fn of screenListeners) fn();
+            screenOrientation.dispatch("change");
             assert(screenAngleReads > readsBeforeChange, "screen.orientation change event must read updated screen.orientation.angle");
-            onAbs({ absolute: true, alpha: 90, beta: 0, gamma: 0 });
+            qWin.dispatch("deviceorientationabsolute", { absolute: true, alpha: 90, beta: 0, gamma: 0 });
             qFrames.flush();
             assert(qById.get("qiblaHeadingVal").textContent !== "214.0°", `screen.orientation change event must update compass heading (still '${qById.get("qiblaHeadingVal").textContent}')`);
             lazyHooks.stopQiblaCompass?.();
-            assert(screenListeners.size === 0, "stopQiblaCompass must remove screen.orientation change listener");
+            assert(screenOrientation.listenerCount("change") === 0, "stopQiblaCompass must remove screen.orientation change listener");
 
             let openedLocationWith = null;
             coreHooks.openLocationModal = trigger => { openedLocationWith = trigger; };
@@ -865,7 +852,7 @@ export async function validateUxCore(datasets) {
             assert(qById.get("qiblaCompassWrap").dataset.hasBearing === "false", `Resolving state must set data-has-bearing='false' (got '${qById.get("qiblaCompassWrap").dataset.hasBearing}')`);
             assert(qById.get("qiblaPointerGroup").hidden === true && qById.get("qiblaPointerGroup").dataset.bearing === "" && qById.get("qiblaKaabaDegLabel").textContent === "" && qById.get("qiblaPickLocBtn").hidden === true, "Resolving state must hide pointer/picker and clear bearing labels");
             assert(qById.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...", `Resolving state mode pill mismatch (got '${qById.get("qiblaModePill").textContent}')`);
-            Array.from(qListeners.get("deviceorientationabsolute"))[0]({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+            qWin.dispatch("deviceorientationabsolute", { absolute: true, alpha: 0, beta: 0, gamma: 0 });
             assert(!qById.get("qiblaCompassWrap").classList.contains("is-aligned") && qById.get("a11yStatus").textContent !== "أنت متجه نحو القبلة" && qById.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...", "Resolving state must NOT trigger alignment on 0° heading");
             lazyHooks.stopQiblaCompass?.();
 
@@ -875,7 +862,7 @@ export async function validateUxCore(datasets) {
             qiblaMod.openQiblaDialog();
             assert(qById.get("qiblaCompassWrap").dataset.hasBearing === "false" && qById.get("qiblaPointerGroup").hidden === true && qById.get("qiblaPickLocBtn").hidden === false, "Unset state must hide pointer and show #qiblaPickLocBtn");
             assert(qById.get("qiblaModePill").textContent === "بانتظار تحديد الموقع لحساب القبلة", `Unset state mode pill mismatch (got '${qById.get("qiblaModePill").textContent}')`);
-            Array.from(qListeners.get("deviceorientationabsolute"))[0]({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+            qWin.dispatch("deviceorientationabsolute", { absolute: true, alpha: 0, beta: 0, gamma: 0 });
             assert(!qById.get("qiblaCompassWrap").classList.contains("is-aligned") && qById.get("a11yStatus").textContent !== "أنت متجه نحو القبلة", "Unset state must NOT trigger alignment on 0° heading");
             qById.get("qiblaPickLocBtn").onclick?.();
             assert(openedLocationWith === qById.get("qiblaPickLocBtn"), "#qiblaPickLocBtn click must delegate to coreHooks.openLocationModal(btn)");
@@ -1880,19 +1867,19 @@ export function validateA11y() {
   const hpEnd = coreJs.indexOf("function showPrayerNotification(", hpStart);
   assert(hpStart >= 0 && hpEnd > hpStart, "assets/js/core-app.js must contain HEADER_POPOVERS block before showPrayerNotification");
   if (hpStart >= 0 && hpEnd > hpStart) {
-    const listeners = new Map();
+    const docTarget = createMockEventTarget();
     let notifBtnFocusCount = 0, lastSync = null;
     const notifPanel = { id: "notifPopover", hidden: false };
     const notifBtn = { id: "notifBtn", focus() { notifBtnFocusCount++; } };
     runInVmSandbox(coreJs.slice(hpStart, hpEnd), {
-      document: { addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); } },
+      document: docTarget,
       window: { Notification: { permission: "granted" } }, Notification: { permission: "granted" },
       state: { alertPrefs: { enabled: true } }, normalizeAlertPrefs: p => p || { enabled: true },
       syncDisclosureTrigger: (el, opts) => { lastSync = { el, opts }; }, runWithOverlaysCss: fn => fn(),
       $: sel => (sel === "#notifPopover" ? notifPanel : sel === "#notifBtn" ? notifBtn : null)
     }, { filename: "assets/js/core-app.js#header-popovers" });
-    assert((listeners.get("focusin") || []).length === 1 && (listeners.get("click") || []).length === 1, "HEADER_POPOVERS block must register one click and one focusin listener");
-    const dispatch = (type, target) => { for (const fn of listeners.get(type) || []) fn({ target }); };
+    assert(docTarget.listenerCount("focusin") === 1 && docTarget.listenerCount("click") === 1, "HEADER_POPOVERS block must register one click and one focusin listener");
+    const dispatch = (type, target) => docTarget.dispatch(type, { target });
     dispatch("focusin", { closest: sel => (sel === "#notifMenuWrap" ? {} : null) });
     assert(notifPanel.hidden === false, "focusin inside #notifMenuWrap must keep #notifPopover open");
     dispatch("click", { closest: sel => (sel === "#notifMenuWrap" ? {} : null) });
@@ -2055,26 +2042,24 @@ export function validateA11y() {
   if (modalStart >= 0 && modalEnd > modalStart) {
     let activeEl = null;
     const mkBtn = (id, { connected = true, hidden = false, disabled = false } = {}) => {
-      const btn = {
+      const btn = createMockEventTarget({
         id,
         isConnected: connected,
         hidden,
         disabled,
         inert: false,
         classList: { toggle() {}, remove() {}, add() {} },
-        addEventListener() {},
         focus() { activeEl = btn; }
-      };
+      });
       return btn;
     };
-    const modalRoot = {
+    const modalRoot = createMockEventTarget({
       id: "modalRoot",
       hidden: true,
-      classList: { toggle() {}, remove() {}, add() {} },
-      addEventListener() {}
-    };
+      classList: { toggle() {}, remove() {}, add() {} }
+    });
     const dlgTitle = { textContent: "" };
-    const dlgBody = { innerHTML: "", classList: { remove() {} }, querySelector: () => null };
+    const dlgBody = createNullQueryDoc({ innerHTML: "", classList: { remove() {} } });
     const mainContent = mkBtn("mainContent");
     const byId = new Map();
     const selectors = new Map([
@@ -2333,21 +2318,10 @@ function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
     throw new Error("Could not locate Search Accordions helpers in assets/js/pages/calendar.js");
   }
   const snippet = calendarJsSource.slice(startIdx, endIdx);
-  const mqListeners = [];
-  let matchesDesktop = Boolean(initialDesktop);
+  const mq = createMockMatchMedia(initialDesktop);
   const mockWindow = {
-    innerWidth: matchesDesktop ? 1280 : 390,
-    matchMedia(query) {
-      return {
-        media: query,
-        get matches() {
-          return matchesDesktop;
-        },
-        addEventListener(ev, fn) {
-          if (ev === "change") mqListeners.push(fn);
-        }
-      };
-    }
+    innerWidth: mq.mql.matches ? 1280 : 390,
+    matchMedia: mq.matchMedia
   };
   const sandbox = {
     window: mockWindow,
@@ -2362,11 +2336,10 @@ function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
   return {
     ...sandbox.__exports,
     fireViewportChange(nextDesktop) {
-      matchesDesktop = Boolean(nextDesktop);
-      mockWindow.innerWidth = matchesDesktop ? 1280 : 390;
-      for (const fn of mqListeners) fn({ matches: matchesDesktop });
+      mockWindow.innerWidth = Boolean(nextDesktop) ? 1280 : 390;
+      mq.dispatchChange(nextDesktop);
     },
-    listenerCount: () => mqListeners.length
+    listenerCount: () => mq.listenerCount()
   };
 }
 
@@ -2450,13 +2423,11 @@ async function validateCalendarUx() {
     if (typeof HTMLElement === "undefined") {
       setGlobal("HTMLElement", class HTMLElement {});
     }
-    setGlobal("window", {
+    setGlobal("window", createMockEventTarget({
       innerWidth: 1280,
       location: { href: "https://amli.local/index.html", search: "" },
-      addEventListener() {},
-      removeEventListener() {},
       print() {}
-    });
+    }));
     setGlobal("fetch", async () => {
       fetchCalls++;
       throw new Error("Network fetch must not be invoked during day stepping or monthly timetable computation");
@@ -2948,7 +2919,7 @@ async function validateCalendarUx() {
       const makeFacetNode = (id, hidden = false) => {
         const children = [];
         const attrs = new Map();
-        const node = {
+        const node = createMockEventTarget(createNullQueryDoc({
           id,
           hidden,
           textContent: "",
@@ -2957,7 +2928,6 @@ async function validateCalendarUx() {
           classList: { toggle() {} },
           getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
           setAttribute(k, v) { attrs.set(k, String(v)); },
-          addEventListener() {},
           appendChild(child) {
             if (child && Array.isArray(child._fragChildren)) {
               children.push(...child._fragChildren);
@@ -2965,9 +2935,8 @@ async function validateCalendarUx() {
               children.push(child);
             }
           },
-          querySelectorAll() { return children; },
-          querySelector() { return null; }
-        };
+          querySelectorAll() { return children; }
+        }));
         Object.defineProperty(node, "innerHTML", {
           get() { return ""; },
           set(v) { if (v === "") children.length = 0; }
@@ -3022,7 +2991,7 @@ async function validateCalendarUx() {
             return frag;
           }
         },
-        window: { innerWidth: 390, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+        window: { innerWidth: 390, matchMedia: createMockMatchMedia(false).matchMedia },
         preserveFocusAcrossRender: (_c, fn) => fn(),
         escapeHtml: s => String(s ?? ""),
         ic: () => "<svg></svg>",
@@ -3206,14 +3175,13 @@ async function validateLibrarySearchPicker() {
       disconnect() { this.disconnected = true; }
       trigger() { if (!this.disconnected) this.cb(); }
     }
-    const windowListeners = new Map();
-    const mkWin = map => ({ addEventListener(type, fn, opts) { if (!map.has(type)) map.set(type, []); map.get(type).push({ fn, opts }); } });
+    const mockWin = createMockEventTarget();
     setGlobal("localStorage", ls);
     setGlobal("document", doc);
     setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
     setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
     setGlobal("ResizeObserver", MockResizeObserver);
-    setGlobal("window", mkWin(windowListeners));
+    setGlobal("window", mockWin);
 
     // Build 20 publishable catalog items so picker pagination (15/page) is exercised
     const sampleItems = [
@@ -3260,7 +3228,7 @@ async function validateLibrarySearchPicker() {
     assert(colBar.children.length === 3 && colBar.children.every(c => c.id !== "libraryNewColBtn"), `#libraryCollectionBar must render only collection chips (expected 3, got ${colBar.children.length})`);
     assert(typeof newColBtn.onclick === "function", "Static #libraryNewColBtn must be wired to openCreateCollectionModal");
     assert(resizeObservers.length === 1 && resizeObservers[0].observed.includes(colBar), "bindCollectionBarOverflow must attach a single ResizeObserver on #libraryCollectionBar");
-    assert(!windowListeners.has("resize"), "bindCollectionBarOverflow must not attach window.resize when ResizeObserver is available");
+    assert(!mockWin.listeners.has("resize"), "bindCollectionBarOverflow must not attach window.resize when ResizeObserver is available");
 
     // 2a-perf. Verify DOM writes complete before rAF geometry reads and bursts coalesce per frame
     const geom = { scrollWidth: 520, clientWidth: 280, scrollLeft: 0 };
@@ -3360,24 +3328,19 @@ async function validateLibrarySearchPicker() {
     assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryDeleteColBtn"'), "Custom collection manage bar must keep #libraryDeleteColBtn");
 
     // 2e-fallback. Early-return path + Node/no-rAF & no-ResizeObserver fallback
-    const fallbackWinListeners = new Map();
+    const fallbackWin = createMockEventTarget();
     setGlobal("requestAnimationFrame", undefined);
     setGlobal("ResizeObserver", undefined);
-    setGlobal("window", {
-      addEventListener(type, fn, opts) {
-        if (!fallbackWinListeners.has(type)) fallbackWinListeners.set(type, []);
-        fallbackWinListeners.get(type).push({ fn, opts });
-      }
-    });
+    setGlobal("window", fallbackWin);
     colBar.scrollLeft = -120;
     // Trigger empty-collection early-return path via a temporary empty collection
     state.collections.push({ id: "col-empty-test", name: "فارغة", isDefault: false, items: [] });
     state.activeLibraryCollectionId = "col-empty-test";
     renderLibraryTab();
     assert(colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"), "Early-return renderLibraryTab path must still sync collection bar overflow when requestAnimationFrame is absent");
-    assert((fallbackWinListeners.get("resize") || []).length === 1, "bindCollectionBarOverflow must bind window.resize fallback when ResizeObserver is absent");
+    assert(fallbackWin.listenerCount("resize") === 1, "bindCollectionBarOverflow must bind window.resize fallback when ResizeObserver is absent");
     colBar.scrollLeft = 0;
-    fallbackWinListeners.get("resize")[0].fn();
+    fallbackWin.dispatch("resize");
     assert(!colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"), "window.resize fallback must update overflow classes cleanly");
     state.collections.pop();
     state.activeLibraryCollectionId = "col-friday";
@@ -4229,12 +4192,11 @@ async function validateHomeDeedSearch(datasets) {
           documentElement: mockRoot,
           getElementById: id => (id === "appBar" ? appBarEl : id === "stickyClockBar" ? stickyEl : id === "bottomNav" ? bottomEl : null)
         },
-        window: {
+        window: createMockEventTarget({
           innerWidth: 390,
-          addEventListener() {},
-          matchMedia: () => ({ matches: true }),
+          matchMedia: createMockMatchMedia(true, { withListeners: false }).matchMedia,
           getComputedStyle: () => ({ display: "flex", visibility: "visible" })
-        },
+        }),
         ResizeObserver: MockRO,
         isDesktopViewport: () => false,
         requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },

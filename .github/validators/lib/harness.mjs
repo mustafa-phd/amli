@@ -2735,3 +2735,75 @@ export function createTasbihMockDocument(options = {}) {
     elements: [...baseElements, ...extraElements]
   });
 }
+
+export function createMockEventTarget(props = {}) {
+  const listeners = new Map();
+  const target = {
+    listeners,
+    addEventListener(type, fn, opts) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      const list = listeners.get(type);
+      if (!list.some(entry => entry.fn === fn)) list.push({ fn, opts });
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.findIndex(entry => entry.fn === fn);
+      if (idx >= 0) list.splice(idx, 1);
+      if (list.length === 0) listeners.delete(type);
+    },
+    dispatch(type, event) {
+      for (const entry of [...(listeners.get(type) || [])]) entry.fn(event);
+    },
+    listenerCount(type) {
+      return (listeners.get(type) || []).length;
+    }
+  };
+  return Object.defineProperties(target, Object.getOwnPropertyDescriptors(props));
+}
+
+export function createMockMatchMedia(initialMatches = false, { withListeners = true } = {}) {
+  let matches = Boolean(initialMatches);
+  let calls = 0;
+  let removed = false;
+  let lastQuery = "";
+  const target = withListeners ? createMockEventTarget() : null;
+  const mql = {
+    get media() { return lastQuery; },
+    get matches() { return matches; },
+    set matches(val) { matches = Boolean(val); }
+  };
+  if (target) {
+    mql.addEventListener = (type, fn, opts) => target.addEventListener(type, fn, opts);
+    mql.removeEventListener = (type, fn) => {
+      if (type === "change" && target.listenerCount("change") > 0) removed = true;
+      target.removeEventListener(type, fn);
+    };
+  }
+  const matchMedia = query => {
+    calls++;
+    lastQuery = String(query ?? "");
+    return mql;
+  };
+  return {
+    matchMedia,
+    mql,
+    get calls() { return calls; },
+    get removed() { return removed; },
+    setMatches(val) { matches = Boolean(val); },
+    dispatchChange(val = matches) {
+      matches = Boolean(val);
+      target?.dispatch("change", { matches, media: lastQuery });
+    },
+    listenerCount() { return target ? target.listenerCount("change") : 0; }
+  };
+}
+
+export function createNullQueryDoc(props = {}) {
+  return {
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: () => null,
+    ...props
+  };
+}
