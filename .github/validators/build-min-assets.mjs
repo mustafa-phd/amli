@@ -1190,11 +1190,69 @@ const HTML_CHROME_MANIFEST = Object.freeze([
   { file: "aml.html", hasAppBar: false, hasFab: false, navActive: null, hasTail: true }
 ]);
 
-function readSpriteVersion() {
-  const swText = readFileSync(repoPath("sw.js"), "utf8");
-  const m = swText.match(/const\s+CACHE_NAME\s*=\s*["']amli-v(\d+)["']/);
-  if (!m) throw new Error("Unable to parse CACHE_NAME version from sw.js");
-  return m[1];
+const VERSIONED_JS_SOURCES = Object.freeze([
+  "assets/js/core-app.js",
+  "assets/js/state.js"
+]);
+
+function computeSha256Hex16(bufOrStr) {
+  return createHash("sha256").update(bufOrStr).digest("hex").slice(0, 16);
+}
+
+function normalizeAssetRelPath(rawPath) {
+  return String(rawPath || "").replace(/^(?:\.\/|\/)+/, "");
+}
+
+function syncVersionedRefsInJs(src, getHash8) {
+  return src.replace(
+    /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g,
+    (full, q, assetPath, frag) => {
+      const h = getHash8(assetPath);
+      return h ? `${q}${assetPath}?v=${h}${frag}${q}` : full;
+    }
+  );
+}
+
+function syncVersionedRefsInHtml(html, getHash8) {
+  return html.replace(
+    /((?:href|src)\s*=\s*["'])((?:\.\/|\/)assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?["'])/g,
+    (full, prefix, assetPath, suffix) => {
+      const h = getHash8(assetPath);
+      return h ? `${prefix}${assetPath}?v=${h}${suffix}` : full;
+    }
+  );
+}
+
+function syncVersionedRefsInHeaders(headersText, getHash8) {
+  return headersText.replace(
+    /(<)(\/assets\/[^>?\s]+)\?v=[0-9A-Za-z._-]+((?:#[^>]*)?>)/g,
+    (full, open, assetPath, close) => {
+      const h = getHash8(assetPath);
+      return h ? `${open}${assetPath}?v=${h}${close}` : full;
+    }
+  );
+}
+
+function syncSwManifestAssetHashes(swText, getHash8) {
+  const blockRes = [
+    /(const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[)([\s\S]*?)(\];)/,
+    /(const\s+ROUTE_ASSETS\s*=\s*\{)([\s\S]*?)(\};)/,
+    /(const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[)([\s\S]*?)(\];)/
+  ];
+  let out = swText;
+  for (const re of blockRes) {
+    out = out.replace(re, (full, head, body, tail) => {
+      const nextBody = body.replace(
+        /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g,
+        (mFull, q, assetPath, frag) => {
+          const h = getHash8(assetPath);
+          return h ? `${q}${assetPath}?v=${h}${frag}${q}` : mFull;
+        }
+      );
+      return `${head}${nextBody}${tail}`;
+    });
+  }
+  return out;
 }
 
 function renderChromeAppBar(cfg, v) {
@@ -1406,23 +1464,26 @@ function extractSwTrackedAssetKeys(swText) {
   return Array.from(keys).sort();
 }
 
-function computeSwPrecacheHashes(swText) {
+function computeSwPrecacheHashes(swText, finalBytesByRel = null) {
   const keys = extractSwTrackedAssetKeys(swText);
   const hashes = {};
   for (const key of keys) {
     const relPath = key.replace(/^\.\//, "");
-    const absPath = repoPath(relPath);
-    if (!existsSync(absPath)) continue;
-    const buf = readFileSync(absPath);
-    hashes[key] = createHash("sha256").update(buf).digest("hex").slice(0, 16);
+    let buf = finalBytesByRel?.get(relPath);
+    if (!buf) {
+      const absPath = repoPath(relPath);
+      if (!existsSync(absPath)) continue;
+      buf = readFileSync(absPath);
+    }
+    hashes[key] = computeSha256Hex16(buf);
   }
   return hashes;
 }
 
-function syncSwPrecacheHashes(swText) {
+function syncSwPrecacheHashes(swText, finalBytesByRel = null) {
   const manifest = parseSwManifest(swText);
   if (!manifest.precacheHashesRange) return null;
-  const hashes = computeSwPrecacheHashes(swText);
+  const hashes = computeSwPrecacheHashes(swText, finalBytesByRel);
   const lines = Object.entries(hashes).map(([k, v]) => `  '${k}': '${v}'`);
   const block = `const PRECACHE_HASHES = Object.freeze({\n${lines.join(",\n")}\n});`;
   const { start, end } = manifest.precacheHashesRange;
@@ -1453,19 +1514,38 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const inlineBootStale = [];
   const htmlChromeMissing = [];
   const htmlChromeStale = [];
+  const assetHashStale = [];
   let headersHashStale = false;
   let swPrecacheHashesStale = false;
   let written = 0;
   let totalRawBytes = 0;
   let totalMinBytes = 0;
 
-  const processFile = (relPath, minifier) => {
-    const src = readFileSync(repoPath(relPath), "utf8");
+  const finalBytesByRel = new Map();
+  const assetHash8ByRel = new Map();
+  const recordAssetBytes = (relPath, bufOrStr) => {
+    const buf = Buffer.isBuffer(bufOrStr) ? bufOrStr : Buffer.from(bufOrStr, "utf8");
+    finalBytesByRel.set(relPath, buf);
+    assetHash8ByRel.set(relPath, computeSha256Hex16(buf).slice(0, 8));
+  };
+  const getHash8 = rawPath => {
+    const rel = normalizeAssetRelPath(rawPath);
+    if (assetHash8ByRel.has(rel)) return assetHash8ByRel.get(rel);
+    const abs = repoPath(rel);
+    if (!existsSync(abs)) return "";
+    const buf = readFileSync(abs);
+    recordAssetBytes(rel, buf);
+    return assetHash8ByRel.get(rel);
+  };
+
+  const processFile = (relPath, minifier, srcOverride = null) => {
+    const src = srcOverride !== null ? srcOverride : readFileSync(repoPath(relPath), "utf8");
     const minOut = minifier(src);
     const minRel = toMinSiblingPath(relPath);
     const minAbs = repoPath(minRel);
     totalRawBytes += Buffer.byteLength(src, "utf8");
     totalMinBytes += Buffer.byteLength(minOut, "utf8");
+    recordAssetBytes(minRel, minOut);
 
     if (!existsSync(minAbs)) {
       missing.push(minRel);
@@ -1485,75 +1565,112 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     }
   };
 
-  for (const rel of js) processFile(rel, minifyJs);
+  // Phase 1: Minify CSS & hash static sprite.svg so CSS/sprite hashes are finalized before JS syncing
   for (const rel of css) processFile(rel, minifyCss);
+  const spriteHash8 = getHash8("assets/icons/sprite.svg");
+  if (!spriteHash8) throw new Error("Unable to hash assets/icons/sprite.svg");
 
-  // Inline boot script sync across all 7 HTML shells + SHA-256 CSP hash in _headers
+  // Phase 2: Sync per-asset ?v=<8-hex> constants in JS sources BEFORE JS minification
+  const syncedJsSources = new Map();
+  for (const rel of VERSIONED_JS_SOURCES) {
+    const abs = repoPath(rel);
+    const existingSrc = readFileSync(abs, "utf8");
+    const syncedSrc = syncVersionedRefsInJs(existingSrc, getHash8);
+    syncedJsSources.set(rel, syncedSrc);
+    if (syncedSrc !== existingSrc) {
+      assetHashStale.push(rel);
+      if (!checkOnly) {
+        writeFileSync(abs, syncedSrc, "utf8");
+        written++;
+      }
+    }
+  }
+
+  // Phase 3: Minify all JS (using synced core-app.js & state.js) so entry JS hashes are finalized
+  for (const rel of js) processFile(rel, minifyJs, syncedJsSources.has(rel) ? syncedJsSources.get(rel) : null);
+
+  // Phase 4: Sync HTML shells (inline boot + shared HTML chrome + per-asset ?v=<8-hex> refs)
   const inlineBoot = buildInlineBoot();
   totalRawBytes += inlineBoot.rawBytes;
   totalMinBytes += inlineBoot.minBytes;
+  const chromeByFile = new Map(HTML_CHROME_MANIFEST.map(cfg => [cfg.file, cfg]));
 
   for (const htmlRel of INLINE_BOOT_HTML_PAGES) {
     const htmlAbs = repoPath(htmlRel);
     const existingHtml = readFileSync(htmlAbs, "utf8");
-    const syncedHtml = syncInlineBootInHtml(existingHtml, inlineBoot.code);
-    if (syncedHtml === null) {
+    let workingHtml = existingHtml;
+
+    const afterBoot = syncInlineBootInHtml(workingHtml, inlineBoot.code);
+    if (afterBoot === null) {
       inlineBootMissing.push(htmlRel);
-      continue;
+    } else {
+      if (afterBoot !== workingHtml) inlineBootStale.push(htmlRel);
+      workingHtml = afterBoot;
     }
-    if (syncedHtml !== existingHtml) {
-      inlineBootStale.push(htmlRel);
-      if (!checkOnly) {
-        writeFileSync(htmlAbs, syncedHtml, "utf8");
-        written++;
+
+    const chromeCfg = chromeByFile.get(htmlRel);
+    if (chromeCfg) {
+      const { html: afterChrome, missingSlots } = syncHtmlChrome(workingHtml, chromeCfg, spriteHash8);
+      if (missingSlots.length) {
+        htmlChromeMissing.push(`${htmlRel} (${missingSlots.join(", ")})`);
+      } else {
+        if (afterChrome !== workingHtml) htmlChromeStale.push(htmlRel);
+        workingHtml = afterChrome;
       }
+    }
+
+    const afterHashes = syncVersionedRefsInHtml(workingHtml, getHash8);
+    if (afterHashes !== workingHtml) {
+      assetHashStale.push(htmlRel);
+      workingHtml = afterHashes;
+    }
+
+    recordAssetBytes(htmlRel, workingHtml);
+    if (workingHtml !== existingHtml && !checkOnly) {
+      writeFileSync(htmlAbs, workingHtml, "utf8");
+      written++;
     }
   }
 
-  // Shared HTML chrome sync (#appBar, #tasbihFab, #bottomNav, #snack/#a11yStatus/#a11yAlert)
-  const spriteVer = readSpriteVersion();
-  for (const cfg of HTML_CHROME_MANIFEST) {
-    const htmlAbs = repoPath(cfg.file);
-    const existingHtml = readFileSync(htmlAbs, "utf8");
-    const { html: syncedHtml, missingSlots } = syncHtmlChrome(existingHtml, cfg, spriteVer);
-    if (missingSlots.length) {
-      htmlChromeMissing.push(`${cfg.file} (${missingSlots.join(", ")})`);
-      continue;
-    }
-    if (syncedHtml !== existingHtml) {
-      htmlChromeStale.push(cfg.file);
-      if (!checkOnly) {
-        writeFileSync(htmlAbs, syncedHtml, "utf8");
-        written++;
-      }
-    }
-  }
-
+  // Phase 5: Sync _headers (CSP script-src hash + per-asset Link preload ?v=<8-hex> refs)
   const headersAbs = repoPath("_headers");
   if (existsSync(headersAbs)) {
     const existingHeaders = readFileSync(headersAbs, "utf8");
-    const syncedHeaders = syncBootHashInHeaders(existingHeaders, inlineBoot.hash);
-    if (syncedHeaders === null || syncedHeaders !== existingHeaders) {
+    const afterBootHash = syncBootHashInHeaders(existingHeaders, inlineBoot.hash);
+    let workingHeaders = existingHeaders;
+    if (afterBootHash === null || afterBootHash !== existingHeaders) {
       headersHashStale = true;
-      if (!checkOnly && syncedHeaders !== null) {
-        writeFileSync(headersAbs, syncedHeaders, "utf8");
-        written++;
-      }
+      if (afterBootHash !== null) workingHeaders = afterBootHash;
+    }
+    const afterAssetHashes = syncVersionedRefsInHeaders(workingHeaders, getHash8);
+    if (afterAssetHashes !== workingHeaders) {
+      assetHashStale.push("_headers");
+      workingHeaders = afterAssetHashes;
+    }
+    if (workingHeaders !== existingHeaders && !checkOnly && afterBootHash !== null) {
+      writeFileSync(headersAbs, workingHeaders, "utf8");
+      written++;
     }
   } else {
     headersHashStale = true;
   }
 
+  // Phase 6: Sync sw.js (per-asset ?v=<8-hex> manifest URLs + PRECACHE_HASHES)
   const swAbs = repoPath("sw.js");
   if (existsSync(swAbs)) {
     const existingSw = readFileSync(swAbs, "utf8");
-    const syncedSw = syncSwPrecacheHashes(existingSw);
-    if (syncedSw === null || syncedSw !== existingSw) {
+    let workingSw = syncSwManifestAssetHashes(existingSw, getHash8);
+    if (workingSw !== existingSw) {
+      assetHashStale.push("sw.js");
+    }
+    const afterPrecache = syncSwPrecacheHashes(workingSw, finalBytesByRel);
+    if (afterPrecache === null || afterPrecache !== workingSw) {
       swPrecacheHashesStale = true;
-      if (!checkOnly && syncedSw !== null) {
-        writeFileSync(swAbs, syncedSw, "utf8");
-        written++;
-      }
+      if (afterPrecache !== null) workingSw = afterPrecache;
+    }
+    if (workingSw !== existingSw && !checkOnly && afterPrecache !== null) {
+      writeFileSync(swAbs, workingSw, "utf8");
+      written++;
     }
   } else {
     swPrecacheHashesStale = true;
@@ -1582,6 +1699,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     inlineBootStale,
     htmlChromeMissing,
     htmlChromeStale,
+    assetHashStale,
     headersHashStale,
     swPrecacheHashesStale,
     totalRawBytes,
@@ -1603,6 +1721,7 @@ if (isDirectExecution(import.meta.url)) {
       res.inlineBootStale.length ||
       res.htmlChromeMissing.length ||
       res.htmlChromeStale.length ||
+      res.assetHashStale.length ||
       res.headersHashStale ||
       res.swPrecacheHashesStale
     ) {
@@ -1613,6 +1732,7 @@ if (isDirectExecution(import.meta.url)) {
       if (res.inlineBootStale.length) console.error("Stale inline boot script in:", res.inlineBootStale.join(", "));
       if (res.htmlChromeMissing.length) console.error("Missing shared HTML chrome slot in:", res.htmlChromeMissing.join(", "));
       if (res.htmlChromeStale.length) console.error("Stale shared HTML chrome in:", res.htmlChromeStale.join(", "));
+      if (res.assetHashStale.length) console.error("Stale per-asset ?v=<8-hex> hashes in:", res.assetHashStale.join(", "));
       if (res.headersHashStale) console.error(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`);
       if (res.swPrecacheHashesStale) console.error("Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)");
       process.exit(1);
