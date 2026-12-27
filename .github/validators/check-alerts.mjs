@@ -5,7 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import {
   runCli, readText, repoPath, createAssert, runSourceChecks,
-  withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 import { buildTimedDeedsManifest } from "./build-catalog.mjs";
 import TzDate from "../../assets/js/state.js";
@@ -920,20 +920,19 @@ async function validateAlertsAudio() {
         setGlobal("Audio", AudioClass);
         setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: AudioClass });
       };
+      const makeMp3Res = (url, label = "mock-mp3", extra = {}) => ({
+        ok: true,
+        status: 200,
+        url,
+        ...extra,
+        clone() { return this; },
+        async blob() { return new Blob([label], { type: "audio/mpeg" }); }
+      });
 
       let fetchCalls = 0;
       const mainCaches = createMockCaches({ stateful: true });
       setGlobal("caches", mainCaches.caches);
-      setGlobal("fetch", async url => {
-        fetchCalls++;
-        return {
-          ok: true,
-          status: 200,
-          url,
-          clone() { return this; },
-          async blob() { return new Blob(["mock-mp3"], { type: "audio/mpeg" }); }
-        };
-      });
+      setGlobal("fetch", async url => { fetchCalls++; return makeMp3Res(url); });
 
       const bannerEl = dom.byId.get("adhanBanner");
       let rectReadCount = 0;
@@ -949,11 +948,7 @@ async function validateAlertsAudio() {
       let syncPlayCalls = 0;
       let lastAudioSrc = "";
       const SyncAudio = createMockAudioClass({
-        onPlay: inst => {
-          syncPlayCalls++;
-          lastAudioSrc = inst.src;
-          return Promise.resolve();
-        }
+        onPlay: inst => { syncPlayCalls++; lastAudioSrc = inst.src; return Promise.resolve(); }
       });
       setMockAudio(SyncAudio);
 
@@ -970,16 +965,14 @@ async function validateAlertsAudio() {
       assert(fetchCalls === 1 && mainCaches.stats.put === 1, `Fallback cacheAdhanClip (no SW cache) must fetch and cache clip once (fetch=${fetchCalls}, put=${mainCaches.stats.put})`);
 
       // 7a-ii. When Service Worker populates amli-audio-v2 during audio.play(), deferred cacheAdhanClip hits cache and skips fetch()
-      const swPlayAudio = createMockAudioClass({
+      setMockAudio(createMockAudioClass({
         onPlay: inst => {
           syncPlayCalls++;
           lastAudioSrc = inst.src;
-          const audioStore = mainCaches.store.get("amli-audio-v2");
-          if (audioStore) audioStore.set(inst.src, { ok: true, status: 200, url: inst.src, clone() { return this; }, async blob() { return new Blob(["sw-cached-mp3"], { type: "audio/mpeg" }); } });
+          mainCaches.store.get("amli-audio-v2")?.set(inst.src, makeMp3Res(inst.src, "sw-cached-mp3"));
           return Promise.resolve();
         }
-      });
-      setMockAudio(swPlayAudio);
+      }));
       const swPlayPromise = playAdhanClipDirect("adhan_hijaz", { fromUserGesture: true, stationName: "صلاة الفجر" });
       assert(syncPlayCalls === 2, `playAdhanClip must call audio.play() synchronously when SW caches clip (got ${syncPlayCalls})`);
       const swPlayRes = await swPlayPromise;
@@ -1010,14 +1003,8 @@ async function validateAlertsAudio() {
       let networkErrorFetchCalls = 0;
       const emptyCaches = createMockCaches({ stateful: true });
       setGlobal("caches", emptyCaches.caches);
-      setGlobal("fetch", async () => {
-        networkErrorFetchCalls++;
-        return { ok: false, status: 503 };
-      });
-      const NetworkFailAudio = createMockAudioClass({
-        onPlay: () => Promise.reject(new Error("NetworkError"))
-      });
-      setMockAudio(NetworkFailAudio);
+      setGlobal("fetch", async () => { networkErrorFetchCalls++; return { ok: false, status: 503 }; });
+      setMockAudio(createMockAudioClass({ onPlay: () => Promise.reject(new Error("NetworkError")) }));
       const uncachedFailRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة المغرب" });
       assert(emptyCaches.stats.open === 1, `New globalThis.caches instance must open once (got ${emptyCaches.stats.open})`);
       assert(networkErrorFetchCalls === 0, `Non-autoplay NetworkError must skip cacheAdhanClip and avoid extra fetch() (got ${networkErrorFetchCalls})`);
@@ -1026,14 +1013,7 @@ async function validateAlertsAudio() {
 
       // 7e. Non-autoplay online error with cached clip falls back to cached playback without calling fetch()
       let fallbackCalls = 0;
-      const FallbackAudio = createMockAudioClass({
-        onPlay: () => {
-          fallbackCalls++;
-          if (fallbackCalls === 1) return Promise.reject(new Error("NetworkError"));
-          return Promise.resolve();
-        }
-      });
-      setMockAudio(FallbackAudio);
+      setMockAudio(createMockAudioClass({ onPlay: () => (++fallbackCalls === 1 ? Promise.reject(new Error("NetworkError")) : Promise.resolve()) }));
       setGlobal("caches", mainCaches.caches);
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
       assert(cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0, `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`);
@@ -1041,21 +1021,9 @@ async function validateAlertsAudio() {
       // 7f. Unactivated pre-flight gate & NotAllowedError autoplay-blocked branch issue 0 fetches until user taps Play
       let autoplayFetchCalls = 0;
       let autoplayAudioCtorCalls = 0;
-      setGlobal("fetch", async url => {
-        autoplayFetchCalls++;
-        return {
-          ok: true,
-          status: 200,
-          url,
-          clone() { return this; },
-          async blob() { return new Blob(["mock-mashhad"], { type: "audio/mpeg" }); }
-        };
-      });
+      setGlobal("fetch", async url => { autoplayFetchCalls++; return makeMp3Res(url, "mock-mashhad"); });
       const AutoplayBlockedAudio = createMockAudioClass({
-        onPlay: () => {
-          autoplayAudioCtorCalls++;
-          return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }));
-        }
+        onPlay: () => { autoplayAudioCtorCalls++; return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })); }
       });
       setMockAudio(AutoplayBlockedAudio);
 
@@ -1092,23 +1060,10 @@ async function validateAlertsAudio() {
       setGlobal("caches", swCaches.caches);
       setGlobal("fetch", async url => {
         swControlledFetchCalls++;
-        return {
-          ok: true,
-          status: 200,
-          url,
-          body: { cancel: async () => { swControlledBodyCancels++; } },
-          clone() { return this; },
-          async blob() { return new Blob(["sw-delegated-mp3"], { type: "audio/mpeg" }); }
-        };
+        return makeMp3Res(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
       });
       let swAudioPlayCalls = 0;
-      const SwControlledAudio = createMockAudioClass({
-        onPlay: () => {
-          swAudioPlayCalls++;
-          return Promise.resolve();
-        }
-      });
-      setMockAudio(SwControlledAudio);
+      setMockAudio(createMockAudioClass({ onPlay: () => { swAudioPlayCalls++; return Promise.resolve(); } }));
 
       const swOnlineRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
       for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -2752,14 +2707,8 @@ async function validateAlertsSchedule() {
     const baghdadPt = PrayerTiming.computePrayerTimes({ lat: baghdadIp.lat, lng: baghdadIp.lng }, baseLondonNoon, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: baghdadIp.tz }).pt;
     assert(Math.abs(londonPt.dhuhr.getTime() - baghdadPt.dhuhr.getTime()) > 60 * 60000, "Test fixture requires distinct London vs Baghdad Dhuhr times");
 
-    const RealDate = globalThis.Date;
     let fakeNowMs = londonPt.dhuhr.getTime() - 10 * 60000;
-    class ControlledDate extends RealDate {
-      constructor(...args) {
-        super(...(args.length ? args : [fakeNowMs]));
-      }
-      static now() { return fakeNowMs; }
-    }
+    const ControlledDate = createFakeDateClass(() => fakeNowMs);
 
     const alertCalls = [];
     const origBuildCore = WorshipSchedule.buildCoreWorshipStations;
@@ -2876,19 +2825,18 @@ async function validateAlertsSchedule() {
         { id: "hijri_occ_1", name: "مناسبة فائتة", timeMs: nowMs - 35 * 60000, tag: `${dayKey}-occ-1`, formattedTime: "12:05 م", isHijriOccasion: true, alertKind: "dua", url: "/?focus=daily-deeds" },
         { id: "dhuhr-pre-10", name: "صلاة الظهر", timeMs: nowMs - 38 * 60000, tag: `${dayKey}-dhuhr-pre-10`, formattedTime: "12:02 م", isPreAlert: true, baseStationId: "dhuhr", alertKind: "prayer" }
       ];
-      const shown = [];
-      const { store, result: checkFn } = loadSwSandbox(swSrc, {
+      const { store, shownNotifs: shown, seedCache, result: checkFn } = loadSwSandbox(swSrc, {
         origin: "https://amli.app",
-        onShowNotification(title, opts) { shown.push({ title, opts }); },
         evalSuffix: ";checkScheduledAlertsInSw;"
       });
-      const cache = await store.caches.open("amli-alerts-v2");
-      await cache.put("https://amli.app/__prayer_schedule__.json", new Response(JSON.stringify({
-        dayKey,
-        validDayKeys: [dayKey],
-        catchupMs: 5 * 60000,
-        stations
-      }), { headers: { "Content-Type": "application/json" } }));
+      const cache = await seedCache("amli-alerts-v2", [
+        ["https://amli.app/__prayer_schedule__.json", jsonResponse({
+          dayKey,
+          validDayKeys: [dayKey],
+          catchupMs: 5 * 60000,
+          stations
+        })]
+      ]);
       const firstCount = await checkFn(nowMs, { lateMs: 15 * 60000, backgroundSync: true });
       const summaryNotif = shown.find(n => n.opts?.data?.isOverflowSummary === true);
       const individualTags = shown.filter(n => !n.opts?.data?.isOverflowSummary).map(n => n.opts?.tag);
@@ -2911,10 +2859,8 @@ async function validateAlertsSchedule() {
 
     // R47-2: Web Push deedsList batch: 3 deeds -> 3 individual /aml?id=<id>; 8 deeds -> 3 individual + 1 summary, all 8 marked fired
     {
-      const shown = [];
-      const { store, result: handlePush } = loadSwSandbox(swSrc, {
+      const { store, shownNotifs: shown, result: handlePush } = loadSwSandbox(swSrc, {
         origin: "https://amli.app",
-        onShowNotification(title, opts) { shown.push({ title, opts }); },
         evalSuffix: ";handleIncomingPush;"
       });
       const makePush = deeds => ({
@@ -3279,30 +3225,34 @@ export async function validateAlerts() {
  * Minimal in-memory Cloudflare D1 mock supporting `prepare().bind().all()/first()/run()`
  * and `batch()` for `push_buckets` and `push_schedules`.
  */
+const D1_MIGRATION_FILES = Object.freeze([
+  "migrations/0001_push_schedules.sql",
+  "migrations/0002_push_buckets_indexes.sql",
+  "migrations/0003_push_fasting_and_hijri_offset.sql",
+  "migrations/0004_push_schedules_covering_index.sql",
+  "migrations/0005_push_buckets_last_active_index.sql"
+]);
+
 function createMockD1(options = {}) {
   const {
     legacySchema = false,
-    bucketColumns: customBucketColumns = null,
-    scheduleColumns: customScheduleColumns = null,
-    failAlterWithDuplicate = false
+    schemaMode = legacySchema ? "legacy" : "init",
+    failAlterWithDuplicate = false,
+    onQuery = null
   } = options;
-  const DEFAULT_BUCKET_COLUMNS = [
-    "bucket_id", "lat", "lng", "timezone", "city_label", "calc_settings_json",
-    "pre_offsets_json", "subscriber_count", "schedule_through_utc",
-    "created_at_utc", "updated_at_utc", "last_active_utc",
-    ...(legacySchema ? [] : ["hijri_offset"])
-  ];
-  const DEFAULT_SCHEDULE_COLUMNS = [
-    "id", "bucket_id", "topic", "station_id", "station_name", "is_pre_alert",
-    "pre_alert_minutes", "formatted_time", "tag", "fire_at_utc", "status",
-    "claimed_at_utc", "sent_at_utc", "error_message",
-    ...(legacySchema ? [] : ["fasting_type"])
-  ];
-  const bucketColumns = new Set(customBucketColumns || DEFAULT_BUCKET_COLUMNS);
-  const scheduleColumns = new Set(customScheduleColumns || DEFAULT_SCHEDULE_COLUMNS);
-  const buckets = new Map();
-  let nextScheduleId = 1;
-  const schedules = new Map();
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON;");
+  if (schemaMode === "legacy") {
+    db.exec(readText("migrations/0001_push_schedules.sql"));
+    db.exec(readText("migrations/0002_push_buckets_indexes.sql"));
+  } else if (schemaMode === "migrations") {
+    for (const migPath of D1_MIGRATION_FILES) db.exec(readText(migPath));
+  } else {
+    for (const stmt of D1_SCHEMA_INIT_SQL) {
+      if (!/^PRAGMA\b/i.test(stmt.trim())) db.exec(`${stmt};`);
+    }
+  }
+
   const stats = {
     batchCalls: 0,
     directCalls: 0,
@@ -3316,380 +3266,99 @@ function createMockD1(options = {}) {
     alterSqls: []
   };
 
-  function isSchemaSql(sql) {
-    const q = String(sql || "").replace(/\s+/g, " ").trim();
-    return /^(?:CREATE TABLE|CREATE INDEX|DROP INDEX|PRAGMA table_info|ALTER TABLE)\b/i.test(q);
-  }
+  const isSchemaSql = sql => /^(?:CREATE TABLE|CREATE INDEX|DROP INDEX|PRAGMA table_info|ALTER TABLE)\b/i.test(sql);
 
   function execStatement(sql, params) {
     if (params.length > 100) {
       throw new Error(`MockD1 exceeded 100 bound parameters (${params.length}): ${sql.slice(0, 80)}`);
     }
-    if (params.length > stats.maxParamsPerStmt) {
-      stats.maxParamsPerStmt = params.length;
-    }
-    const q = sql.replace(/\s+/g, " ").trim();
+    if (params.length > stats.maxParamsPerStmt) stats.maxParamsPerStmt = params.length;
+    const normalizedSql = String(sql || "").replace(/\s+/g, " ").trim();
+    if (typeof onQuery === "function") onQuery(normalizedSql, params);
 
-    if (/^(?:CREATE (?:TABLE|INDEX)|DROP INDEX) IF EXISTS\b/i.test(q) || /^CREATE (?:TABLE|INDEX) IF NOT EXISTS\b/i.test(q)) {
-      return { results: [], meta: { changes: 0 } };
-    }
-
-    const pragmaMatch = /^PRAGMA table_info\((push_buckets|push_schedules)\)$/i.exec(q);
-    if (pragmaMatch) {
-      const cols = pragmaMatch[1].toLowerCase() === "push_buckets" ? bucketColumns : scheduleColumns;
-      return {
-        results: Array.from(cols).map((name, cid) => ({ cid, name })),
-        meta: { changes: 0 }
-      };
-    }
-
-    const alterMatch = /^ALTER TABLE (push_buckets|push_schedules) ADD COLUMN ([a-z_][a-z0-9_]*)\b/i.exec(q);
+    const alterMatch = /^ALTER TABLE (push_buckets|push_schedules) ADD COLUMN ([a-z_][a-z0-9_]*)\b/i.exec(normalizedSql);
     if (alterMatch) {
-      stats.alterSqls.push(q);
-      const tableName = alterMatch[1].toLowerCase();
-      const colName = alterMatch[2].toLowerCase();
-      const cols = tableName === "push_buckets" ? bucketColumns : scheduleColumns;
-      if (failAlterWithDuplicate || cols.has(colName)) {
-        cols.add(colName);
-        throw new Error(`D1_ERROR: duplicate column name: ${colName}: SQLITE_ERROR`);
+      stats.alterSqls.push(normalizedSql);
+      if (failAlterWithDuplicate) {
+        try { db.exec(`${normalizedSql};`); } catch {}
+        throw new Error(`D1_ERROR: duplicate column name: ${alterMatch[2].toLowerCase()}: SQLITE_ERROR`);
       }
-      cols.add(colName);
-      return { results: [], meta: { changes: 0 } };
     }
 
-    if (q.startsWith("INSERT INTO push_schedules") || q.startsWith("INSERT OR IGNORE INTO push_schedules")) {
-      if (q.includes("fasting_type") && !scheduleColumns.has("fasting_type")) {
-        throw new Error("D1_ERROR: table push_schedules has no column named fasting_type: SQLITE_ERROR");
-      }
-      const isUpsert = q.includes("ON CONFLICT(topic, tag) DO UPDATE");
-      const stride = q.includes("fasting_type") ? 10 : 9;
-      if (params.length % stride !== 0) {
-        throw new Error(`MockD1 invalid push_schedules insert param count: ${params.length}`);
-      }
-      let inserted = 0;
-      for (let i = 0; i < params.length; i += stride) {
-        const slice = params.slice(i, i + stride);
-        const [bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc] = slice;
-        const fasting_type = stride === 10 ? (slice[9] || "") : "";
-        let existingMatch = null;
-        for (const existing of schedules.values()) {
-          if (existing.topic === topic && existing.tag === tag) {
-            existingMatch = existing;
-            break;
-          }
-        }
-        if (existingMatch) {
-          if (isUpsert && existingMatch.status === "pending") {
-            existingMatch.station_name = station_name;
-            existingMatch.is_pre_alert = is_pre_alert;
-            existingMatch.pre_alert_minutes = pre_alert_minutes;
-            existingMatch.formatted_time = formatted_time;
-            existingMatch.fire_at_utc = fire_at_utc;
-            existingMatch.fasting_type = fasting_type;
-            inserted++;
-          }
-          continue;
-        }
-        const id = nextScheduleId++;
-        schedules.set(id, {
-          id,
-          bucket_id,
-          topic,
-          station_id,
-          station_name,
-          is_pre_alert,
-          pre_alert_minutes,
-          formatted_time,
-          tag,
-          fire_at_utc,
-          fasting_type,
-          status: "pending",
-          claimed_at_utc: null,
-          sent_at_utc: null,
-          error_message: null
-        });
-        inserted++;
-      }
-      return { results: [], meta: { changes: inserted } };
+    const prepared = db.prepare(sql);
+    const hasReturning = /\bRETURNING\b/i.test(normalizedSql);
+    if (/^(?:SELECT|PRAGMA)\b/i.test(normalizedSql) || hasReturning) {
+      const results = prepared.all(...params);
+      return { results, meta: { changes: hasReturning ? results.length : 0 } };
     }
-
-    if (q.startsWith("UPDATE push_schedules SET status = 'pending', claimed_at_utc = NULL")) {
-      const [windowStartSec, windowEndSec, leaseCutoffSec] = params;
-      let reclaimed = 0;
-      for (const row of schedules.values()) {
-        if (
-          row.status === "sending" &&
-          row.fire_at_utc >= windowStartSec &&
-          row.fire_at_utc < windowEndSec &&
-          (row.claimed_at_utc == null || row.claimed_at_utc <= leaseCutoffSec)
-        ) {
-          row.status = "pending";
-          row.claimed_at_utc = null;
-          reclaimed++;
-        }
-      }
-      return { results: [], meta: { changes: reclaimed } };
-    }
-
-    if (q.startsWith("UPDATE push_schedules SET status = 'sending', claimed_at_utc = ? WHERE id IN")) {
-      if (q.includes("fasting_type") && !scheduleColumns.has("fasting_type")) {
-        throw new Error("D1_ERROR: no such column: fasting_type: SQLITE_ERROR");
-      }
-      const [claimedAt, windowStartSec, windowEndSec, limit] = params;
-      const OBLIGATORY_SET = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
-      const NAFILAH_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
-      const excludeGhufayla = q.includes("station_id != 'ghufayla'");
-      const priorityRank = r => {
-        if (OBLIGATORY_SET.has(r.station_id) || (r.station_id === "imsak" && r.fasting_type === "obligatory")) return 0;
-        if (String(r.station_id || "").startsWith("deeds_slot_") || NAFILAH_SET.has(r.station_id)) return 2;
-        return 1;
-      };
-      const candidates = Array.from(schedules.values())
-        .filter(r => r.status === "pending" && (!excludeGhufayla || r.station_id !== "ghufayla") && r.fire_at_utc >= windowStartSec && r.fire_at_utc < windowEndSec)
-        .sort((a, b) => (a.fire_at_utc - b.fire_at_utc) || (a.is_pre_alert - b.is_pre_alert) || (priorityRank(a) - priorityRank(b)) || (a.id - b.id))
-        .slice(0, limit);
-      const claimed = [];
-      for (const row of candidates) {
-        row.status = "sending";
-        row.claimed_at_utc = claimedAt;
-        claimed.push({
-          id: row.id,
-          bucket_id: row.bucket_id,
-          topic: row.topic,
-          station_id: row.station_id,
-          station_name: row.station_name,
-          is_pre_alert: row.is_pre_alert,
-          pre_alert_minutes: row.pre_alert_minutes,
-          formatted_time: row.formatted_time,
-          tag: row.tag,
-          fire_at_utc: row.fire_at_utc,
-          fasting_type: row.fasting_type || ""
-        });
-      }
-      return { results: claimed, meta: { changes: claimed.length } };
-    }
-
-    if (q.startsWith("UPDATE push_schedules SET status = ?, claimed_at_utc = NULL, sent_at_utc = ?") || q.startsWith("UPDATE push_schedules SET status = ?, sent_at_utc = ?")) {
-      const [status, sentAt, errMsg, id] = params;
-      const row = schedules.get(id);
-      if (row) {
-        row.status = status;
-        row.claimed_at_utc = null;
-        row.sent_at_utc = sentAt;
-        row.error_message = errMsg;
-        return { results: [], meta: { changes: 1 } };
-      }
-      return { results: [], meta: { changes: 0 } };
-    }
-
-    if (q.startsWith("DELETE FROM push_schedules WHERE fire_at_utc < ?")) {
-      const [cutoff] = params;
-      let removed = 0;
-      for (const [id, row] of schedules.entries()) {
-        if (row.fire_at_utc < cutoff) {
-          schedules.delete(id);
-          removed++;
-        }
-      }
-      return { results: [], meta: { changes: removed } };
-    }
-
-    if (q.startsWith("DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending'")) {
-      const [bucketId, nowSec, checkBucketId] = params;
-      const b = buckets.get(checkBucketId || bucketId);
-      if (!b || b.subscriber_count > 0) {
-        return { results: [], meta: { changes: 0 } };
-      }
-      let removed = 0;
-      for (const [id, row] of schedules.entries()) {
-        if (row.bucket_id === bucketId && row.status === "pending" && row.fire_at_utc >= nowSec) {
-          schedules.delete(id);
-          removed++;
-        }
-      }
-      return { results: [], meta: { changes: removed } };
-    }
-
-    if (q.startsWith("DELETE FROM push_buckets WHERE last_active_utc < ?")) {
-      const inactiveCutoff = params[0];
-      const staleCutoff = params.length >= 2 ? params[1] : -Infinity;
-      let removed = 0;
-      const deletedBucketIds = new Set();
-      for (const [bid, b] of buckets.entries()) {
-        if (b.last_active_utc < inactiveCutoff && (b.subscriber_count <= 0 || b.last_active_utc < staleCutoff)) {
-          buckets.delete(bid);
-          deletedBucketIds.add(bid);
-          removed++;
-        }
-      }
-      if (deletedBucketIds.size > 0) {
-        for (const [id, row] of schedules.entries()) {
-          if (deletedBucketIds.has(row.bucket_id)) schedules.delete(id);
-        }
-      }
-      return { results: [], meta: { changes: removed } };
-    }
-
-    if (q.startsWith("SELECT bucket_id, lat, lng, timezone, calc_settings_json")) {
-      if (q.includes("hijri_offset") && !bucketColumns.has("hijri_offset")) {
-        throw new Error("D1_ERROR: no such column: hijri_offset: SQLITE_ERROR");
-      }
-      const [thresholdIso, rawLimit] = params;
-      const limit = rawLimit !== undefined ? Number(rawLimit) : 200;
-      let matched = Array.from(buckets.values())
-        .filter(b => b.subscriber_count > 0 && ((b.schedule_through_utc || "") < thresholdIso));
-      if (q.includes("ORDER BY COALESCE(schedule_through_utc, '') ASC")) {
-        matched.sort((a, b) => {
-          const av = a.schedule_through_utc || "";
-          const bv = b.schedule_through_utc || "";
-          return av < bv ? -1 : av > bv ? 1 : 0;
-        });
-      }
-      matched = matched.slice(0, limit).map(b => ({ ...b }));
-      return { results: matched, meta: { changes: 0 } };
-    }
-
-    if (q.startsWith("SELECT bucket_id, pre_offsets_json, schedule_through_utc")) {
-      const hasStationCount = q.includes("scheduled_station_count");
-      const hasDailyWindowBound = q.includes("fire_at_utc >= ? AND fire_at_utc < ?");
-      const hasHijriCount = q.includes("scheduled_hijri_count");
-      const hasDeedsCount = q.includes("scheduled_deeds_count");
-      const hasExistsCheck = q.includes("EXISTS (SELECT 1 FROM push_schedules");
-      let pIdx = 0;
-      const nowSec = hasStationCount ? params[pIdx++] : 0;
-      const dailyWindowEndSec = (hasStationCount && hasDailyWindowBound) ? params[pIdx++] : Infinity;
-      const hijriNowSec = hasHijriCount ? params[pIdx++] : nowSec;
-      const deedsNowSec = hasDeedsCount ? params[pIdx++] : nowSec;
-      const bucketId = params[pIdx];
-      const b = buckets.get(bucketId);
-      if (!b) return { results: [], meta: { changes: 0 } };
-      if (!hasStationCount) return { results: [{ ...b }], meta: { changes: 0 } };
-      const stationIds = new Set();
-      let hijriCount = 0;
-      let deedsCount = 0;
-      for (const row of schedules.values()) {
-        if (row.bucket_id !== bucketId) continue;
-        const isHijri = typeof row.station_id === "string" && row.station_id.startsWith("hijri_occ_");
-        const isDeedSlot = typeof row.station_id === "string" && row.station_id.startsWith("deeds_slot_");
-        if (isHijri) {
-          if (row.fire_at_utc >= hijriNowSec) hijriCount++;
-        } else if (isDeedSlot) {
-          if (row.fire_at_utc >= deedsNowSec) deedsCount++;
-        } else if (row.fire_at_utc >= nowSec && row.fire_at_utc < dailyWindowEndSec) {
-          stationIds.add(row.station_id);
-        }
-      }
-      return {
-        results: [{
-          ...b,
-          scheduled_station_count: stationIds.size,
-          ...(hasHijriCount ? { scheduled_hijri_count: hasExistsCheck ? (hijriCount > 0 ? 1 : 0) : hijriCount } : {}),
-          ...(hasDeedsCount ? { scheduled_deeds_count: hasExistsCheck ? (deedsCount > 0 ? 1 : 0) : deedsCount } : {})
-        }],
-        meta: { changes: 0 }
-      };
-    }
-
-    if (q.startsWith("INSERT INTO push_buckets")) {
-      if (q.includes("hijri_offset") && !bucketColumns.has("hijri_offset")) {
-        throw new Error("D1_ERROR: table push_buckets has no column named hijri_offset: SQLITE_ERROR");
-      }
-      const hasUpsert = q.includes("ON CONFLICT(bucket_id) DO UPDATE");
-      const hasHijriOffset = q.includes("hijri_offset");
-      const hasAtomicOffsets = q.includes("json_each(push_buckets.pre_offsets_json)");
-      const hasFloor = q.includes("MAX(1, push_buckets.subscriber_count");
-      const [bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, created_at_utc, updated_at_utc, last_active_utc] = params;
-      const hijri_offset = hasHijriOffset ? Number(params[10] || 0) : 0;
-      const inc = hasHijriOffset ? params[11] : params[10];
-      const existing = buckets.get(bucket_id);
-      if (existing && hasUpsert) {
-        if (city_label) existing.city_label = city_label;
-        if (hasAtomicOffsets) {
-          let prevArr = [];
-          let nextArr = [];
-          try { prevArr = JSON.parse(existing.pre_offsets_json || "[]"); } catch {}
-          try { nextArr = JSON.parse(pre_offsets_json || "[]"); } catch {}
-          const merged = Array.from(new Set([...prevArr, ...nextArr].map(Number).filter(Number.isFinite))).sort((a, b) => a - b);
-          existing.pre_offsets_json = JSON.stringify(merged);
-        } else {
-          existing.pre_offsets_json = pre_offsets_json;
-        }
-        const nextCount = existing.subscriber_count + Number(inc || 0);
-        existing.subscriber_count = hasFloor ? Math.max(1, nextCount) : nextCount;
-        existing.updated_at_utc = updated_at_utc;
-        existing.last_active_utc = last_active_utc;
-        if (hasHijriOffset) existing.hijri_offset = hijri_offset;
-        return { results: [], meta: { changes: 1 } };
-      }
-      if (existing && !hasUpsert) {
-        throw new Error(`UNIQUE constraint failed: push_buckets.bucket_id (${bucket_id})`);
-      }
-      buckets.set(bucket_id, {
-        bucket_id,
-        lat,
-        lng,
-        timezone,
-        city_label,
-        calc_settings_json,
-        pre_offsets_json,
-        subscriber_count: 1,
-        schedule_through_utc: null,
-        created_at_utc,
-        updated_at_utc,
-        last_active_utc,
-        hijri_offset
-      });
-      return { results: [], meta: { changes: 1 } };
-    }
-
-    if (q.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")) {
-      const [through, updated, bucketId] = params;
-      const b = buckets.get(bucketId);
-      if (b) {
-        b.schedule_through_utc = through;
-        b.updated_at_utc = updated;
-        return { results: [], meta: { changes: 1 } };
-      }
-      return { results: [], meta: { changes: 0 } };
-    }
-
-    if (q.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0")) {
-      const [updated, bucketId] = params;
-      const b = buckets.get(bucketId);
-      if (b) {
-        b.subscriber_count = Math.max(0, b.subscriber_count - 1);
-        b.updated_at_utc = updated;
-        return { results: [], meta: { changes: 1 } };
-      }
-      return { results: [], meta: { changes: 0 } };
-    }
-
-    if (q.startsWith("UPDATE push_buckets SET city_label = CASE")) {
-      const [label1, label2, preOffsetsJson, inc, updated, lastActive, bucketId] = params;
-      const b = buckets.get(bucketId);
-      if (b) {
-        if (label1) b.city_label = label2;
-        b.pre_offsets_json = preOffsetsJson;
-        b.subscriber_count += inc;
-        b.updated_at_utc = updated;
-        b.last_active_utc = lastActive;
-        return { results: [], meta: { changes: 1 } };
-      }
-      return { results: [], meta: { changes: 0 } };
-    }
-
-    throw new Error(`MockD1 unsupported SQL: ${q}`);
+    const info = prepared.run(...params);
+    return { results: [], meta: { changes: Number(info.changes || 0) } };
   }
 
+  const insertBucket = (rec, { ignoreExisting = false } = {}) => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const hasHijri = schemaMode !== "legacy";
+    const verb = ignoreExisting ? "INSERT OR IGNORE" : "INSERT";
+    const cols = [
+      "bucket_id", "lat", "lng", "timezone", "city_label", "calc_settings_json",
+      "pre_offsets_json", "subscriber_count", "schedule_through_utc",
+      "created_at_utc", "updated_at_utc", "last_active_utc",
+      ...(hasHijri ? ["hijri_offset"] : [])
+    ];
+    const vals = [
+      rec.bucket_id, rec.lat ?? 33.3, rec.lng ?? 44.4, rec.timezone ?? "Asia/Baghdad",
+      rec.city_label ?? "Baghdad", rec.calc_settings_json ?? "{}", rec.pre_offsets_json ?? "[]",
+      rec.subscriber_count ?? 1, rec.schedule_through_utc ?? null,
+      rec.created_at_utc ?? nowSec, rec.updated_at_utc ?? nowSec, rec.last_active_utc ?? nowSec,
+      ...(hasHijri ? [rec.hijri_offset ?? 0] : [])
+    ];
+    db.prepare(`${verb} INTO push_buckets (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...vals);
+    return rec;
+  };
+
+  const insertSchedule = rec => {
+    const hasId = rec.id !== undefined && rec.id !== null;
+    const hasFasting = schemaMode !== "legacy";
+    const cols = [
+      ...(hasId ? ["id"] : []),
+      "bucket_id", "topic", "station_id", "station_name", "is_pre_alert",
+      "pre_alert_minutes", "formatted_time", "tag", "fire_at_utc", "status",
+      "claimed_at_utc", "sent_at_utc", "error_message",
+      ...(hasFasting ? ["fasting_type"] : [])
+    ];
+    const vals = [
+      ...(hasId ? [rec.id] : []),
+      rec.bucket_id, rec.topic, rec.station_id ?? "subh", rec.station_name ?? "الفجر",
+      rec.is_pre_alert ?? 0, rec.pre_alert_minutes ?? 0, rec.formatted_time ?? "05:00",
+      rec.tag, rec.fire_at_utc, rec.status ?? "pending",
+      rec.claimed_at_utc ?? null, rec.sent_at_utc ?? null, rec.error_message ?? null,
+      ...(hasFasting ? [rec.fasting_type ?? ""] : [])
+    ];
+    db.prepare(`INSERT OR REPLACE INTO push_schedules (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...vals);
+    return rec;
+  };
+
   return {
-    buckets,
-    schedules,
-    bucketColumns,
-    scheduleColumns,
+    db,
     stats,
+    insertBucket,
+    insertSchedule,
+    close() { db.close(); },
+    get buckets() {
+      return new Map(db.prepare("SELECT * FROM push_buckets").all().map(r => [r.bucket_id, r]));
+    },
+    get schedules() {
+      return new Map(db.prepare("SELECT * FROM push_schedules").all().map(r => [r.id, r]));
+    },
+    get bucketColumns() {
+      return new Set(db.prepare("PRAGMA table_info(push_buckets)").all().map(r => r.name));
+    },
+    get scheduleColumns() {
+      return new Set(db.prepare("PRAGMA table_info(push_schedules)").all().map(r => r.name));
+    },
     prepare(sql) {
       let bound = [];
-      const normalizedSql = sql.replace(/\s+/g, " ").trim();
+      const normalizedSql = String(sql || "").replace(/\s+/g, " ").trim();
       const schemaStmt = isSchemaSql(normalizedSql);
       const recordDirect = () => {
         if (schemaStmt) {
@@ -3735,9 +3404,7 @@ function createMockD1(options = {}) {
         stats.batchSizes.push(stmts.length);
         stats.batchSqls.push(stmts.map(s => s._sql));
       }
-      const out = [];
-      for (const s of stmts) out.push(s._execInBatch());
-      return out;
+      return stmts.map(s => s._execInBatch());
     }
   };
 }
@@ -3969,7 +3636,7 @@ export async function validateWebPush() {
       hijri_offset: 0,
       ...overrides
     };
-    targetDb.buckets.set(bucketId, rec);
+    targetDb.insertBucket(rec, { ignoreExisting: true });
     return rec;
   };
   const withMockFetch = async (handler, fn) => {
@@ -3982,17 +3649,26 @@ export async function validateWebPush() {
       resetFcmTokenCache();
     }
   };
+  const getSchedules = targetDb => Array.from(targetDb.schedules.values());
+  const getScheduleStatusMap = targetDb => new Map(getSchedules(targetDb).map(r => [r.tag, r.status]));
+  const syncPush = (apiOpts = {}, { force = false } = {}) =>
+    syncWebPushSubscription({ force, fetchImpl: createPushApiFetch(apiOpts) });
+
   const createMockFcmFetch = ({
     fisToken = "fis-auth-test",
     fcmToken = "fcm-token-test",
     accessToken = "ya29.test",
+    strictThis = true,
+    onRequest = null,
     onFis = null,
     onFcmReg = null,
     onOAuth = null,
+    onFcmSend = null,
     onBatchAdd = null,
     onBatchRemove = null
   } = {}) => function mockFcmFetch(url, opts) {
-    if (this !== globalThis) throw new TypeError("Illegal invocation");
+    if (strictThis && this !== globalThis) throw new TypeError("Illegal invocation");
+    if (onRequest) onRequest(url, opts);
     const u = String(url);
     if (u.includes("firebaseinstallations.googleapis.com")) {
       return Promise.resolve(onFis ? onFis(u, opts) : jsonResponse({ authToken: { token: fisToken } }));
@@ -4002,6 +3678,9 @@ export async function validateWebPush() {
     }
     if (u.includes("oauth2.googleapis.com")) {
       return Promise.resolve(onOAuth ? onOAuth(u, opts) : jsonResponse({ access_token: accessToken, expires_in: 3600 }));
+    }
+    if (u.includes("messages:send")) {
+      return Promise.resolve(onFcmSend ? onFcmSend(opts?.body ? JSON.parse(opts.body) : null, u, opts) : jsonResponse({ name: "ok" }));
     }
     if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
       return Promise.resolve(onBatchAdd ? onBatchAdd(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
@@ -4642,13 +4321,14 @@ export async function validateWebPush() {
   assert(sigValid, "RS256 JWT signature must verify cleanly against the RSA public key");
 
   let oauthFetchCalls = 0;
-  const mockOAuthFetch = async (url) => {
-    if (String(url).includes("oauth2.googleapis.com")) {
+  const mockOAuthFetch = createMockFcmFetch({
+    strictThis: false,
+    onOAuth: () => {
       oauthFetchCalls++;
       return jsonResponse({ access_token: "ya29.test-token", expires_in: 3600 });
-    }
-    return jsonResponse({ name: "projects/amli-test-project/messages/1" });
-  };
+    },
+    onFcmSend: () => jsonResponse({ name: "projects/amli-test-project/messages/1" })
+  });
   const saParsed = {
     projectId: serviceAccountObj.project_id,
     clientEmail: serviceAccountObj.client_email,
@@ -4724,34 +4404,41 @@ export async function validateWebPush() {
     nowFn = null,
     sleepFn = null,
     fetchImpl = null,
+    onRequest = null,
     onOAuth = null,
     onSend = null,
     accessToken = "ya29.cron-token",
+    maxSubrequests = undefined,
     resetTokenCache = false
   }) => {
     const targetDb = providedDb || createMockD1();
-    if (rows) await persistBucketSchedules(targetDb, bucketId, rows, scheduleThroughUtc, nowSec);
+    if (rows) {
+      for (const bid of new Set([bucketId, ...rows.map(r => r.bucket_id).filter(Boolean)])) {
+        seedBucket(targetDb, { bucket_id: bid });
+      }
+      await persistBucketSchedules(targetDb, bucketId, rows, scheduleThroughUtc, nowSec);
+    }
     if (resetTokenCache) resetFcmTokenCache();
     let curNowMs = scheduledTimeMs;
     const effectiveNowFn = nowFn || (() => curNowMs);
     const effectiveSleepFn = sleepFn || (async ms => { curNowMs += ms; });
-    const effectiveFetch = fetchImpl || (async (url, opts) => {
-      if (String(url).includes("oauth2.googleapis.com")) {
-        if (typeof onOAuth === "function") return onOAuth(url, opts);
-        return jsonResponse({ access_token: accessToken, expires_in: 3600 });
-      }
-      const parsed = JSON.parse(opts.body);
-      if (typeof onSend === "function") return onSend(parsed, url, opts);
-      return jsonResponse({ name: "ok" });
+    const effectiveFetch = fetchImpl || createMockFcmFetch({
+      strictThis: false,
+      accessToken,
+      onRequest,
+      onOAuth,
+      onFcmSend: onSend
     });
     const env = { DB: targetDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson };
     const batchesBefore = targetDb.stats.batchCalls;
-    const res = await dispatchDueSchedules(env, {
+    const dispatchOpts = {
       scheduledTimeMs,
       nowFn: effectiveNowFn,
       sleepFn: effectiveSleepFn,
       fetchImpl: effectiveFetch
-    });
+    };
+    if (maxSubrequests !== undefined) dispatchOpts.maxSubrequests = maxSubrequests;
+    const res = await dispatchDueSchedules(env, dispatchOpts);
     return { db: targetDb, env, res, batchDelta: targetDb.stats.batchCalls - batchesBefore };
   };
 
@@ -4763,14 +4450,14 @@ export async function validateWebPush() {
     recordedWaits.push(ms);
     fakeNowMs += ms;
   };
-  const mockDispatchFetch = async (url, opts) => {
-    if (String(url).includes("messages:send")) {
-      const parsed = JSON.parse(opts.body);
+  const mockDispatchFetch = createMockFcmFetch({
+    strictThis: false,
+    onOAuth: (u, opts) => mockOAuthFetch(u, opts),
+    onFcmSend: parsed => {
       sentEvents.push({ topic: parsed.message.topic, sentAtSec: Math.floor(fakeNowMs / 1000) });
       return jsonResponse({ name: "ok" });
     }
-    return mockOAuthFetch(url, opts);
-  };
+  });
 
   const { db, res: dispatchRes } = await runCronDispatch({
     nowSec: baseMinSec,
@@ -4828,19 +4515,22 @@ export async function validateWebPush() {
     const burstSentTags = [];
     let oauthResolvedDuringSleep = false;
     let sleepFinished = false;
-    const burstFetch = async (url, opts) => {
-      burstFetchCount++;
-      if (String(url).includes("oauth2.googleapis.com")) {
+    const burstFetch = createMockFcmFetch({
+      strictThis: false,
+      onRequest: () => { burstFetchCount++; },
+      onOAuth: () => {
         if (!sleepFinished) oauthResolvedDuringSleep = true;
         return jsonResponse({ access_token: "ya29.burst-token", expires_in: 3600 });
+      },
+      onFcmSend: parsed => {
+        burstSentTags.push(parsed.message.data.tag);
+        return jsonResponse({ name: "ok" });
       }
-      const parsed = JSON.parse(opts.body);
-      burstSentTags.push(parsed.message.data.tag);
-      return jsonResponse({ name: "ok" });
-    };
+    });
 
     let burstNowMs = burstMinSec * 1000;
     const burstDb = createMockD1();
+    seedBucket(burstDb);
     await persistBucketSchedules(burstDb, baghdadBucketId, burstRows, "2027-01-15", burstMinSec);
     const { res: burstRes1, batchDelta: burstBatchDelta } = await runCronDispatch({
       db: burstDb,
@@ -4858,7 +4548,7 @@ export async function validateWebPush() {
     assert(oauthResolvedDuringSleep, "OAuth2 token acquisition must run in parallel and complete before sleepFn wakes");
     const mainSentCount = burstSentTags.filter(t => t.startsWith("burst-main-")).length;
     assert(mainSentCount === 15, `All 15 primary Adhan rows must be prioritized ahead of pre-alerts (got ${mainSentCount})`);
-    const remainingPending = Array.from(burstDb.schedules.values()).filter(r => r.status === "pending").length;
+    const remainingPending = getSchedules(burstDb).filter(r => r.status === "pending").length;
     assert(remainingPending === 10, `Expected 10 overflow rows remaining pending, got ${remainingPending}`);
     assert(burstBatchDelta === 2, `Single-second burst dispatch must use 1 batch for claim + 1 batch for outcomes (got ${burstBatchDelta})`);
 
@@ -4885,6 +4575,7 @@ export async function validateWebPush() {
 
     // 90s lease recovery + 180s catch-up + 1-batch claim check
     const leaseDb = createMockD1();
+    seedBucket(leaseDb);
     await persistBucketSchedules(
       leaseDb,
       baghdadBucketId,
@@ -4895,11 +4586,8 @@ export async function validateWebPush() {
       "2027-01-15",
       burstMinSec
     );
-    const [abandonedRow, liveRow] = Array.from(leaseDb.schedules.values());
-    abandonedRow.status = "sending";
-    abandonedRow.claimed_at_utc = burstMinSec - 95; // > 90s lease -> must reclaim
-    liveRow.status = "sending";
-    liveRow.claimed_at_utc = burstMinSec - 30; // < 90s lease -> must NOT reclaim
+    leaseDb.db.prepare("UPDATE push_schedules SET status = 'sending', claimed_at_utc = ? WHERE tag = ?").run(burstMinSec - 95, "lease-abandoned");
+    leaseDb.db.prepare("UPDATE push_schedules SET status = 'sending', claimed_at_utc = ? WHERE tag = ?").run(burstMinSec - 30, "lease-live");
 
     const claimBatchesBefore = leaseDb.stats.batchCalls;
     const claimDirectBefore = leaseDb.stats.directCalls;
@@ -4908,12 +4596,14 @@ export async function validateWebPush() {
       windowEndSec: burstMinSec + 60,
       nowSec: burstMinSec
     });
-    assert(reclaimedClaim.length === 1 && reclaimedClaim[0].tag === "lease-abandoned" && liveRow.status === "sending", `claimDueSchedules must reclaim >90s abandoned sending row and preserve active sending row (got ${JSON.stringify(reclaimedClaim)})`);
+    const liveRowAfter = getSchedules(leaseDb).find(r => r.tag === "lease-live");
+    assert(reclaimedClaim.length === 1 && reclaimedClaim[0].tag === "lease-abandoned" && liveRowAfter?.status === "sending", `claimDueSchedules must reclaim >90s abandoned sending row and preserve active sending row (got ${JSON.stringify(reclaimedClaim)})`);
     assert(leaseDb.stats.batchCalls - claimBatchesBefore === 1 && leaseDb.stats.directCalls === claimDirectBefore, "claimDueSchedules must execute in exactly 1 D1 batch round-trip");
 
     // 4b. Per-group D1 outcome flushing (expired flushed before sleep, each second-group flushed immediately after dispatch)
     {
       const coalDb = createMockD1();
+      seedBucket(coalDb);
       const coalMinSec = burstMinSec + 7200;
       await persistBucketSchedules(
         coalDb,
@@ -4976,7 +4666,7 @@ export async function validateWebPush() {
       } catch (e) {
         errCaught = String(e.message).includes("Simulated mid-loop abort");
       }
-      const g1Row = Array.from(errDb.schedules.values()).find(r => r.tag === "err-g1");
+      const g1Row = getSchedules(errDb).find(r => r.tag === "err-g1");
       assert(errCaught && g1Row?.status === "sent", `Mid-loop abort must leave already-dispatched group 1 persisted as sent (caught=${errCaught}, g1Status=${g1Row?.status})`);
     }
   }
@@ -5448,7 +5138,7 @@ export async function validateWebPush() {
           last_active_utc: refSec - 3600
         });
         stationIds.forEach((sid, idx) => {
-          targetDb.schedules.set(50000 + idx, makeBaghdadRow({
+          targetDb.insertSchedule(makeBaghdadRow({
             id: 50000 + idx,
             station_id: sid,
             station_name: sid,
@@ -5461,7 +5151,7 @@ export async function validateWebPush() {
           }));
         });
         if (includeDeedSlot) {
-          targetDb.schedules.set(50100, makeBaghdadRow({
+          targetDb.insertSchedule(makeBaghdadRow({
             id: 50100,
             topic: `amli_${baghdadBucketId}_deeds`,
             station_id: "deeds_slot_29990000",
@@ -5475,7 +5165,7 @@ export async function validateWebPush() {
             error_message: null
           }));
         }
-        for (const [rowId, row] of customRows) targetDb.schedules.set(rowId, row);
+        for (const [rowId, row] of customRows) targetDb.insertSchedule({ ...row, id: rowId });
       };
 
       // Table-driven D1 backfill matrix: missing deed slots, upcoming Hijri occasions, quiet Hijri window, and quiet-window missing deed slots
@@ -5535,7 +5225,7 @@ export async function validateWebPush() {
           seedOpts: { includeDeedSlot: false },
           check: (res, json, targetDb) => assert(
             res.status === 200 && json.ok === true && json.precomputedRows > 0 &&
-            Array.from(targetDb.schedules.values()).some(r => r.station_id.startsWith("deeds_slot_")),
+            getSchedules(targetDb).some(r => r.station_id.startsWith("deeds_slot_")),
             `Existing bucket missing deeds_slot_* rows must backfill per-deed slots (precomputedRows=${json.precomputedRows})`
           )
         }
@@ -5553,7 +5243,7 @@ export async function validateWebPush() {
         }, { ...workerdEnv, DB: targetDb }, ctxOrOpts);
         const json = await res.json();
         if (tails.length) await Promise.all(tails);
-        const stationIds = new Set(Array.from(targetDb.schedules.values()).map(r => r.station_id));
+        const stationIds = new Set(getSchedules(targetDb).map(r => r.station_id));
         bc.check(res, json, targetDb, stationIds);
       }
 
@@ -5772,6 +5462,7 @@ export async function validateWebPush() {
         );
 
         const chunkDb = createMockD1();
+        seedBucket(chunkDb);
         const heavyPre = precomputeBaghdad({
           preOffsets: [5, 10, 15],
           startDate: new Date("2026-12-25T09:00:00Z"),
@@ -5789,13 +5480,8 @@ export async function validateWebPush() {
   }
 
   // 7. Service Worker push handler (display, dedup, excused mute, /api/ fetch bypass)
-  const shownNotifs = [];
-  const swSandbox = loadSwSandbox(SW_SOURCE, {
-    origin: "https://example.com",
-    onShowNotification: (title, opts) => {
-      shownNotifs.push({ title, opts });
-    }
-  });
+  const swSandbox = loadSwSandbox(SW_SOURCE, { origin: "https://example.com" });
+  const { shownNotifs } = swSandbox;
   assert(typeof swSandbox.listeners.get("push")?.[0] === "function", "sw.js must register a 'push' event listener");
 
   await swSandbox.dispatchPush(makePushPayload({
@@ -6037,11 +5723,9 @@ export async function validateWebPush() {
   {
     const swBroadcasts = [];
     const subChangeFetches = [];
-    const subChangeNotifs = [];
     const rotSandbox = loadSwSandbox(SW_SOURCE, {
       origin: "https://example.com",
       clients: [{ url: "https://example.com/", postMessage: m => swBroadcasts.push(m), focus: async () => {} }],
-      onShowNotification: (title, opts) => { subChangeNotifs.push({ title, opts }); },
       fetchImpl: async (url, opts) => {
         const u = String(url);
         subChangeFetches.push({ url: u, method: opts?.method || "GET", body: opts?.body ? JSON.parse(opts.body) : null });
@@ -6063,7 +5747,7 @@ export async function validateWebPush() {
       stationName: "صلاة الظهر",
       fireAtUtc: String(Date.UTC(2026, 11, 25, 9, 5, 0) / 1000)
     });
-    const fallbackNotif = subChangeNotifs[0];
+    const fallbackNotif = rotSandbox.shownNotifs[0];
     const firedBroadcast = swBroadcasts.find(m => m.type === "ALERT_FIRED");
     assert(
       /^2026-12-25-push-dhuhr-/.test(fallbackNotif?.opts?.tag || "") &&
@@ -6072,16 +5756,12 @@ export async function validateWebPush() {
     );
 
     // Thrown exception inside push handler must still display silent fallback notification
-    const errSandbox = loadSwSandbox(SW_SOURCE, {
-      origin: "https://example.com",
-      onShowNotification: (title, opts) => { subChangeNotifs.push({ title, opts }); }
-    });
+    const errSandbox = loadSwSandbox(SW_SOURCE, { origin: "https://example.com" });
     errSandbox.context.handleIncomingPush = async () => { throw new Error("Simulated handleIncomingPush failure"); };
-    const beforeErrNotifs = subChangeNotifs.length;
     await errSandbox.dispatchPush({ title: "t", tag: "2026-12-25-err" });
     assert(
-      subChangeNotifs.length === beforeErrNotifs + 1 &&
-      subChangeNotifs[subChangeNotifs.length - 1]?.opts?.silent === true,
+      errSandbox.shownNotifs.length === 1 &&
+      errSandbox.shownNotifs[0]?.opts?.silent === true,
       "SW push listener must show silent fallback notification when handleIncomingPush rejects"
     );
 
@@ -6236,13 +5916,10 @@ export async function validateWebPush() {
 
         // Initial sync populates localStorage
         const initCalls = [];
-        const initRes = await syncWebPushSubscription({
-          force: false,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV1,
-            onCall: call => initCalls.push({ url: call.url, cache: call.cache, body: call.body }),
-            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
-          })
+        const initRes = await syncPush({
+          vapidPublicKey: vapidV1,
+          onCall: call => initCalls.push({ url: call.url, cache: call.cache, body: call.body }),
+          subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
         });
         assert(initRes.ok === true && initCalls.length === 2, `Initial sync must call config+subscribe (got ${initCalls.length})`);
 
@@ -6263,13 +5940,10 @@ export async function validateWebPush() {
             updatedAt: Date.now() - 8 * 24 * 60 * 60 * 1000
           });
           const ttlCalls = [];
-          const ttlRes = await syncWebPushSubscription({
-            force: false,
-            fetchImpl: createPushApiFetch({
-              vapidPublicKey: vapidV1,
-              onCall: ({ url }) => ttlCalls.push(url),
-              subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
-            })
+          const ttlRes = await syncPush({
+            vapidPublicKey: vapidV1,
+            onCall: ({ url }) => ttlCalls.push(url),
+            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
           });
           assert(ttlRes.ok === true && ttlRes.cached !== true && ttlCalls.includes("/api/push/subscribe"), `Stored push state older than 7 days must re-sync instead of returning cached (calls=${JSON.stringify(ttlCalls)}, res=${JSON.stringify(ttlRes)})`);
         }
@@ -6288,14 +5962,11 @@ export async function validateWebPush() {
 
         // force: true fetches /api/push/config with cache:'no-store' and rotates subscription on VAPID key change
         const rotCalls = [];
-        const rotRes = await syncWebPushSubscription({
-          force: true,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV2,
-            onCall: call => rotCalls.push({ url: call.url, cache: call.cache, body: call.body }),
-            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] })
-          })
-        });
+        const rotRes = await syncPush({
+          vapidPublicKey: vapidV2,
+          onCall: call => rotCalls.push({ url: call.url, cache: call.cache, body: call.body }),
+          subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] })
+        }, { force: true });
         assert(rotRes.ok === true && rotCalls[0]?.url === "/api/push/config" && rotCalls[0]?.cache === "no-store" && rotCalls[1]?.url === "/api/push/subscribe" && rotCalls[1]?.body?.fcmToken === undefined && activeSubUnsubCount === 1 && activeSubSubscribeCount === 1 && getStoredWebPushState()?.fcmToken === "tok-2", `force:true VAPID rotation must bypass cache, unsubscribe stale sub, and omit old fcmToken (calls=${JSON.stringify(rotCalls)})`);
 
         // Serialized concurrent sync with mid-flight preference edit must run follow-up pass & persist newer signature
@@ -6373,27 +6044,21 @@ export async function validateWebPush() {
         state.alertPrefs = { ...state.alertPrefs, enabled: true, preAlertMinutes: 0 };
         resetPushClientSessionCache();
         // Seed legacy amli-v103 stored state (no endpoint field) with matching sig
-        const v103InitRes = await syncWebPushSubscription({
-          force: true,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV1,
-            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
-          })
-        });
+        const v103InitRes = await syncPush({
+          vapidPublicKey: vapidV1,
+          subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
+        }, { force: true });
         assert(v103InitRes.ok === true && Boolean(getStoredWebPushState()?.endpoint), "Successful sync must persist browser PushSubscription endpoint");
         const savedWithEndpoint = getStoredWebPushState();
         // Simulate legacy amli-v103 user without endpoint field -> must auto-heal with forceTopicSync:true
         seedStoredPushState({ ...savedWithEndpoint, endpoint: undefined });
         const healBodies = [];
-        const healRes = await syncWebPushSubscription({
-          force: false,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV1,
-            onSubscribe: body => {
-              healBodies.push(body);
-              return jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
-            }
-          })
+        const healRes = await syncPush({
+          vapidPublicKey: vapidV1,
+          onSubscribe: body => {
+            healBodies.push(body);
+            return jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+          }
         });
         assert(
           healRes.ok === true && healRes.cached !== true && healBodies.length === 1 &&
@@ -6410,15 +6075,12 @@ export async function validateWebPush() {
           unsubscribe: async () => { activeSubUnsubCount++; currentSub = null; return true; }
         };
         const rotDetectBodies = [];
-        const rotDetectRes = await syncWebPushSubscription({
-          force: false,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV1,
-            onSubscribe: body => {
-              rotDetectBodies.push(body);
-              return jsonResponse({ ok: true, fcmToken: "tok-rot-browser", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
-            }
-          })
+        const rotDetectRes = await syncPush({
+          vapidPublicKey: vapidV1,
+          onSubscribe: body => {
+            rotDetectBodies.push(body);
+            return jsonResponse({ ok: true, fcmToken: "tok-rot-browser", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+          }
         });
         assert(
           rotDetectRes.ok === true && rotDetectBodies.length === 1 &&
@@ -6432,18 +6094,15 @@ export async function validateWebPush() {
         // Simulate HTTP 410 tokenInvalid response -> must rotate subscription and retry once
         state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 5 };
         const retry410Bodies = [];
-        const res410 = await syncWebPushSubscription({
-          force: false,
-          fetchImpl: createPushApiFetch({
-            vapidPublicKey: vapidV1,
-            onSubscribe: b => {
-              retry410Bodies.push(b);
-              if (retry410Bodies.length === 1) {
-                return jsonResponse({ ok: false, tokenInvalid: true, error: "FCM topic sync failed: NOT_FOUND" }, 410);
-              }
-              return jsonResponse({ ok: true, fcmToken: "tok-after-410", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre5`] });
+        const res410 = await syncPush({
+          vapidPublicKey: vapidV1,
+          onSubscribe: b => {
+            retry410Bodies.push(b);
+            if (retry410Bodies.length === 1) {
+              return jsonResponse({ ok: false, tokenInvalid: true, error: "FCM topic sync failed: NOT_FOUND" }, 410);
             }
-          })
+            return jsonResponse({ ok: true, fcmToken: "tok-after-410", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre5`] });
+          }
         });
         assert(
           res410.ok === true && retry410Bodies.length === 2 &&
@@ -6584,6 +6243,7 @@ export async function validateWebPush() {
     // Legacy pending ghufayla rows already in D1 must never be claimed by claimDueSchedules
     {
       const legacyDb = createMockD1();
+      seedBucket(legacyDb);
       const legacyFireSec = Math.floor(Date.parse("2027-02-08T15:00:00Z") / 1000);
       await persistBucketSchedules(legacyDb, baghdadBucketId, [{
         bucket_id: baghdadBucketId,
@@ -6683,15 +6343,12 @@ export async function validateWebPush() {
         state.hijriOffset = -1;
         state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 };
         const capturedBodies = [];
-        await syncWebPushSubscription({
-          force: true,
-          fetchImpl: createPushApiFetch({
-            onSubscribe: body => {
-              capturedBodies.push(body);
-              return jsonResponse({ ok: true, fcmToken: "tok-city", bucketId: offsetBucket0, topics: [`amli_${offsetBucket0}_subh`] });
-            }
-          })
-        });
+        await syncPush({
+          onSubscribe: body => {
+            capturedBodies.push(body);
+            return jsonResponse({ ok: true, fcmToken: "tok-city", bucketId: offsetBucket0, topics: [`amli_${offsetBucket0}_subh`] });
+          }
+        }, { force: true });
         assert(
           capturedBodies.length === 1 && capturedBodies[0].cityLabel === "بغداد" && capturedBodies[0].hijriOffset === -1,
           `Client /api/push/subscribe must send state.location.cityAr as cityLabel and state.hijriOffset (got ${JSON.stringify(capturedBodies[0])})`
@@ -6702,74 +6359,52 @@ export async function validateWebPush() {
 
     // 9d. Dispatch hardening: accessTokenPromise rejection releases to pending, HTTP 401 refreshes once, HTTP 429/5xx releases to pending
     {
-      const retryDb = createMockD1();
       const retryMinSec = baseMinSec + 18000;
-      await persistBucketSchedules(
-        retryDb,
-        baghdadBucketId,
-        [
-          makeScheduleRow({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_subh`, station_id: "subh", station_name: "صلاة الصبح", formatted_time: "05:00 ص", tag: "tok-err-1", fire_at_utc: retryMinSec + 5 }),
-          makeScheduleRow({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_dhuhr`, station_id: "dhuhr", station_name: "صلاة الظهر", formatted_time: "12:00 م", tag: "tok-err-2", fire_at_utc: retryMinSec + 10 })
+      const { db: retryDb, res: tokFailRes } = await runCronDispatch({
+        nowSec: retryMinSec,
+        resetTokenCache: true,
+        rows: [
+          makeBaghdadRow({ station_id: "subh", station_name: "صلاة الصبح", formatted_time: "05:00 ص", tag: "tok-err-1", fire_at_utc: retryMinSec + 5 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "tok-err-2", fire_at_utc: retryMinSec + 10 })
         ],
-        "2027-01-15",
-        retryMinSec
-      );
-      resetFcmTokenCache();
-      const tokFailRes = await dispatchDueSchedules(
-        { DB: retryDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        {
-          scheduledTimeMs: retryMinSec * 1000,
-          nowFn: () => (retryMinSec + 5) * 1000,
-          sleepFn: async () => {},
-          fetchImpl: async () => new Response("OAuth down", { status: 503 })
-        }
-      );
-      const tokFailStatuses = Array.from(retryDb.schedules.values()).map(r => r.status);
+        nowFn: () => (retryMinSec + 5) * 1000,
+        sleepFn: async () => {},
+        fetchImpl: async () => new Response("OAuth down", { status: 503 })
+      });
+      const tokFailStatuses = getSchedules(retryDb).map(r => r.status);
       assert(
         tokFailRes.retried === 2 && tokFailStatuses.every(s => s === "pending"),
         `OAuth2 accessTokenPromise rejection must release all remaining claimed rows back to pending (res=${JSON.stringify(tokFailRes)}, statuses=${JSON.stringify(tokFailStatuses)})`
       );
 
       // HTTP 401 triggers single forced token refresh + retry; HTTP 429 & 503 release back to pending
-      const fcmRetryDb = createMockD1();
       const fcmRetryMinSec = retryMinSec + 3600;
-      await persistBucketSchedules(
-        fcmRetryDb,
-        baghdadBucketId,
-        [
-          makeScheduleRow({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_subh`, station_id: "subh", station_name: "صلاة الصبح", formatted_time: "05:00 ص", tag: "retry-401", fire_at_utc: fcmRetryMinSec + 5 }),
-          makeScheduleRow({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_dhuhr`, station_id: "dhuhr", station_name: "صلاة الظهر", formatted_time: "12:00 م", tag: "retry-429", fire_at_utc: fcmRetryMinSec + 5 }),
-          makeScheduleRow({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_asr`, station_id: "asr", station_name: "صلاة العصر", formatted_time: "03:00 م", tag: "retry-503", fire_at_utc: fcmRetryMinSec + 5 })
-        ],
-        "2027-01-15",
-        fcmRetryMinSec
-      );
-      resetFcmTokenCache();
       let oauthCalls401 = 0;
-      const fcmRetryRes = await dispatchDueSchedules(
-        { DB: fcmRetryDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        {
-          scheduledTimeMs: fcmRetryMinSec * 1000,
-          nowFn: () => (fcmRetryMinSec + 5) * 1000,
-          sleepFn: async () => {},
-          fetchImpl: async (url, opts) => {
-            if (String(url).includes("oauth2.googleapis.com")) {
-              oauthCalls401++;
-              return jsonResponse({ access_token: `ya29.tok-${oauthCalls401}`, expires_in: 3600 });
-            }
-            const parsed = JSON.parse(opts.body);
-            const tag = parsed.message.data.tag;
-            if (tag === "retry-401") {
-              if (opts.headers.authorization === "Bearer ya29.tok-1") return new Response("Unauthorized", { status: 401 });
-              return jsonResponse({ name: "ok" });
-            }
-            if (tag === "retry-429") return new Response("Rate limited", { status: 429 });
-            if (tag === "retry-503") return new Response("Unavailable", { status: 503 });
-            return jsonResponse({ name: "ok" });
+      const { db: fcmRetryDb, res: fcmRetryRes } = await runCronDispatch({
+        nowSec: fcmRetryMinSec,
+        resetTokenCache: true,
+        rows: [
+          makeBaghdadRow({ station_id: "subh", station_name: "صلاة الصبح", formatted_time: "05:00 ص", tag: "retry-401", fire_at_utc: fcmRetryMinSec + 5 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "retry-429", fire_at_utc: fcmRetryMinSec + 5 }),
+          makeBaghdadRow({ station_id: "asr", station_name: "صلاة العصر", formatted_time: "03:00 م", tag: "retry-503", fire_at_utc: fcmRetryMinSec + 5 })
+        ],
+        nowFn: () => (fcmRetryMinSec + 5) * 1000,
+        sleepFn: async () => {},
+        onOAuth: () => {
+          oauthCalls401++;
+          return jsonResponse({ access_token: `ya29.tok-${oauthCalls401}`, expires_in: 3600 });
+        },
+        onSend: (parsed, _u, opts) => {
+          const tag = parsed.message.data.tag;
+          if (tag === "retry-401") {
+            return opts.headers.authorization === "Bearer ya29.tok-1" ? new Response("Unauthorized", { status: 401 }) : jsonResponse({ name: "ok" });
           }
+          if (tag === "retry-429") return new Response("Rate limited", { status: 429 });
+          if (tag === "retry-503") return new Response("Unavailable", { status: 503 });
+          return jsonResponse({ name: "ok" });
         }
-      );
-      const byTagRetry = new Map(Array.from(fcmRetryDb.schedules.values()).map(r => [r.tag, r.status]));
+      });
+      const byTagRetry = getScheduleStatusMap(fcmRetryDb);
       assert(
         oauthCalls401 === 2 && fcmRetryRes.sent === 1 && fcmRetryRes.retried === 2 && fcmRetryRes.failed === 0 &&
         byTagRetry.get("retry-401") === "sent" && byTagRetry.get("retry-429") === "pending" && byTagRetry.get("retry-503") === "pending",
@@ -6780,6 +6415,7 @@ export async function validateWebPush() {
     // 9e. Obligatory prayer priority ahead of deeds/Nafilah, concurrent preAlertMinutes merge, MAX(1,...) floor, and ON CONFLICT DO UPDATE pending refresh
     {
       const prioDb = createMockD1();
+      seedBucket(prioDb);
       const prioSec = baseMinSec + 25200;
       const prioRows = [];
       for (let i = 0; i < 40; i++) {
@@ -6829,8 +6465,7 @@ export async function validateWebPush() {
         fire_at_utc: prioSec + 400
       });
       await persistBucketSchedules(prioDb, baghdadBucketId, [refreshRow, sentRow], "2027-02-01", prioSec);
-      const storedSent = Array.from(prioDb.schedules.values()).find(r => r.tag === "2027-02-01-subh");
-      storedSent.status = "sent";
+      prioDb.db.prepare("UPDATE push_schedules SET status = 'sent' WHERE tag = ?").run("2027-02-01-subh");
       await persistBucketSchedules(
         prioDb,
         baghdadBucketId,
@@ -6841,8 +6476,8 @@ export async function validateWebPush() {
         "2027-02-01",
         prioSec
       );
-      const updatedPending = Array.from(prioDb.schedules.values()).find(r => r.tag === "2027-02-01-shuruq");
-      const preservedSent = Array.from(prioDb.schedules.values()).find(r => r.tag === "2027-02-01-subh");
+      const updatedPending = getSchedules(prioDb).find(r => r.tag === "2027-02-01-shuruq");
+      const preservedSent = getSchedules(prioDb).find(r => r.tag === "2027-02-01-subh");
       assert(
         updatedPending?.fire_at_utc === prioSec + 1400 && updatedPending?.formatted_time === "07:15 ص" &&
         preservedSent?.fire_at_utc === prioSec + 400 && preservedSent?.status === "sent",
@@ -7139,8 +6774,9 @@ export async function validateWebPush() {
         const unsubJson = await unsubRes.json();
         assert(unsubRes.status === 200 && unsubJson.ok === true, `Unsubscribe on auto-migrated DB must succeed (status=${unsubRes.status})`);
 
-        const dispRes = await dispatchDueSchedules(legacyEnv, {
-          scheduledTimeMs: baseMinSec * 1000,
+        const { res: dispRes } = await runCronDispatch({
+          db: legacyDb,
+          nowSec: baseMinSec,
           nowFn: () => baseMinSec * 1000,
           sleepFn: async () => {}
         });
@@ -7242,12 +6878,9 @@ export async function validateWebPush() {
             vapidPublicKey: TEST_VAPID_KEY
           });
           const legacyCalls = [];
-          const res = await syncWebPushSubscription({
-            force: false,
-            fetchImpl: createPushApiFetch({
-              onCall: ({ url, body }) => legacyCalls.push({ url, body }),
-              subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-legacy-v2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
-            })
+          const res = await syncPush({
+            onCall: ({ url, body }) => legacyCalls.push({ url, body }),
+            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-legacy-v2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
           });
           assert(
             res.ok === true && res.cached !== true &&
@@ -7443,12 +7076,9 @@ export async function validateWebPush() {
       assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe freshness SELECT SQL in worker/index.js");
       const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
 
-      const sqliteDb = new DatabaseSync(":memory:");
+      const planMockDb = createMockD1({ schemaMode: "init" });
       try {
-        sqliteDb.exec("PRAGMA foreign_keys = ON;");
-        for (const stmt of D1_SCHEMA_INIT_SQL) {
-          sqliteDb.exec(`${stmt};`);
-        }
+        const sqliteDb = planMockDb.db;
 
         // Verify query plans WITHOUT running ANALYZE (matching Cloudflare D1 behavior)
         const deletePlanDetails = sqliteDb
@@ -7475,21 +7105,16 @@ export async function validateWebPush() {
 
         // Verify exact deletion semantics on real SQLite
         const nowSec = 1_800_000_000;
-        const insertBucket = sqliteDb.prepare(
-          `INSERT INTO push_buckets (bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, subscriber_count, schedule_through_utc, created_at_utc, updated_at_utc, last_active_utc, hijri_offset)
-           VALUES (?, 33.3, 44.4, 'Asia/Baghdad', 'Baghdad', '{}', '[]', ?, '2027-01-20', ?, ?, ?, 0)`
-        );
-        insertBucket.run("b_empty", 0, nowSec - 1000, nowSec, nowSec);
-        insertBucket.run("b_active", 2, nowSec - 1000, nowSec, nowSec);
-
-        const insertSched = sqliteDb.prepare(
-          `INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status)
-           VALUES (?, ?, 'subh', 'الفجر', 0, 0, '05:00', ?, ?, ?)`
-        );
-        insertSched.run("b_empty", "t_empty", "past_pending", nowSec - 60, "pending");
-        insertSched.run("b_empty", "t_empty", "future_pending", nowSec + 60, "pending");
-        insertSched.run("b_empty", "t_empty", "future_sent", nowSec + 120, "sent");
-        insertSched.run("b_active", "t_active", "active_future_pending", nowSec + 60, "pending");
+        planMockDb.insertBucket({ bucket_id: "b_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
+        planMockDb.insertBucket({ bucket_id: "b_active", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
+        for (const row of [
+          { bucket_id: "b_empty", topic: "t_empty", tag: "past_pending", fire_at_utc: nowSec - 60, status: "pending" },
+          { bucket_id: "b_empty", topic: "t_empty", tag: "future_pending", fire_at_utc: nowSec + 60, status: "pending" },
+          { bucket_id: "b_empty", topic: "t_empty", tag: "future_sent", fire_at_utc: nowSec + 120, status: "sent" },
+          { bucket_id: "b_active", topic: "t_active", tag: "active_future_pending", fire_at_utc: nowSec + 60, status: "pending" }
+        ]) {
+          planMockDb.insertSchedule(row);
+        }
 
         const delActiveRes = sqliteDb.prepare(emptyDeleteSql).run("b_active", nowSec, "b_active");
         assert(delActiveRes.changes === 0, `Active bucket must delete 0 pending schedules (got ${delActiveRes.changes})`);
@@ -7506,7 +7131,7 @@ export async function validateWebPush() {
           `Unexpected remaining schedules after empty-bucket delete: ${JSON.stringify(remainingTags)}`
         );
       } finally {
-        sqliteDb.close();
+        planMockDb.close();
       }
     }
 
@@ -7533,19 +7158,20 @@ export async function validateWebPush() {
         "D1_SCHEMA_INIT_SQL must mirror migration 0005 (create idx_push_buckets_last_active and drop idx_push_buckets_inactive)"
       );
 
-      const sqliteDb = new DatabaseSync(":memory:");
-      try {
-        sqliteDb.exec("PRAGMA foreign_keys = ON;");
-        for (const migPath of [
-          "migrations/0001_push_schedules.sql",
-          "migrations/0002_push_buckets_indexes.sql",
-          "migrations/0003_push_fasting_and_hijri_offset.sql",
-          "migrations/0004_push_schedules_covering_index.sql",
-          "migrations/0005_push_buckets_last_active_index.sql"
-        ]) {
-          sqliteDb.exec(readText(migPath));
+      // Capture exact pruneBucketsStmt SQL executed by replenishAndCleanupSchedules on real SQLite
+      let capturedPruneBucketsSql = "";
+      let capturedPruneBucketsParams = [];
+      const migMockDb = createMockD1({
+        schemaMode: "migrations",
+        onQuery(sql, params) {
+          if (sql.startsWith("DELETE FROM push_buckets")) {
+            capturedPruneBucketsSql = sql;
+            capturedPruneBucketsParams = params;
+          }
         }
-
+      });
+      try {
+        const sqliteDb = migMockDb.db;
         const bucketIndexes = sqliteDb
           .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
           .all()
@@ -7560,15 +7186,6 @@ export async function validateWebPush() {
         const nowSec = Math.floor(nowDate.getTime() / 1000);
         const DAY = 24 * 3600;
         const futureThrough = "2027-01-20";
-        const insertBucket = sqliteDb.prepare(
-          `INSERT INTO push_buckets (bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, subscriber_count, schedule_through_utc, created_at_utc, updated_at_utc, last_active_utc, hijri_offset)
-           VALUES (?, 33.3, 44.4, 'Asia/Baghdad', 'Baghdad', '{}', '[]', ?, ?, ?, ?, ?, 0)`
-        );
-        const insertSched = sqliteDb.prepare(
-          `INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status)
-           VALUES (?, ?, 'subh', 'الفجر', 0, 0, '05:00', ?, ?, 'pending')`
-        );
-
         const fixtures = [
           { id: "inactive_old_31d", subs: 0, ageDays: 31, shouldDelete: true },
           { id: "active_stale_61d", subs: 3, ageDays: 61, shouldDelete: true },
@@ -7578,85 +7195,34 @@ export async function validateWebPush() {
         ];
         for (const f of fixtures) {
           const ts = nowSec - f.ageDays * DAY;
-          insertBucket.run(f.id, f.subs, futureThrough, ts, ts, ts);
-          insertSched.run(f.id, `topic_${f.id}`, `tag_${f.id}`, nowSec + 3600);
+          migMockDb.insertBucket({ bucket_id: f.id, subscriber_count: f.subs, schedule_through_utc: futureThrough, created_at_utc: ts, updated_at_utc: ts, last_active_utc: ts });
+          migMockDb.insertSchedule({ bucket_id: f.id, topic: `topic_${f.id}`, tag: `tag_${f.id}`, fire_at_utc: nowSec + 3600 });
         }
 
-        // Capture exact pruneBucketsStmt SQL executed by replenishAndCleanupSchedules on real SQLite
-        let capturedPruneBucketsSql = "";
-        let capturedPruneBucketsParams = [];
-        const sqliteD1 = {
-          prepare(sql) {
-            let bound = [];
-            const stmt = {
-              sql,
-              bind(...args) {
-                bound = args;
-                return stmt;
-              },
-              _exec() {
-                const trimmed = sql.trim();
-                if (trimmed.startsWith("DELETE FROM push_buckets")) {
-                  capturedPruneBucketsSql = trimmed;
-                  capturedPruneBucketsParams = bound;
-                }
-                const prepared = sqliteDb.prepare(sql);
-                if (/^(SELECT|PRAGMA)\b/i.test(trimmed)) {
-                  return { results: prepared.all(...bound), meta: { changes: 0 } };
-                }
-                const info = prepared.run(...bound);
-                return { results: [], meta: { changes: Number(info.changes || 0) } };
-              },
-              async all() { return stmt._exec(); },
-              async run() { return stmt._exec(); },
-              async first() { return stmt._exec().results[0] || null; }
-            };
-            return stmt;
-          },
-          async batch(stmts) {
-            return stmts.map(s => s._exec());
-          }
-        };
-
-        const pruneRes = await replenishAndCleanupSchedules({ DB: sqliteD1 }, { now: nowDate });
+        const pruneRes = await replenishAndCleanupSchedules({ DB: migMockDb }, { now: nowDate });
         assert(
           Boolean(capturedPruneBucketsSql) && capturedPruneBucketsParams.length === 2,
           `replenishAndCleanupSchedules must execute pruneBucketsStmt with 2 bound cutoffs (got sql=${capturedPruneBucketsSql})`
         );
 
-        // Verify EXPLAIN QUERY PLAN before ANALYZE
-        const eqpBefore = sqliteDb
-          .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
-          .all(...capturedPruneBucketsParams)
-          .map(r => r.detail);
-        assert(
-          eqpBefore.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
-          eqpBefore.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
-          `pruneBucketsStmt EXPLAIN QUERY PLAN (before ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqpBefore)}`
-        );
-
-        // Verify EXPLAIN QUERY PLAN after ANALYZE
-        sqliteDb.exec("ANALYZE;");
-        const eqpAfter = sqliteDb
-          .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
-          .all(...capturedPruneBucketsParams)
-          .map(r => r.detail);
-        assert(
-          eqpAfter.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
-          eqpAfter.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
-          `pruneBucketsStmt EXPLAIN QUERY PLAN (after ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqpAfter)}`
-        );
+        // Verify EXPLAIN QUERY PLAN before and after ANALYZE
+        for (const phase of ["before", "after"]) {
+          if (phase === "after") sqliteDb.exec("ANALYZE;");
+          const eqp = sqliteDb
+            .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
+            .all(...capturedPruneBucketsParams)
+            .map(r => r.detail);
+          assert(
+            eqp.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
+            eqp.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
+            `pruneBucketsStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqp)}`
+          );
+        }
 
         // Verify exact retention edge cases and ON DELETE CASCADE behavior
         const expectedRemaining = fixtures.filter(f => !f.shouldDelete).map(f => f.id).sort();
-        const actualBuckets = sqliteDb
-          .prepare(`SELECT bucket_id FROM push_buckets ORDER BY bucket_id ASC`)
-          .all()
-          .map(r => r.bucket_id);
-        const actualSchedBuckets = sqliteDb
-          .prepare(`SELECT bucket_id FROM push_schedules ORDER BY bucket_id ASC`)
-          .all()
-          .map(r => r.bucket_id);
+        const actualBuckets = Array.from(migMockDb.buckets.keys()).sort();
+        const actualSchedBuckets = getSchedules(migMockDb).map(r => r.bucket_id).sort();
         assert(
           pruneRes.prunedBuckets === 2 &&
           JSON.stringify(actualBuckets) === JSON.stringify(expectedRemaining) &&
@@ -7664,7 +7230,7 @@ export async function validateWebPush() {
           `Factored pruneBucketsStmt retention/cascade mismatch (pruned=${pruneRes.prunedBuckets}, buckets=${JSON.stringify(actualBuckets)}, schedBuckets=${JSON.stringify(actualSchedBuckets)}, expected=${JSON.stringify(expectedRemaining)})`
         );
       } finally {
-        sqliteDb.close();
+        migMockDb.close();
       }
     }
 
@@ -7759,39 +7325,26 @@ export async function validateWebPush() {
 
     // 13d. Full-batch (21 rows) HTTP 401 refresh + retry stays <= 44 external fetches; budget exhaustion returns rows to pending
     {
-      const batch401Db = createMockD1();
       const batch401MinSec = baseMinSec + 36000;
-      const rows21 = Array.from({ length: MAX_DUE_ROWS_PER_RUN }, (_, i) =>
-        makeBaghdadRow({
+      let fetches401 = 0;
+      let oauth401Count = 0;
+      const { res: res401 } = await runCronDispatch({
+        nowSec: batch401MinSec,
+        resetTokenCache: true,
+        rows: Array.from({ length: MAX_DUE_ROWS_PER_RUN }, (_, i) => makeBaghdadRow({
           station_id: "subh",
           formatted_time: "05:30 ص",
           tag: `full401-${i}`,
           fire_at_utc: batch401MinSec + 5
-        })
-      );
-      await persistBucketSchedules(batch401Db, baghdadBucketId, rows21, "2027-01-15", batch401MinSec);
-      resetFcmTokenCache();
-      let fetches401 = 0;
-      let oauth401Count = 0;
-      const res401 = await dispatchDueSchedules(
-        { DB: batch401Db, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        {
-          scheduledTimeMs: batch401MinSec * 1000,
-          nowFn: () => (batch401MinSec + 5) * 1000,
-          sleepFn: async () => {},
-          fetchImpl: async (url, opts) => {
-            fetches401++;
-            if (String(url).includes("oauth2.googleapis.com")) {
-              oauth401Count++;
-              return jsonResponse({ access_token: `ya29.full401-${oauth401Count}`, expires_in: 3600 });
-            }
-            if (opts.headers.authorization === "Bearer ya29.full401-1") {
-              return new Response("Unauthorized", { status: 401 });
-            }
-            return jsonResponse({ name: "ok" });
-          }
-        }
-      );
+        })),
+        nowFn: () => (batch401MinSec + 5) * 1000,
+        sleepFn: async () => {},
+        onRequest: () => { fetches401++; },
+        onOAuth: () => jsonResponse({ access_token: `ya29.full401-${++oauth401Count}`, expires_in: 3600 }),
+        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.full401-1"
+          ? new Response("Unauthorized", { status: 401 })
+          : jsonResponse({ name: "ok" })
+      });
       assert(
         res401.queried === 21 && res401.sent === 21 && res401.failed === 0 &&
         oauth401Count === 2 && fetches401 === 44 && fetches401 <= MAX_SUBREQUESTS_PER_INVOCATION,
@@ -7799,42 +7352,29 @@ export async function validateWebPush() {
       );
 
       // Budget-exhausted 401 retry must return un-retried rows to pending while fresh
-      const tight401Db = createMockD1();
       const tightMinSec = batch401MinSec + 3600;
-      const rows4 = Array.from({ length: 4 }, (_, i) =>
-        makeBaghdadRow({
+      let tightFetches = 0;
+      let tightOauth = 0;
+      // Budget = 8: 1 cold OAuth2 + 4 initial 401s + 1 forced refresh + 2 retries = 8 -> 2 sent, 2 returned to pending
+      const { db: tight401Db, res: tightRes } = await runCronDispatch({
+        nowSec: tightMinSec,
+        resetTokenCache: true,
+        maxSubrequests: 8,
+        rows: Array.from({ length: 4 }, (_, i) => makeBaghdadRow({
           station_id: "dhuhr",
           formatted_time: "12:00 م",
           tag: `tight401-${i}`,
           fire_at_utc: tightMinSec + 5
-        })
-      );
-      await persistBucketSchedules(tight401Db, baghdadBucketId, rows4, "2027-01-15", tightMinSec);
-      resetFcmTokenCache();
-      let tightFetches = 0;
-      let tightOauth = 0;
-      // Budget = 8: 1 cold OAuth2 + 4 initial 401s + 1 forced refresh + 2 retries = 8 -> 2 sent, 2 returned to pending
-      const tightRes = await dispatchDueSchedules(
-        { DB: tight401Db, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        {
-          scheduledTimeMs: tightMinSec * 1000,
-          nowFn: () => (tightMinSec + 5) * 1000,
-          sleepFn: async () => {},
-          maxSubrequests: 8,
-          fetchImpl: async (url, opts) => {
-            tightFetches++;
-            if (String(url).includes("oauth2.googleapis.com")) {
-              tightOauth++;
-              return jsonResponse({ access_token: `ya29.tight-${tightOauth}`, expires_in: 3600 });
-            }
-            if (opts.headers.authorization === "Bearer ya29.tight-1") {
-              return new Response("Unauthorized", { status: 401 });
-            }
-            return jsonResponse({ name: "ok" });
-          }
-        }
-      );
-      const tightPending = Array.from(tight401Db.schedules.values()).filter(r => r.status === "pending").length;
+        })),
+        nowFn: () => (tightMinSec + 5) * 1000,
+        sleepFn: async () => {},
+        onRequest: () => { tightFetches++; },
+        onOAuth: () => jsonResponse({ access_token: `ya29.tight-${++tightOauth}`, expires_in: 3600 }),
+        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.tight-1"
+          ? new Response("Unauthorized", { status: 401 })
+          : jsonResponse({ name: "ok" })
+      });
+      const tightPending = getSchedules(tight401Db).filter(r => r.status === "pending").length;
       assert(
         tightFetches === 8 && tightRes.sent === 2 && tightRes.retried === 2 && tightRes.failed === 0 && tightPending === 2,
         `Budget-exhausted 401 retries must return un-retried rows to pending (fetches=${tightFetches}, res=${JSON.stringify(tightRes)}, pending=${tightPending})`
@@ -7843,43 +7383,28 @@ export async function validateWebPush() {
 
     // 13e. Transient status === 0 network errors reset fresh rows to pending, mark stale rows failed; local validation error marks failed
     {
-      const netErrDb = createMockD1();
       const netMinSec = baseMinSec + 43200;
-      await persistBucketSchedules(
-        netErrDb,
-        baghdadBucketId,
-        [
-          makeBaghdadRow({ station_id: "subh", tag: "net-fresh", fire_at_utc: netMinSec + 5 }),
-          makeBaghdadRow({ station_id: "dhuhr", tag: "net-stale", fire_at_utc: netMinSec - 170 }),
-          makeBaghdadRow({ topic: "invalid topic with spaces!", station_id: "asr", tag: "local-invalid", fire_at_utc: netMinSec + 5 })
-        ],
-        "2027-01-15",
-        netMinSec
-      );
-      resetFcmTokenCache();
       let nowCallCount = 0;
       // preCheck at netMinSec + 5 (so net-stale is 175s old < 180s and passes preCheck),
       // then after dispatch nowFn advances to netMinSec + 15 (so net-stale is 185s old >= 180s -> failed, net-fresh is 10s old -> pending)
       let currentNetMs = (netMinSec + 5) * 1000;
-      const netRes = await dispatchDueSchedules(
-        { DB: netErrDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        {
-          scheduledTimeMs: netMinSec * 1000,
-          nowFn: () => {
-            nowCallCount++;
-            return currentNetMs;
-          },
-          sleepFn: async () => {},
-          fetchImpl: async url => {
-            if (String(url).includes("oauth2.googleapis.com")) {
-              return jsonResponse({ access_token: "ya29.net-err", expires_in: 3600 });
-            }
-            currentNetMs = (netMinSec + 15) * 1000;
-            throw new TypeError("fetch failed: connection reset");
-          }
+      const { db: netErrDb, res: netRes } = await runCronDispatch({
+        nowSec: netMinSec,
+        resetTokenCache: true,
+        accessToken: "ya29.net-err",
+        rows: [
+          makeBaghdadRow({ station_id: "subh", tag: "net-fresh", fire_at_utc: netMinSec + 5 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "net-stale", fire_at_utc: netMinSec - 170 }),
+          makeBaghdadRow({ topic: "invalid topic with spaces!", station_id: "asr", tag: "local-invalid", fire_at_utc: netMinSec + 5 })
+        ],
+        nowFn: () => { nowCallCount++; return currentNetMs; },
+        sleepFn: async () => {},
+        onSend: () => {
+          currentNetMs = (netMinSec + 15) * 1000;
+          throw new TypeError("fetch failed: connection reset");
         }
-      );
-      const netByTag = new Map(Array.from(netErrDb.schedules.values()).map(r => [r.tag, r.status]));
+      });
+      const netByTag = getScheduleStatusMap(netErrDb);
       assert(
         netRes.retried === 1 && netRes.failed === 2 &&
         netByTag.get("net-fresh") === "pending" &&
@@ -7935,11 +7460,11 @@ export async function validateWebPush() {
       );
 
       // Fresh cold DB instances (never seen by ensureD1Schema WeakMap) on already-migrated schema -> 0 schema batches!
-      const coldDispatchDb = createMockD1();
-      const coldDispatchRes = await dispatchDueSchedules(
-        { DB: coldDispatchDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        { scheduledTimeMs: baseMinSec * 1000, nowFn: () => baseMinSec * 1000, sleepFn: async () => {} }
-      );
+      const { db: coldDispatchDb, res: coldDispatchRes } = await runCronDispatch({
+        nowSec: baseMinSec,
+        nowFn: () => baseMinSec * 1000,
+        sleepFn: async () => {}
+      });
       assert(
         coldDispatchRes.configured === true && coldDispatchDb.stats.schemaBatchCalls === 0 && coldDispatchDb.stats.schemaDirectCalls === 0,
         `Cold dispatchDueSchedules on migrated DB must run 0 schema batches (batches=${coldDispatchDb.stats.schemaBatchCalls}, direct=${coldDispatchDb.stats.schemaDirectCalls})`
@@ -7979,10 +7504,12 @@ export async function validateWebPush() {
 
       // Legacy DB auto-migrates lazily on dispatchDueSchedules and replenishAndCleanupSchedules
       const legacyDispatchDb = createMockD1({ legacySchema: true });
-      const legDispRes = await dispatchDueSchedules(
-        { DB: legacyDispatchDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
-        { scheduledTimeMs: baseMinSec * 1000, nowFn: () => baseMinSec * 1000, sleepFn: async () => {} }
-      );
+      const { res: legDispRes } = await runCronDispatch({
+        db: legacyDispatchDb,
+        nowSec: baseMinSec,
+        nowFn: () => baseMinSec * 1000,
+        sleepFn: async () => {}
+      });
       assert(
         legDispRes.configured === true && legacyDispatchDb.stats.schemaBatchCalls === 1 && legacyDispatchDb.scheduleColumns.has("fasting_type"),
         `Legacy dispatchDueSchedules must lazily recover schema and retry (batches=${legacyDispatchDb.stats.schemaBatchCalls})`
@@ -8087,14 +7614,7 @@ export async function validateWebPush() {
       const migToken = "fcm-proof-tok-1";
       const nowSec = Math.floor(new Date("2026-12-25T12:00:00Z").getTime() / 1000);
       await withMockFetch(
-        async url => {
-          const u = String(url);
-          if (u.includes("oauth2.googleapis.com")) return jsonResponse({ access_token: "oa-proof", expires_in: 3600 });
-          if (u.includes("iid.googleapis.com")) return jsonResponse({ results: [{}] });
-          if (u.includes("firebaseinstallations")) return jsonResponse({ authToken: { token: "fis-proof" } });
-          if (u.includes("fcmregistrations")) return jsonResponse({ token: migToken });
-          return jsonResponse({});
-        },
+        createMockFcmFetch({ accessToken: "oa-proof", fisToken: "fis-proof", fcmToken: migToken }),
         async () => {
           resetFcmTokenCache();
           const sub1Res = await postSubscribe({
@@ -8110,7 +7630,7 @@ export async function validateWebPush() {
             `POST /api/push/subscribe must return signed bucketProof (got ${JSON.stringify(sub1)})`
           );
           const oldBucketId = sub1.bucketId;
-          const oldSchedulesBefore = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === oldBucketId && r.status === "pending").length;
+          const oldSchedulesBefore = getSchedules(migDb).filter(r => r.bucket_id === oldBucketId && r.status === "pending").length;
           assert(oldSchedulesBefore > 0, "Old bucket must have pending schedules before migration");
 
           // Verified migration to Najaf decrements old bucket to 0 and deletes future pending schedules
@@ -8127,7 +7647,7 @@ export async function validateWebPush() {
           const sub2 = await sub2Res.json();
           assert(sub2Res.status === 200 && sub2.ok === true && sub2.bucketId !== oldBucketId, "Verified migration must succeed");
           const oldBucketAfter = migDb.buckets.get(oldBucketId);
-          const oldFuturePendingAfter = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === oldBucketId && r.status === "pending" && r.fire_at_utc >= nowSec).length;
+          const oldFuturePendingAfter = getSchedules(migDb).filter(r => r.bucket_id === oldBucketId && r.status === "pending" && r.fire_at_utc >= nowSec).length;
           assert(
             oldBucketAfter?.subscriber_count === 0 && oldFuturePendingAfter === 0,
             `Verified migration from sole-subscriber bucket must decrement count to 0 and delete future pending schedules (count=${oldBucketAfter?.subscriber_count}, pending=${oldFuturePendingAfter})`
@@ -8135,8 +7655,8 @@ export async function validateWebPush() {
 
           // Shared bucket (subscriber_count >= 2 -> 1) keeps its pending schedules intact
           const sharedBucketId = sub2.bucketId;
-          migDb.buckets.get(sharedBucketId).subscriber_count = 2;
-          const sharedPendingBefore = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
+          migDb.db.prepare("UPDATE push_buckets SET subscriber_count = 2 WHERE bucket_id = ?").run(sharedBucketId);
+          const sharedPendingBefore = getSchedules(migDb).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
           const sub3Res = await postSubscribe({
             fcmToken: sub2.fcmToken,
             previousBucketId: sharedBucketId,
@@ -8148,7 +7668,7 @@ export async function validateWebPush() {
             alertPrefs: { enabled: true, fajr: true }
           }, { ...workerdEnv, DB: migDb });
           assert(sub3Res.status === 200, "Migration from shared bucket must succeed");
-          const sharedPendingAfter = Array.from(migDb.schedules.values()).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
+          const sharedPendingAfter = getSchedules(migDb).filter(r => r.bucket_id === sharedBucketId && r.status === "pending").length;
           assert(
             migDb.buckets.get(sharedBucketId)?.subscriber_count === 1 && sharedPendingAfter === sharedPendingBefore,
             `Shared bucket with remaining subscribers must keep all pending schedules (count=${migDb.buckets.get(sharedBucketId)?.subscriber_count}, before=${sharedPendingBefore}, after=${sharedPendingAfter})`
@@ -8158,11 +7678,11 @@ export async function validateWebPush() {
           assert(STALE_BUCKET_RETENTION_SEC === 60 * 24 * 3600, `STALE_BUCKET_RETENTION_SEC must be 60 days`);
           const staleNow = new Date("2026-12-25T02:15:00Z");
           const staleNowSec = Math.floor(staleNow.getTime() / 1000);
-          migDb.buckets.get(sharedBucketId).last_active_utc = staleNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
+          migDb.db.prepare("UPDATE push_buckets SET last_active_utc = ? WHERE bucket_id = ?").run(staleNowSec - STALE_BUCKET_RETENTION_SEC - 3600, sharedBucketId);
           const repStale = await replenishAndCleanupSchedules({ DB: migDb }, { now: staleNow });
           assert(
             repStale.prunedBuckets >= 1 && !migDb.buckets.has(sharedBucketId) &&
-            Array.from(migDb.schedules.values()).every(r => r.bucket_id !== sharedBucketId),
+            getSchedules(migDb).every(r => r.bucket_id !== sharedBucketId),
             `60-day stale bucket must be pruned along with its orphaned schedules (pruned=${repStale.prunedBuckets})`
           );
         }
@@ -8171,16 +7691,11 @@ export async function validateWebPush() {
       // 17d. SW MARK_PRAYER_FIRED sibling broadcast, PUSH_CONTEXT_KEY dedup (incl. restart), and recommended fasting defensive coalescing
       {
         const clientMsgs = { tab1: [], tab2: [] };
-        const shownNotifs = [];
         const mockClients = [
           { id: "tab1", url: "https://amli.app/", postMessage: m => clientMsgs.tab1.push(m) },
           { id: "tab2", url: "https://amli.app/settings", postMessage: m => clientMsgs.tab2.push(m) }
         ];
-        const sw1 = loadSwSandbox(SW_SOURCE, {
-          origin: "https://amli.app",
-          clients: mockClients,
-          onShowNotification: (title, options) => { shownNotifs.push({ title, options }); }
-        });
+        const sw1 = loadSwSandbox(SW_SOURCE, { origin: "https://amli.app", clients: mockClients });
 
         // MARK_PRAYER_FIRED broadcasts ALERT_FIRED to sibling client (excluding sender)
         await sw1.dispatchMessage(
@@ -8204,11 +7719,7 @@ export async function validateWebPush() {
         assert(sw1.store.stats.put - putsBefore === 1, `SW SYNC_PUSH_CONTEXT must skip duplicate writes (expected 1 put, got ${sw1.store.stats.put - putsBefore})`);
 
         // Fresh SW isolate (restart) sharing the same CacheStorage reads cached PUSH_CONTEXT_KEY and skips identical write
-        const sw2 = loadSwSandbox(SW_SOURCE, {
-          origin: "https://amli.app",
-          store: sw1.store,
-          onShowNotification: (title, options) => { shownNotifs.push({ title, options }); }
-        });
+        const sw2 = loadSwSandbox(SW_SOURCE, { origin: "https://amli.app", store: sw1.store });
         await sw2.dispatchMessage({ type: "SYNC_PUSH_CONTEXT", context: samplePushCtx });
         assert(sw1.store.stats.put - putsBefore === 1, `Restarted SW must compare against CacheStorage and skip identical PUSH_CONTEXT_KEY write (puts=${sw1.store.stats.put - putsBefore})`);
 
@@ -8223,10 +7734,10 @@ export async function validateWebPush() {
           }
         });
         assert(
-          shownNotifs.length === 1 &&
-          shownNotifs[0].options?.silent === true &&
-          shownNotifs[0].options?.data?.fastRecommendedMuted === true,
-          `Stale recommended fasting push must silently coalesce when fastRecommended=false (notifs=${JSON.stringify(shownNotifs)})`
+          sw2.shownNotifs.length === 1 &&
+          sw2.shownNotifs[0].opts?.silent === true &&
+          sw2.shownNotifs[0].opts?.data?.fastRecommendedMuted === true,
+          `Stale recommended fasting push must silently coalesce when fastRecommended=false (notifs=${JSON.stringify(sw2.shownNotifs)})`
         );
       }
 
@@ -8278,20 +7789,17 @@ export async function validateWebPush() {
             resetPushClientSessionCache();
             globalThis.localStorage.removeItem(PUSH_STATE_STORAGE_KEY);
             invalidateStorageCacheKey(PUSH_STATE_STORAGE_KEY);
-            const res1 = await syncWebPushSubscription({
-              force: false,
-              fetchImpl: createPushApiFetch({
-                onConfig: () => {
-                  timeline.push("config:start");
-                  return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
-                },
-                subscribeRes: () => jsonResponse({
-                  ok: true,
-                  fcmToken: "tok-overlap-1",
-                  bucketId: baghdadBucketId,
-                  bucketProof: "proof-overlap-1",
-                  topics: [`amli_${baghdadBucketId}_subh`]
-                })
+            const res1 = await syncPush({
+              onConfig: () => {
+                timeline.push("config:start");
+                return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
+              },
+              subscribeRes: () => jsonResponse({
+                ok: true,
+                fcmToken: "tok-overlap-1",
+                bucketId: baghdadBucketId,
+                bucketProof: "proof-overlap-1",
+                topics: [`amli_${baghdadBucketId}_subh`]
               })
             });
             assert(
