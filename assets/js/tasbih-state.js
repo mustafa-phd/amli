@@ -242,6 +242,16 @@ function getTasbihPreset(presetId = state.tasbih.presetId, tasbih = state.tasbih
   return TASBIH_PRESETS.custom;
 }
 
+const TASBIH_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function computeTasbihTotalCount(preset, stageIndex, count) {
+  let priorCount = 0;
+  for (let i = 0; i < stageIndex; i++) {
+    priorCount += preset.stages[i].target || 0;
+  }
+  return priorCount + (Number(count) || 0);
+}
+
 function getTasbihStageInfo(tasbih = state.tasbih) {
   const preset = getTasbihPreset(tasbih.presetId, tasbih);
   const stageIndex = Math.max(0, Math.min(preset.stages.length - 1, Number(tasbih.stage) || 0));
@@ -254,11 +264,7 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
   const totalTarget = preset.id === "custom"
     ? target
     : preset.stages.reduce((sum, s) => sum + (s.target || 0), 0);
-  let priorCount = 0;
-  for (let i = 0; i < stageIndex; i++) {
-    priorCount += preset.stages[i].target || 0;
-  }
-  const totalCount = priorCount + (Number(tasbih.count) || 0);
+  const totalCount = computeTasbihTotalCount(preset, stageIndex, tasbih.count);
   return { preset, stageIndex, stage, target, totalTarget, totalCount };
 }
 
@@ -270,7 +276,14 @@ function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPres
   let count = Number.isInteger(src.count) && src.count >= 0 ? src.count : 0;
   if (maxStageTarget && count > maxStageTarget) count = maxStageTarget;
   const completed = Boolean(src.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
-  return { stage, count, completed };
+  const entryTotalCount = computeTasbihTotalCount(preset, stage, count);
+  const rawDateKey = typeof src.todayDateKey === "string" ? src.todayDateKey.trim() : "";
+  const todayDateKey = entryTotalCount > 0 && TASBIH_DATE_KEY_RE.test(rawDateKey) ? rawDateKey : "";
+  const todayCount = todayDateKey && Number.isInteger(src.todayCount) && src.todayCount >= 0
+    ? Math.min(src.todayCount, entryTotalCount)
+    : 0;
+  const todayCompleted = Boolean(completed && todayDateKey && src.todayCompleted && todayCount > 0);
+  return { stage, count, completed, todayDateKey, todayCount, todayCompleted };
 }
 
 function normalizeTasbihPresetProgress(rawMap, customTarget, customPresets) {
@@ -304,6 +317,9 @@ function normalizeTasbihState(raw) {
     stage: activeEntry.stage,
     count: activeEntry.count,
     completed: activeEntry.completed,
+    todayDateKey: activeEntry.todayDateKey,
+    todayCount: activeEntry.todayCount,
+    todayCompleted: activeEntry.todayCompleted,
     customTarget,
     haptic: raw.haptic !== false,
     sound: raw.sound === true,
@@ -382,7 +398,10 @@ function writeTasbihStateNow() {
       {
         stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
         count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
-        completed: Boolean(state.tasbih.completed)
+        completed: Boolean(state.tasbih.completed),
+        todayDateKey: typeof state.tasbih.todayDateKey === "string" ? state.tasbih.todayDateKey : "",
+        todayCount: Number.isInteger(state.tasbih.todayCount) && state.tasbih.todayCount >= 0 ? state.tasbih.todayCount : 0,
+        todayCompleted: Boolean(state.tasbih.todayCompleted)
       },
       activePresetId,
       state.tasbih.customTarget,

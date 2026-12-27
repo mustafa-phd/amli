@@ -69,14 +69,14 @@ function* iterCssDeclarations(body) {
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, {
-  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/state.js";
 import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
   openHijriAdjustModal, getAccordionItems, toast, dismissToast, closeModal,
   computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent
 } from "../../assets/js/core-app.js";
-import "../../assets/js/worship-history.js";
+import { getTodayWorshipDhikrStats } from "../../assets/js/worship-history.js";
 import "../../assets/js/cross-tab-sync.js";
 import { saveAlertPrefs, syncNotifBtn, handleNotifBtnClick, handleNotifEnableClick, handleNotifDisableClick } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
@@ -1302,6 +1302,86 @@ export async function validateUxCore(datasets) {
       assert(state.tasbih.presetId === "zahra" && state.tasbih.count === 0 && resetBtn.disabled === true, "Resetting zahra must zero zahra and re-disable reset button");
       selectTasbihPreset("custom");
       assert(state.tasbih.count === 3, "Resetting zahra must NOT clear custom preset progress");
+
+      // Regression: resetting Tasbih must subtract exact cleared daily count across free, single-section,
+      // multi-section (completed + active stages), completed rounds vs new round, day-rollover, legacy state, and reset-undo toast.
+      {
+        const readDailyPill = () => tasbihById.get("tasbihDailyTotal").textContent;
+        const getTodayKey = () => getTodayWorshipDhikrStats(state.worshipHistory).todayKey;
+        state.worshipHistory = {};
+        tasbihStorage.removeItem(WORSHIP_HISTORY_KEY);
+        state.tasbih = normalizeTasbihState({});
+        renderTasbihUI({ forceRebuild: true });
+
+        // 1. Free Dhikr ("custom"): tap 4 -> reset -> daily total returns to 0
+        for (let i = 0; i < 4; i++) tapTasbih();
+        assert(getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 4 && readDailyPill() === "تسبيح اليوم: 4", "Free dhikr 4 taps must update daily total to 4");
+        toasts.length = 0;
+        resetTasbih();
+        assert(state.tasbih.count === 0 && resetBtn.disabled === true && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 0 && readDailyPill() === "تسبيح اليوم: 0", "Resetting free dhikr must remove exact 4 taps from today's total");
+        // Undo toast restores both counter and today's total (one-shot)
+        const resetUndoToast = toasts.find(t => t.opts?.actionLabel === "تراجع" && typeof t.opts?.onAction === "function");
+        assert(Boolean(resetUndoToast), "Reset must provide undo toast action");
+        resetUndoToast?.opts?.onAction?.();
+        assert(state.tasbih.count === 4 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 4 && readDailyPill() === "تسبيح اليوم: 4", "Reset undo toast must restore counter and today's total");
+        resetUndoToast?.opts?.onAction?.();
+        assert(getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 4, "Reset undo toast action must be idempotent/one-shot");
+
+        // 2. Multi-section (Tasbih al-Zahra): tap across stage 0 (34) + 6 in stage 1 = 40 -> reset removes all 40, preserving custom's 4
+        selectTasbihPreset("zahra", { forceReset: true });
+        for (let i = 0; i < 40; i++) tapTasbih();
+        assert(state.tasbih.stage === 1 && state.tasbih.count === 6 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 44, "Zahra 40 taps across stages must accumulate 44 total today");
+        resetTasbih();
+        assert(state.tasbih.stage === 0 && state.tasbih.count === 0 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 4 && readDailyPill() === "تسبيح اليوم: 4", "Resetting multi-section zahra must remove full 40 taps (not just active stage's 6) while keeping custom's 4");
+
+        // 3. Completed round vs startNewTasbihRound ("جولة جديدة")
+        const shortMulti = saveTasbihCustomPreset({ label: "اختبار تصفير", stages: [{ label: "أ", target: 2 }, { label: "ب", target: 2 }] });
+        for (let i = 0; i < 4; i++) tapTasbih();
+        assert(state.tasbih.completed === true && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8 && getTodayWorshipDhikrStats(state.worshipHistory).todayTasbihSessions === 1, "Completing 4-tap custom multi-section must reach 8 total and 1 session");
+        startNewTasbihRound();
+        assert(state.tasbih.count === 0 && state.tasbih.stage === 0 && state.tasbih.completed === false && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8 && getTodayWorshipDhikrStats(state.worshipHistory).todayTasbihSessions === 1, "startNewTasbihRound must preserve completed round in today's total and sessions");
+        tapTasbih(); tapTasbih(); tapTasbih();
+        resetTasbih();
+        assert(getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8 && getTodayWorshipDhikrStats(state.worshipHistory).todayTasbihSessions === 1, "Resetting during round 2 must remove only round 2's 3 taps, preserving completed round 1");
+        // Completing and then pressing Reset directly removes that round's count and session
+        for (let i = 0; i < 4; i++) tapTasbih();
+        assert(state.tasbih.completed === true && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 12 && getTodayWorshipDhikrStats(state.worshipHistory).todayTasbihSessions === 2, "Completing round 2 must reach 12 total and 2 sessions");
+        resetTasbih();
+        assert(getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8 && getTodayWorshipDhikrStats(state.worshipHistory).todayTasbihSessions === 1, "Resetting a completed round must remove its 4 taps and 1 session");
+        deleteTasbihCustomPreset(shortMulti.preset.id);
+
+        // 4. Day-rollover: counter holding prior-day taps must not corrupt today's total
+        const priorDayKey = "1440-01-01";
+        selectTasbihPreset("istighfar70", { forceReset: true });
+        state.tasbih.count = 15;
+        state.tasbih.todayDateKey = priorDayKey;
+        state.tasbih.todayCount = 15;
+        state.tasbih.presetProgress.istighfar70 = { stage: 0, count: 15, completed: false, todayDateKey: priorDayKey, todayCount: 15, todayCompleted: false };
+        // Resetting with 0 taps today removes 0 from today's total (keeps 8)
+        resetTasbih();
+        assert(state.tasbih.count === 0 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8, "Resetting a prior-day counter with 0 taps today must preserve today's total (8)");
+        // Prior-day counter tapped 3 more times today: reset removes only 3
+        state.tasbih.count = 15;
+        state.tasbih.todayDateKey = priorDayKey;
+        state.tasbih.todayCount = 15;
+        for (let i = 0; i < 3; i++) tapTasbih();
+        assert(state.tasbih.count === 18 && state.tasbih.todayDateKey === getTodayKey() && state.tasbih.todayCount === 3 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 11, "Tapping prior-day counter 3 times today must attribute 3 taps to today");
+        resetTasbih();
+        assert(state.tasbih.count === 0 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 8, "Resetting prior-day counter after 3 taps today must remove only 3 (back to 8)");
+
+        // 5. Legacy unattributed counter (no todayDateKey): reset removes accumulated count and clamps safely at 0
+        selectTasbihPreset("afw300", { forceReset: true });
+        state.tasbih.count = 25;
+        state.tasbih.todayDateKey = "";
+        state.tasbih.todayCount = 0;
+        resetTasbih();
+        assert(state.tasbih.count === 0 && getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal === 0 && readDailyPill() === "تسبيح اليوم: 0", "Resetting legacy unattributed counter must subtract and clamp safely at 0");
+
+        // Restore baseline state expected by subsequent checks
+        state.tasbih = normalizeTasbihState({});
+        selectTasbihPreset("custom", { forceReset: true });
+        tapTasbih(); tapTasbih(); tapTasbih();
+      }
 
       const multi = saveTasbihCustomPreset({ label: "تسبيح تجريبي", stages: [{ label: "سبحان الله", target: 2 }, { label: "الحمد لله", target: 2 }] });
       assert(multi.ok && multi.preset.stages?.length === 2 && getTasbihStageInfo(state.tasbih).stage.label === "سبحان الله", "saveTasbihCustomPreset must persist multi-section stages");

@@ -783,6 +783,9 @@ function createDefaultTasbihState() {
     stage: 0,
     count: 0,
     completed: false,
+    todayDateKey: "",
+    todayCount: 0,
+    todayCompleted: false,
     customTarget: null,
     haptic: true,
     sound: false,
@@ -911,7 +914,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=131";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=132";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;

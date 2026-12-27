@@ -3624,19 +3624,21 @@ function validateTasbihTapPerf() {
     const savedTasbihAfterPreset = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
     assert(!(savedAfterPreset[todayKey]?.dhikrTotal !== 40 || savedTasbihAfterPreset.presetId !== "istighfar70"), `Preset switch failed to flush accurately (dhikr=${savedAfterPreset[todayKey]?.dhikrTotal}, preset=${savedTasbihAfterPreset.presetId})`);
 
-    // 5. Tap twice then reset must flush history & persist reset count=0
+    // 5. Tap twice then reset must subtract those 2 taps from today's dhikrTotal, flush history, & persist reset count=0
     tapTasbih();
     tapTasbih();
     resetTasbih();
     const savedAfterReset = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     const savedTasbihAfterReset = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
-    assert(!(savedAfterReset[todayKey]?.dhikrTotal !== 42 || savedTasbihAfterReset.count !== 0), `Reset failed to flush accurately (dhikr=${savedAfterReset[todayKey]?.dhikrTotal}, count=${savedTasbihAfterReset.count})`);
+    assert(!(savedAfterReset[todayKey]?.dhikrTotal !== 40 || savedTasbihAfterReset.count !== 0), `Reset failed to subtract cleared taps & flush accurately (dhikr=${savedAfterReset[todayKey]?.dhikrTotal}, count=${savedTasbihAfterReset.count})`);
+    assert(byId.get("tasbihDailyTotal").textContent === "تسبيح اليوم: 40", `Expected daily pill 'تسبيح اليوم: 40' after reset, got '${byId.get("tasbihDailyTotal").textContent}'`);
+    assert(byId.get("trackerTodayDhikrVal").textContent === "40", `Expected #trackerTodayDhikrVal=40 after reset, got ${byId.get("trackerTodayDhikrVal").textContent}`);
 
     // 6. Tap once then closeTasbihModal must flush pending writes
     tapTasbih();
     closeTasbihModal();
     const savedAfterClose = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
-    assert(!(savedAfterClose[todayKey]?.dhikrTotal !== 43), `closeTasbihModal failed to flush pending tap (expected 43, got ${savedAfterClose[todayKey]?.dhikrTotal})`);
+    assert(!(savedAfterClose[todayKey]?.dhikrTotal !== 41), `closeTasbihModal failed to flush pending tap (expected 41, got ${savedAfterClose[todayKey]?.dhikrTotal})`);
 
     // 6b. No-op Tasbih save skips redundant localStorage.setItem, and single-tab counter save does not re-parse unchanged storage
     loadTasbihState();

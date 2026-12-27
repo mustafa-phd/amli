@@ -738,14 +738,17 @@ function getTodayWorshipDhikrStats(history = state.worshipHistory, now) {
 function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = false } = {}) {
   const dateKey = getIslamicDayKey(now);
   if (!dateKey) return createEmptyWorshipDay();
+  const sessionDelta = typeof completedSession === "number"
+    ? Math.trunc(completedSession)
+    : (completedSession ? 1 : 0);
   const hist = ensureWorshipHistoryObject();
   if (!hist[dateKey]) {
     hist[dateKey] = createEmptyWorshipDay();
   }
   const day = hist[dateKey];
   day.dhikrTotal = Math.max(0, (Number(day.dhikrTotal) || 0) + delta);
-  if (completedSession) {
-    day.tasbihSessions = (Number(day.tasbihSessions) || 0) + 1;
+  if (sessionDelta !== 0) {
+    day.tasbihSessions = Math.max(0, (Number(day.tasbihSessions) || 0) + sessionDelta);
   }
   if (isEmptyWorshipDay(day)) {
     delete hist[dateKey];
@@ -753,10 +756,10 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
   bumpWorshipHistoryRevision();
   const pending = pendingWorshipDhikrDeltas.get(dateKey) || { dhikrDelta: 0, sessionDelta: 0 };
   pending.dhikrDelta += delta;
-  if (completedSession) pending.sessionDelta += 1;
+  if (sessionDelta !== 0) pending.sessionDelta += sessionDelta;
   pendingWorshipDhikrDeltas.set(dateKey, pending);
 
-  if (completedSession || flush) {
+  if (sessionDelta !== 0 || flush) {
     worshipHistoryDirty = true;
     flushWorshipHistorySave(now);
     return hist[dateKey] || createEmptyWorshipDay();
