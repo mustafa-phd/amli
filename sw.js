@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v141';
+const CACHE_NAME = 'amli-v142';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -77,10 +77,10 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=141',
+  './assets/icons/sprite.svg?v=e15f2c13',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=141',
-  './assets/css/base.min.css?v=141',
+  './assets/js/skeleton-boot.min.js?v=ed0a81d6',
+  './assets/css/base.min.css?v=7d0f100b',
   './assets/js/state.min.js',
   './assets/js/tz-calc.min.js',
   './assets/js/shell-dom.min.js',
@@ -88,8 +88,8 @@ const SHARED_SHELL_ASSETS_LIST = [
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=141',
-    './assets/js/pages/times.min.js?v=141',
+    './assets/css/times.min.css?v=d1af446e',
+    './assets/js/pages/times.min.js?v=4272a389',
     './assets/js/astro-engine.min.js',
     './assets/js/alert-prefs.min.js',
     './assets/js/alert-rules.min.js',
@@ -100,8 +100,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=141',
-    './assets/js/pages/calendar.min.js?v=141',
+    './assets/css/calendar.min.css?v=1fa100f6',
+    './assets/js/pages/calendar.min.js?v=22fadc6d',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -110,8 +110,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=141',
-    './assets/js/pages/library.min.js?v=141',
+    './assets/css/library.min.css?v=eb3798cc',
+    './assets/js/pages/library.min.js?v=d586af5a',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -119,16 +119,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=141',
-    './assets/js/pages/tracker.min.js?v=141',
+    './assets/css/tracker.min.css?v=35043cea',
+    './assets/js/pages/tracker.min.js?v=a122b904',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/qada-schema.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=141',
-    './assets/js/pages/settings.min.js?v=141',
+    './assets/css/settings.min.css?v=c2419473',
+    './assets/js/pages/settings.min.js?v=a403e228',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -140,9 +140,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=141',
-    './assets/css/aml.min.css?v=141',
-    './assets/js/pages/aml.min.js?v=141',
+    './assets/css/deed-shared.min.css?v=b62e6a51',
+    './assets/css/aml.min.css?v=9ef7ba8c',
+    './assets/js/pages/aml.min.js?v=7db4269f',
     './assets/js/tasbih-state.min.js',
     './assets/js/saved-deed-meta.min.js',
     './assets/js/ui-helpers.min.js',
@@ -150,7 +150,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=141',
+  './assets/css/overlays.min.css?v=04b7e914',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -175,7 +175,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'c813074dafc2e845',
+  './aml.html': 'b3e9cf21148e4e7e',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '7d0f100b792db4e5',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -195,7 +195,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': 'e1f65a0d890f11ca',
   './assets/js/catalog-sync.min.js': '6054b472c1b8a910',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '7e034991138167cb',
+  './assets/js/core-app.min.js': '2f2f55d2f1fa0bba',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
   './assets/js/imsakiyah-modal.min.js': 'afdbc4fb2245f3ab',
   './assets/js/location-hub.min.js': '1ecd83189b318b14',
@@ -215,23 +215,23 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/search-helpers.min.js': 'cd88227bde4b0e96',
   './assets/js/shell-dom.min.js': '61e4b58d4d7b1865',
   './assets/js/skeleton-boot.min.js': 'ed0a81d64a7d891d',
-  './assets/js/state.min.js': '28fefeb3cb4b073d',
+  './assets/js/state.min.js': '3cb2691081b0f262',
   './assets/js/tasbih-modal.min.js': '17cf4afdef21dd6d',
   './assets/js/tasbih-state.min.js': '96155ae4cf25c3e1',
   './assets/js/tz-calc.min.js': '7b41a4c3440ca049',
   './assets/js/ui-helpers.min.js': '2ad9362e92528cd1',
   './assets/js/worship-engine.min.js': '64c17b0efe03ec7f',
   './assets/js/worship-history.min.js': '065dcb2f7d46d4aa',
-  './calendar.html': '4f1219d4a848db55',
+  './calendar.html': '05f861e9202e40b8',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': 'ae9853e738186532',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '313944de01604fb2',
-  './library.html': '8ee5d83364fc787c',
+  './index.html': 'f823fa3234dd7cf9',
+  './library.html': 'e4142681e3ee2796',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '30130ab57a1f3bb5',
-  './tracker.html': '2368f956e58b5805'
+  './settings.html': 'cffa8656d5045899',
+  './tracker.html': 'b052f89f49dbb0a3'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -239,6 +239,33 @@ function normalizeAssetHashKey(url) {
 }
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
+function toPrecacheHashKey(pathname) {
+  if (!pathname) return '';
+  if (pathname.startsWith(ROOT_PATH)) return `./${pathname.slice(ROOT_PATH.length)}`;
+  return pathname.startsWith('/') ? `.${pathname}` : `./${pathname}`;
+}
+function getExpectedAssetVersion(pathname) {
+  const hashKey = toPrecacheHashKey(pathname);
+  const fullHash = Object.hasOwn(PRECACHE_HASHES, hashKey) ? PRECACHE_HASHES[hashKey] : '';
+  return fullHash ? fullHash.slice(0, 8) : '';
+}
+const HTML_VERSIONED_REF_RE = /(?:href|src)\s*=\s*["']([^"'?#]+)\?v=([0-9A-Za-z._-]+)(?:#[^"']*)?["']/gi;
+function hasMismatchedAssetVersionInHtml(html) {
+  HTML_VERSIONED_REF_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_VERSIONED_REF_RE.exec(html)) !== null) {
+    let parsed;
+    try {
+      parsed = new URL(m[1], self.location.href);
+    } catch {
+      continue;
+    }
+    if (parsed.origin !== SELF_ORIGIN) continue;
+    const expectedVersion = getExpectedAssetVersion(parsed.pathname);
+    if (expectedVersion && m[2] !== expectedVersion) return true;
+  }
+  return false;
+}
 const MANIFEST_PATH = new URL('./manifest.json', self.location.href).pathname;
 const HTML_PATH_TO_KEY = (() => {
   const map = new Map([[ROOT_PATH, './index.html']]);
@@ -809,7 +836,8 @@ self.addEventListener('fetch', e => {
     }
 
     const reqVersion = url.searchParams.get('v');
-    const isNewerVersionedAsset = Boolean(CACHE_VERSION && reqVersion && reqVersion !== CACHE_VERSION);
+    const expectedVersion = reqVersion ? getExpectedAssetVersion(url.pathname) : '';
+    const isNewerVersionedAsset = Boolean(expectedVersion && reqVersion && reqVersion !== expectedVersion);
     const isUnversionedJs = url.pathname.includes('/assets/js/') && !url.searchParams.has('v');
     const fetchStaticAsset = () => (isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request));
 
@@ -859,8 +887,7 @@ self.addEventListener('fetch', e => {
     if (!res || !res.ok || res.status !== 200) return;
     try {
       const html = await res.clone().text();
-      const m = html.match(/\?v=([0-9A-Za-z._-]+)/);
-      if (m && CACHE_VERSION && m[1] !== String(CACHE_VERSION)) {
+      if (hasMismatchedAssetVersionInHtml(html)) {
         pendingUpgradeDetected = true;
         upgradeConfirmed = true;
         await triggerWorkerUpdate();
@@ -1583,7 +1610,7 @@ self.addEventListener('message', e => {
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
     const replyPort = e.ports?.[0];
     const work = warmSecondaryRoutes().then(() => {
-      try { replyPort?.postMessage({ ok: secondaryWarmCompleted }); } catch {}
+      try { replyPort?.postMessage({ ok: secondaryWarmCompleted, cacheName: CACHE_NAME }); } catch {}
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   }

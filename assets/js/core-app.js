@@ -90,8 +90,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=141";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=141";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=04b7e914";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=b62e6a51";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -126,15 +126,17 @@ function runWithOverlaysCss(fn) {
 }
 
 const SW_REGISTER_FALLBACK_MS = 4000;
-const SW_WARM_VER = (OVERLAYS_CSS_HREF.match(/\?v=(\d+)/) || [])[1] || "1";
 const _hadSwCtrl = typeof navigator !== "undefined" && Boolean(navigator.serviceWorker?.controller);
 let _swUpAt = 0, _swReload = false;
 function reloadForSwVersion(v) {
-  if (!_hadSwCtrl || _swReload || !v || v === SW_WARM_VER || !window?.location?.reload) return;
-  try { if (sessionStorage.getItem("amli_sw_rv") === v) return; sessionStorage.setItem("amli_sw_rv", v); } catch { return; }
+  if (!_hadSwCtrl || _swReload || !v || !window?.location?.reload) return;
+  try {
+    if (sessionStorage.getItem("amli_sw_rv") === v || sessionStorage.getItem("amli_sw_warm") === `amli-v${v}`) return;
+    sessionStorage.setItem("amli_sw_rv", v);
+  } catch { return; }
   _swReload = true; window.location.reload();
 }
-const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem("amli_sw_warm") === SW_WARM_VER; } catch { return false; } };
+const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && Boolean(sessionStorage.getItem("amli_sw_warm")); } catch { return false; } };
 function isConstrainedConnection() {
   const conn = typeof navigator !== "undefined" ? navigator.connection : null;
   return Boolean(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
@@ -159,7 +161,7 @@ function scheduleSecondaryRouteWarmup(reg) {
     try {
       if (typeof MessageChannel === "function") {
         const ch = new MessageChannel();
-        ch.port1.onmessage = e => { if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} } ch.port1.close?.(); };
+        ch.port1.onmessage = e => { if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", String(e.data.cacheName || "1")); } catch {} } ch.port1.close?.(); };
         sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }, [ch.port2]);
       } else sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
     } catch {}

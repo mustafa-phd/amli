@@ -1226,16 +1226,34 @@ function parseDetailCacheVersion(src) {
   return match ? Number(match[1]) : null;
 }
 
-function scanVersionedQueryTags(text, expectedVer, onMismatch) {
-  const re = /(["'])([^"']+\?v=(\d+)(?:#[^"']*)?)\1/g;
+const HEX8_RE = /^[0-9a-f]{8}$/;
+const HEX16_RE = /^[0-9a-f]{16}$/;
+
+function normalizeHashLookupKey(rawPath) {
+  const clean = String(rawPath || "").split(/[?#]/)[0];
+  if (clean.startsWith("./")) return clean;
+  if (clean.startsWith("/")) return `.${clean}`;
+  return `./${clean}`;
+}
+
+function getExpectedHash8(precacheHashes, assetPath) {
+  if (!precacheHashes) return null;
+  const key = normalizeHashLookupKey(assetPath);
+  const full = Object.hasOwn(precacheHashes, key) ? precacheHashes[key] : "";
+  return HEX16_RE.test(full) ? full.slice(0, 8) : null;
+}
+
+function scanVersionedQueryTags(text, precacheHashes, onMismatch) {
+  const re = /(["'])([^"']+\?v=([0-9A-Za-z._-]+)(?:#[^"']*)?)\1/g;
   let count = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
     count++;
     const refPath = m[2];
-    const ver = Number(m[3]);
-    if (ver !== expectedVer) {
-      onMismatch(refPath, ver);
+    const token = m[3];
+    const expected = getExpectedHash8(precacheHashes, refPath);
+    if (!expected || !HEX8_RE.test(token) || token !== expected) {
+      onMismatch(refPath, token, expected);
     }
   }
   return count;
@@ -1247,7 +1265,7 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     errors.push("sw.js missing valid CACHE_NAME declaration matching amli-v<N>");
     return "cache-bust: missing CACHE_NAME";
   }
-  const { version: cacheVer, expectedQuery } = cacheInfo;
+  const { version: cacheVer } = cacheInfo;
   assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheVer})`);
 
   const detailCacheVer = parseDetailCacheVersion(swSrc);
@@ -1260,15 +1278,27 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   const swManifest = parseSwManifest(swSrc);
   assert(Boolean(swManifest.sharedShell), "sw.js missing SHARED_SHELL_ASSETS_LIST array");
   assert(Boolean(swManifest.routeAssets), "sw.js missing ROUTE_ASSETS manifest");
+  assert(Boolean(swManifest.overlayWarmup), "sw.js missing OVERLAY_WARMUP_ASSETS array");
+  assert(Boolean(swManifest.precacheHashes), "sw.js missing PRECACHE_HASHES manifest");
   assert(!swSrc.includes("CORE_ASSETS.slice("), "sw.js must not use fragile CORE_ASSETS.slice(...) indexing");
-  const swManifestBody = `${swManifest.rawBlocks.sharedShell || ""}\n${swManifest.rawBlocks.routeAssets || ""}`;
+
+  const precacheHashes = swManifest.precacheHashes || {};
+  for (const [k, v] of Object.entries(precacheHashes)) {
+    assert(HEX16_RE.test(v), `sw.js PRECACHE_HASHES['${k}'] must be a 16-char lowercase hex SHA-256 prefix (got "${v}")`);
+  }
+  const expectedQueryFor = assetPath => {
+    const h = getExpectedHash8(precacheHashes, assetPath);
+    return h ? `?v=${h}` : "?v=<missing>";
+  };
+
+  const swManifestBody = `${swManifest.rawBlocks.sharedShell || ""}\n${swManifest.rawBlocks.routeAssets || ""}\n${swManifest.rawBlocks.overlayWarmup || ""}`;
   let swVersionedCount = 0;
-  if (swManifest.sharedShell && swManifest.routeAssets) {
-    swVersionedCount = scanVersionedQueryTags(swManifestBody, cacheVer, (assetPath, ver) => {
-      errors.push(`sw.js manifest entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
+  if (swManifest.sharedShell && swManifest.routeAssets && swManifest.overlayWarmup) {
+    swVersionedCount = scanVersionedQueryTags(swManifestBody, precacheHashes, (assetPath, token, expected) => {
+      errors.push(`sw.js manifest entry "${assetPath}" has ?v=${token}, expected ?v=${expected || "<missing-hash>"}`);
     });
     for (const baseAsset of EXPECTED_SW_VERSIONED_ASSETS) {
-      const expectedEntry = `${baseAsset}${expectedQuery}`;
+      const expectedEntry = `${baseAsset}${expectedQueryFor(baseAsset)}`;
       assert(swManifestBody.includes(`'${expectedEntry}'`) || swManifestBody.includes(`"${expectedEntry}"`), `sw.js manifest missing expected versioned entry ${expectedEntry}`);
     }
   }
@@ -1278,15 +1308,15 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   let htmlTagCount = 0;
   for (const { file, pageCss, pageJs, extraCss } of VERSIONED_HTML_PAGES) {
     const htmlSrc = readText(file);
-    htmlTagCount += scanVersionedQueryTags(htmlSrc, cacheVer, (refPath, ver) => {
-      errors.push(`${file} references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+    htmlTagCount += scanVersionedQueryTags(htmlSrc, precacheHashes, (refPath, token, expected) => {
+      errors.push(`${file} references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
     });
     const expectedPageAssets = [
-      `./assets/icons/sprite.svg${expectedQuery}`,
-      `./assets/css/base.min.css${expectedQuery}`,
-      ...extraCss.map(css => `${css}${expectedQuery}`),
-      `${pageCss}${expectedQuery}`,
-      `${pageJs}${expectedQuery}`
+      `./assets/icons/sprite.svg${expectedQueryFor("./assets/icons/sprite.svg")}`,
+      `./assets/css/base.min.css${expectedQueryFor("./assets/css/base.min.css")}`,
+      ...extraCss.map(css => `${css}${expectedQueryFor(css)}`),
+      `${pageCss}${expectedQueryFor(pageCss)}`,
+      `${pageJs}${expectedQueryFor(pageJs)}`
     ];
     for (const asset of expectedPageAssets) {
       assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
@@ -1302,38 +1332,40 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     }
     assert(!/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) && !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc), `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`);
   }
-  htmlTagCount += scanVersionedQueryTags(readText("404.html"), cacheVer, (refPath, ver) => {
-    errors.push(`404.html references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  htmlTagCount += scanVersionedQueryTags(readText("404.html"), precacheHashes, (refPath, token, expected) => {
+    errors.push(`404.html references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
   const headersSrc = existsSync(repoPath("_headers")) ? readText("_headers") : "";
   let headersTagCount = 0;
-  for (const m of headersSrc.matchAll(/<([^>]+\?v=(\d+)(?:#[^>]*)?)>/g)) {
+  for (const m of headersSrc.matchAll(/<([^>]+\?v=([0-9A-Za-z._-]+)(?:#[^>]*)?)>/g)) {
     headersTagCount++;
-    const ver = Number(m[2]);
-    assert(ver === cacheVer, `_headers Link header "${m[1]}" has ?v=${ver}, expected ${expectedQuery}`);
+    const refPath = m[1];
+    const token = m[2];
+    const expected = getExpectedHash8(precacheHashes, refPath);
+    assert(Boolean(expected) && HEX8_RE.test(token) && token === expected, `_headers Link header "${refPath}" has ?v=${token}, expected ?v=${expected || "<missing-hash>"}`);
   }
 
   const expectedCoreCssConstants = [
-    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQuery}`],
-    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
+    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQueryFor("./assets/css/overlays.min.css")}`],
+    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQueryFor("./assets/css/deed-shared.min.css")}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {
     assert(coreJs.includes(`const ${constName} = "${expectedHref}"`) || coreJs.includes(`const ${constName} = '${expectedHref}'`), `assets/js/core-app.js ${constName} must equal "${expectedHref}"`);
   }
-  const coreTagCount = scanVersionedQueryTags(coreJs, cacheVer, (refPath, ver) => {
-    errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  const coreTagCount = scanVersionedQueryTags(coreJs, precacheHashes, (refPath, token, expected) => {
+    errors.push(`assets/js/core-app.js references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
 
-  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQuery}`;
+  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQueryFor("./assets/icons/sprite.svg")}`;
   assert(stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) || stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`), `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`);
-  const stateTagCount = scanVersionedQueryTags(stateJs, cacheVer, (refPath, ver) => {
-    errors.push(`assets/js/state.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  const stateTagCount = scanVersionedQueryTags(stateJs, precacheHashes, (refPath, token, expected) => {
+    errors.push(`assets/js/state.js references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
 
   const totalTags = swVersionedCount + htmlTagCount + headersTagCount + coreTagCount + stateTagCount;
   return {
-    summary: `amli-v${cacheVer} (${totalTags} ?v=${cacheVer} refs, amli-details-v${detailCacheVer})`,
-    expectedQuery
+    summary: `amli-v${cacheVer} (${totalTags} per-asset ?v=<8-hex> refs, amli-details-v${detailCacheVer})`,
+    expectedQueryFor
   };
 }
 
@@ -1532,6 +1564,9 @@ function checkMinAssets(errors, assert, appJsFiles) {
   }
   for (const rel of res.htmlChromeStale) {
     errors.push(`Stale shared HTML chrome out of sync with build-min-assets.mjs in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  for (const rel of res.assetHashStale || []) {
+    errors.push(`Stale per-asset ?v=<8-hex> hash out of sync in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
   }
   assert(!(res.headersHashStale), `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
   assert(!(res.swPrecacheHashesStale), "Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)");
@@ -1891,20 +1926,27 @@ export async function validateSwCacheSafety() {
   const cacheName = cacheInfo ? cacheInfo.name : "";
   const cacheVer = cacheInfo ? cacheInfo.version : 0;
   const prevVer = Math.max(1, cacheVer - 1);
+  const precacheHashes = swManifest.precacheHashes || {};
+  const verUrl = baseKey => {
+    const h = getExpectedHash8(precacheHashes, baseKey);
+    assert(Boolean(h), `sw.js PRECACHE_HASHES missing valid hash for ${baseKey}`);
+    return `${baseKey}?v=${h || "00000000"}`;
+  };
+  const mismatchHash = h => (h === "deadbeef" ? "cafebabe" : "deadbeef");
 
   // 1a. Behavioral test: UPGRADE install uses route-scoped precaching + content-hash delta carry-over (0 fetches for unchanged assets, safe fallback when prior hash metadata is missing)
   const secondaryVersionedAssets = [
-    `./assets/css/calendar.min.css?v=${cacheVer}`,
-    `./assets/js/pages/calendar.min.js?v=${cacheVer}`,
-    `./assets/css/library.min.css?v=${cacheVer}`,
-    `./assets/js/pages/library.min.js?v=${cacheVer}`,
-    `./assets/css/tracker.min.css?v=${cacheVer}`,
-    `./assets/js/pages/tracker.min.js?v=${cacheVer}`,
-    `./assets/css/settings.min.css?v=${cacheVer}`,
-    `./assets/js/pages/settings.min.js?v=${cacheVer}`,
-    `./assets/css/deed-shared.min.css?v=${cacheVer}`,
-    `./assets/css/aml.min.css?v=${cacheVer}`,
-    `./assets/js/pages/aml.min.js?v=${cacheVer}`
+    verUrl("./assets/css/calendar.min.css"),
+    verUrl("./assets/js/pages/calendar.min.js"),
+    verUrl("./assets/css/library.min.css"),
+    verUrl("./assets/js/pages/library.min.js"),
+    verUrl("./assets/css/tracker.min.css"),
+    verUrl("./assets/js/pages/tracker.min.js"),
+    verUrl("./assets/css/settings.min.css"),
+    verUrl("./assets/js/pages/settings.min.js"),
+    verUrl("./assets/css/deed-shared.min.css"),
+    verUrl("./assets/css/aml.min.css"),
+    verUrl("./assets/js/pages/aml.min.js")
   ];
   const secondaryUnversionedJs = [
     "./assets/js/collections-prefs.min.js",
@@ -1913,7 +1955,7 @@ export async function validateSwCacheSafety() {
     "./assets/js/tasbih-state.min.js",
     "./assets/js/notif-ui.min.js"
   ];
-  const overlayWarmupVersioned = [`./assets/css/overlays.min.css?v=${cacheVer}`];
+  const overlayWarmupVersioned = [verUrl("./assets/css/overlays.min.css")];
   const overlayWarmupUnversionedJs = [
     "./assets/js/tasbih-modal.min.js",
     "./assets/js/location-hub.min.js",
@@ -1944,15 +1986,19 @@ export async function validateSwCacheSafety() {
     prevHashes["./calendar.html"] = "0000000000000000";
     prevHashes["./assets/js/provenance-popover.min.js"] = "0000000000000000";
 
+    const baseCssVerUrl = verUrl("./assets/css/base.min.css");
+    const libraryCssVerUrl = verUrl("./assets/css/library.min.css");
+    const timesJsVerUrl = verUrl("./assets/js/pages/times.min.js");
+
     await deltaSandbox.seedCache(`amli-v${prevVer}`, [
       ["./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json")],
-      // Populate prior cache with unchanged active-route & secondary/data assets (using prevVer ?v= for versioned assets)
-      [`./assets/css/base.min.css?v=${prevVer}`, mkRes("carried-base-css", "text/css")],
+      // Populate prior cache with unchanged active-route & secondary/data assets (matching per-asset hash)
+      [baseCssVerUrl, mkRes("carried-base-css", "text/css")],
       ["./assets/js/state.min.js", mkRes("carried-state-js", "text/javascript")],
       ["./data/mafatih_home_index.json", mkRes("carried-home-index", "application/json")],
       ["./data/cities.json", mkRes("carried-cities", "application/json")],
       ["./library.html", mkRes("carried-library-html", "text/html")],
-      [`./assets/css/library.min.css?v=${prevVer}`, mkRes("carried-library-css", "text/css")],
+      [libraryCssVerUrl, mkRes("carried-library-css", "text/css")],
       ["./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript")],
       ["./assets/js/alert-sync.min.js", mkRes("carried-alert-sync-js", "text/javascript")],
       ["./assets/js/cross-tab-sync.min.js", mkRes("carried-cross-tab-sync-js", "text/javascript")],
@@ -1964,9 +2010,9 @@ export async function validateSwCacheSafety() {
     await deltaSandbox.dispatchEvent("install");
 
     const deltaByUrl = new Map(deltaFetchCalls.map(c => [c.url, c.cache]));
-    // Unchanged active-route assets (including ?v= version bump!) must have 0 network fetches and be carried over
+    // Unchanged active-route assets must have 0 network fetches and be carried over
     for (const [u, label] of [
-      [`./assets/css/base.min.css?v=${cacheVer}`, "unchanged versioned base.min.css"],
+      [baseCssVerUrl, "unchanged versioned base.min.css"],
       ["./assets/js/state.min.js", "unchanged state.min.js"],
       ["./data/mafatih_home_index.json", "unchanged mafatih_home_index.json"]
     ]) {
@@ -1976,7 +2022,7 @@ export async function validateSwCacheSafety() {
     for (const [u, mode, label] of [
       ["./", "no-cache", "Changed active HTML route ./"],
       ["./assets/js/core-app.min.js", "no-cache", "Changed unversioned core-app.min.js"],
-      [`./assets/js/pages/times.min.js?v=${cacheVer}`, "default", "Changed versioned times.min.js"]
+      [timesJsVerUrl, "default", "Changed versioned times.min.js"]
     ]) {
       assert(deltaByUrl.get(u) === mode, `${label} must be fetched with ${mode} (got ${deltaByUrl.get(u)})`);
     }
@@ -1986,15 +2032,15 @@ export async function validateSwCacheSafety() {
     }
     assert(!deltaByUrl.has("./data/cities.json") && !deltaByUrl.has("./data/sources_catalog.json"), "Route-scoped upgrade install on / must not network-fetch deferred data/cities.json or sources_catalog.json");
 
-    // Carried-over assets (both active-route ?v= bumped and unchanged secondary/data/overlay) must exist in the new cache
+    // Carried-over assets (both active-route and unchanged secondary/data/overlay) must exist in the new cache
     const newCache = await deltaSandbox.store.caches.open(cacheName);
     for (const [key, expected, msg, noFetch] of [
-      [`./assets/css/base.min.css?v=${cacheVer}`, "carried-base-css", "Carried-over base.min.css must be stored under new ?v= URL"],
+      [baseCssVerUrl, "carried-base-css", "Carried-over base.min.css must be stored under per-asset ?v=<8-hex> URL"],
       ["./assets/js/state.min.js", "carried-state-js", "Carried-over state.min.js must exist in new cache"],
       ["./data/mafatih_home_index.json", "carried-home-index", "Carried-over mafatih_home_index.json must exist in new cache"],
       ["./data/cities.json", "carried-cities", "Unchanged deferred data/cities.json must be carried over locally"],
       ["./library.html", "carried-library-html", "Unchanged secondary route library.html must be carried over locally"],
-      [`./assets/css/library.min.css?v=${cacheVer}`, "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under new ?v= URL"],
+      [libraryCssVerUrl, "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under per-asset ?v=<8-hex> URL"],
       ["./assets/js/qibla.min.js", "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally"],
       ["./assets/js/alert-sync.min.js", "carried-alert-sync-js", "Unchanged lazy alert-sync.min.js must carry over locally with 0 network fetches", true],
       ["./assets/js/cross-tab-sync.min.js", "carried-cross-tab-sync-js", "Unchanged lazy cross-tab-sync.min.js must carry over locally with 0 network fetches", true]
@@ -2014,9 +2060,10 @@ export async function validateSwCacheSafety() {
     await legacySandbox.seedCache(`amli-v${prevVer}`, [["./assets/js/core-app.min.js", mkRes("legacy-stale", "text/javascript")]]);
     await legacySandbox.dispatchEvent("install");
     const legacyByUrl = new Map(legacyFetchCalls.map(c => [c.url, c.cache]));
+    const baseCssVerUrl = verUrl("./assets/css/base.min.css");
     assert(legacyByUrl.get("./") === "no-cache", `Legacy upgrade without hash metadata must fetch ./ with no-cache (got ${legacyByUrl.get("./")})`);
     assert(legacyByUrl.get("./assets/js/core-app.min.js") === "no-cache", `Legacy upgrade without hash metadata must fetch unversioned core-app.min.js with no-cache (got ${legacyByUrl.get("./assets/js/core-app.min.js")})`);
-    assert(legacyByUrl.get(`./assets/css/base.min.css?v=${cacheVer}`) === "default", `Legacy upgrade without hash metadata must fetch versioned base.min.css with default (got ${legacyByUrl.get(`./assets/css/base.min.css?v=${cacheVer}`)})`);
+    assert(legacyByUrl.get(baseCssVerUrl) === "default", `Legacy upgrade without hash metadata must fetch versioned base.min.css with default (got ${legacyByUrl.get(baseCssVerUrl)})`);
     for (const secRoute of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
       assert(!legacyByUrl.has(secRoute), `Legacy upgrade on / must stay route-scoped and skip ${secRoute}`);
     }
@@ -2030,8 +2077,8 @@ export async function validateSwCacheSafety() {
       expectedHtmlRoutes: ["./settings"],
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./aml"],
       forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js", "./assets/js/tasbih-state.min.js", "./assets/js/notif-ui.min.js", "./assets/js/collections-prefs.min.js"],
-      defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, `./assets/js/pages/settings.min.js?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/calendar.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json", ...overlayWarmupAll]
+      defaultCache: [verUrl("./assets/css/base.min.css"), verUrl("./assets/css/settings.min.css"), verUrl("./assets/js/pages/settings.min.js"), "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
+      excluded: [verUrl("./assets/js/pages/times.min.js"), verUrl("./assets/css/calendar.min.css"), "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json", ...overlayWarmupAll]
     },
     {
       label: "with no window clients",
@@ -2047,8 +2094,8 @@ export async function validateSwCacheSafety() {
       expectedHtmlRoutes: ["./aml"],
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./settings"],
       forceCache: ["./data/sources_catalog.json", "./assets/js/tasbih-state.min.js"],
-      defaultCache: [`./assets/css/deed-shared.min.css?v=${cacheVer}`, `./assets/css/aml.min.css?v=${cacheVer}`, `./assets/js/pages/aml.min.js?v=${cacheVer}`],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json", ...overlayWarmupAll]
+      defaultCache: [verUrl("./assets/css/deed-shared.min.css"), verUrl("./assets/css/aml.min.css"), verUrl("./assets/js/pages/aml.min.js")],
+      excluded: [verUrl("./assets/js/pages/times.min.js"), verUrl("./assets/css/settings.min.css"), "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json", ...overlayWarmupAll]
     },
     {
       label: "on /",
@@ -2056,7 +2103,7 @@ export async function validateSwCacheSafety() {
       expectedHtmlRoutes: ["./"],
       excludedHtmlRoutes: ["./calendar", "./library", "./tracker", "./settings", "./aml"],
       forceCache: ["./data/mafatih_home_index.json"],
-      defaultCache: [`./assets/css/times.min.css?v=${cacheVer}`, `./assets/js/pages/times.min.js?v=${cacheVer}`],
+      defaultCache: [verUrl("./assets/css/times.min.css"), verUrl("./assets/js/pages/times.min.js")],
       excluded: ["./data/cities.json", "./data/sources_catalog.json", ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]
     }
   ];
@@ -2093,7 +2140,7 @@ export async function validateSwCacheSafety() {
     await warmSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
     assert(warmSandbox.store.stats.keys - keysBefore === 1, `WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() call (got ${warmSandbox.store.stats.keys - keysBefore})`);
     assert(warmSandbox.store.stats.match - matchBefore === 0, `WARM_SECONDARY_ROUTES must perform 0 cache.match() calls (got ${warmSandbox.store.stats.match - matchBefore})`);
-    assert(replies.length === 1 && replies[0]?.ok === true, `WARM_SECONDARY_ROUTES must reply { ok: true } on completion (got ${JSON.stringify(replies)})`);
+    assert(replies.length === 1 && replies[0]?.ok === true && replies[0]?.cacheName === cacheName, `WARM_SECONDARY_ROUTES must reply { ok: true, cacheName: '${cacheName}' } on completion (got ${JSON.stringify(replies)})`);
     const warmedByUrl = new Map(warmFetchCalls.slice(beforeWarmCount).map(c => [c.url, c.cache]));
     assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
@@ -2163,8 +2210,11 @@ export async function validateSwCacheSafety() {
   }
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
-  const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
-  const newAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer}`;
+  const timesHash = getExpectedHash8(precacheHashes, "./assets/js/pages/times.min.js") || "00000000";
+  const oldTimesHash = mismatchHash(timesHash);
+  const futureTimesHash = timesHash === "f00dbabe" ? "12345678" : "f00dbabe";
+  const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${oldTimesHash}`;
+  const newAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${timesHash}`;
   const JS_CT = "text/javascript; charset=utf-8";
 
   let onlineNetworkHits = 0;
@@ -2203,15 +2253,15 @@ export async function validateSwCacheSafety() {
       return { res, body, delta, lastInit };
     };
 
-    // 2a. Online: requesting ?v=N when only ?v=N-1 is cached MUST fetch ?v=N from network
+    // 2a. Online: requesting current ?v=<hash> when only an old ?v=<oldHash> is cached MUST fetch current from network
     await assertSwFetch(newAssetUrl, {
       expectedDelta: 1,
       expectedBody: `fresh:${newAssetUrl}`,
-      message: `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch`
+      message: `sw.js fetch handler must fetch current ?v=${timesHash} from network instead of serving stale ?v=${oldTimesHash} via ignoreSearch`
     });
 
-    // 2b. Offline: requesting an uncached ?v=N+1 when ?v=N is cached MUST fall back via ignoreSearch
-    const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
+    // 2b. Offline: requesting an uncached ?v=<futureHash> when current is cached MUST fall back via ignoreSearch
+    const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`;
     await assertSwFetch(futureAssetUrl, {
       offline: true,
       expectedBody: b => b === `fresh:${newAssetUrl}` || b === `stale:v${prevVer}`,
@@ -2277,29 +2327,57 @@ export async function validateSwCacheSafety() {
       assert(skipWaitingCalls === 1, `sw.js SKIP_WAITING message must call self.skipWaiting() (got ${skipWaitingCalls})`);
     }
 
-    // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS and non-detail JSON data switch to network-first (bypassing stale vN cache) while still falling back offline
-    const staleStateUrl = `${ORIGIN}/assets/js/state.js`;
+    // 2e. Mid-upgrade mismatch guard: requesting a mismatched ?v=<8-hex> asset activates pendingUpgradeDetected synchronously,
+    //     switching unversioned JS and non-detail JSON data to network-first (bypassing stale vN cache) while still falling back offline
+    {
+      const syncDeferred = createDeferred();
+      let syncUpdateCalls = 0;
+      const syncFetchLog = [];
+      const syncSw = createSw({
+        fetchImpl: async (input, init = {}) => {
+          const urlStr = typeof input === "string" ? input : input.url;
+          syncFetchLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
+          if (urlStr.includes(`?v=${futureTimesHash}`)) return syncDeferred.promise;
+          return mkRes(`fresh:${urlStr}`, JS_CT);
+        }
+      });
+      syncSw.context.self.registration.update = () => { syncUpdateCalls++; return Promise.resolve(); };
+      const syncCache = await syncSw.store.caches.open(cacheName);
+      const syncStateUrl = `${ORIGIN}/assets/js/state.min.js`;
+      await syncCache.put(syncStateUrl, mkRes("stale:state:sync", JS_CT));
+      // Dispatch mismatched ?v=<8-hex> request without awaiting its network response
+      const mismatchEv = syncSw.dispatchFetch(`${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`);
+      assert(syncUpdateCalls === 1, `sw.js must trigger update() synchronously on mismatched ?v=<8-hex> asset (updateCalls=${syncUpdateCalls})`);
+      // Immediately fetch unversioned state.min.js while mismatched asset is still in flight
+      const { body: syncStateBody } = await fetchText(syncSw, syncStateUrl);
+      const stateInit = syncFetchLog.find(c => c.url === syncStateUrl);
+      assert(syncStateBody === `fresh:${syncStateUrl}` && stateInit?.cache === "no-cache", `sw.js must synchronously activate pendingUpgradeDetected so unversioned state.min.js bypasses stale cache with no-cache (body=${syncStateBody}, cache=${stateInit?.cache})`);
+      syncDeferred.resolve(mkRes("fresh:mismatched-times", JS_CT));
+      await mismatchEv.responsePromise;
+    }
+
+    const staleStateUrl = `${ORIGIN}/assets/js/state.min.js`;
     const staleHomeDataUrl = `${ORIGIN}/data/mafatih_home_index.json`;
     await activeCache.put(staleStateUrl, mkRes(`stale:state:v${cacheVer}`, JS_CT));
     await activeCache.put(staleHomeDataUrl, mkRes(`stale:home:v${cacheVer}`, "application/json"));
-    const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
+    const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`;
     await assertSwFetch(nextVerAssetUrl, {
       expectedBody: `fresh:${nextVerAssetUrl}`,
-      message: `sw.js must fetch newer ?v=${cacheVer + 1} asset online`
+      message: `sw.js must fetch newer ?v=${futureTimesHash} asset online`
     });
     await assertSwFetch(staleStateUrl, {
       expectedBody: `fresh:${staleStateUrl}`,
-      message: `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online`
+      message: `sw.js must serve fresh network state.min.js after observing mismatched ?v=${futureTimesHash} asset online`
     });
     await assertSwFetch(staleHomeDataUrl, {
       expectedCacheInit: "no-cache",
       expectedBody: `fresh:${staleHomeDataUrl}`,
-      message: `sw.js must serve fresh network JSON data after observing newer ?v=${cacheVer + 1} asset online`
+      message: `sw.js must serve fresh network JSON data after observing mismatched ?v=${futureTimesHash} asset online`
     });
     await assertSwFetch(staleStateUrl, {
       offline: true,
       expectedBody: `stale:state:v${cacheVer}`,
-      message: "sw.js must still fall back to cached state.js when offline during upgrade"
+      message: "sw.js must still fall back to cached state.min.js when offline during upgrade"
     });
     await assertSwFetch(staleHomeDataUrl, {
       offline: true,
@@ -2357,8 +2435,10 @@ export async function validateSwCacheSafety() {
       };
 
       // Same-version cache miss (/calendar): respondWith resolves before HTML body finishes streaming; waitUntil caches it afterward
+      const baseCssHash = getExpectedHash8(precacheHashes, "./assets/css/base.min.css") || "00000000";
+      const libraryCssHash = getExpectedHash8(precacheHashes, "./assets/css/library.min.css") || "00000000";
       const sameVerStream = createStreamingHtmlResponse();
-      const sameVerHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Calendar</title>`;
+      const sameVerHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.min.css?v=${baseCssHash}"><title>Calendar</title>`;
       nextNavResponse = sameVerStream.res;
       const { ev: sameVerEvent, state: sameVerState } = dispatchNavFetch("/calendar");
       const sameVerRes = await sameVerEvent.responsePromise;
@@ -2373,9 +2453,9 @@ export async function validateSwCacheSafety() {
       const cachedSameVerBody = cachedSameVer ? await cachedSameVer.clone().text() : "";
       assert(sameVerBody === sameVerHtml && cachedSameVerBody === sameVerHtml && updateCalls === 0, `sw.js must deliver streamed same-version HTML and cache it in e.waitUntil() without calling registration.update() (bodyMatch=${sameVerBody === sameVerHtml}, cacheMatch=${cachedSameVerBody === sameVerHtml}, updateCalls=${updateCalls})`);
 
-      // Version-mismatch cache miss (/library): respondWith resolves before body decode and registration.update(); waitUntil triggers update() and skips caching
+      // Version-mismatch cache miss (/library): first asset matches while second asset mismatches; waitUntil triggers update() and skips caching
       const mismatchStream = createStreamingHtmlResponse();
-      const mismatchHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer + 1}"><title>Library</title>`;
+      const mismatchHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.min.css?v=${baseCssHash}"><link rel="stylesheet" href="./assets/css/library.min.css?v=${mismatchHash(libraryCssHash)}"><title>Library</title>`;
       nextNavResponse = mismatchStream.res;
       updateDeferred = createDeferred();
       const { ev: mismatchEvent, state: mismatchState } = dispatchNavFetch("/library");
@@ -2394,7 +2474,7 @@ export async function validateSwCacheSafety() {
       assert(mismatchBody === mismatchHtml && !cachedMismatch && mismatchState.waitDone, `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchState.waitDone})`);
 
       // Redirected 200 navigation response (/settings) & Non-200 navigation response (/aml)
-      const redirectedRes = htmlRes(`<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Settings</title>`);
+      const redirectedRes = htmlRes(`<!doctype html><link rel="stylesheet" href="./assets/css/base.min.css?v=${baseCssHash}"><title>Settings</title>`);
       Object.defineProperty(redirectedRes, "redirected", { value: true, configurable: true });
       for (const navCase of [
         {
@@ -4434,7 +4514,7 @@ async function validatePerfBudgets() {
   const calendarHtml = readText("calendar.html");
   const skeletonBootJs = readText("assets/js/skeleton-boot.js");
   const swJs = readText("sw.js");
-  const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
+  const swPrecacheHashes = parseSwManifest(swJs).precacheHashes || {};
 
   // 1. Sub-block & filesystem static assertions (other static checks in PERF_SOURCE_CHECKS)
   const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
@@ -4737,7 +4817,8 @@ async function validatePerfBudgets() {
         assert(!graph.has(forbidden), `aml.html cold static graph must not include ${forbidden}`);
       }
     }
-    const expectedHrefs = new Set(Array.from(graph, rel => (rel === entry ? `./${rel}${expectedQuery}` : `./${rel}`)));
+    const entryHash8 = getExpectedHash8(swPrecacheHashes, `./${entry}`);
+    const expectedHrefs = new Set(Array.from(graph, rel => (rel === entry ? `./${rel}?v=${entryHash8 || ""}` : `./${rel}`)));
     const actualHrefs = Array.from(htmlSrc.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"(?:\s+fetchpriority="low")?\s*>/g), m => m[1]);
     const actualSet = new Set(actualHrefs);
     assert(actualSet.size === actualHrefs.length, `${html} contains duplicate modulepreload hrefs`);
@@ -4901,7 +4982,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/css/overlays.css", mustInclude: [".tasbih-tap-btn{", ".modal-root{", ".dlg-body.dlg-body--flush-bottom{padding-bottom:0}", ".imsakiyah-table{", "modal-root--timetable"], mustMatch: [[/\.tasbih-tap-btn\{[^}]*will-change:transform;transition:transform 80ms/, "assets/css/overlays.css must promote .tasbih-tap-btn with will-change:transform and 80ms transform transition"], [/\.imsakiyah-time-cell\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .imsakiyah-time-cell"], [/\.loc-search-results\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-search-results"], [/\.loc-list\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-list"], [/\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .tasbih-dialog .tasbih-header-daily"], [/\.tasbih-dialog\s+\.dlg-body\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .tasbih-dialog .dlg-body"], [/\.tasbih-count-main\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-count-main"], [/\.tasbih-stage-num\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-stage-num"], [/\.tasbih-total-line\s+bdi\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-total-line bdi"], [/\.tasbih-header-daily\s+bdi\{[^}]*contain:size layout style/, "assets/css/overlays.css must declare contain:size layout style on .tasbih-header-daily bdi"]], mustNotMatch: [[/\.dlg-body:has\(/i, "overlays.css must contain zero .dlg-body:has(...) selectors"]] },
   { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
   { file: "_headers", mustInclude: ["Link: </data/mafatih_home_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high", "Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high", "Link: </data/mafatih_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high"], mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
-  { file: "index.html", mustInclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_home_index.json">', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/calendar_schedule.json">', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'], mustExclude: ['<link rel="preconnect" href="https://get.geojs.io"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"], mustMatch: [/<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=\d+" defer fetchpriority="high"><\/script>/] },
+  { file: "index.html", mustInclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_home_index.json">', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/calendar_schedule.json">', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'], mustExclude: ['<link rel="preconnect" href="https://get.geojs.io"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"], mustMatch: [/<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=[0-9a-f]{8}" defer fetchpriority="high"><\/script>/] },
   { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
   { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
