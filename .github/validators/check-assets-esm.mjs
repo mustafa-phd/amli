@@ -1767,6 +1767,12 @@ export async function validateSwCacheSafety() {
   const swSrc = readText("sw.js");
   const mkRes = (body, contentType = "text/plain; charset=utf-8", status = 200, extra = {}) =>
     new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { ...(contentType ? { "content-type": contentType } : {}), ...extra } });
+  const createSw = (opts = {}, src = swSrc) => loadSwSandbox(src, { origin: ORIGIN, ...opts });
+  const activateSw = async (src, store, opts = {}) => {
+    const s = createSw({ store, ...opts }, src);
+    await s.dispatchEvent("activate");
+    return s;
+  };
   const fetchText = async (sandbox, url, options = {}) => {
     const res = await sandbox.dispatchFetch(url, { ...options, wait: true });
     return { res, body: await res.clone().text() };
@@ -1935,19 +1941,20 @@ export async function validateSwCacheSafety() {
     prevHashes["./calendar.html"] = "0000000000000000";
     prevHashes["./assets/js/provenance-popover.min.js"] = "0000000000000000";
 
-    const prevCache = await deltaSandbox.store.caches.open(`amli-v${prevVer}`);
-    await prevCache.put("./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json"));
-    // Populate prior cache with unchanged active-route & secondary/data assets (using prevVer ?v= for versioned assets)
-    await prevCache.put(`./assets/css/base.min.css?v=${prevVer}`, mkRes("carried-base-css", "text/css"));
-    await prevCache.put("./assets/js/state.min.js", mkRes("carried-state-js", "text/javascript"));
-    await prevCache.put("./data/mafatih_home_index.json", mkRes("carried-home-index", "application/json"));
-    await prevCache.put("./data/cities.json", mkRes("carried-cities", "application/json"));
-    await prevCache.put("./library.html", mkRes("carried-library-html", "text/html"));
-    await prevCache.put(`./assets/css/library.min.css?v=${prevVer}`, mkRes("carried-library-css", "text/css"));
-    await prevCache.put("./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript"));
-    await prevCache.put("./assets/js/alert-sync.min.js", mkRes("carried-alert-sync-js", "text/javascript"));
-    await prevCache.put("./assets/js/cross-tab-sync.min.js", mkRes("carried-cross-tab-sync-js", "text/javascript"));
-    await prevCache.put("./assets/js/provenance-popover.min.js", mkRes("stale-provenance-popover-js", "text/javascript"));
+    await deltaSandbox.seedCache(`amli-v${prevVer}`, [
+      ["./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json")],
+      // Populate prior cache with unchanged active-route & secondary/data assets (using prevVer ?v= for versioned assets)
+      [`./assets/css/base.min.css?v=${prevVer}`, mkRes("carried-base-css", "text/css")],
+      ["./assets/js/state.min.js", mkRes("carried-state-js", "text/javascript")],
+      ["./data/mafatih_home_index.json", mkRes("carried-home-index", "application/json")],
+      ["./data/cities.json", mkRes("carried-cities", "application/json")],
+      ["./library.html", mkRes("carried-library-html", "text/html")],
+      [`./assets/css/library.min.css?v=${prevVer}`, mkRes("carried-library-css", "text/css")],
+      ["./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript")],
+      ["./assets/js/alert-sync.min.js", mkRes("carried-alert-sync-js", "text/javascript")],
+      ["./assets/js/cross-tab-sync.min.js", mkRes("carried-cross-tab-sync-js", "text/javascript")],
+      ["./assets/js/provenance-popover.min.js", mkRes("stale-provenance-popover-js", "text/javascript")]
+    ]);
 
     const installHandlers = deltaSandbox.listeners.get("install") || [];
     assert(installHandlers.length === 1, "sw.js must register an install listener");
@@ -1955,13 +1962,21 @@ export async function validateSwCacheSafety() {
 
     const deltaByUrl = new Map(deltaFetchCalls.map(c => [c.url, c.cache]));
     // Unchanged active-route assets (including ?v= version bump!) must have 0 network fetches and be carried over
-    assert(!deltaByUrl.has(`./assets/css/base.min.css?v=${cacheVer}`), "Upgrade install must carry over unchanged versioned base.min.css with 0 network fetches");
-    assert(!deltaByUrl.has("./assets/js/state.min.js"), "Upgrade install must carry over unchanged state.min.js with 0 network fetches");
-    assert(!deltaByUrl.has("./data/mafatih_home_index.json"), "Upgrade install must carry over unchanged mafatih_home_index.json with 0 network fetches");
+    for (const [u, label] of [
+      [`./assets/css/base.min.css?v=${cacheVer}`, "unchanged versioned base.min.css"],
+      ["./assets/js/state.min.js", "unchanged state.min.js"],
+      ["./data/mafatih_home_index.json", "unchanged mafatih_home_index.json"]
+    ]) {
+      assert(!deltaByUrl.has(u), `Upgrade install must carry over ${label} with 0 network fetches`);
+    }
     // Changed active-route assets must be fetched with no-cache (unversioned/HTML) or default (?v=)
-    assert(deltaByUrl.get("./") === "no-cache", `Changed active HTML route ./ must be fetched with no-cache (got ${deltaByUrl.get("./")})`);
-    assert(deltaByUrl.get("./assets/js/core-app.min.js") === "no-cache", `Changed unversioned core-app.min.js must be fetched with no-cache (got ${deltaByUrl.get("./assets/js/core-app.min.js")})`);
-    assert(deltaByUrl.get(`./assets/js/pages/times.min.js?v=${cacheVer}`) === "default", `Changed versioned times.min.js must be fetched with default (got ${deltaByUrl.get(`./assets/js/pages/times.min.js?v=${cacheVer}`)})`);
+    for (const [u, mode, label] of [
+      ["./", "no-cache", "Changed active HTML route ./"],
+      ["./assets/js/core-app.min.js", "no-cache", "Changed unversioned core-app.min.js"],
+      [`./assets/js/pages/times.min.js?v=${cacheVer}`, "default", "Changed versioned times.min.js"]
+    ]) {
+      assert(deltaByUrl.get(u) === mode, `${label} must be fetched with ${mode} (got ${deltaByUrl.get(u)})`);
+    }
     // Secondary routes & deferred data must NEVER be fetched over the network during route-scoped upgrade install
     for (const secRoute of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
       assert(!deltaByUrl.has(secRoute), `Route-scoped upgrade install on / must not network-fetch secondary route ${secRoute}`);
@@ -1970,15 +1985,20 @@ export async function validateSwCacheSafety() {
 
     // Carried-over assets (both active-route ?v= bumped and unchanged secondary/data/overlay) must exist in the new cache
     const newCache = await deltaSandbox.store.caches.open(cacheName);
-    assert((await (await newCache.match(`./assets/css/base.min.css?v=${cacheVer}`))?.text()) === "carried-base-css", "Carried-over base.min.css must be stored under new ?v= URL");
-    assert((await (await newCache.match("./assets/js/state.min.js"))?.text()) === "carried-state-js", "Carried-over state.min.js must exist in new cache");
-    assert((await (await newCache.match("./data/mafatih_home_index.json"))?.text()) === "carried-home-index", "Carried-over mafatih_home_index.json must exist in new cache");
-    assert((await (await newCache.match("./data/cities.json"))?.text()) === "carried-cities", "Unchanged deferred data/cities.json must be carried over locally");
-    assert((await (await newCache.match("./library.html"))?.text()) === "carried-library-html", "Unchanged secondary route library.html must be carried over locally");
-    assert((await (await newCache.match(`./assets/css/library.min.css?v=${cacheVer}`))?.text()) === "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under new ?v= URL");
-    assert((await (await newCache.match("./assets/js/qibla.min.js"))?.text()) === "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally");
-    assert(!deltaByUrl.has("./assets/js/alert-sync.min.js") && (await (await newCache.match("./assets/js/alert-sync.min.js"))?.text()) === "carried-alert-sync-js", "Unchanged lazy alert-sync.min.js must carry over locally with 0 network fetches");
-    assert(!deltaByUrl.has("./assets/js/cross-tab-sync.min.js") && (await (await newCache.match("./assets/js/cross-tab-sync.min.js"))?.text()) === "carried-cross-tab-sync-js", "Unchanged lazy cross-tab-sync.min.js must carry over locally with 0 network fetches");
+    for (const [key, expected, msg, noFetch] of [
+      [`./assets/css/base.min.css?v=${cacheVer}`, "carried-base-css", "Carried-over base.min.css must be stored under new ?v= URL"],
+      ["./assets/js/state.min.js", "carried-state-js", "Carried-over state.min.js must exist in new cache"],
+      ["./data/mafatih_home_index.json", "carried-home-index", "Carried-over mafatih_home_index.json must exist in new cache"],
+      ["./data/cities.json", "carried-cities", "Unchanged deferred data/cities.json must be carried over locally"],
+      ["./library.html", "carried-library-html", "Unchanged secondary route library.html must be carried over locally"],
+      [`./assets/css/library.min.css?v=${cacheVer}`, "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under new ?v= URL"],
+      ["./assets/js/qibla.min.js", "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally"],
+      ["./assets/js/alert-sync.min.js", "carried-alert-sync-js", "Unchanged lazy alert-sync.min.js must carry over locally with 0 network fetches", true],
+      ["./assets/js/cross-tab-sync.min.js", "carried-cross-tab-sync-js", "Unchanged lazy cross-tab-sync.min.js must carry over locally with 0 network fetches", true]
+    ]) {
+      const hit = await newCache.match(key);
+      assert((!noFetch || !deltaByUrl.has(key)) && (await hit?.text()) === expected, msg);
+    }
     assert(!deltaByUrl.has("./assets/js/provenance-popover.min.js") && !(await newCache.match("./assets/js/provenance-popover.min.js")), "Changed lazy provenance-popover.min.js must skip stale carry-over with 0 install fetches");
     assert(!(await newCache.match("./calendar.html")), "Changed secondary route calendar.html must NOT be carried over from stale prior cache");
     const persistedHashesRes = await newCache.match("./__precache_hashes__.json");
@@ -1988,8 +2008,7 @@ export async function validateSwCacheSafety() {
   // 1a-ii. Legacy upgrade fallback (prior cache lacks ./__precache_hashes__.json) -> safely fetches active route with no-cache/default
   {
     const { sandbox: legacySandbox, fetchCalls: legacyFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
-    const legacyPrev = await legacySandbox.store.caches.open(`amli-v${prevVer}`);
-    await legacyPrev.put("./assets/js/core-app.min.js", mkRes("legacy-stale", "text/javascript"));
+    await legacySandbox.seedCache(`amli-v${prevVer}`, [["./assets/js/core-app.min.js", mkRes("legacy-stale", "text/javascript")]]);
     await legacySandbox.dispatchEvent("install");
     const legacyByUrl = new Map(legacyFetchCalls.map(c => [c.url, c.cache]));
     assert(legacyByUrl.get("./") === "no-cache", `Legacy upgrade without hash metadata must fetch ./ with no-cache (got ${legacyByUrl.get("./")})`);
@@ -2099,9 +2118,8 @@ export async function validateSwCacheSafety() {
 
     // Concurrent WARM_SECONDARY_ROUTES deduplication (2 messages in flight -> 1 scan, 0 duplicate fetches)
     const concFetches = [];
-    const concSandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
-      fetchImpl: async (input) => {
+    const concSandbox = createSw({
+      fetchImpl: async input => {
         const urlStr = typeof input === "string" ? input : input.url;
         concFetches.push(urlStr);
         await new Promise(r => setTimeout(r, 2));
@@ -2120,8 +2138,7 @@ export async function validateSwCacheSafety() {
     // Partial failure tolerance & retry: failing 1 asset keeps secondaryWarmCompleted=false and retries only missing asset
     let failOnceDone = false;
     const retryFetches = [];
-    const retrySandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
+    const retrySandbox = createSw({
       fetchImpl: async input => {
         const urlStr = typeof input === "string" ? input : input.url;
         retryFetches.push(urlStr);
@@ -2150,8 +2167,7 @@ export async function validateSwCacheSafety() {
   let onlineNetworkHits = 0;
   let forceOffline = false;
   const fetchInitLog = [];
-  const fetchSandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
+  const fetchSandbox = createSw({
     fetchImpl: async (input, init = {}) => {
       if (forceOffline) throw new Error("Network offline");
       onlineNetworkHits++;
@@ -2160,9 +2176,7 @@ export async function validateSwCacheSafety() {
       return mkRes(`fresh:${urlStr}`, JS_CT);
     }
   });
-
-  const activeCache = await fetchSandbox.store.caches.open(cacheName);
-  await activeCache.put(oldAssetUrl, mkRes(`stale:v${prevVer}`, JS_CT));
+  const activeCache = await fetchSandbox.seedCache(cacheName, [[oldAssetUrl, mkRes(`stale:v${prevVer}`, JS_CT)]]);
 
   const fetchHandlers = fetchSandbox.listeners.get("fetch") || [];
   assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
@@ -2290,10 +2304,7 @@ export async function validateSwCacheSafety() {
     let nextNavResponse = null;
     let updateCalls = 0;
     let updateDeferred = null;
-    const navStreamSandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
-      fetchImpl: async () => nextNavResponse
-    });
+    const navStreamSandbox = createSw({ fetchImpl: async () => nextNavResponse });
     navStreamSandbox.context.self.registration.update = () => {
       updateCalls++;
       return updateDeferred ? updateDeferred.promise : Promise.resolve();
@@ -2383,8 +2394,7 @@ export async function validateSwCacheSafety() {
       let audioFetchCalls = 0;
       const audioFetchUrls = [];
       let audioFetchHandler = async () => mp3Res("mp3-default");
-      const audioSandbox = loadSwSandbox(swSrc, {
-        origin: ORIGIN,
+      const audioSandbox = createSw({
         fetchImpl: async (input, init) => {
           audioFetchCalls++;
           const urlStr = typeof input === "string" ? input : input.url;
@@ -2446,8 +2456,7 @@ export async function validateSwCacheSafety() {
 
         // 2g-v. Cache Storage quota error inside e.waitUntil must not interrupt 200 OK playback
         let quotaPutAttempts = 0;
-        const quotaSandbox = loadSwSandbox(swSrc, {
-          origin: ORIGIN,
+        const quotaSandbox = createSw({
           store: {
             caches: {
               async open() { return { async match() { return undefined; }, async put() { quotaPutAttempts++; throw new Error("QuotaExceededError"); }, async delete() { return false; } }; },
@@ -2467,51 +2476,26 @@ export async function validateSwCacheSafety() {
         await audioCache.put(rangeUrl, mp3Res(rangeBytes, 200, { "content-encoding": "gzip" }));
         const fetchesBeforeWarmRange = audioFetchCalls;
 
-        // Closed range bytes=0-1023 (must strip content-encoding and return 206 with 1024 bytes)
-        const rClosed = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=0-1023" }, wait: true });
-        const rClosedBuf = new Uint8Array(await rClosed.arrayBuffer());
-        assert(
-          rClosed.status === 206 &&
-          rClosed.headers.get("content-range") === "bytes 0-1023/2048" &&
-          rClosed.headers.get("content-length") === "1024" &&
-          rClosed.headers.get("accept-ranges") === "bytes" &&
-          !rClosed.headers.has("content-encoding") &&
-          rClosedBuf.length === 1024 && rClosedBuf[0] === 0 && rClosedBuf[1023] === (1023 & 0xff) &&
-          audioFetchCalls === fetchesBeforeWarmRange,
-          `sw.js must synthesize 206 for warm bytes=0-1023 with Content-Range, Content-Length, Accept-Ranges, and no content-encoding (status=${rClosed.status}, cr=${rClosed.headers.get("content-range")}, len=${rClosedBuf.length})`
-        );
-
-        // Open-ended range bytes=0- and bytes=1500-
-        const rOpen0 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=0-" }, wait: true });
-        const rOpen0Buf = new Uint8Array(await rOpen0.arrayBuffer());
-        assert(
-          rOpen0.status === 206 &&
-          rOpen0.headers.get("content-range") === "bytes 0-2047/2048" &&
-          rOpen0.headers.get("content-length") === "2048" &&
-          rOpen0.headers.get("accept-ranges") === "bytes" &&
-          rOpen0Buf.length === 2048,
-          `sw.js must synthesize 206 for open-ended bytes=0- (status=${rOpen0.status}, cr=${rOpen0.headers.get("content-range")}, len=${rOpen0Buf.length})`
-        );
-        const rOpenMid = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=1500-" }, wait: true });
-        const rOpenMidBuf = new Uint8Array(await rOpenMid.arrayBuffer());
-        assert(
-          rOpenMid.status === 206 &&
-          rOpenMid.headers.get("content-range") === "bytes 1500-2047/2048" &&
-          rOpenMid.headers.get("content-length") === "548" &&
-          rOpenMidBuf.length === 548 && rOpenMidBuf[0] === (1500 & 0xff) && rOpenMidBuf[547] === (2047 & 0xff),
-          `sw.js must synthesize 206 for open-ended bytes=1500- (status=${rOpenMid.status}, cr=${rOpenMid.headers.get("content-range")}, len=${rOpenMidBuf.length})`
-        );
-
-        // Suffix range bytes=-256
-        const rSuffix = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=-256" }, wait: true });
-        const rSuffixBuf = new Uint8Array(await rSuffix.arrayBuffer());
-        assert(
-          rSuffix.status === 206 &&
-          rSuffix.headers.get("content-range") === "bytes 1792-2047/2048" &&
-          rSuffix.headers.get("content-length") === "256" &&
-          rSuffixBuf.length === 256 && rSuffixBuf[0] === (1792 & 0xff) && rSuffixBuf[255] === (2047 & 0xff),
-          `sw.js must synthesize 206 for suffix bytes=-256 (status=${rSuffix.status}, cr=${rSuffix.headers.get("content-range")}, len=${rSuffixBuf.length})`
-        );
+        for (const [rangeHeader, expCR, expLen, firstByte, lastByte, checkNoEnc] of [
+          ["bytes=0-1023", "bytes 0-1023/2048", 1024, 0, 1023 & 0xff, true],
+          ["bytes=0-", "bytes 0-2047/2048", 2048, null, null, false],
+          ["bytes=1500-", "bytes 1500-2047/2048", 548, 1500 & 0xff, 2047 & 0xff, false],
+          ["bytes=-256", "bytes 1792-2047/2048", 256, 1792 & 0xff, 2047 & 0xff, false]
+        ]) {
+          const r = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: rangeHeader }, wait: true });
+          const buf = new Uint8Array(await r.arrayBuffer());
+          assert(
+            r.status === 206 &&
+            r.headers.get("content-range") === expCR &&
+            r.headers.get("content-length") === String(expLen) &&
+            r.headers.get("accept-ranges") === "bytes" &&
+            (!checkNoEnc || !r.headers.has("content-encoding")) &&
+            buf.length === expLen &&
+            (firstByte === null || (buf[0] === firstByte && buf[expLen - 1] === lastByte)) &&
+            audioFetchCalls === fetchesBeforeWarmRange,
+            `sw.js must synthesize 206 for warm ${rangeHeader} (status=${r.status}, cr=${r.headers.get("content-range")}, len=${buf.length})`
+          );
+        }
 
         // Unsatisfiable ranges -> 416 Range Not Satisfiable with Content-Range: bytes */2048
         for (const badRange of ["bytes=2048-2100", "bytes=500-100", "bytes=-0"]) {
@@ -2852,8 +2836,7 @@ export async function validateSwCacheSafety() {
   //    release-upgrade persistence, and end-to-end Offline Library Pack durability.
   {
     let deedOffline = false;
-    const deedSandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
+    const deedSandbox = createSw({
       fetchImpl: async input => {
         const urlStr = typeof input === "string" ? input : input.url;
         if (deedOffline) throw new Error("Network offline");
@@ -2884,20 +2867,15 @@ export async function validateSwCacheSafety() {
     const chunk2Url = `${ORIGIN}/data/details/chunk_2.json`;
     const chunk2Res = await deedSandbox.dispatchFetch(chunk2Url, { wait: true });
     assert(chunk2Res.status === 200, `/data/details/chunk_2.json fetch must return 200 (got ${chunk2Res.status})`);
-    const detailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
-    assert(Boolean(await detailCache.match(chunk2Url)) && !(await releaseCache.match(chunk2Url)), `/data/details/chunk_2.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`);
-
     const legacyDeedUrl = `${ORIGIN}/data/deeds/10.json`;
     const legacyCitUrl = `${ORIGIN}/data/citations/chunk_0.json`;
-    await detailCache.put(legacyDeedUrl, jsonResponse({ id: 10 }));
-    await detailCache.put(legacyCitUrl, jsonResponse({ "10": { citations: [] } }));
+    const detailCache = await deedSandbox.seedCache(DETAIL_CACHE_NAME, [
+      [legacyDeedUrl, jsonResponse({ id: 10 })],
+      [legacyCitUrl, jsonResponse({ "10": { citations: [] } })]
+    ]);
+    assert(Boolean(await detailCache.match(chunk2Url)) && !(await releaseCache.match(chunk2Url)), `/data/details/chunk_2.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`);
 
-    const upgradedSwSrc = bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`);
-    const upgradedSandbox = loadSwSandbox(upgradedSwSrc, {
-      origin: ORIGIN,
-      store: deedSandbox.store
-    });
-    await upgradedSandbox.dispatchEvent("activate");
+    await activateSw(bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`), deedSandbox.store);
     const remainingCaches = await deedSandbox.store.caches.keys();
     assert(!remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME), `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`);
     const upgradedDetailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
@@ -2962,7 +2940,7 @@ export async function validateSwCacheSafety() {
       return mkRes("ok");
     };
 
-    const e2eSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: e2eOriginFetch });
+    const e2eSandbox = createSw({ fetchImpl: e2eOriginFetch });
     await e2eSandbox.dispatchEvent("install");
     await e2eSandbox.dispatchEvent("activate");
 
@@ -2990,7 +2968,7 @@ export async function validateSwCacheSafety() {
 
     // Simulate SW release upgrade and verify combined chunk 7 remains readable offline
     const nextCacheName = `amli-v${cacheVer + 1}`;
-    const e2eUpgradedSandbox = loadSwSandbox(bumpSwCacheName(swSrc, cacheName, nextCacheName), { origin: ORIGIN, store: e2eSandbox.store, fetchImpl: e2eOriginFetch });
+    const e2eUpgradedSandbox = createSw({ store: e2eSandbox.store, fetchImpl: e2eOriginFetch }, bumpSwCacheName(swSrc, cacheName, nextCacheName));
     await e2eUpgradedSandbox.dispatchEvent("install");
     await e2eUpgradedSandbox.dispatchEvent("activate");
     const postUpgradeKeys = await e2eSandbox.store.caches.keys();
@@ -3008,18 +2986,18 @@ export async function validateSwCacheSafety() {
   {
     let nav404Offline = false;
     let nav404NetworkCalls = 0;
-    const nav404Sandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
+    const nav404Sandbox = createSw({
       fetchImpl: async input => {
         nav404NetworkCalls++;
         if (nav404Offline) throw new Error("Network offline");
         return htmlRes(`<html>net:${typeof input === "string" ? input : input.url}</html>`);
       }
     });
-    const nav404Cache = await nav404Sandbox.store.caches.open(cacheName);
-    for (const [k, body] of [["./index.html", "<html>cached-index</html>"], ["./calendar.html", "<html>cached-calendar</html>"], ["./aml.html", "<html>cached-aml</html>"]]) {
-      await nav404Cache.put(k, htmlRes(body));
-    }
+    const nav404Cache = await nav404Sandbox.seedCache(cacheName, [
+      ["./index.html", htmlRes("<html>cached-index</html>")],
+      ["./calendar.html", htmlRes("<html>cached-calendar</html>")],
+      ["./aml.html", htmlRes("<html>cached-aml</html>")]
+    ]);
     let nav404CachePutCalls = 0;
     const origNav404Put = nav404Cache.put.bind(nav404Cache);
     nav404Cache.put = async (...args) => { nav404CachePutCalls++; return origNav404Put(...args); };
@@ -3080,7 +3058,7 @@ export async function validateSwCacheSafety() {
     let peakDeleteConcurrency = 0;
     let failOnDeleteUrl = null;
 
-    const cleanupSandbox = loadSwSandbox(swSrc, { origin: ORIGIN });
+    const cleanupSandbox = createSw();
     const rawCleanupOpen = cleanupSandbox.store.caches.open.bind(cleanupSandbox.store.caches);
     cleanupSandbox.store.caches.open = async name => {
       const c = await rawCleanupOpen(name);
@@ -3158,25 +3136,19 @@ export async function validateSwCacheSafety() {
     // 8b. Second upgrade skips detailCache.keys() when v2 marker is present
     keysCallCount = 0;
     const secondUpgradeSwSrc = bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`);
-    const secondUpgradeSandbox = loadSwSandbox(secondUpgradeSwSrc, {
-      origin: ORIGIN,
-      store: cleanupSandbox.store
-    });
-    await secondUpgradeSandbox.dispatchEvent("activate");
+    await activateSw(secondUpgradeSwSrc, cleanupSandbox.store);
     assert(keysCallCount === 0, `Second SW upgrade must skip detailCache.keys() when v2 cleanup marker exists (got keysCallCount=${keysCallCount})`);
 
     // 8c. Mid-scan delete error skips writing v2 marker so next activate retries cleanup
     await seedDetailCache.delete(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`);
     await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, jsonResponse({ id: 99 }));
     failOnDeleteUrl = "/data/deeds/99.json";
-    const retrySandbox1 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await retrySandbox1.dispatchEvent("activate");
+    await activateSw(secondUpgradeSwSrc, cleanupSandbox.store);
     assert(!(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Cleanup marker must NOT be written when mid-scan error occurs");
     assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)), "Legacy deed 99 remains pending retry after mid-scan error");
 
     failOnDeleteUrl = null;
-    const retrySandbox2 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await retrySandbox2.dispatchEvent("activate");
+    await activateSw(secondUpgradeSwSrc, cleanupSandbox.store);
     assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) && Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Subsequent activate after mid-scan error must retry cleanup, evict legacy deed 99, and write v2 cleanup marker");
   }
 

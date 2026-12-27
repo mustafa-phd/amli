@@ -277,43 +277,27 @@ export async function validateUxCore(datasets) {
   const fastDateCellLine = overlaysCssLines.find(l => l.startsWith(".imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) .imsakiyah-date-cell{")) || "";
   assert(obRowLine && recRowLine && obRowLine !== recRowLine && obRowLine.includes("--fast-accent:#b45309") && recRowLine.includes("--fast-accent:#0f766e") && obDarkRowLine.includes("--fast-accent:#fbbf24") && recDarkRowLine.includes("--fast-accent:#2dd4bf") && fastDateCellLine.includes("inset -4px 0 0 var(--fast-accent)"), "overlays.css must style obligatory (amber) and recommended (teal) Imsakiyah rows with distinct colors and 4px inline-start accent lines in both light and dark modes");
 
-  runSourceChecks(assert, HTML_PAGES.map(rel => ({
-    file: rel,
-    mustInclude: [
-      ["assets/icons/sprite.svg?v=", `${rel} must reference external sprite without inlining #sharedSvgSprite`],
-      ['class="icon-btn-label"', `${rel} must include .icon-btn-label on top-bar icon buttons`],
-      ...(rel !== "aml.html" ? [['id="notifMenuWrap" hidden', `${rel} must keep #notifMenuWrap hidden by default`], ['id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" hidden', `${rel} must keep #notifBtn hidden by default`]] : [])
-    ],
-    mustExclude: [
-      ['id="sharedSvgSprite"', `${rel} must not inline #sharedSvgSprite`],
-      ["إشعارات النظام مفعّلة", `${rel} must NOT contain removed notification status text`],
-      ["وصوت الأذان والنغمات", `${rel} must NOT contain removed notification status text`],
-      ["hijriBarResetBtn", `${rel} must not include removed top-bar #hijriBarResetBtn`],
-      ["hijri-reset-inline", `${rel} must not include removed .hijri-reset-inline`],
-      ["tasbihFabBadge", `${rel} must not render a count badge inside the floating Tasbih button`],
-      ["tasbihFabCount", `${rel} must not render a count badge inside the floating Tasbih button`],
-      ["readerTasbihFabCount", `${rel} must not render a count badge inside the floating Tasbih button`],
-      ["tasbih-fab-badge", `${rel} must not render a count badge inside the floating Tasbih button`],
-      ...(rel !== "aml.html" ? [['id="notifDisableBtn"', `${rel} must not include #notifDisableBtn in header`]] : [])
-    ]
-  })));
-
-  const popoverLine = stateJs.split(/\r?\n/).find(l => l.includes("const NOTIF_POPOVER_HTML")) || "";
-  assert(popoverLine.includes('id="notifPopover"') && !popoverLine.includes('id="notifEnableBtn"') && !popoverLine.includes("تفعيل الإشعار") && popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">') && popoverLine.includes("<span>إدارة الإشعارات</span>") && popoverLine.includes('id="notifDisableBtn"') && popoverLine.includes("<span>تعطيل الإشعار</span>"), "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row");
-
-  const locMetaBlock = locationHubJs.match(/<div class="loc-current-meta">[\s\S]*?<\/div>/)?.[0] || "";
-  assert(locMetaBlock.includes('id="locCurrentBadge"') && locMetaBlock.includes('id="locCurrentCoords"') && locMetaBlock.includes("formatApproxCoords(loc.lat, loc.lng)"), "location-hub.js must render approximate coordinates (#locCurrentCoords via formatApproxCoords) beside #locCurrentBadge inside .loc-current-meta");
-
-  const descIdx = amlJs.indexOf("${descHtml}");
-  const timingIdx = amlJs.indexOf("${timingHtml}");
-  const textIdx = amlJs.indexOf("${textBlock}");
-  const sourcesIdx = amlJs.indexOf("${sourcesAccordionHtml}");
-  assert(descIdx !== -1 && timingIdx !== -1 && textIdx !== -1 && sourcesIdx !== -1 && descIdx < timingIdx && timingIdx < textIdx && textIdx < sourcesIdx, "reader.js #readerBody order must be: description -> timing metadata (with complete button) -> text -> bottom Sources accordion");
-
-  const schedProgMatch = amlJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(schedProgMatch) && !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) && /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]), "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback");
-
   runSourceChecks(assert, [
+    ...HTML_PAGES.map(rel => ({
+      file: rel,
+      mustInclude: [
+        ["assets/icons/sprite.svg?v=", `${rel} must reference external sprite without inlining #sharedSvgSprite`],
+        ['class="icon-btn-label"', `${rel} must include .icon-btn-label on top-bar icon buttons`],
+        ...(rel !== "aml.html" ? [['id="notifMenuWrap" hidden', `${rel} must keep #notifMenuWrap hidden by default`], ['id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" hidden', `${rel} must keep #notifBtn hidden by default`]] : [])
+      ],
+      mustExclude: [
+        ['id="sharedSvgSprite"', `${rel} must not inline #sharedSvgSprite`],
+        ["إشعارات النظام مفعّلة", `${rel} must NOT contain removed notification status text`],
+        ["وصوت الأذان والنغمات", `${rel} must NOT contain removed notification status text`],
+        ["hijriBarResetBtn", `${rel} must not include removed top-bar #hijriBarResetBtn`],
+        ["hijri-reset-inline", `${rel} must not include removed .hijri-reset-inline`],
+        ["tasbihFabBadge", `${rel} must not render a count badge inside the floating Tasbih button`],
+        ["tasbihFabCount", `${rel} must not render a count badge inside the floating Tasbih button`],
+        ["readerTasbihFabCount", `${rel} must not render a count badge inside the floating Tasbih button`],
+        ["tasbih-fab-badge", `${rel} must not render a count badge inside the floating Tasbih button`],
+        ...(rel !== "aml.html" ? [['id="notifDisableBtn"', `${rel} must not include #notifDisableBtn in header`]] : [])
+      ]
+    })),
     ...[
       ["times.js", "assets/js/pages/times.js"],
       ["calendar.js", "assets/js/pages/calendar.js"],
@@ -337,6 +321,21 @@ export async function validateUxCore(datasets) {
       ])
     }
   ]);
+
+  const popoverLine = stateJs.split(/\r?\n/).find(l => l.includes("const NOTIF_POPOVER_HTML")) || "";
+  assert(popoverLine.includes('id="notifPopover"') && !popoverLine.includes('id="notifEnableBtn"') && !popoverLine.includes("تفعيل الإشعار") && popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">') && popoverLine.includes("<span>إدارة الإشعارات</span>") && popoverLine.includes('id="notifDisableBtn"') && popoverLine.includes("<span>تعطيل الإشعار</span>"), "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row");
+
+  const locMetaBlock = locationHubJs.match(/<div class="loc-current-meta">[\s\S]*?<\/div>/)?.[0] || "";
+  assert(locMetaBlock.includes('id="locCurrentBadge"') && locMetaBlock.includes('id="locCurrentCoords"') && locMetaBlock.includes("formatApproxCoords(loc.lat, loc.lng)"), "location-hub.js must render approximate coordinates (#locCurrentCoords via formatApproxCoords) beside #locCurrentBadge inside .loc-current-meta");
+
+  const descIdx = amlJs.indexOf("${descHtml}");
+  const timingIdx = amlJs.indexOf("${timingHtml}");
+  const textIdx = amlJs.indexOf("${textBlock}");
+  const sourcesIdx = amlJs.indexOf("${sourcesAccordionHtml}");
+  assert(descIdx !== -1 && timingIdx !== -1 && textIdx !== -1 && sourcesIdx !== -1 && descIdx < timingIdx && timingIdx < textIdx && textIdx < sourcesIdx, "reader.js #readerBody order must be: description -> timing metadata (with complete button) -> text -> bottom Sources accordion");
+
+  const schedProgMatch = amlJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
+  assert(Boolean(schedProgMatch) && !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) && /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]), "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback");
 
   // Print layout & Tracker 4-cell grid & Search dropdown layering
   const basePrint = baseCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
@@ -1643,7 +1642,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;"], mustNotMatch: [/td\.imsakiyah-date-cell/] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/, [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;", [".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]], mustNotMatch: [/td\.imsakiyah-date-cell/] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1651,7 +1650,6 @@ export function validateA11y() {
     { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode(", "relocateFocusBeforeStateChange,"] },
     { file: "assets/js/adhan-audio.js", mustInclude: ['role: "region"', '"aria-label": "شريط الأذان"', "announceStatus(msg);", 'announceStatus("تم إيقاف الأذان");', "stopAdhanPlayback({ silent: true });", 'if (e?.key !== "Escape" || banner.hidden) return;'], mustExclude: ['role: "status"', '"aria-live": "polite"'] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
-    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/] },
     { file: "assets/js/notif-ui.js", mustInclude: ["syncNotifBtnVisibility(btn, isEnabledActive)", "const canExpand = isPermissionDenied;", 'notifPerm === "granted"', 'announceStatus("تم تشغيل معاينة صوت التنبيه");', 'announceStatus(`تم تشغيل معاينة ${label}`);', "stopAdhanPlayback({ silent: true });"], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
     { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', 'document.addEventListener("focusin",', '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
     { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")', 'fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")', 'fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")', 'fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.(\'.chip[data-col-id="all"]\') || null'] },
@@ -1663,11 +1661,37 @@ export function validateA11y() {
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
-    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })"], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell"], mustMatch: [/el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
+    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
     { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"', "<span>معاينة تنبيه الصلاة</span>", "<span>معاينة تنبيه الدعاء</span>"], mustMatch: [/id="settingsBtn"[^>]*aria-current="page"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
     { file: "tracker.html", mustInclude: ['id="trackerHistoryGrid" role="group"'], mustMatch: [/id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/] },
     { file: "aml.html", mustInclude: ['id="readerResumeChip" role="region" aria-label="متابعة القراءة" hidden'], mustExclude: ['id="readerResumeChip" role="status"'], mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
-    { file: "index.html", mustInclude: ['id="dailySummaryBar" role="group" aria-label="إنجاز أعمال اليوم"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'data-static-shell="1"', '<h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle"'], mustExclude: ['id="dailySummaryBar" role="status"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'] }
+    { file: "index.html", mustInclude: ['id="dailySummaryBar" role="group" aria-label="إنجاز أعمال اليوم"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'data-static-shell="1"', '<h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle"'], mustExclude: ['id="dailySummaryBar" role="status"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'] },
+    ...HC_SCANNED_CSS_FILES.map(rel => ({
+      file: rel,
+      mustInclude: [
+        ['html[data-contrast="high"]', `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`],
+        ["inset 0 0 0", `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`]
+      ],
+      mustNotMatch: [
+        [/@media\s*\(\s*prefers-contrast\s*:\s*more\s*\)/i, `${rel} must not duplicate high-contrast rules inside @media (prefers-contrast:more); resolve via html[data-contrast="high"]`]
+      ]
+    })),
+    ...HTML_PAGES.map(page => ({
+      file: page,
+      mustInclude: [
+        ['id="a11yStatus"', `${page}: must include always-mounted #a11yStatus live region`],
+        ['id="a11yAlert"', `${page}: must include always-mounted #a11yAlert live region`]
+      ],
+      mustExclude: [
+        ['id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"', `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`],
+        ['aria-controls="tasbihModalRoot"', `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`]
+      ],
+      mustMatch: [
+        [/<div class="snack" id="snack" popover="manual" hidden>/, `${page}: #snack must set popover="manual" and remain hidden by default`],
+        [/<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"><\/div>/, `${page}: #a11yAlert must have assertive alert live-region attributes`]
+      ],
+      mustNotMatch: [[/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/, `${page}: #snack must omit role="status" and aria-live`]]
+    }))
   ]);
 
   const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel) && !rel.endsWith(".min.css"));
@@ -1687,16 +1711,6 @@ export function validateA11y() {
   // === PART 2: Zero-Shift High-Contrast Borders ===
   const coreJs = readText("assets/js/core-app.js");
   let checkedBorderDecls = 0;
-  runSourceChecks(assert, HC_SCANNED_CSS_FILES.map(rel => ({
-    file: rel,
-    mustInclude: [
-      ['html[data-contrast="high"]', `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`],
-      ["inset 0 0 0", `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`]
-    ],
-    mustNotMatch: [
-      [/@media\s*\(\s*prefers-contrast\s*:\s*more\s*\)/i, `${rel} must not duplicate high-contrast rules inside @media (prefers-contrast:more); resolve via html[data-contrast="high"]`]
-    ]
-  })));
   for (const rel of HC_SCANNED_CSS_FILES) {
     const css = readText(rel);
     for (const rule of extractCssRules(css, { skipMedia: SKIP_NON_SCREEN_MEDIA })) {
@@ -1751,22 +1765,6 @@ export function validateA11y() {
     '[role="tab"][aria-selected="true"]', '[aria-pressed="true"]', '.acc-check[aria-checked="true"] .step-box', '.lib-picker-item[aria-checked="true"]'
   ]);
 
-  runSourceChecks(assert, HTML_PAGES.map(page => ({
-    file: page,
-    mustInclude: [
-      ['id="a11yStatus"', `${page}: must include always-mounted #a11yStatus live region`],
-      ['id="a11yAlert"', `${page}: must include always-mounted #a11yAlert live region`]
-    ],
-    mustExclude: [
-      ['id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"', `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`],
-      ['aria-controls="tasbihModalRoot"', `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`]
-    ],
-    mustMatch: [
-      [/<div class="snack" id="snack" popover="manual" hidden>/, `${page}: #snack must set popover="manual" and remain hidden by default`],
-      [/<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"><\/div>/, `${page}: #a11yAlert must have assertive alert live-region attributes`]
-    ],
-    mustNotMatch: [[/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/, `${page}: #snack must omit role="status" and aria-live`]]
-  })));
   for (const page of HTML_PAGES) {
     const html = readText(page);
     for (const v of findGenericDivAriaLabels(html, page)) errors.push(v);
@@ -1840,15 +1838,6 @@ export function validateA11y() {
   assert(!overlaysCss.includes(".adhan-banner"), "assets/css/overlays.css must not duplicate .adhan-banner rules moved to base.css");
   const qiblaBearingRayRule = overlaysCss.match(/\.qibla-bearing-ray\{([^}]*)\}/)?.[1] || "";
   assert(qiblaBearingRayRule.includes("stroke:var(--c-primary)") && !qiblaBearingRayRule.includes("color-mix("), "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]");
-  runSourceChecks(assert, [{
-    file: "assets/css/overlays.css",
-    mustExclude: [[".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]],
-    mustMatch: [
-      [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"],
-      [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"],
-      [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]
-    ]
-  }]);
 
   assertForcedColorsTokens("assets/css/times.css", timesCss, [
     ".state-pill{border:1px solid var(--fc-track-border)}",
@@ -1920,16 +1909,6 @@ export function validateA11y() {
 
   const overlaysPrintBlock = overlaysCss.match(/@media print\{([\s\S]*?)\n\}/)?.[1] || "";
   assert(Boolean(overlaysPrintBlock) && /\.imsakiyah-table\{[^}]*display:table!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead{display:table-header-group!important;position:static!important}") && /\.imsakiyah-table tbody\{[^}]*display:table-row-group!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:table-row!important}") && overlaysPrintBlock.includes(".imsakiyah-table thead th,.imsakiyah-table tbody :is(th,td){display:table-cell!important}") && /\.imsakiyah-table tbody tr\{[^}]*content-visibility:visible!important/.test(overlaysPrintBlock), "assets/css/overlays.css @media print must restore table, table-header-group, table-row-group, table-row, table-cell, and content-visibility:visible for .imsakiyah-table");
-  runSourceChecks(assert, [{
-    file: "assets/js/imsakiyah-modal.js",
-    msg: "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote",
-    mustInclude: [
-      "buildMonthlyTimetableHeadRowHtml(timeCols)",
-      '<th scope="col" role="columnheader">التاريخ</th>',
-      '<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>',
-      'id="imsakiyahFilterNote"'
-    ]
-  }]);
 
   const imsakiyahHelpersStart = imsakiyahJs.indexOf("let precomputeHandle = null;");
   const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
@@ -3021,7 +3000,8 @@ async function validateLibrarySearchPicker() {
       mustInclude: [
         "normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection",
         ["initialFocusEl: input", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal"],
-        ["initialFocusEl: searchInput", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionDeedPickerModal"]
+        ["initialFocusEl: searchInput", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionDeedPickerModal"],
+        ["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/pages/library.js must pass prog as progOverride to renderProgressBadgeHtml"]
       ],
       mustExclude: [
         ['addBtn.id = "libraryNewColBtn"', "assets/js/pages/library.js must bind static #libraryNewColBtn instead of appending it inside #libraryCollectionBar"],
@@ -3030,7 +3010,9 @@ async function validateLibrarySearchPicker() {
       mustMatch: [
         [/renderLibraryTab\(\);\s*closeModal\(\);/, "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal()"],
         [/showModal\(triggerEl,\s*\{[\s\S]*?initialFocusEl:\s*input,[\s\S]*?fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)[\s\S]*?\}\);/, "assets/js/pages/library.js openCollectionNameModal must register open-time fallbackFocusTarget in showModal"],
-        [/<div class="sbar lib-picker-search-wrap"[^>]*role="search"/, "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"]
+        [/<div class="sbar lib-picker-search-wrap"[^>]*role="search"/, "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"],
+        [/const\s+scheduleIdleLibrarySearchResume\s*=\s*debounce\(/, "library.js must define debounced scheduleIdleLibrarySearchResume"],
+        [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?runIdleLibrarySearchPrecomputation\.pause\(\)[\s\S]*?scheduleIdleLibrarySearchResume\.cancel\(\)/, "library.js must pause idle search precomputation on #libPickerSearchInput oninput and resume via debounced helper"]
       ],
       mustNotMatch: forbiddenRecent
     },
@@ -3056,6 +3038,7 @@ async function validateLibrarySearchPicker() {
     {
       file: "assets/css/overlays.css",
       mustMatch: [
+        [/\.lib-picker-wrap\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .lib-picker-wrap"],
         [/\.lib-picker-list\{[^}]*contain:\s*layout style\b/, "assets/css/overlays.css must set contain:layout style on .lib-picker-list"],
         [/\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/, "assets/css/overlays.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"],
         [/\.lib-picker-item\{[^}]*min-height:44px[^}]*contain:\s*layout style[^}]*content-visibility:\s*auto/, ".lib-picker-item must enforce 44px minimum touch target with contain:layout style and content-visibility:auto"]
@@ -3069,7 +3052,6 @@ async function validateLibrarySearchPicker() {
         [/\.icon-btn\{[^}]*width:44px[^}]*height:44px/, "assets/css/base.css .icon-btn must enforce 44px minimum touch target"]
       ]
     },
-    { file: "assets/js/pages/library.js", mustInclude: [["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/pages/library.js must pass prog as progOverride to renderProgressBadgeHtml"]] },
     {
       file: "assets/css/calendar.css",
       mustExclude: [[".lib-grouped-grid", "assets/css/calendar.css must NOT contain orphaned .lib-grouped-grid selector"]],
@@ -3357,17 +3339,6 @@ async function validateLibrarySearchPicker() {
     assert(pickerList.children.length === DEED_PICKER_PAGE_SIZE, `Expected ${DEED_PICKER_PAGE_SIZE} filtered rows after frame flush, got ${pickerList.children.length}`);
     if (origConnectedDesc) Object.defineProperty(pickerList, "isConnected", origConnectedDesc);
     else delete pickerList.isConnected;
-    // Source-level regression check for idle precomputation pause/debounced-resume and .lib-picker-wrap containment
-    runSourceChecks(assert, [
-      {
-        file: "assets/js/pages/library.js",
-        mustMatch: [
-          [/const\s+scheduleIdleLibrarySearchResume\s*=\s*debounce\(/, "library.js must define debounced scheduleIdleLibrarySearchResume"],
-          [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?runIdleLibrarySearchPrecomputation\.pause\(\)[\s\S]*?scheduleIdleLibrarySearchResume\.cancel\(\)/, "library.js must pause idle search precomputation on #libPickerSearchInput oninput and resume via debounced helper"]
-        ]
-      },
-      { file: "assets/css/overlays.css", mustMatch: [[/\.lib-picker-wrap\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .lib-picker-wrap"]] }
-    ]);
 
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library
     ls.resetWriteCount();
@@ -3434,7 +3405,9 @@ async function validateHomeDeedSearch(datasets) {
         "createLazyModuleLoader(() => import(\"./times-interactions.js\"))",
         ".compileHomeDeedQuery(",
         ".matchesHomeDeedQuery(",
-        "WorshipSchedule.formatShelfDeedSearchMeta(deed)"
+        "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
+        ["curRaw !== compiledShelfQuery.rawQuery", "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"],
+        "StateMod.createDeedFilterToolbarShell", "StateMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("
       ],
       mustExclude: [
         ["search-helpers.js", "times.js must NOT import search-helpers.js directly"],
@@ -3448,7 +3421,9 @@ async function validateHomeDeedSearch(datasets) {
       file: "assets/js/pages/times-interactions.js",
       mustInclude: [
         'import("../search-helpers.js")',
-        "WorshipSchedule.formatShelfDeedSearchMeta(deed)"
+        "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
+        ["curRaw !== compiledQuery.rawQuery", "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery"],
+        "StateMod.reconcileDeedRowList"
       ],
       mustExclude: [["getDrawerDeedSearchHay(deed).includes(", "Home drawer search must not fall back to literal contiguous .includes(query)"]],
       mustMatch: [
@@ -3462,6 +3437,39 @@ async function validateHomeDeedSearch(datasets) {
       file: "assets/js/pages/times-interactions.min.js",
       mustInclude: [['import("../search-helpers.min.js")', "times-interactions.min.js must rewrite dynamic import('../search-helpers.js') to import('../search-helpers.min.js')"]],
       mustExclude: [['import("../search-helpers.js")', "times-interactions.min.js must rewrite dynamic import('../search-helpers.js') to import('../search-helpers.min.js')"]]
+    },
+    {
+      file: "assets/js/pages/library.js",
+      mustInclude: [
+        ["const sortedGroups = trimmedQuery", "library.js renderLibraryTab must preserve Map insertion order during active search"],
+        ["بدون تاريخ أو وقت محدد", "library.js fallback search haystack must exclude negative temporal placeholder"]
+      ]
+    },
+    {
+      file: "assets/css/times.css",
+      mustMatch: [
+        [/\.anytime-shelf-panel\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-panel"],
+        [/\.anytime-shelf-grid\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-grid"],
+        [/\.shelf-deed-btn\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 64px/, "times.css must preserve content-visibility:auto on .shelf-deed-btn"]
+      ]
+    },
+    {
+      file: "assets/css/calendar.css",
+      mustMatch: [
+        [/\.gs-grid\{[^}]*contain\s*:\s*layout style\b/, "calendar.css must apply contain:layout style to .gs-grid"],
+        [/\.gs-card-wrap\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 84px/, "calendar.css must apply content-visibility:auto (84px mobile) to .gs-card-wrap"],
+        [/@media \(min-width:1024px\)\{[\s\S]*?\.gs-card-wrap\{[^}]*contain-intrinsic-size\s*:\s*auto 98px/, "calendar.css must apply contain-intrinsic-size:auto 98px on desktop"],
+        [/@media print\{[\s\S]*?\.gs-card-wrap\{[^}]*content-visibility\s*:\s*visible!important[^}]*contain-intrinsic-size\s*:\s*auto!important/, "calendar.css must override content-visibility in @media print"]
+      ]
+    },
+    {
+      file: "assets/js/pages/calendar.js",
+      mustInclude: ["const gsCardDisplayCache = new WeakMap()", "getGlobalSearchCardDisplay("]
+    },
+    {
+      file: "assets/js/state.js",
+      mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames(", "export function reconcileDeedRowList("],
+      mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "state.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
     }
   ]);
   assert(typeof WorshipSchedule.getDailyUntimedSectionLabel === "function" && typeof WorshipSchedule.formatShelfDeedSearchMeta === "function" && WorshipSchedule.getShelfDeedRecurrencePill === undefined, "WorshipSchedule must export getDailyUntimedSectionLabel and formatShelfDeedSearchMeta without dead getShelfDeedRecurrencePill");
@@ -3870,15 +3878,6 @@ async function validateHomeDeedSearch(datasets) {
       }
       const relGroupNames = Array.from(relGroups.keys());
       assert(relGroupNames[0] === "أعمال ومناسك", `Library relevance grouping for "صلاة الليل" must place أعمال ومناسك first, got ${JSON.stringify(relGroupNames)}`);
-      runSourceChecks(assert, [
-        {
-          file: "assets/js/pages/library.js",
-          mustInclude: [
-            ["const sortedGroups = trimmedQuery", "library.js renderLibraryTab must preserve Map insertion order during active search"],
-            ["بدون تاريخ أو وقت محدد", "library.js fallback search haystack must exclude negative temporal placeholder"]
-          ]
-        }
-      ]);
     }
 
     // Home index tags parity (including #306 for الإمام المهدي / صاحب الزمان)
@@ -3905,58 +3904,11 @@ async function validateHomeDeedSearch(datasets) {
       const compiled = compileHomeDeedQuery(`  ${rawQ}  `);
       assert(compiled && compiled.rawQuery === rawQ, `compileHomeDeedQuery(${JSON.stringify(rawQ)}) must store trimmed rawQuery`);
     }
-    runSourceChecks(assert, [
-      {
-        file: "assets/js/pages/times-interactions.js",
-        mustInclude: [["curRaw !== compiledQuery.rawQuery", "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery"]]
-      },
-      {
-        file: "assets/js/pages/times.js",
-        mustInclude: [["curRaw !== compiledShelfQuery.rawQuery", "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"]]
-      }
-    ]);
   }
 
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
   {
     const calendarJs = readText("assets/js/pages/calendar.js");
-    // 4a–4d. CSS containment, template cloning, Load More O(1), and shelf toolbar/batching
-    runSourceChecks(assert, [
-      {
-        file: "assets/css/times.css",
-        mustMatch: [
-          [/\.anytime-shelf-panel\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-panel"],
-          [/\.anytime-shelf-grid\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-grid"],
-          [/\.shelf-deed-btn\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 64px/, "times.css must preserve content-visibility:auto on .shelf-deed-btn"]
-        ]
-      },
-      {
-        file: "assets/css/calendar.css",
-        mustMatch: [
-          [/\.gs-grid\{[^}]*contain\s*:\s*layout style\b/, "calendar.css must apply contain:layout style to .gs-grid"],
-          [/\.gs-card-wrap\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 84px/, "calendar.css must apply content-visibility:auto (84px mobile) to .gs-card-wrap"],
-          [/@media \(min-width:1024px\)\{[\s\S]*?\.gs-card-wrap\{[^}]*contain-intrinsic-size\s*:\s*auto 98px/, "calendar.css must apply contain-intrinsic-size:auto 98px on desktop"],
-          [/@media print\{[\s\S]*?\.gs-card-wrap\{[^}]*content-visibility\s*:\s*visible!important[^}]*contain-intrinsic-size\s*:\s*auto!important/, "calendar.css must override content-visibility in @media print"]
-        ]
-      },
-      {
-        file: "assets/js/pages/calendar.js",
-        mustInclude: ["const gsCardDisplayCache = new WeakMap()", "getGlobalSearchCardDisplay("]
-      },
-      {
-        file: "assets/js/pages/times.js",
-        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("]
-      },
-      {
-        file: "assets/js/pages/times-interactions.js",
-        mustInclude: ["StateMod.reconcileDeedRowList"]
-      },
-      {
-        file: "assets/js/state.js",
-        mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames(", "export function reconcileDeedRowList("],
-        mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "state.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
-      }
-    ]);
 
     const cardFnMatch = calendarJs.match(/function createGlobalSearchCard\(it\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(cardFnMatch), "calendar.js must define createGlobalSearchCard(it)");

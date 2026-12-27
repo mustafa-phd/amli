@@ -1781,6 +1781,34 @@ export function runInVmSandbox(code, sandbox = {}, { filename, bare = false } = 
   return { result, context: ctx, sandbox: ctxObj };
 }
 
+export function createFakeDateClass(nowOrGetter, { hasInstance = false } = {}) {
+  const RealDate = globalThis.Date;
+  const getNowMs = typeof nowOrGetter === "function" ? nowOrGetter : () => nowOrGetter;
+  class FakeDate extends RealDate {
+    constructor(...args) {
+      super(...(args.length ? args : [getNowMs()]));
+    }
+    static now() {
+      return getNowMs();
+    }
+  }
+  if (hasInstance) {
+    Object.defineProperty(FakeDate, Symbol.hasInstance, {
+      value: v => v instanceof RealDate
+    });
+  }
+  return FakeDate;
+}
+
+export async function seedMockCache(cachesApi, cacheName, entries) {
+  const cache = await cachesApi.open(cacheName);
+  const pairs = Array.isArray(entries) ? entries : Object.entries(entries || {});
+  for (const [key, res] of pairs) {
+    await cache.put(key, res);
+  }
+  return cache;
+}
+
 export function loadSwSandbox(
   swSrc,
   {
@@ -1795,6 +1823,7 @@ export function loadSwSandbox(
   } = {}
 ) {
   const listeners = new Map();
+  const shownNotifs = [];
   const cacheStore = store || createMockCaches({ stateful: true, origin });
   const selfObj = {
     location: new URL(`${origin}/sw.js`),
@@ -1811,6 +1840,7 @@ export function loadSwSandbox(
     caches: cacheStore.caches,
     registration: {
       showNotification(title, opts) {
+        shownNotifs.push({ title, opts });
         return Promise.resolve(typeof onShowNotification === "function" ? onShowNotification(title, opts) : undefined);
       }
     }
@@ -1901,9 +1931,13 @@ export function loadSwSandbox(
       notification: { close, data: notifData }
     });
 
+  const seedCache = (cacheName, entries) => seedMockCache(cacheStore.caches, cacheName, entries);
+
   return {
     listeners,
     store: cacheStore,
+    shownNotifs,
+    seedCache,
     context,
     result,
     dispatchEvent,

@@ -4,7 +4,7 @@
 import {
   registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, runSourceChecks,
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 
 const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
@@ -3419,15 +3419,8 @@ async function runAsyncTzSyncChecks(assert) {
       }]);
       assert(typeof autoDetectLocationByIpIfUnset === "function", "autoDetectLocationByIpIfUnset must be exported from core-app.js");
 
-      const RealDate = Date;
-      const fixedNowMs = RealDate.parse("2026-12-21T16:30:00Z");
-      class FixedPostMaghribDate extends RealDate {
-        constructor(...args) {
-          super(...(args.length ? args : [fixedNowMs]));
-        }
-        static now() { return fixedNowMs; }
-        static [Symbol.hasInstance](v) { return v instanceof RealDate; }
-      }
+      const fixedNowMs = Date.parse("2026-12-21T16:30:00Z");
+      const FixedPostMaghribDate = createFakeDateClass(fixedNowMs, { hasInstance: true });
 
       const unsetLoc = () => ({ lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" });
       const baghdadIpPayload = { latitude: BAGHDAD_COORDS.lat, longitude: BAGHDAD_COORDS.lng, city: "Baghdad", country: "Iraq", timezone: BAGHDAD_TZ };
