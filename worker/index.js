@@ -114,9 +114,10 @@ function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
 }
 
 /**
- * Syncs FCM topic memberships (with an optional single-topic probe on warm paths so
- * stale/invalid tokens exit early without exhausting the 45-subrequest ceiling) and
- * returns either `{ ok: true, topicSync }` or `{ ok: false, topicSync, response }`.
+ * Syncs FCM topic memberships in bounded chunks within `budget.remaining()` (with an
+ * optional single-topic probe on warm paths and single-shot HTTP 401 OAuth2 refresh
+ * recovery), returning `{ ok: true, topicSync }` (with `syncComplete`, `pendingAddTopics`,
+ * and `pendingRemoveTopics` for resumable continuation) or `{ ok: false, topicSync, response }`.
  */
 async function syncTopicsOrError({
   fcmToken,
@@ -138,52 +139,129 @@ async function syncTopicsOrError({
       ok: false,
       error: err,
       tokenInvalid,
+      syncComplete: false,
       appliedTopics: [...baseTopics],
+      pendingAddTopics: [...failedAddTopics],
+      pendingRemoveTopics: [...failedRemoveTopics],
       failedAdds: failedAddTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid })),
       failedRemoves: failedRemoveTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid }))
     };
   };
 
+  const uniqueAdd = Array.from(new Set(addTopics.filter(isValidFcmTopic)));
+  const uniqueRemove = Array.from(new Set(removeTopics.filter(isValidFcmTopic)));
+  const reqRemoveSet = new Set(uniqueRemove);
+  const uniqueBestEffort = Array.from(new Set(bestEffortRemoveTopics.filter(isValidFcmTopic)))
+    .filter(t => !reqRemoveSet.has(t));
+  const bestEffortSet = new Set(uniqueBestEffort);
+  const allRemoves = [...uniqueRemove, ...uniqueBestEffort];
+
   let accessToken;
+  let tokenRefreshed = false;
   let topicSync = null;
   try {
     accessToken = await getAccessToken();
   } catch (err) {
-    topicSync = buildFailure(err, previousTopics, addTopics, removeTopics);
+    topicSync = buildFailure(err, previousTopics, uniqueAdd, uniqueRemove);
   }
 
-  const runSync = async (batchAdd, batchRemove, baseTopics, batchBestEffortRemove = []) => {
+  const runBoundedBatch = async (batchAdd, batchRemove, baseTopics, { reserveRefresh = false } = {}) => {
     try {
-      const reqAddCount = new Set(batchAdd.filter(isValidFcmTopic)).size;
-      const reqRemoveSet = new Set(batchRemove.filter(isValidFcmTopic));
-      const bestEffortCandidates = Array.from(new Set(batchBestEffortRemove.filter(isValidFcmTopic)))
-        .filter(t => !reqRemoveSet.has(t));
       const available = budget ? budget.remaining() : Infinity;
-      const bestEffortLimit = available === Infinity
-        ? bestEffortCandidates.length
-        : Math.max(0, available - reqAddCount - reqRemoveSet.size);
-      const bestEffortToRun = bestEffortCandidates.slice(0, bestEffortLimit);
-      const bestEffortSet = new Set(bestEffortToRun);
+      const totalWanted = batchAdd.length + batchRemove.length;
+      const refreshReserve = (reserveRefresh && !tokenRefreshed && available !== Infinity && totalWanted > 1 && available > 1)
+        ? 1
+        : 0;
+      const batchCap = available === Infinity ? Infinity : Math.max(0, available - refreshReserve);
+      const addsToRun = batchAdd.slice(0, batchCap);
+      const pendingAdds = batchAdd.slice(addsToRun.length);
+      const remForRemoves = batchCap === Infinity ? Infinity : Math.max(0, batchCap - addsToRun.length);
+      const removesToRun = batchRemove.slice(0, remForRemoves);
+      const pendingRemoves = batchRemove.slice(removesToRun.length);
+
+      if (addsToRun.length === 0 && removesToRun.length === 0) {
+        return {
+          ok: true,
+          tokenInvalid: false,
+          syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
+          appliedTopics: [...baseTopics],
+          pendingAddTopics: pendingAdds,
+          pendingRemoveTopics: pendingRemoves,
+          failedAdds: [],
+          failedRemoves: []
+        };
+      }
+
       const outcome = await updateFcmTopicSubscriptions({
         fcmToken,
-        addTopics: batchAdd,
-        removeTopics: [...reqRemoveSet, ...bestEffortToRun],
+        addTopics: addsToRun,
+        removeTopics: removesToRun,
         accessToken,
         fetchImpl,
         budget
       });
+
       const appliedSet = new Set(baseTopics);
       for (const t of outcome.removedTopics) appliedSet.delete(t);
       for (const t of outcome.addedTopics) appliedSet.add(t);
+
+      let failedAdds = outcome.failedAdds;
+      let failedRemoves = outcome.failedRemoves;
+      let tokenInvalid = Boolean(outcome.tokenInvalid);
+
+      const unauthAdds = failedAdds.filter(f => f.status === 401).map(f => f.topic);
+      const unauthRemoves = failedRemoves.filter(f => f.status === 401).map(f => f.topic);
+
+      if ((unauthAdds.length > 0 || unauthRemoves.length > 0) && !tokenRefreshed) {
+        tokenRefreshed = true;
+        if (budget && !budget.canConsume(1)) {
+          pendingAdds.unshift(...unauthAdds);
+          pendingRemoves.unshift(...unauthRemoves);
+          failedAdds = failedAdds.filter(f => f.status !== 401);
+          failedRemoves = failedRemoves.filter(f => f.status !== 401);
+        } else {
+          accessToken = await getAccessToken({ forceRefresh: true });
+          const retryBudget = budget ? budget.remaining() : Infinity;
+          const retryAdds = unauthAdds.slice(0, retryBudget);
+          const overflowAdds = unauthAdds.slice(retryAdds.length);
+          const retryRemAfterAdds = retryBudget === Infinity ? Infinity : Math.max(0, retryBudget - retryAdds.length);
+          const retryRemoves = unauthRemoves.slice(0, retryRemAfterAdds);
+          const overflowRemoves = unauthRemoves.slice(retryRemoves.length);
+
+          pendingAdds.unshift(...overflowAdds);
+          pendingRemoves.unshift(...overflowRemoves);
+          failedAdds = failedAdds.filter(f => f.status !== 401);
+          failedRemoves = failedRemoves.filter(f => f.status !== 401);
+
+          if (retryAdds.length > 0 || retryRemoves.length > 0) {
+            const retryOutcome = await updateFcmTopicSubscriptions({
+              fcmToken,
+              addTopics: retryAdds,
+              removeTopics: retryRemoves,
+              accessToken,
+              fetchImpl,
+              budget
+            });
+            for (const t of retryOutcome.removedTopics) appliedSet.delete(t);
+            for (const t of retryOutcome.addedTopics) appliedSet.add(t);
+            if (retryOutcome.tokenInvalid) tokenInvalid = true;
+            failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
+            failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
+          }
+        }
+      }
+
       const appliedTopics = Array.from(appliedSet);
-      const failedAdds = outcome.failedAdds;
-      const failedRemoves = outcome.failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
-      const firstFailure = failedAdds[0] || failedRemoves[0];
+      const hardFailedRemoves = failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
+      const firstFailure = failedAdds[0] || hardFailedRemoves[0];
       if (!firstFailure) {
         return {
           ok: true,
           tokenInvalid: false,
+          syncComplete: pendingAdds.length === 0 && pendingRemoves.length === 0,
           appliedTopics,
+          pendingAddTopics: pendingAdds,
+          pendingRemoveTopics: pendingRemoves,
           failedAdds: [],
           failedRemoves: []
         };
@@ -191,44 +269,51 @@ async function syncTopicsOrError({
       return {
         ok: false,
         error: new Error(firstFailure?.error || "Partial FCM topic sync failure"),
-        tokenInvalid: Boolean(outcome.tokenInvalid),
+        tokenInvalid,
+        syncComplete: false,
         appliedTopics,
+        pendingAddTopics: pendingAdds,
+        pendingRemoveTopics: pendingRemoves,
         failedAdds,
-        failedRemoves
+        failedRemoves: hardFailedRemoves
       };
     } catch (err) {
-      return buildFailure(err, baseTopics, batchAdd, batchRemove);
+      const hardRemoves = batchRemove.filter(t => !bestEffortSet.has(t));
+      return buildFailure(err, baseTopics, batchAdd, hardRemoves);
     }
   };
 
   if (!topicSync) {
-    const totalOps = addTopics.length + removeTopics.length + bestEffortRemoveTopics.length;
+    const totalOps = uniqueAdd.length + allRemoves.length;
     if (useProbe && totalOps > 1) {
-      const probeAdd = addTopics.length > 0 ? [addTopics[0]] : [];
-      const probeRemove = addTopics.length === 0 && removeTopics.length > 0 ? [removeTopics[0]] : [];
-      const probeBestEffort = addTopics.length === 0 && removeTopics.length === 0 ? [bestEffortRemoveTopics[0]] : [];
-      const restAdd = addTopics.length > 0 ? addTopics.slice(1) : [];
-      const restRemove = probeRemove.length > 0 ? removeTopics.slice(1) : removeTopics;
-      const restBestEffort = probeBestEffort.length > 0 ? bestEffortRemoveTopics.slice(1) : bestEffortRemoveTopics;
-      const probeSync = await runSync(probeAdd, probeRemove, previousTopics, probeBestEffort);
+      const probeAdd = uniqueAdd.length > 0 ? [uniqueAdd[0]] : [];
+      const probeRemove = uniqueAdd.length === 0 && allRemoves.length > 0 ? [allRemoves[0]] : [];
+      const restAdd = uniqueAdd.length > 0 ? uniqueAdd.slice(1) : [];
+      const restRemove = probeRemove.length > 0 ? allRemoves.slice(1) : allRemoves;
+      const probeSync = await runBoundedBatch(probeAdd, probeRemove, previousTopics, { reserveRefresh: false });
       if (probeSync.tokenInvalid) {
         topicSync = probeSync;
       } else {
-        const restSync = await runSync(restAdd, restRemove, probeSync.appliedTopics, restBestEffort);
+        const restSync = await runBoundedBatch(restAdd, restRemove, probeSync.appliedTopics, { reserveRefresh: true });
         const failedAdds = [...probeSync.failedAdds, ...restSync.failedAdds];
         const failedRemoves = [...probeSync.failedRemoves, ...restSync.failedRemoves];
+        const pendingAddTopics = [...probeSync.pendingAddTopics, ...restSync.pendingAddTopics];
+        const pendingRemoveTopics = [...probeSync.pendingRemoveTopics, ...restSync.pendingRemoveTopics];
         const ok = failedAdds.length === 0 && failedRemoves.length === 0;
         topicSync = {
           ok,
           ...(ok ? {} : { error: probeSync.error || restSync.error }),
           tokenInvalid: Boolean(probeSync.tokenInvalid || restSync.tokenInvalid),
+          syncComplete: ok && pendingAddTopics.length === 0 && pendingRemoveTopics.length === 0,
           appliedTopics: restSync.appliedTopics,
+          pendingAddTopics,
+          pendingRemoveTopics,
           failedAdds,
           failedRemoves
         };
       }
     } else {
-      topicSync = await runSync(addTopics, removeTopics, previousTopics, bestEffortRemoveTopics);
+      topicSync = await runBoundedBatch(uniqueAdd, allRemoves, previousTopics, { reserveRefresh: true });
     }
   }
 
@@ -364,7 +449,7 @@ async function handlePushSubscribe(request, env, {
       })
     );
 
-  const getBudgetedAccessToken = () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl });
+  const getBudgetedAccessToken = (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts });
   const syncTopics = opts => syncTopicsOrError({
     bucketId,
     fetchImpl: budgetedFetch,
@@ -374,12 +459,13 @@ async function handlePushSubscribe(request, env, {
   });
 
   let existingRes;
+  let finalSyncOutcome = null;
   if (isFreshToken) {
     // Cold Wave 1: overlap Firebase registration, OAuth2 access token, and read-only D1 bucket lookup.
     const [regRes, tokenRes, bucketRes] = await Promise.all([
       registerSubscription(),
       needsTopicSync
-        ? settleAsync(getBudgetedAccessToken)
+        ? settleAsync(() => getBudgetedAccessToken())
         : Promise.resolve({ ok: true, value: null }),
       existingBucketPromise
     ]);
@@ -395,12 +481,14 @@ async function handlePushSubscribe(request, env, {
         addTopics,
         removeTopics,
         previousTopics: [],
-        getAccessToken: () => {
+        getAccessToken: (opts = {}) => {
+          if (opts?.forceRefresh) return getBudgetedAccessToken(opts);
           if (!tokenRes.ok) throw tokenRes.error;
           return tokenRes.value;
         }
       });
       if (!syncOutcome.ok) return syncOutcome.response;
+      finalSyncOutcome = syncOutcome;
     }
     existingRes = bucketRes;
   } else {
@@ -435,12 +523,26 @@ async function handlePushSubscribe(request, env, {
             previousTopics: []
           });
           if (!retryOutcome.ok) return retryOutcome.response;
+          finalSyncOutcome = retryOutcome;
         }
       } else {
         return syncOutcome.response;
       }
+    } else {
+      finalSyncOutcome = syncOutcome;
     }
     existingRes = bucketRes;
+  }
+
+  if (finalSyncOutcome?.topicSync && !finalSyncOutcome.topicSync.syncComplete) {
+    return jsonResponse({
+      ok: true,
+      syncComplete: false,
+      fcmToken,
+      appliedTopics: finalSyncOutcome.topicSync.appliedTopics,
+      pendingAddTopics: finalSyncOutcome.topicSync.pendingAddTopics,
+      pendingRemoveTopics: finalSyncOutcome.topicSync.pendingRemoveTopics
+    });
   }
 
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
@@ -611,6 +713,7 @@ async function handlePushSubscribe(request, env, {
 
   return jsonResponse({
     ok: true,
+    syncComplete: true,
     bucketId,
     bucketProof,
     fcmToken,
@@ -636,31 +739,41 @@ async function handlePushUnsubscribe(request, env, {
   const fcmToken = typeof body?.fcmToken === "string" ? body.fcmToken.trim() : "";
   const topics = Array.isArray(body?.topics) ? body.topics.filter(isValidFcmTopic) : [];
   const bucketId = typeof body?.bucketId === "string" ? body.bucketId.trim() : "";
+  const bucketProof = typeof body?.bucketProof === "string" ? body.bucketProof.trim() : "";
 
   if (fcmToken && topics.length > 0) {
     try {
       const budget = createSubrequestBudget();
       const budgetedFetch = budget.wrapFetch(fetchImpl);
-      const accessToken = await getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl });
-      await updateFcmTopicSubscriptions({
+      await syncTopicsOrError({
         fcmToken,
+        bucketId,
         addTopics: [],
         removeTopics: topics,
-        accessToken,
+        previousTopics: topics,
+        getAccessToken: (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts }),
         fetchImpl: budgetedFetch,
-        budget
+        budget,
+        useProbe: topics.length > 1
       });
     } catch {
       // Best-effort topic removal on opt-out.
     }
   }
 
-  if (bucketId) {
+  const hasVerifiedBucket = Boolean(
+    bucketId &&
+    fcmToken &&
+    bucketProof &&
+    await verifyBucketProof(cfg.serviceAccount.privateKey, bucketId, fcmToken, bucketProof, cryptoImpl)
+  );
+  if (hasVerifiedBucket) {
     try {
       const nowSec = Math.floor(now.getTime() / 1000);
-      await withD1SchemaRecovery(cfg.db, () =>
-        buildDecrementBucketSubscribersStatement(cfg.db, bucketId, nowSec).run()
-      );
+      await executeD1Batches(cfg.db, [
+        buildDecrementBucketSubscribersStatement(cfg.db, bucketId, nowSec),
+        buildDeleteEmptyBucketPendingSchedulesStatement(cfg.db, bucketId, nowSec)
+      ]);
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
       return errorResponse(`Unsubscribe persistence failed: ${err?.message || "Unknown error"}`, 500);

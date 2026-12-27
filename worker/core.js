@@ -36,6 +36,8 @@ const CLOCK_STANDALONE_DEED_IDS = new Set([
   449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460,
   503
 ]);
+const CLOCK_STANDALONE_DEED_IDS_SQL = Array.from(CLOCK_STANDALONE_DEED_IDS).join(", ");
+const CLOCK_STANDALONE_DEEDS_MATCH_SQL = `json_valid(station_name) AND json_type(station_name) = 'array' AND EXISTS (SELECT 1 FROM json_each(station_name) WHERE json_type(value) = 'object' AND CAST(json_extract(value, '$.id') AS INTEGER) IN (${CLOCK_STANDALONE_DEED_IDS_SQL}) AND json_extract(value, '$.id') + 0 = CAST(json_extract(value, '$.id') AS INTEGER))`;
 const utf8Encoder = new TextEncoder();
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
@@ -50,7 +52,7 @@ const MAX_WAIT_MS = 58_000;
 const MAX_STALE_SEC = 180;
 const SENDING_LEASE_SEC = 90;
 const MAX_SUBREQUESTS_PER_INVOCATION = 45;
-const MAX_DUE_ROWS_PER_RUN = 21; // 1 cold OAuth2 + 21 initial sends + 1 forced 401 refresh + 21 retries = 44 <= 45
+const MAX_DUE_ROWS_PER_RUN = Math.max(1, MAX_SUBREQUESTS_PER_INVOCATION - 2); // reserves 2 subrequests for cold OAuth2 + 1 forced 401 refresh (43 at 45)
 const D1_MULTI_INSERT_ROWS = 10; // 10 rows * 10 bound params = 100 <= D1's 100-param limit
 const REPLENISH_BUCKET_LIMIT = 200;
 const D1_REPLENISH_BATCH_STMTS = 24;
@@ -716,11 +718,13 @@ async function updateFcmTopicSubscriptions({
           ? reason.iidError
           : (typeof reason?.code === "string" ? reason.code : "");
         const isInvalidToken = Boolean(reason?.isInvalidToken);
+        const status = Number(reason?.status) || 0;
         if (isInvalidToken) tokenInvalid = true;
         failedOut.push({
           topic: topics[i],
           error: reason?.message || String(reason || "Unknown error"),
           ...(iidError ? { iidError } : {}),
+          ...(status > 0 ? { status } : {}),
           isInvalidToken
         });
       }
@@ -1207,7 +1211,8 @@ function getSchedulePriorityRank(row) {
 /**
  * Reclaims abandoned `sending` rows past `SENDING_LEASE_SEC` (90s) and atomically claims
  * up to `limit` due `pending` rows in a single `db.batch()` round-trip, ordered by
- * `fire_at_utc ASC, is_pre_alert ASC, obligatory priority ASC, id ASC`.
+ * `is_pre_alert ASC, obligatory priority ASC, fire_at_utc ASC, id ASC`, then sorted
+ * chronologically for exact second-level dispatch.
  */
 async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit = MAX_DUE_ROWS_PER_RUN }) {
   const leaseCutoffSec = nowSec - SENDING_LEASE_SEC;
@@ -1228,15 +1233,16 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
       WHERE status = 'pending'
         AND station_id NOT IN ('ghufayla', 'midnight')
         AND NOT (station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') AND topic LIKE '%_deeds')
+        AND (station_id NOT LIKE 'deeds_slot_%' OR (${CLOCK_STANDALONE_DEEDS_MATCH_SQL}))
         AND fire_at_utc >= ?
         AND fire_at_utc < ?
-      ORDER BY fire_at_utc ASC,
-        is_pre_alert ASC,
+      ORDER BY is_pre_alert ASC,
         CASE
           WHEN station_id IN ('subh', 'dhuhr', 'asr', 'maghrib', 'isha') OR (station_id = 'imsak' AND fasting_type = 'obligatory') THEN 0
           WHEN station_id LIKE 'deeds_slot_%' OR station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') THEN 2
           ELSE 1
         END ASC,
+        fire_at_utc ASC,
         id ASC
       LIMIT ?
     )
@@ -1328,8 +1334,13 @@ async function dispatchDueSchedules(env, {
   const windowEndSec = minuteStartSec + MINUTE_WINDOW_SEC;
   const nowSec = Math.floor(nowFn() / 1000);
 
+  const effectiveMaxSubrequests = Number.isFinite(maxSubrequests)
+    ? Math.max(0, Math.trunc(maxSubrequests))
+    : MAX_SUBREQUESTS_PER_INVOCATION;
+  const claimLimit = Math.max(1, effectiveMaxSubrequests - 2);
+
   const claimed = await withD1SchemaRecovery(db, () =>
-    claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec })
+    claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit: claimLimit })
   );
   if (!claimed.length) {
     return createSummary(true);
@@ -1391,6 +1402,22 @@ async function dispatchDueSchedules(env, {
   let tokenRefreshed = false;
 
   for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
+    if (budget.remaining() <= 0) {
+      const checkMs = nowFn();
+      const releaseOutcomes = activeGroups.slice(groupIdx).flatMap(g =>
+        g.items.map(item => {
+          if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
+            summary.expired++;
+            return makeOutcome(item.id, "failed", "Expired before dispatch");
+          }
+          summary.retried++;
+          return makeOutcome(item.id, "pending", "Worker subrequest budget exhausted");
+        })
+      );
+      await markScheduleOutcomes(db, releaseOutcomes);
+      break;
+    }
+
     const group = activeGroups[groupIdx];
     const targetMs = group.fireAtUtc * 1000;
     const delayMs = targetMs - nowFn();
@@ -1479,8 +1506,19 @@ async function dispatchDueSchedules(env, {
             );
           }
         } catch (refreshErr) {
-          rejectIndices(unauthorizedIndices, refreshErr);
+          const retryableRefreshErr = new Error(refreshErr?.message || String(refreshErr || "OAuth2 401 refresh failed"));
+          retryableRefreshErr.isRetryable = true;
+          if (Number(refreshErr?.status) > 0) retryableRefreshErr.status = Number(refreshErr.status);
+          rejectIndices(unauthorizedIndices, retryableRefreshErr);
         }
+      }
+    } else if (unauthorizedIndices.length > 0) {
+      for (const idx of unauthorizedIndices) {
+        const prevReason = dispatchResults[idx].reason;
+        const retryable401Err = new Error(prevReason?.message || String(prevReason || "FCM send failed (401)"));
+        retryable401Err.status = 401;
+        retryable401Err.isRetryable = true;
+        dispatchResults[idx] = { status: "rejected", reason: retryable401Err };
       }
     }
 
@@ -1555,7 +1593,7 @@ async function replenishAndCleanupSchedules(env, {
 
   const [pruneRowsRes, pruneBucketsRes, dueBucketsRes] = await withD1SchemaRecovery(db, () => {
     const pruneRowsStmt = db.prepare(
-      `DELETE FROM push_schedules WHERE fire_at_utc < ?`
+      `DELETE FROM push_schedules WHERE fire_at_utc < ? OR (station_id LIKE 'deeds_slot_%' AND NOT (${CLOCK_STANDALONE_DEEDS_MATCH_SQL}))`
     ).bind(cleanupCutoffSec);
 
     const pruneBucketsStmt = db.prepare(
