@@ -921,7 +921,9 @@ function getDeedPrayerPhase(deed) {
   const ew = raw.execution_window;
   const pos = ew && ew.trigger_position;
   let phase;
-  if (pos === "before" || pos === "during" || pos === "after") {
+  if (pos === "before" && isTaqibatDeed(raw)) {
+    phase = "after";
+  } else if (pos === "before" || pos === "during" || pos === "after") {
     phase = pos;
   } else {
     const title = typeof raw.title === "string" ? raw.title : (typeof deed.name === "string" ? deed.name : "");

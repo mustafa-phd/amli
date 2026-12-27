@@ -3582,7 +3582,13 @@ export function validateShelfConsistency(datasets) {
     ["عاشورا", "عاشوراء"], ["صلاة الصبح", "صلاة الفجر", { sorted: true }],
     ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
     ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
-    ["مريض", "المريض", { minCount: 10, mustInclude: [509] }]
+    ["مريض", "المريض", { minCount: 10, mustInclude: [509] }],
+    ["دعاء الحمى", "دعاء للحمى", { sorted: true, exactCount: 8, mustInclude: [525, 532] }],
+    ["دعاء الصداع", "دعاء للصداع", { sorted: true, exactCount: 1, mustInclude: [510] }],
+    ["دعاء الحسد", "دعاء للحسد", { sorted: true, exactCount: 3, mustInclude: [545] }],
+    ["دعاء العين", "دعاء للعين", { sorted: true, exactCount: 3, mustInclude: [540, 541, 545] }],
+    ["سورة الفاتحة", "سورة الحمد", { exactCount: 3, mustInclude: [417, 487, 668] }],
+    ["سورة الفاتحة", "الفاتحة", { exactCount: 3, mustInclude: [417, 487, 668] }]
   ];
   for (const [a, b, opts = {}] of parityPairs) {
     const fn = opts.sorted ? runSortedSearchIds : runSearchIds;
@@ -3607,10 +3613,31 @@ export function validateShelfConsistency(datasets) {
     ["واحد", "يوم الأحد", false], ["بعيد", "عيد الفطر", false], ["كانت", "أنت ربي", false],
     ["الشر", "دفع شر الأعداء", true], ["الرب", "يا رب العالمين", true],
     ["ووالد", "بر والد كريم", true], ["فداء", "دعاء لداء الجدري", false],
-    ["وحدة", "صلاة لحدة الذهن", false], ["وعيد", "زيارة من بعيد", false]
+    ["وحدة", "صلاة لحدة الذهن", false], ["وعيد", "زيارة من بعيد", false],
+    ["العلي", "علي بن أبي طالب", false], ["العلي", "خاب الوافدون على غيرك", false], ["العلي", "أستودع الله العلي الأعلى", true],
+    ["الأحد", "زيارة قبور شهداء أحد", false], ["الأحد", "يا واحد يا أحد", false], ["الأحد", "دعاء يوم الأحد", true]
   ];
   for (const [term, text, expected] of wordMatchCases) {
     assert(matchesArWord(normArSearch(text), normArSearch(term)) === expected, `matchesArWord(${JSON.stringify(text)}, ${JSON.stringify(term)}) expected ${expected}`);
+  }
+
+  // Targeted regression guards: idafa precision, Sahar ranking, unmapped bare الحمد, protected العلي & الأحد
+  assert(buildExpandedQueryGroups("دعاء التوبة")?.isSoftLeadingForm === false, "Normal query 'دعاء التوبة' must keep isSoftLeadingForm=false");
+  assert(!buildExpandedQueryGroups("دعاء الفرج")?.isSoftLeadingForm, "Normal query 'دعاء الفرج' must keep isSoftLeadingForm falsy");
+  const sahurDuaIds = runSortedSearchIds("دعاء السحور");
+  assert(sahurDuaIds[0] === 141 && sahurDuaIds[1] === 144, `Query "دعاء السحور" must rank #141 first and #144 second, got ${JSON.stringify(sahurDuaIds.slice(0, 5))}`);
+  const bareHamdIds = runSearchIds("الحمد");
+  assert(!bareHamdIds.includes(417) && !bareHamdIds.includes(487), `Bare "الحمد" must stay unmapped to Fatiha entries (#417/#487), got ${JSON.stringify(bareHamdIds)}`);
+  const alAliIds = runSortedSearchIds("العلي");
+  assert(alAliIds.length === 1 && alAliIds[0] === 550, `Query "العلي" must rank #550 first without bare على/علي collisions, got ${JSON.stringify(alAliIds.slice(0, 5))}`);
+  assert(runSearchIds("علي").length >= 10, "Bare query 'علي' must remain intact after protecting 'العلي'");
+  const alAhadIds = runSearchIds("الأحد");
+  for (const badId of [225, 586, 616]) {
+    assert(!alAhadIds.includes(badId), `Query "الأحد" must exclude bare أحد/أُحد collision #${badId}`);
+  }
+  const yawmAlAhadIds = runSearchIds("يوم الأحد");
+  for (const okId of [10, 41, 42, 179, 705]) {
+    assert(yawmAlAhadIds.includes(okId), `Query "يوم الأحد" must retain #${okId}`);
   }
 
   // Exact Arabic title ranking guards (phraseAlts[0], للـ-prefixed, and indefinite title nouns)
@@ -3656,7 +3683,7 @@ export function validateShelfConsistency(datasets) {
     assert(JSON.stringify(calIds) === JSON.stringify(libIds), `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`);
   }
 
-  // Cold-cache saved-deed metadata temporal parity (all 692 discoverable entries, 416 "مطلق", recurrence + temporal fallback)
+  // Cold-cache saved-deed metadata temporal parity (all discoverable entries, 416 "مطلق", recurrence + temporal fallback)
   {
     const savedMetaFields = ["id", "title", "type", "book", "main", "category", "about", "recurrence", "temporal", "tags", "entry_kind", "requires_wudu", "canonical_id"];
     let coldMismatches = 0;
@@ -3677,7 +3704,7 @@ export function validateShelfConsistency(datasets) {
     }
     assert(coldMismatches === 0, `Cold-cache temporal parity had ${coldMismatches} mismatch(es) across ${discIndex.length} entries`);
     assert(fallbackMismatches === 0, `Legacy temporal-fallback parity had ${fallbackMismatches} mismatch(es) across ${discIndex.length} entries`);
-    assert(mutlaqCount === 416, `Expected 416 "مطلق" cold-cache entries across 692 discoverable items, got ${mutlaqCount}`);
+    assert(mutlaqCount === 416, `Expected 416 "مطلق" cold-cache entries across ${discIndex.length} discoverable items, got ${mutlaqCount}`);
   }
 
   // Library matchesLibraryQuery string-path expanded matching parity (phraseStrings & tokenGroups)
@@ -3728,7 +3755,7 @@ export function validateShelfConsistency(datasets) {
     name: "shelf-consistency",
     ok: errors.length === 0,
     errors,
-    summary: `692 discoverable entries verified across 14 shelves & 13 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
+    summary: `${discoverable.length} discoverable entries verified across 14 shelves & 13 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
   };
 }
 
