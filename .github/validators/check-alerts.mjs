@@ -13,7 +13,7 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs, onFirstUserInteraction, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
   buildHijriOccasionNotificationPayload,
@@ -54,7 +54,7 @@ import {
   triggerBackgroundAlertSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
-import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   ALERT_TONE_PATTERNS,
@@ -1486,7 +1486,7 @@ async function validateAlertsAudio() {
     name: "alerts-audio",
     ok: errors.length === 0,
     errors,
-    summary: "Foreground scheduling/dispatch verified across default/denied/granted/unsupported states, soundMode=off silence, Adhan & chime autoplay banner fallback, iOS Safari A2HS guidance, and v130 cache bust"
+    summary: "Foreground scheduling/dispatch verified across default/denied/granted/unsupported states, soundMode=off silence, Adhan & chime autoplay banner fallback, iOS Safari A2HS guidance, and v131 cache bust"
   };
 }
 
@@ -5827,17 +5827,22 @@ export async function validateWebPush() {
   assert(typeof stopRes.sw.listeners.get("notificationclick")?.[0] === "function", "sw.js must register a 'notificationclick' event listener");
   assert(stopPosted.length === 1 && stopPosted[0]?.type === "STOP_ADHAN" && stopRes.openedUrls.length === 0, `SW notificationclick action='stop' must post STOP_ADHAN without opening a window (posted=${JSON.stringify(stopPosted)}, opened=${stopRes.openedUrls.length})`);
 
-  // Duplicate tag must coalesce silently with same tag, silent:true, renotify:false (strict userVisibleOnly)
+  // Duplicate Adhan tag must coalesce silently under a distinct tag so the live Adhan notification (play/stop actions + requireInteraction) stays intact
   const beforeDupCount = shownNotifs.length;
+  const liveAdhanNotif = shownNotifs.findLast(n => n?.opts?.tag === "2026-12-25-maghrib");
   await swSandbox.dispatchPush(makePushPayload());
   const dupNotif = shownNotifs[shownNotifs.length - 1];
   assert(
     shownNotifs.length === beforeDupCount + 1 &&
-    dupNotif?.opts?.tag === "2026-12-25-maghrib" &&
+    dupNotif?.opts?.tag === "2026-12-25-maghrib-coalesced" &&
     dupNotif?.opts?.silent === true &&
     dupNotif?.opts?.renotify === false &&
-    dupNotif?.opts?.data?.coalesced === true,
-    `SW push handler must silently coalesce duplicate tag already in ALERT_FIRED_KEY (got ${JSON.stringify(dupNotif)})`
+    dupNotif?.opts?.data?.coalesced === true &&
+    liveAdhanNotif?.opts?.requireInteraction === true &&
+    Array.isArray(liveAdhanNotif?.opts?.actions) &&
+    liveAdhanNotif.opts.actions.some(a => a.action === "play") &&
+    liveAdhanNotif.opts.actions.some(a => a.action === "stop"),
+    `SW push handler must silently coalesce duplicate Adhan tag under a distinct tag while preserving live Adhan notification actions/requireInteraction (dup=${JSON.stringify(dupNotif)}, live=${JSON.stringify(liveAdhanNotif)})`
   );
 
   // SW push handler must display Hijri occasion push with isHijriOccasion=true, alertKind='dua', and occasion URL
@@ -8912,6 +8917,346 @@ export async function validateWebPush() {
               obligImsakSw?.alertKind === "prayer",
               `Obligatory Imsak pre-alert must preserve fastingType:'obligatory' and alertKind:'prayer' (st=${JSON.stringify(obligImsakPre)}, sw=${JSON.stringify(obligImsakSw)})`
             );
+
+            // 18e. Canonical disabled schedule schema, serialized SW mute state, and offline-unsubscribe push muting
+            {
+              const disabledPrefs = normalizeAlertPrefs({ enabled: false, fajr: true, dhuhr: true, maghrib: true, asr: true, preAlertMinutes: 10 });
+              const canonicalFromHelper = buildSwAlertScheduleBase(disabledPrefs, { dayKey: "2026-12-25", timezone: "Asia/Baghdad", updatedAt: fNow.getTime() });
+              state.alertPrefs = disabledPrefs;
+              const disabledFromAlertSync = buildSwSchedulePayload(fNow, fStations, []);
+              const swPostedDisabled = [];
+              const prevNav = globalThis.navigator;
+              const prevNotif = globalThis.Notification;
+              const prevWin = globalThis.window;
+              const mockDisabledReg = { active: { postMessage(m) { swPostedDisabled.push(m); } } };
+              globalThis.Notification = { permission: "granted" };
+              globalThis.window = { ...(prevWin || {}), Notification: globalThis.Notification, location: { href: "https://amli.local/" } };
+              globalThis.navigator = {
+                ...(prevNav || {}),
+                serviceWorker: createMockServiceWorker({ reg: mockDisabledReg })
+              };
+              try {
+                const fastSchedule = triggerBackgroundAlertSync({ now: fNow, force: true, skipWebPush: true });
+                await flushMicrotasks();
+                assert(
+                  fastSchedule?.enabled === false &&
+                  fastSchedule?.alertPrefs?.enabled === false &&
+                  JSON.stringify(fastSchedule.alertPrefs) === JSON.stringify(disabledFromAlertSync.alertPrefs) &&
+                  JSON.stringify(fastSchedule.alertPrefs) === JSON.stringify(canonicalFromHelper.alertPrefs) &&
+                  swPostedDisabled.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false && m.schedule?.alertPrefs?.enabled === false),
+                  `Disabled triggerBackgroundAlertSync must post canonical enabled:false + alertPrefs matching buildSwSchedulePayload (fast=${JSON.stringify(fastSchedule)}, posted=${JSON.stringify(swPostedDisabled)})`
+                );
+              } finally {
+                globalThis.navigator = prevNav;
+                globalThis.Notification = prevNotif;
+                globalThis.window = prevWin;
+              }
+
+              // SW mute state: handleNotifDisableClick + CLEAR_PUSH_CONTEXT (in-flight & offline-unsubscribe) + checkScheduledAlertsInSw + re-enable
+              const muteClientMsgs = [];
+              const muteSw = loadSwSandbox(SW_SOURCE, {
+                origin: "https://amli.example",
+                clients: [{ id: "c-mute", url: "https://amli.example/", focused: true, visibilityState: "visible", postMessage(m) { muteClientMsgs.push(m); } }]
+              });
+              const maghribPush = { ...makePushPayload(), fireAtUtc: String(Math.floor(Date.UTC(2026, 11, 25, 14, 0, 0) / 1000)) };
+              // Seed enabled schedule + push context, then disable via handleNotifDisableClick flow (SYNC_PRAYER_SCHEDULE disabled -> CLEAR_PUSH_CONTEXT)
+              await muteSw.dispatchMessage({
+                type: "SYNC_PUSH_CONTEXT",
+                context: { alertPrefs: { enabled: true, maghrib: true }, fastRecommended: true }
+              });
+              await muteSw.dispatchMessage({
+                type: "SYNC_PRAYER_SCHEDULE",
+                schedule: buildSwAlertScheduleBase({ enabled: false, maghrib: true }, { dayKey: "2026-12-25", timezone: "Asia/Baghdad", updatedAt: Date.now() })
+              });
+              await muteSw.dispatchMessage({ type: "CLEAR_PUSH_CONTEXT" });
+              const beforeMuteCount = muteSw.shownNotifs.length;
+              muteClientMsgs.length = 0;
+              await muteSw.dispatchPush(maghribPush);
+              const mutedNotif = muteSw.shownNotifs[muteSw.shownNotifs.length - 1];
+              assert(
+                muteSw.shownNotifs.length === beforeMuteCount + 1 &&
+                mutedNotif?.opts?.tag === "2026-12-25-alerts-disabled-muted" &&
+                mutedNotif?.opts?.silent === true &&
+                mutedNotif?.opts?.renotify === false &&
+                muteClientMsgs.filter(m => m?.type === "PLAY_ADHAN").length === 0,
+                `After disabled schedule sync + CLEAR_PUSH_CONTEXT, handleIncomingPush must mute silently with 0 PLAY_ADHAN (notif=${JSON.stringify(mutedNotif)}, msgs=${JSON.stringify(muteClientMsgs)})`
+              );
+
+              // CLEAR_PUSH_CONTEXT arriving when ALERT_SCHEDULE_KEY is missing or still enabled must write a minimal enabled:false marker
+              const earlyClearSw = loadSwSandbox(SW_SOURCE, {
+                origin: "https://amli.example",
+                clients: [{ id: "c-early", url: "https://amli.example/", focused: true, postMessage(m) { muteClientMsgs.push(m); } }]
+              });
+              await earlyClearSw.dispatchMessage({ type: "CLEAR_PUSH_CONTEXT" });
+              muteClientMsgs.length = 0;
+              await earlyClearSw.dispatchPush(maghribPush);
+              const earlyMuted = earlyClearSw.shownNotifs[earlyClearSw.shownNotifs.length - 1];
+              assert(
+                earlyMuted?.opts?.tag === "2026-12-25-alerts-disabled-muted" &&
+                earlyMuted?.opts?.silent === true &&
+                muteClientMsgs.filter(m => m?.type === "PLAY_ADHAN").length === 0,
+                `CLEAR_PUSH_CONTEXT with absent ALERT_SCHEDULE_KEY must still mute incoming pushes silently (got ${JSON.stringify(earlyMuted)})`
+              );
+
+              // checkScheduledAlertsInSw must return 0 when schedule.enabled === false even if stations exist
+              const disabledWithStation = buildSwAlertScheduleBase({ enabled: false, maghrib: true }, {
+                dayKey: "2026-12-25",
+                timezone: "Asia/Baghdad",
+                updatedAt: Date.UTC(2026, 11, 25, 14, 0, 0),
+                stations: [{ id: "maghrib", name: "صلاة المغرب", timeMs: Date.UTC(2026, 11, 25, 14, 0, 0), tag: "2026-12-25-maghrib", alertKind: "adhan" }]
+              });
+              await earlyClearSw.dispatchMessage({ type: "SYNC_PRAYER_SCHEDULE", schedule: disabledWithStation });
+              const beforePeriodicCount = earlyClearSw.shownNotifs.length;
+              await earlyClearSw.dispatchEvent("periodicsync", { tag: "prayer-alerts-sync" });
+              assert(
+                earlyClearSw.shownNotifs.length === beforePeriodicCount,
+                `checkScheduledAlertsInSw must skip firing when schedule.enabled === false (before=${beforePeriodicCount}, after=${earlyClearSw.shownNotifs.length})`
+              );
+
+              // Re-enabling overwrites ALERT_SCHEDULE_KEY with enabled:true and restores normal alert delivery
+              await earlyClearSw.dispatchMessage({
+                type: "SYNC_PRAYER_SCHEDULE",
+                schedule: buildSwAlertScheduleBase({ enabled: true, maghrib: true }, { dayKey: "2026-12-25", timezone: "Asia/Baghdad", updatedAt: Date.now() })
+              });
+              await earlyClearSw.dispatchPush(maghribPush);
+              const restoredNotif = earlyClearSw.shownNotifs[earlyClearSw.shownNotifs.length - 1];
+              assert(
+                restoredNotif?.opts?.tag === "2026-12-25-maghrib" &&
+                restoredNotif?.opts?.silent === false &&
+                restoredNotif?.opts?.requireInteraction === true,
+                `Re-enabling notifications must restore normal Adhan push delivery (got ${JSON.stringify(restoredNotif)})`
+              );
+
+              // End-to-end handleNotifDisableClick + offline unsubscribeWebPush posts disabled schedule and CLEAR_PUSH_CONTEXT
+              await withMockEnv(
+                {
+                  preset: "alerts",
+                  storage: true,
+                  dom: createSettingsAlertMockDom(),
+                  globals: { setTimeout: () => 1, clearTimeout: () => {} },
+                  globalKeys: ["window", "Notification", "navigator", "fetch", "caches"],
+                  state: ["alertPrefs", "coords", "location"]
+                },
+                async ({ setGlobal }) => {
+                  const postedMsgs = [];
+                  const disableSwReg = {
+                    active: { postMessage(m) { postedMsgs.push(m); } },
+                    pushManager: { getSubscription: async () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/offline-ep", unsubscribe: async () => true }) }
+                  };
+                  const mockWin = { location: { href: "https://amli.local/" }, PushManager: function PushManager() {} };
+                  installMockNotification({ permission: "granted", windowObj: mockWin });
+                  setGlobal("navigator", {
+                    userAgent: "Mozilla/5.0 (Linux; Android 14)",
+                    serviceWorker: createMockServiceWorker({ reg: disableSwReg })
+                  });
+                  setGlobal("fetch", async () => { throw new Error("offline"); });
+                  state.coords = { ...BAGHDAD_COORDS };
+                  state.location = { ...BAGHDAD_LOCATION };
+                  state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, maghrib: true });
+                  handleNotifDisableClick({ stopPropagation() {} });
+                  await unsubscribeWebPush({ fetchImpl: async () => { throw new Error("offline"); } });
+                  await flushMicrotasks();
+                  assert(
+                    state.alertPrefs.enabled === false &&
+                    postedMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false && m.schedule?.alertPrefs?.enabled === false) &&
+                    postedMsgs.some(m => m?.type === "CLEAR_PUSH_CONTEXT"),
+                    `handleNotifDisableClick + offline unsubscribeWebPush must post canonical disabled schedule and CLEAR_PUSH_CONTEXT (msgs=${JSON.stringify(postedMsgs)})`
+                  );
+                }
+              );
+            }
+
+            // 18f. Single-client PLAY_ADHAN election, cross-tab STOP_ADHAN relay, generation cancellation, and default clip caching on enable
+            {
+              // Single-client election: focused > visible > first open
+              const runElectionCase = async (clientsSpec) => {
+                const received = new Map(clientsSpec.map(c => [c.id, []]));
+                const clients = clientsSpec.map(c => ({
+                  ...c,
+                  url: "https://amli.example/",
+                  postMessage(m) { received.get(c.id).push(m); }
+                }));
+                const sw = loadSwSandbox(SW_SOURCE, { origin: "https://amli.example", clients });
+                await sw.dispatchPush(makePushPayload());
+                return received;
+              };
+              const focusedMap = await runElectionCase([
+                { id: "t1", focused: false, visibilityState: "hidden" },
+                { id: "t2", focused: false, visibilityState: "visible" },
+                { id: "t3", focused: true, visibilityState: "visible" }
+              ]);
+              assert(
+                focusedMap.get("t1").filter(m => m.type === "PLAY_ADHAN").length === 0 &&
+                focusedMap.get("t2").filter(m => m.type === "PLAY_ADHAN").length === 0 &&
+                focusedMap.get("t3").filter(m => m.type === "PLAY_ADHAN").length === 1,
+                `Single-client election must prefer focused client (got t1=${focusedMap.get("t1").length}, t2=${focusedMap.get("t2").length}, t3=${focusedMap.get("t3").length})`
+              );
+              const visibleMap = await runElectionCase([
+                { id: "t1", focused: false, visibilityState: "hidden" },
+                { id: "t2", focused: false, visibilityState: "visible" },
+                { id: "t3", focused: false, visibilityState: "visible" }
+              ]);
+              assert(
+                visibleMap.get("t1").filter(m => m.type === "PLAY_ADHAN").length === 0 &&
+                visibleMap.get("t2").filter(m => m.type === "PLAY_ADHAN").length === 1 &&
+                visibleMap.get("t3").filter(m => m.type === "PLAY_ADHAN").length === 0,
+                `Single-client election must fall back to first visible client when none focused`
+              );
+              const hiddenMap = await runElectionCase([
+                { id: "t1", focused: false, visibilityState: "hidden" },
+                { id: "t2", focused: false, visibilityState: "hidden" }
+              ]);
+              assert(
+                hiddenMap.get("t1").filter(m => m.type === "PLAY_ADHAN").length === 1 &&
+                hiddenMap.get("t2").filter(m => m.type === "PLAY_ADHAN").length === 0,
+                `Single-client election must fall back to first open client when all hidden`
+              );
+
+              // Cross-tab STOP_ADHAN relay excludes sender client
+              const relayLog = { a: [], b: [], c: [] };
+              const relaySw = loadSwSandbox(SW_SOURCE, {
+                origin: "https://amli.example",
+                clients: [
+                  { id: "a", url: "https://amli.example/", postMessage(m) { relayLog.a.push(m); } },
+                  { id: "b", url: "https://amli.example/", postMessage(m) { relayLog.b.push(m); } },
+                  { id: "c", url: "https://amli.example/", postMessage(m) { relayLog.c.push(m); } }
+                ]
+              });
+              await relaySw.dispatchMessage({ type: "STOP_ADHAN" }, { source: { id: "b" } });
+              assert(
+                relayLog.a.some(m => m.type === "STOP_ADHAN") &&
+                relayLog.b.length === 0 &&
+                relayLog.c.some(m => m.type === "STOP_ADHAN"),
+                `SW STOP_ADHAN relay must notify all other clients and exclude sender (got ${JSON.stringify(relayLog)})`
+              );
+
+              // stopAdhanPlayback broadcasts STOP_ADHAN by default and suppresses it with { broadcast: false }, plus generation cancellation across async boundaries
+              await withMockEnv(
+                {
+                  preset: "alerts",
+                  dom: createNotificationMockDocument({ page: "times" }),
+                  globalKeys: ["window", "navigator", "Audio", "caches", "fetch", "URL"],
+                  state: ["alertPrefs"]
+                },
+                async ({ setGlobal }) => {
+                  const ctrlMsgs = [];
+                  const swMock = createMockServiceWorker({
+                    controller: { postMessage(m) { ctrlMsgs.push(m); } }
+                  });
+                  setGlobal("navigator", { serviceWorker: swMock, userActivation: { hasBeenActive: true } });
+                  setGlobal("window", { location: { href: "https://amli.local/" } });
+                  state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+
+                  stopAdhanPlayback();
+                  assert(ctrlMsgs.length === 1 && ctrlMsgs[0]?.type === "STOP_ADHAN", `stopAdhanPlayback() must post STOP_ADHAN to SW controller by default (got ${JSON.stringify(ctrlMsgs)})`);
+                  ctrlMsgs.length = 0;
+                  stopAdhanPlayback({ broadcast: false });
+                  assert(ctrlMsgs.length === 0, `stopAdhanPlayback({ broadcast: false }) must NOT echo STOP_ADHAN to SW controller (got ${JSON.stringify(ctrlMsgs)})`);
+
+                  // Stale generation passed into handlePlayAdhanTrigger (simulating early STOP_ADHAN before lazy load completes) must abort without creating Audio
+                  let audioCreated = 0;
+                  const playDeferred = createDeferred();
+                  let lastAudio = null;
+                  const DeferredAudio = createMockAudioClass({
+                    onCreate(inst) { audioCreated++; lastAudio = inst; },
+                    onPlay() { return playDeferred.promise; }
+                  });
+                  setGlobal("Audio", DeferredAudio);
+                  globalThis.window.Audio = DeferredAudio;
+
+                  const capturedGen = (lazyHooks._adhanGen || 0) + 1;
+                  lazyHooks._adhanGen = capturedGen + 1; // superseded by stopAdhanPlayback
+                  const staleRes = await handlePlayAdhanTrigger("maghrib", "صلاة المغرب", { fromUserGesture: true, generation: capturedGen });
+                  assert(
+                    staleRes?.played === false && staleRes?.reason === "cancelled" && audioCreated === 0 && isAdhanPlaying() === false,
+                    `Stale generation must abort handlePlayAdhanTrigger before creating Audio (res=${JSON.stringify(staleRes)}, created=${audioCreated})`
+                  );
+
+                  // Calling stopAdhanPlayback() while awaiting audio.play() must immediately pause & clean up stale Audio
+                  const playPromise = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة المغرب" });
+                  await flushMicrotasks();
+                  assert(lastAudio !== null, "playAdhanClip should create Audio instance before awaiting play()");
+                  stopAdhanPlayback({ broadcast: false });
+                  playDeferred.resolve();
+                  const playCancelledRes = await playPromise;
+                  assert(
+                    playCancelledRes?.played === false && playCancelledRes?.reason === "cancelled" && lastAudio.paused === true && isAdhanPlaying() === false,
+                    `stopAdhanPlayback during awaiting audio.play() must cancel and pause stale audio (res=${JSON.stringify(playCancelledRes)}, paused=${lastAudio?.paused})`
+                  );
+
+                  // Calling stopAdhanPlayback() while awaiting getCachedAdhanBlobUrl() (offline/network-disabled path) must cancel and revoke blob URL
+                  const cacheOpenDeferred = createDeferred();
+                  const revokedUrls = [];
+                  setGlobal("URL", {
+                    createObjectURL: () => "blob:adhan-stale-test",
+                    revokeObjectURL: u => revokedUrls.push(u)
+                  });
+                  setGlobal("caches", {
+                    open: async () => {
+                      await cacheOpenDeferred.promise;
+                      return {
+                        match: async () => ({ ok: true, blob: async () => new Blob(["mp3"]) })
+                      };
+                    }
+                  });
+                  const cachedPlayPromise = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, allowNetwork: false });
+                  await flushMicrotasks();
+                  stopAdhanPlayback({ broadcast: false });
+                  cacheOpenDeferred.resolve();
+                  const cachedCancelledRes = await cachedPlayPromise;
+                  assert(
+                    cachedCancelledRes?.played === false && cachedCancelledRes?.reason === "cancelled" && revokedUrls.includes("blob:adhan-stale-test") && isAdhanPlaying() === false,
+                    `stopAdhanPlayback during awaiting getCachedAdhanBlobUrl() must cancel and revoke stale blob URL (res=${JSON.stringify(cachedCancelledRes)}, revoked=${JSON.stringify(revokedUrls)})`
+                  );
+                }
+              );
+
+              // handleNotifEnableClick must cache default adhan_najaf clip immediately on both already-granted and newly-granted paths
+              const realSetTimeout = globalThis.setTimeout;
+              for (const initialPerm of ["granted", "default"]) {
+                await withMockEnv(
+                  {
+                    preset: "alerts",
+                    storage: true,
+                    dom: createSettingsAlertMockDom(),
+                    globals: { setTimeout: () => 1, clearTimeout: () => {} },
+                    globalKeys: ["window", "location", "Notification", "navigator", "fetch", "caches"],
+                    state: ["alertPrefs", "coords", "location"]
+                  },
+                  async ({ setGlobal }) => {
+                    const statefulCaches = createMockCaches({ stateful: true, origin: "https://amli.local" });
+                    setGlobal("caches", statefulCaches.caches);
+                    setGlobal("location", { href: "https://amli.local/" });
+                    const fetchedAudioUrls = [];
+                    setGlobal("fetch", async url => {
+                      fetchedAudioUrls.push(String(url));
+                      return new Response("fake-adhan-mp3", { status: 200, headers: { "content-type": "audio/mpeg" } });
+                    });
+                    const mockWin = { location: { href: "https://amli.local/" } };
+                    installMockNotification({ permission: initialPerm, windowObj: mockWin });
+                    globalThis.Notification.requestPermission = async () => {
+                      globalThis.Notification.permission = "granted";
+                      return "granted";
+                    };
+                    setGlobal("navigator", {
+                      userAgent: "Mozilla/5.0 (Linux; Android 14)",
+                      serviceWorker: createMockServiceWorker({ reg: { active: { postMessage() {} } }, controller: null })
+                    });
+                    state.coords = { ...BAGHDAD_COORDS };
+                    state.location = { ...BAGHDAD_LOCATION };
+                    state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+                    await handleNotifEnableClick({ stopPropagation() {} });
+                    await new Promise(r => realSetTimeout(r, 40));
+                    await flushMicrotasks();
+                    const isCached = await isAdhanClipCached("adhan_najaf");
+                    assert(
+                      isCached === true && fetchedAudioUrls.some(u => u.includes("adhan-najaf.mp3")),
+                      `handleNotifEnableClick (initialPerm=${initialPerm}) must cache default adhan_najaf clip into amli-audio-v2 immediately (cached=${isCached}, fetched=${JSON.stringify(fetchedAudioUrls)})`
+                    );
+                  }
+                );
+              }
+            }
           });
         }
       }

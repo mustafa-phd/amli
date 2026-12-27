@@ -384,6 +384,7 @@ async function handleNotifEnableClick(e) {
       const now = new Date();
       const coreStations = getFreshCoreStations(now);
       if (coreStations.length) scheduleNextStationAlert(now, coreStations);
+      syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
       toast("تم تفعيل الإشعارات.", "success");
     } else {
       toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
@@ -395,6 +396,7 @@ async function handleNotifEnableClick(e) {
   if (curPerm === "granted") {
     syncNotifBtn({ skipAutoPushSync: true });
     syncStationAlertsNow({ checkNow: true, forceWebPush: true });
+    syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
@@ -418,6 +420,7 @@ async function handleNotifEnableClick(e) {
     syncNotifBtn({ skipAutoPushSync: true });
     toast("تم تفعيل الإشعارات.", "success");
     syncStationAlertsNow({ checkNow: true, forceWebPush: true });
+    syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
   } else {
     syncNotifBtn();
     if (p === "denied") {

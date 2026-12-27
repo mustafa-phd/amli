@@ -200,9 +200,9 @@ function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
   if (existingInflight) return existingInflight;
 
   const work = (async () => {
-    const cache = cacheHandle || await openAdhanAudioCache();
-    if (!cache) return { cached: false, response: null };
     try {
+      const cache = cacheHandle || await openAdhanAudioCache();
+      if (!cache) return { cached: false, response: null };
       const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
       keepSet.add(clipId);
       if (!opts.skipMatch) {
@@ -373,7 +373,7 @@ function isAdhanPlaying() {
   return Boolean(activeAdhanAudio && !activeAdhanAudio.paused);
 }
 
-function stopAdhanPlayback(opts = {}) {
+function clearLocalAdhanPlayback(opts = {}) {
   const banner = $("#adhanBanner");
   const wasActive = Boolean(activeAdhanAudio || (banner && !banner.hidden));
   try {
@@ -393,16 +393,41 @@ function stopAdhanPlayback(opts = {}) {
   }
 }
 
-function cleanupFailedAdhanAudio(audio) {
+function stopAdhanPlayback(opts = {}) {
+  lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
+  clearLocalAdhanPlayback(opts);
+  if (opts?.broadcast !== false && opts?.silent !== true && typeof navigator !== "undefined") {
+    try {
+      navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" });
+    } catch {}
+  }
+}
+
+function cleanupFailedAdhanAudio(audio, blobUrl = null) {
   if (audio) {
+    try { audio.pause?.(); } catch {}
+    try { audio.currentTime = 0; } catch {}
     audio.onended = null;
     audio.onerror = null;
   }
   if (!audio || activeAdhanAudio === audio) {
     activeAdhanAudio = null;
   }
-  revokeBlobUrl(activeAdhanBlobUrl);
-  activeAdhanBlobUrl = null;
+  if (blobUrl && blobUrl !== activeAdhanBlobUrl) {
+    revokeBlobUrl(blobUrl);
+  }
+  if (!audio || activeAdhanBlobUrl === blobUrl || !activeAdhanAudio) {
+    revokeBlobUrl(activeAdhanBlobUrl);
+    activeAdhanBlobUrl = null;
+  }
+}
+
+function resolvePlaybackGeneration(opts) {
+  if (Number.isInteger(opts?.generation)) {
+    return opts.generation === lazyHooks._adhanGen ? opts.generation : null;
+  }
+  lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
+  return lazyHooks._adhanGen;
 }
 
 function isAutoplayBlockedError(err) {
@@ -413,6 +438,9 @@ function isAutoplayBlockedError(err) {
 }
 
 async function playAdhanClip(clipIdOverride, opts = {}) {
+  if (Number.isInteger(opts?.generation) && opts.generation !== lazyHooks._adhanGen) {
+    return { played: false, cached: false, reason: "cancelled" };
+  }
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const clipId = clipIdOverride || prefs.soundMode;
   if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
@@ -422,8 +450,11 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const stationName = rawName || clip.label;
 
   stopAdhanPlayback({ silent: true });
+  const gen = lazyHooks._adhanGen;
+  const isStale = () => gen !== lazyHooks._adhanGen;
 
   const showAutoplayBlockedBanner = (cached = false) => {
+    if (isStale()) return { played: false, cached: false, reason: "cancelled" };
     showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   };
@@ -441,9 +472,11 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
         return { played: false, cached: false, reason: "unavailable" };
       }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
+      if (isStale()) return { played: false, cached: false, reason: "cancelled" };
       return { played: false, cached, reason: "no-audio-api" };
     }
     const cached = await isAdhanClipCached(clipId);
+    if (isStale()) return { played: false, cached: false, reason: "cancelled" };
     if (!cached) {
       hideAdhanBanner();
       return { played: false, cached: false, reason: "unavailable" };
@@ -452,11 +485,15 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   }
 
   const startAudio = async (srcUrl, blobUrl) => {
+    if (isStale()) {
+      revokeBlobUrl(blobUrl);
+      return { cancelled: true };
+    }
     const audio = new AudioCtor(srcUrl);
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = blobUrl;
     const cleanupOnDone = () => {
-      if (activeAdhanAudio === audio) stopAdhanPlayback();
+      if (activeAdhanAudio === audio) clearLocalAdhanPlayback();
     };
     audio.onended = cleanupOnDone;
     audio.onerror = cleanupOnDone;
@@ -464,9 +501,20 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     try {
       await Promise.resolve(typeof audio.play === "function" ? audio.play() : null);
     } catch (err) {
+      if (isStale()) {
+        cleanupFailedAdhanAudio(audio, blobUrl);
+        if (!activeAdhanAudio) hideAdhanBanner();
+        return { cancelled: true };
+      }
       if (err && typeof err === "object") err._audio = audio;
       throw err;
     }
+    if (isStale()) {
+      cleanupFailedAdhanAudio(audio, blobUrl);
+      if (!activeAdhanAudio) hideAdhanBanner();
+      return { cancelled: true };
+    }
+    return { cancelled: false };
   };
 
   if (allowNetwork) {
@@ -477,7 +525,8 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     }
 
     try {
-      await startAudio(resolvedUrl, null);
+      const started = await startAudio(resolvedUrl, null);
+      if (started.cancelled || isStale()) return { played: false, cached: false, reason: "cancelled" };
       if (isSwControlledPage()) {
         const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
         keepSet.add(clipId);
@@ -485,28 +534,44 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
         return { played: true, cached: true };
       }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
+      if (isStale()) return { played: false, cached: false, reason: "cancelled" };
       return { played: true, cached };
     } catch (err) {
       const audio = err && err._audio;
+      if (isStale()) {
+        cleanupFailedAdhanAudio(audio);
+        if (!activeAdhanAudio) hideAdhanBanner();
+        return { played: false, cached: false, reason: "cancelled" };
+      }
       if (isAutoplayBlockedError(err)) {
         cleanupFailedAdhanAudio(audio);
         return showAutoplayBlockedBanner(false);
       }
-      if (audio && activeAdhanAudio === audio) stopAdhanPlayback();
+      if (audio && activeAdhanAudio === audio) clearLocalAdhanPlayback({ silent: true });
     }
   }
 
+  if (isStale()) return { played: false, cached: false, reason: "cancelled" };
   const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId);
+  if (isStale()) {
+    if (isBlob && url) revokeBlobUrl(url);
+    return { played: false, cached: false, reason: "cancelled" };
+  }
   if (!url) {
     hideAdhanBanner();
     return { played: false, cached: false, reason: "unavailable" };
   }
 
   try {
-    await startAudio(url, isBlob ? url : null);
+    const started = await startAudio(url, isBlob ? url : null);
+    if (started.cancelled || isStale()) return { played: false, cached: false, reason: "cancelled" };
     return { played: true, cached };
   } catch (err) {
-    cleanupFailedAdhanAudio(err && err._audio);
+    cleanupFailedAdhanAudio(err && err._audio, isBlob ? url : null);
+    if (isStale()) {
+      if (!activeAdhanAudio) hideAdhanBanner();
+      return { played: false, cached: false, reason: "cancelled" };
+    }
     return showAutoplayBlockedBanner(cached);
   }
 }
@@ -517,6 +582,8 @@ const ADHAN_STATION_LABELS = Object.freeze({
 });
 
 async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) {
+  const gen = resolvePlaybackGeneration(opts);
+  if (gen === null) return { played: false, reason: "cancelled" };
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const triggerOpts = {
     fastingType: typeof opts?.fastingType === "string" ? opts.fastingType : "",
@@ -530,9 +597,10 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
   const stationName = stationNameOverride || defaultLabel;
   const fromUserGesture = Boolean(opts?.fromUserGesture);
   if (isAdhanClipMode(resolvedMode)) {
-    return playAdhanClip(resolvedMode, { fromUserGesture, stationId: prayerId, stationName });
+    return playAdhanClip(resolvedMode, { fromUserGesture, stationId: prayerId, stationName, generation: gen });
   }
   const played = Boolean(await playAlertChime(resolvedMode, { fromUserGesture, stationName, alertKind: triggerOpts.alertKind }));
+  if (gen !== lazyHooks._adhanGen) return { played: false, reason: "cancelled" };
   return { played, reason: played ? "chime" : "blocked" };
 }
 

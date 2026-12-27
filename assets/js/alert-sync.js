@@ -1,5 +1,5 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
-import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, isExcusedPauseActiveCached } from "./state.js";
+import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, buildSwAlertScheduleBase, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, isExcusedPauseActiveCached } from "./state.js";
 import { HIJRI_OCCASION_TITLE, formatNotificationTitle, isClockStandaloneTimedDeed, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
 import {
   getActiveTimeZone,
@@ -811,44 +811,24 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     items.push({ ...baseItem, ...desc.swFields });
   }
   items.sort((a, b) => a.timeMs - b.timeMs);
-  const alertsEnabled = prefs.enabled !== false;
-  const extraStationsEnabled = Boolean(alertsEnabled && prefs.extraStations === true);
-  const nawafilEnabled = Boolean(alertsEnabled && prefs.nawafil === true);
-  const nightPrayerEnabled = Boolean(alertsEnabled && prefs.nightPrayer === true);
-  const includesTimedDeeds = Boolean((extraStationsEnabled || nawafilEnabled || nightPrayerEnabled) && Array.isArray(state.data) && state.data.length > 0);
-  const contextFingerprint = `${timezone}|${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}|${getCalcSettingsKey(state.calcSettings)}|${getHijriOffset()}`;
-  const swAlertPrefs = {
-    enabled: alertsEnabled,
-    fajr: Boolean(prefs.fajr),
-    shuruq: Boolean(prefs.shuruq),
-    dhuhr: Boolean(prefs.dhuhr),
-    asr: Boolean(prefs.asr),
-    maghrib: Boolean(prefs.maghrib),
-    isha: Boolean(prefs.isha),
-    imsak: Boolean(prefs.imsak),
-    iftar: Boolean(prefs.iftar),
-    nightPrayer: Boolean(prefs.nightPrayer),
-    nawafil: Boolean(prefs.nawafil),
-    extraStations: Boolean(prefs.extraStations),
-    hijriOccasions: Boolean(prefs.hijriOccasions)
-  };
-  return {
+  const baseSchedule = buildSwAlertScheduleBase(prefs, {
     dayKey,
     validDayKeys: Array.from(validDayKeySet),
     timezone,
-    enabled: alertsEnabled,
-    extraStationsEnabled,
-    nawafilEnabled,
-    nightPrayerEnabled,
-    alertPrefs: swAlertPrefs,
-    includesTimedDeeds,
-    contextFingerprint,
-    preAlertMinutes: prefs.preAlertMinutes,
-    excusedPauseActive,
-    excusedWindows,
-    catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
+  });
+  const includesTimedDeeds = Boolean(
+    (baseSchedule.extraStationsEnabled || baseSchedule.nawafilEnabled || baseSchedule.nightPrayerEnabled) &&
+    Array.isArray(state.data) && state.data.length > 0
+  );
+  const contextFingerprint = `${timezone}|${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}|${getCalcSettingsKey(state.calcSettings)}|${getHijriOffset()}`;
+  return {
+    ...baseSchedule,
+    includesTimedDeeds,
+    contextFingerprint,
+    excusedPauseActive,
+    excusedWindows
   };
 }
 
