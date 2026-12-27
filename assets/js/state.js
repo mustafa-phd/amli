@@ -474,6 +474,44 @@ function normalizeAlertPrefs(raw) {
   return out;
 }
 
+function buildSwAlertPrefs(rawPrefs) {
+  const prefs = normalizeAlertPrefs(rawPrefs);
+  const swAlertPrefs = { enabled: prefs.enabled !== false };
+  for (const key of ALERT_BOOL_KEYS) {
+    if (key !== "enabled") swAlertPrefs[key] = Boolean(prefs[key]);
+  }
+  return swAlertPrefs;
+}
+
+function buildSwAlertScheduleBase(rawPrefs, {
+  dayKey = "",
+  validDayKeys = null,
+  timezone = "",
+  updatedAt = Date.now(),
+  stations = [],
+  ...extra
+} = {}) {
+  const prefs = normalizeAlertPrefs(rawPrefs);
+  const swAlertPrefs = buildSwAlertPrefs(prefs);
+  const alertsEnabled = swAlertPrefs.enabled;
+  const keys = Array.isArray(validDayKeys) ? validDayKeys : (dayKey ? [dayKey] : []);
+  return {
+    dayKey,
+    validDayKeys: keys,
+    timezone,
+    enabled: alertsEnabled,
+    extraStationsEnabled: Boolean(alertsEnabled && swAlertPrefs.extraStations),
+    nawafilEnabled: Boolean(alertsEnabled && swAlertPrefs.nawafil),
+    nightPrayerEnabled: Boolean(alertsEnabled && swAlertPrefs.nightPrayer),
+    alertPrefs: swAlertPrefs,
+    preAlertMinutes: alertsEnabled ? prefs.preAlertMinutes : 0,
+    catchupMs: ALERT_CATCHUP_MS,
+    updatedAt,
+    stations,
+    ...extra
+  };
+}
+
 function readPersistedWorshipToggle(storageKey) {
   return safeGetStorageItem(storageKey) === "1";
 }
@@ -873,7 +911,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=130";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=131";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1222,6 +1260,8 @@ export {
   LOCKED_OBLIGATORY_ALERT_KEYS,
   AUTO_SYNC_ALERT_KEYS,
   normalizeAlertPrefs,
+  buildSwAlertPrefs,
+  buildSwAlertScheduleBase,
   loadAlertPrefs,
   autoEnableAlertsForOptionalOptions,
   autoDisableAlertsForOptionalOptions,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v130';
+const CACHE_NAME = 'amli-v131';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -77,17 +77,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=130',
+  './assets/icons/sprite.svg?v=131',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=130',
-  './assets/css/base.min.css?v=130',
+  './assets/js/skeleton-boot.min.js?v=131',
+  './assets/css/base.min.css?v=131',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=130',
-    './assets/js/pages/times.min.js?v=130',
+    './assets/css/times.min.css?v=131',
+    './assets/js/pages/times.min.js?v=131',
     './assets/js/astro-engine.min.js',
     './assets/js/alert-rules.min.js',
     './assets/js/worship-engine.min.js',
@@ -97,8 +97,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=130',
-    './assets/js/pages/calendar.min.js?v=130',
+    './assets/css/calendar.min.css?v=131',
+    './assets/js/pages/calendar.min.js?v=131',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -107,8 +107,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=130',
-    './assets/js/pages/library.min.js?v=130',
+    './assets/css/library.min.css?v=131',
+    './assets/js/pages/library.min.js?v=131',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -116,16 +116,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=130',
-    './assets/js/pages/tracker.min.js?v=130',
+    './assets/css/tracker.min.css?v=131',
+    './assets/js/pages/tracker.min.js?v=131',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/qada-schema.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=130',
-    './assets/js/pages/settings.min.js?v=130',
+    './assets/css/settings.min.css?v=131',
+    './assets/js/pages/settings.min.js?v=131',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -136,9 +136,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=130',
-    './assets/css/aml.min.css?v=130',
-    './assets/js/pages/aml.min.js?v=130',
+    './assets/css/deed-shared.min.css?v=131',
+    './assets/css/aml.min.css?v=131',
+    './assets/js/pages/aml.min.js?v=131',
     './assets/js/tasbih-state.min.js',
     './assets/js/saved-deed-meta.min.js',
     './assets/js/ui-helpers.min.js',
@@ -146,7 +146,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=130',
+  './assets/css/overlays.min.css?v=131',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -170,7 +170,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '5e29d15688d09d58',
+  './aml.html': '087c1a85ebc0e6cc',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '7d0f100b792db4e5',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -181,20 +181,20 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': 'bb01e66ca28fae5a',
+  './assets/js/adhan-audio.min.js': '600b96aff5205fdc',
   './assets/js/alert-rules.min.js': 'c4b2726fd772452b',
-  './assets/js/alert-sync.min.js': 'c32a97ebd8666ead',
+  './assets/js/alert-sync.min.js': 'f0a74565751c959f',
   './assets/js/astro-engine.min.js': 'f0fc902604b5caed',
   './assets/js/backup.min.js': '2b6e2339baa6ba97',
   './assets/js/catalog-store.min.js': '02be33bb719f6770',
   './assets/js/catalog-sync.min.js': '44d9cf2d15172c07',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': 'f886d8f81372582c',
+  './assets/js/core-app.min.js': '449f7f274ecbfd3c',
   './assets/js/cross-tab-sync.min.js': 'adb8891895ce6a3c',
   './assets/js/imsakiyah-modal.min.js': '2242cb10478917e2',
   './assets/js/location-hub.min.js': 'd12f4317974e1db6',
   './assets/js/location-ip.min.js': '5dbbf5e643200e53',
-  './assets/js/notif-ui.min.js': 'f7beb3adac6aac11',
+  './assets/js/notif-ui.min.js': 'dcdecb6871d78a36',
   './assets/js/pages/aml.min.js': '57973f51907c6353',
   './assets/js/pages/calendar.min.js': '1a3f8a56e7bd6240',
   './assets/js/pages/library.min.js': '55b69fc0c9903b42',
@@ -208,22 +208,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/saved-deed-meta.min.js': '01cb05014378520a',
   './assets/js/search-helpers.min.js': 'b2e6ad73919380a5',
   './assets/js/skeleton-boot.min.js': '6396a0c19373e6d3',
-  './assets/js/state.min.js': 'e5baf123a8ef7aff',
+  './assets/js/state.min.js': '60f77c6918412d47',
   './assets/js/tasbih-modal.min.js': '72c631a915ffba92',
   './assets/js/tasbih-state.min.js': '53739229405d32d1',
   './assets/js/ui-helpers.min.js': 'c032eef3a81f30e0',
   './assets/js/worship-engine.min.js': '92c92b48f6b3eccf',
   './assets/js/worship-history.min.js': 'd3468ffc8cdd886b',
-  './calendar.html': '9b68715d5a8a925a',
+  './calendar.html': '56f3c1fd50f42db6',
   './data/calendar_schedule.json': 'b318215fe2439985',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '744523d7cd56c3f7',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'c97b8c00240153c0',
-  './library.html': '16cc57d84c3da88a',
+  './index.html': '1f58db02f1bcfbcb',
+  './library.html': '11ba4a38bb0f6ff1',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '57d8c2c7452f4eb5',
-  './tracker.html': 'b23f7163876710cc'
+  './settings.html': '9f37d1ceb3bdbcf8',
+  './tracker.html': '14e0a4bf53d06a2d'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -1060,6 +1060,28 @@ async function getSameOriginWindowClients() {
   }
 }
 
+function selectPreferredWindowClient(clients) {
+  if (!Array.isArray(clients) || !clients.length) return null;
+  const messagingClients = clients.filter(c => typeof c?.postMessage === 'function');
+  if (!messagingClients.length) return null;
+  return messagingClients.find(c => c.focused === true)
+    || messagingClients.find(c => c.visibilityState === 'visible')
+    || messagingClients[0];
+}
+
+async function postToPreferredWindowClient(message) {
+  if (!message) return false;
+  const sameOriginClients = await getSameOriginWindowClients();
+  const target = selectPreferredWindowClient(sameOriginClients);
+  if (!target) return false;
+  try {
+    target.postMessage(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function broadcastToWindowClients(message, { excludeClientId = '' } = {}) {
   if (!message) return;
   const sameOriginClients = await getSameOriginWindowClients();
@@ -1180,7 +1202,7 @@ async function dispatchSwAlertBatch({
 async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgroundSync = false } = {}) {
   return enqueueFiredCacheOp(async () => {
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
-    if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
+    if (!schedule || schedule.enabled === false || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
     const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
       ? schedule.catchupMs
       : DEFAULT_ALERT_CATCHUP_MS;
@@ -1398,7 +1420,7 @@ async function showSwAlertNotification({
       : {})
   });
   if (shown && isAdhanStation) {
-    await broadcastToWindowClients({
+    await postToPreferredWindowClient({
       type: 'PLAY_ADHAN',
       prayerId: stationId,
       stationName,
@@ -1414,13 +1436,17 @@ function showSilentCoalescedNotification({
   title = 'إعمالي',
   body = '',
   tag = '',
+  preserveLiveTag = false,
   stationId = '',
   stationName = '',
   alertKind = 'prayer',
   url = '/',
   extraData = null
 } = {}) {
-  const resolvedTag = tag || `${formatUtcDateKey(new Date())}-push-fallback`;
+  const baseTag = tag || `${formatUtcDateKey(new Date())}-push-fallback`;
+  const resolvedTag = preserveLiveTag && tag && !tag.endsWith('-coalesced')
+    ? `${tag}-coalesced`
+    : baseTag;
   const resolvedBody = body || 'تحديث تنبيهات الصلاة';
   return displaySwNotification(title || 'إعمالي', {
     body: resolvedBody,
@@ -1491,11 +1517,31 @@ self.addEventListener('message', e => {
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'SYNC_PUSH_CONTEXT' && data.context && typeof data.context === 'object') {
-    const work = writePushContextIfChanged(data.context);
+    const context = data.context;
+    const work = enqueueFiredCacheOp(() => writePushContextIfChanged(context));
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'CLEAR_PUSH_CONTEXT') {
-    lastWrittenPushContextJson = null;
-    const work = deleteAlertCacheKey(PUSH_CONTEXT_KEY);
+    const work = enqueueFiredCacheOp(async () => {
+      lastWrittenPushContextJson = null;
+      await deleteAlertCacheKey(PUSH_CONTEXT_KEY);
+      const existing = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
+      if (!existing || existing.enabled !== false) {
+        await writeAlertCacheJson(ALERT_SCHEDULE_KEY, {
+          ...(existing && typeof existing === 'object' ? existing : {}),
+          enabled: false,
+          alertPrefs: {
+            ...(existing?.alertPrefs && typeof existing.alertPrefs === 'object' ? existing.alertPrefs : {}),
+            enabled: false
+          },
+          stations: [],
+          updatedAt: Date.now()
+        });
+      }
+    });
+    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+  } else if (data.type === 'STOP_ADHAN') {
+    const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
+    const work = broadcastToWindowClients({ type: 'STOP_ADHAN' }, { excludeClientId: sourceClientId });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'MARK_PRAYER_FIRED' && (data.tag || (Array.isArray(data.tags) && data.tags.length))) {
     const incomingTags = [];
@@ -1745,10 +1791,25 @@ async function handleIncomingPush(pushData) {
 
     const fired = await loadPrunedFiredMap(schedule, [tag]);
     if (fired[tag]) {
+      const { isAdhanStation } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+      let preserveLiveTag = isAdhanStation;
+      if (!preserveLiveTag && typeof self.registration?.getNotifications === 'function') {
+        try {
+          const active = await self.registration.getNotifications({ tag });
+          preserveLiveTag = Array.isArray(active) && active.some(n => {
+            const nd = n?.data || {};
+            return resolveAlertClickUrl(nd.stationId || '', Boolean(nd.isPreAlert) || Boolean(nd.isHijriOccasion), {
+              fastingType: typeof nd.fastingType === 'string' ? nd.fastingType : '',
+              alertKind: typeof nd.alertKind === 'string' ? nd.alertKind : ''
+            }).isAdhanStation;
+          });
+        } catch {}
+      }
       return coalescePush({
         title,
         body,
         tag,
+        preserveLiveTag,
         stationId,
         alertKind: alertKind || (isHijriOccasion ? 'dua' : 'prayer'),
         url: typeof raw.url === 'string' ? raw.url : '/'
