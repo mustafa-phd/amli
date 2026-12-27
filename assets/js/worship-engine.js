@@ -89,9 +89,7 @@ function resolveScheduleTimeContext({
   const dayPt = (isBeforePrevSunset && prevBaseTimes && prevBaseTimes.pt)
     ? prevBaseTimes.pt
     : calendarDayPt;
-  const eveningPt = (isBeforePrevSunset && prevBaseTimes && prevBaseTimes.pt)
-    ? prevBaseTimes.pt
-    : calendarDayPt;
+  const eveningPt = dayPt;
 
   const prevSunset = isPreFajr ? prevSunsetBoundary : null;
 
@@ -124,7 +122,7 @@ function resolveScheduleTimeContext({
       fallbackDayFajr
     );
 
-  const schedulePt = dayPt || eveningPt;
+  const schedulePt = dayPt;
 
   const { asrStart, ishaStart } = resolveCombinedPrayerStarts({ dayPt, eveningPt, showAsrFadila, showIshaOpt });
   const endOfNight = eveningSunnah ? eveningSunnah.middleOfTheNight : null;
@@ -539,12 +537,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     anchorToMap = "eve_deeds";
   } else if (hasSpan("midnight", "next_fajr") && effectiveAnchor !== "layl" && !isNightPrayerSpecificDeed(it)) {
     anchorToMap = "eve_deeds";
-  } else if (resolvedWindow && typeof resolvedWindow.startAnchor === "string") {
-    if (resolvedWindow.startAnchor === "sunset" && resolvedWindow.endAnchor === "next_fajr") {
-      anchorToMap = "eve_deeds";
-    } else if (DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor]) {
-      anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor];
-    }
+  } else if (resolvedWindow && typeof resolvedWindow.startAnchor === "string" && DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor]) {
+    anchorToMap = DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.startAnchor];
   }
   if (
     anchorToMap === "layl" &&

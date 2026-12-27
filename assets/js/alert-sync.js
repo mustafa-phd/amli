@@ -43,11 +43,8 @@ function computeShiftedHijriDate(date, dayShift, tz, hijriOffset = getHijriOffse
 }
 
 function getFallbackIslamicDayKey(refTime = null) {
-  if (TzDate.isValidDateObj(refTime) && typeof coreHooks.getCivilWorshipDayKey === "function") {
-    return coreHooks.getCivilWorshipDayKey(refTime) || "";
-  }
   if (typeof coreHooks.getCivilWorshipDayKey === "function") {
-    return coreHooks.getCivilWorshipDayKey() || "";
+    return coreHooks.getCivilWorshipDayKey(TzDate.isValidDateObj(refTime) ? refTime : undefined) || "";
   }
   if (TzDate.isValidDateObj(refTime) && typeof coreHooks.getIslamicDayKey === "function") {
     return coreHooks.getIslamicDayKey(refTime) || "";
