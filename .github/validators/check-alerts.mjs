@@ -1486,7 +1486,7 @@ async function validateAlertsAudio() {
     name: "alerts-audio",
     ok: errors.length === 0,
     errors,
-    summary: "Foreground scheduling/dispatch verified across default/denied/granted/unsupported states, soundMode=off silence, Adhan & chime autoplay banner fallback, iOS Safari A2HS guidance, and v131 cache bust"
+    summary: "Foreground scheduling/dispatch verified across default/denied/granted/unsupported states, soundMode=off silence, Adhan & chime autoplay banner fallback, iOS Safari A2HS guidance, and v132 cache bust"
   };
 }
 

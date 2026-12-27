@@ -26,6 +26,7 @@ import {
 import { lookupDayBucketIds } from "./state.js";
 import {
   getIslamicDayContext,
+  getIslamicDayKey,
   monthLen,
   dismissToast,
   closeHeaderPopovers,
@@ -287,12 +288,48 @@ function ensureTasbihPresetProgressMap(tasbih = state.tasbih) {
   return tasbih.presetProgress;
 }
 
+function createZeroTasbihProgressEntry() {
+  return { stage: 0, count: 0, completed: false, todayDateKey: "", todayCount: 0, todayCompleted: false };
+}
+
+function assignActiveTasbihEntry(tasbih, entry) {
+  tasbih.stage = entry.stage;
+  tasbih.count = entry.count;
+  tasbih.completed = entry.completed;
+  tasbih.todayDateKey = typeof entry.todayDateKey === "string" ? entry.todayDateKey : "";
+  tasbih.todayCount = Number.isInteger(entry.todayCount) && entry.todayCount >= 0 ? entry.todayCount : 0;
+  tasbih.todayCompleted = Boolean(entry.todayCompleted);
+}
+
 function buildActiveTasbihProgressSnapshot(tasbih = state.tasbih) {
   return {
     stage: Number.isInteger(tasbih.stage) && tasbih.stage >= 0 ? tasbih.stage : 0,
     count: Number.isInteger(tasbih.count) && tasbih.count >= 0 ? tasbih.count : 0,
-    completed: Boolean(tasbih.completed)
+    completed: Boolean(tasbih.completed),
+    todayDateKey: typeof tasbih.todayDateKey === "string" ? tasbih.todayDateKey : "",
+    todayCount: Number.isInteger(tasbih.todayCount) && tasbih.todayCount >= 0 ? tasbih.todayCount : 0,
+    todayCompleted: Boolean(tasbih.todayCompleted)
   };
+}
+
+function getActiveTasbihTodayContribution(tasbih = state.tasbih, todayKey = getIslamicDayKey()) {
+  const info = getTasbihStageInfo(tasbih);
+  const totalCount = info.totalCount;
+  if (totalCount <= 0) {
+    return { info, removableCount: 0, removableSessions: 0 };
+  }
+  const attrKey = typeof tasbih.todayDateKey === "string" ? tasbih.todayDateKey : "";
+  if (attrKey) {
+    if (todayKey && attrKey !== todayKey) {
+      return { info, removableCount: 0, removableSessions: 0 };
+    }
+    const trackedCount = Number.isInteger(tasbih.todayCount) && tasbih.todayCount >= 0
+      ? Math.min(tasbih.todayCount, totalCount)
+      : 0;
+    const removableSessions = Boolean(tasbih.completed && tasbih.todayCompleted && trackedCount > 0) ? 1 : 0;
+    return { info, removableCount: trackedCount, removableSessions };
+  }
+  return { info, removableCount: totalCount, removableSessions: tasbih.completed ? 1 : 0 };
 }
 
 function syncActivePresetProgressToMap(tasbih = state.tasbih) {
@@ -544,6 +581,9 @@ function applyTasbihStateWithEntry({ latest, presetId, entry, customTarget, cust
     stage: entry.stage,
     count: entry.count,
     completed: entry.completed,
+    todayDateKey: typeof entry.todayDateKey === "string" ? entry.todayDateKey : "",
+    todayCount: Number.isInteger(entry.todayCount) && entry.todayCount >= 0 ? entry.todayCount : 0,
+    todayCompleted: Boolean(entry.todayCompleted),
     customTarget,
     haptic: latest ? latest.haptic !== false : state.tasbih.haptic !== false,
     sound: latest ? latest.sound === true : state.tasbih.sound === true,
@@ -568,6 +608,17 @@ function restoreTasbihSnapshot(snapshot) {
     customPresets,
     presetProgress
   });
+  const restoreDhikrCount = Number.isInteger(snapshot.removedDhikrCount) && snapshot.removedDhikrCount > 0 ? snapshot.removedDhikrCount : 0;
+  const restoreSessions = Number.isInteger(snapshot.removedSessions) && snapshot.removedSessions > 0 ? snapshot.removedSessions : 0;
+  const todayKey = getIslamicDayKey();
+  if ((restoreDhikrCount > 0 || restoreSessions > 0) && (!snapshot.removedDateKey || snapshot.removedDateKey === todayKey)) {
+    const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
+    const updatedDay = recordWorshipDhikr(restoreDhikrCount, restoreSessions, undefined, { flush: true });
+    const nextDhikrTotal = Number(updatedDay?.dhikrTotal) || 0;
+    lazyHooks.updateTrackerHistoryDhikrInPlace?.({
+      recomputeStreaks: (prevDhikrTotal === 0 && nextDhikrTotal > 0) || restoreSessions > 0
+    });
+  }
   markTasbihDirtyFields("counter");
   saveTasbihState();
   renderTasbihUI({ forceRebuild: true });
@@ -586,7 +637,7 @@ function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = 
   hideTasbihResetConfirm();
   if (!samePreset || forceReset) {
     const nextEntry = forceReset
-      ? { stage: 0, count: 0, completed: false }
+      ? createZeroTasbihProgressEntry()
       : normalizeTasbihPresetEntry(presetProgress[presetId], presetId, customTarget, customPresets);
     applyTasbihStateWithEntry({
       latest,
@@ -607,9 +658,7 @@ function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = 
 
 function resetTasbihCounterAndPersist({ forceRebuild = false } = {}) {
   cancelPendingTasbihTapAnnouncement();
-  state.tasbih.stage = 0;
-  state.tasbih.count = 0;
-  state.tasbih.completed = false;
+  assignActiveTasbihEntry(state.tasbih, createZeroTasbihProgressEntry());
   syncActivePresetProgressToMap(state.tasbih);
   markTasbihDirtyFields("counter");
   saveTasbihState();
@@ -658,9 +707,7 @@ function updateTasbihCustomPreset(presetId, { label, target, stages } = {}) {
   const progressMap = ensureTasbihPresetProgressMap(state.tasbih);
   if (state.tasbih.presetId === presetId) {
     const normalizedEntry = normalizeTasbihPresetEntry(state.tasbih, presetId, state.tasbih.customTarget, list);
-    state.tasbih.stage = normalizedEntry.stage;
-    state.tasbih.count = normalizedEntry.count;
-    state.tasbih.completed = normalizedEntry.completed;
+    assignActiveTasbihEntry(state.tasbih, normalizedEntry);
     syncActivePresetProgressToMap(state.tasbih);
     markTasbihDirtyFields("counter");
   } else if (progressMap[presetId]) {
@@ -710,12 +757,11 @@ function saveTasbihCustomPreset({ label, target, stages } = {}) {
   });
   if (!entry) return { ok: false, reason: "empty_label" };
   list.unshift(entry);
-  baseProgress[id] = { stage: 0, count: 0, completed: false };
+  const zeroEntry = createZeroTasbihProgressEntry();
+  baseProgress[id] = zeroEntry;
   state.tasbih.customPresets = list;
   state.tasbih.presetId = id;
-  state.tasbih.stage = 0;
-  state.tasbih.count = 0;
-  state.tasbih.completed = false;
+  assignActiveTasbihEntry(state.tasbih, zeroEntry);
   state.tasbih.presetProgress = normalizeTasbihPresetProgress(baseProgress, state.tasbih.customTarget, list);
   markTasbihDirtyFields("customPresets", "counter");
   commitCustomPresetChange(`تم حفظ الذكر: ${entry.label}`, `تم حفظ الذكر ${entry.label}`);
@@ -736,9 +782,7 @@ function deleteTasbihCustomPreset(presetId) {
     const customEntry = normalizeTasbihPresetEntry(mergedProgress.custom, "custom", state.tasbih.customTarget, nextList);
     mergedProgress.custom = { ...customEntry };
     state.tasbih.presetId = "custom";
-    state.tasbih.stage = customEntry.stage;
-    state.tasbih.count = customEntry.count;
-    state.tasbih.completed = customEntry.completed;
+    assignActiveTasbihEntry(state.tasbih, customEntry);
   }
   state.tasbih.presetProgress = normalizeTasbihPresetProgress(mergedProgress, state.tasbih.customTarget, nextList);
   markTasbihDirtyFields("customPresets", "counter");
@@ -810,6 +854,19 @@ function tapTasbih() {
     scheduleTasbihTapAnnouncement();
   }
 
+  const todayKey = getIslamicDayKey();
+  if (todayKey) {
+    if (state.tasbih.todayDateKey === todayKey) {
+      state.tasbih.todayCount = (Number(state.tasbih.todayCount) || 0) + 1;
+    } else {
+      state.tasbih.todayDateKey = todayKey;
+      state.tasbih.todayCount = 1;
+      state.tasbih.todayCompleted = false;
+    }
+    if (event === "complete") {
+      state.tasbih.todayCompleted = true;
+    }
+  }
   syncActivePresetProgressToMap(state.tasbih);
   const shouldFlush = event === "stage" || event === "complete";
   const updatedDay = recordWorshipDhikr(1, event === "complete", undefined, { flush: shouldFlush });
@@ -873,10 +930,36 @@ function undoTasbih() {
   } else {
     return;
   }
+  const todayKey = getIslamicDayKey();
+  const attrKey = typeof state.tasbih.todayDateKey === "string" ? state.tasbih.todayDateKey : "";
+  const isAttributedOtherDay = Boolean(attrKey && todayKey && attrKey !== todayKey);
+  const hadTodayCount = Number.isInteger(state.tasbih.todayCount) && state.tasbih.todayCount > 0;
+  let dhikrDelta = 0;
+  let sessionDelta = 0;
+  if (!attrKey) {
+    dhikrDelta = -1;
+  } else if (!isAttributedOtherDay && hadTodayCount) {
+    state.tasbih.todayCount -= 1;
+    dhikrDelta = -1;
+    if (wasCompleted && state.tasbih.todayCompleted) {
+      state.tasbih.todayCompleted = false;
+      sessionDelta = -1;
+    }
+    if (state.tasbih.todayCount === 0) {
+      state.tasbih.todayCompleted = false;
+    }
+  }
+  if (!hasActiveTasbihProgress(state.tasbih)) {
+    state.tasbih.todayDateKey = "";
+    state.tasbih.todayCount = 0;
+    state.tasbih.todayCompleted = false;
+  }
   syncActivePresetProgressToMap(state.tasbih);
   const prevDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   const shouldFlush = wasCompleted || crossedStage;
-  recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
+  if (dhikrDelta !== 0 || sessionDelta !== 0) {
+    recordWorshipDhikr(dhikrDelta, sessionDelta, undefined, { flush: shouldFlush });
+  }
   commitTasbihCounterChange(shouldFlush);
   const nextInfo = getTasbihStageInfo(state.tasbih);
   const countText = formatTasbihCountAnnouncement(nextInfo);
@@ -892,11 +975,17 @@ function resetTasbih() {
   hideTasbihResetConfirm({ restoreFocus: true });
   const hadProgress = hasActiveTasbihProgress(state.tasbih);
   if (!hadProgress) return;
+  const todayKey = getIslamicDayKey();
+  const prevStats = getTodayWorshipDhikrStats(state.worshipHistory);
+  const { removableCount, removableSessions } = getActiveTasbihTodayContribution(state.tasbih, todayKey);
+  const actualRemovedCount = Math.min(prevStats.todayDhikrTotal, removableCount);
+  const actualRemovedSessions = Math.min(prevStats.todayTasbihSessions, removableSessions);
   const prevSnapshot = {
     presetId: state.tasbih.presetId,
-    stage: state.tasbih.stage,
-    count: state.tasbih.count,
-    completed: Boolean(state.tasbih.completed)
+    ...buildActiveTasbihProgressSnapshot(state.tasbih),
+    removedDhikrCount: actualRemovedCount,
+    removedSessions: actualRemovedSessions,
+    removedDateKey: todayKey
   };
   const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase();
   if (latest) {
@@ -905,11 +994,23 @@ function resetTasbih() {
     state.tasbih.customPresets = customPresets;
   }
   state.tasbih.presetProgress = presetProgress;
+  if (actualRemovedCount > 0 || actualRemovedSessions > 0) {
+    const updatedDay = recordWorshipDhikr(-actualRemovedCount, -actualRemovedSessions, undefined, { flush: true });
+    const nextDhikrTotal = Number(updatedDay?.dhikrTotal) || 0;
+    lazyHooks.updateTrackerHistoryDhikrInPlace?.({
+      recomputeStreaks: (prevStats.todayDhikrTotal > 0 && nextDhikrTotal === 0) || actualRemovedSessions > 0
+    });
+  }
   resetTasbihCounterAndPersist({ forceRebuild: true });
+  let restored = false;
   toast("تم تصفير عداد التسبيح", {
     variant: "info",
     actionLabel: "تراجع",
-    onAction: () => restoreTasbihSnapshot(prevSnapshot)
+    onAction: () => {
+      if (restored) return;
+      restored = true;
+      restoreTasbihSnapshot(prevSnapshot);
+    }
   });
 }
 
