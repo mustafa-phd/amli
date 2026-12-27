@@ -157,7 +157,7 @@ const {
 
 let editingCustomPresetId = null;
 let pendingDeletePresetId = null;
-let openTasbihDropdownPrefix = null;
+let isTasbihDropdownOpen = false;
 let tasbihAutoCloseOnComplete = false;
 let tasbihOnCompleteCallback = null;
 let tasbihRestorePresetId = null;
@@ -303,36 +303,35 @@ function syncActivePresetProgressToMap(tasbih = state.tasbih) {
   return map;
 }
 
-function closeTasbihDropdown(prefix = null, { restoreFocus = false } = {}) {
-  const p = prefix || "tasbih";
-  const menu = $(`#${p}PresetMenu`);
-  const trigger = $(`#${p}PresetSelect`);
+function closeTasbihDropdown({ restoreFocus = false } = {}) {
+  const menu = $("#tasbihPresetMenu");
+  const trigger = $("#tasbihPresetSelect");
   const wasOpen = Boolean(menu && !menu.hidden);
   if (menu) menu.hidden = true;
   if (trigger) trigger.setAttribute("aria-expanded", "false");
-  if (openTasbihDropdownPrefix === p) openTasbihDropdownPrefix = null;
+  isTasbihDropdownOpen = false;
   if (wasOpen && restoreFocus) focusEl(trigger, { preventScroll: true });
 }
 
-function openTasbihDropdown(prefix) {
-  const menu = $(`#${prefix}PresetMenu`);
-  const trigger = $(`#${prefix}PresetSelect`);
+function openTasbihDropdown() {
+  const menu = $("#tasbihPresetMenu");
+  const trigger = $("#tasbihPresetSelect");
   if (!menu || !trigger) return false;
   menu.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
-  openTasbihDropdownPrefix = prefix;
+  isTasbihDropdownOpen = true;
   focusEl(menu.querySelector?.('[aria-current="true"]') || menu.querySelector?.(".tasbih-dropdown-item"), { preventScroll: true });
   return true;
 }
 
-function toggleTasbihDropdown(prefix) {
-  const menu = $(`#${prefix}PresetMenu`);
+function toggleTasbihDropdown() {
+  const menu = $("#tasbihPresetMenu");
   if (!menu) return false;
   if (!menu.hidden) {
-    closeTasbihDropdown(prefix, { restoreFocus: true });
+    closeTasbihDropdown({ restoreFocus: true });
     return false;
   }
-  return openTasbihDropdown(prefix);
+  return openTasbihDropdown();
 }
 
 function closeTasbihSubModalByKey(key, { restoreFocus = false, fallbackFocus = null } = {}) {
@@ -377,8 +376,9 @@ function presentTasbihSubModal(key, root, triggerEl, { preferDefaultTrigger = fa
 
 const hideTasbihResetConfirm = (opts = {}) => closeTasbihSubModalByKey("reset", { restoreFocus: false, ...opts });
 
-function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
+function openTasbihResetConfirm(prefixOrTrigger = null, triggerEl = null) {
   if (!hasActiveTasbihProgress(state.tasbih)) return false;
+  const resolvedTrigger = typeof prefixOrTrigger === "string" ? triggerEl : prefixOrTrigger;
   cancelPendingTasbihTapAnnouncement();
   const root = prepareTasbihSubModalRoot("reset");
   if (!root) {
@@ -388,7 +388,7 @@ function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
   const info = getTasbihStageInfo(state.tasbih);
   const msgEl = $("#tasbihResetConfirmText");
   if (msgEl) msgEl.textContent = `هل تريد تصفير عداد «${info.preset.name}»؟`;
-  return presentTasbihSubModal("reset", root, triggerEl || $(`#${prefix}ResetBtn`));
+  return presentTasbihSubModal("reset", root, resolvedTrigger || $("#tasbihResetBtn"));
 }
 
 const hideTasbihDeleteConfirm = (opts = {}) => closeTasbihSubModalByKey("delete", { restoreFocus: false, fallbackFocus: null, ...opts });
@@ -770,7 +770,7 @@ function scheduleTasbihTapAnnouncement() {
 }
 
 function tapTasbih() {
-  if (openTasbihDropdownPrefix) closeTasbihDropdown();
+  if (isTasbihDropdownOpen) closeTasbihDropdown();
   if (TASBIH_SUBMODAL_REGISTRY.reset.triggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   if (state.tasbih.completed) {
@@ -849,13 +849,13 @@ function commitTasbihCounterChange(shouldFlush, opts = null) {
     renderTasbihUI();
   } else {
     scheduleTasbihStateSave();
-    renderTasbihCounterFastPath("tasbih", opts);
+    renderTasbihCounterFastPath(opts);
   }
 }
 
 function undoTasbih() {
   cancelPendingTasbihTapAnnouncement();
-  if (openTasbihDropdownPrefix) closeTasbihDropdown();
+  if (isTasbihDropdownOpen) closeTasbihDropdown();
   if (TASBIH_SUBMODAL_REGISTRY.reset.triggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   const wasCompleted = Boolean(state.tasbih.completed);
@@ -914,26 +914,26 @@ function resetTasbih() {
 }
 
 const TASBIH_RING_CIRCUMFERENCE = 534.07;
-const tasbihSurfaceRefsCache = new Map();
+let tasbihSurfaceRefs = null;
 
-function getTasbihSurfaceRefs(prefix) {
+function getTasbihSurfaceRefs() {
   const currentDoc = typeof document !== "undefined" ? document : null;
-  const cached = tasbihSurfaceRefsCache.get(prefix);
+  const cached = tasbihSurfaceRefs;
   if (cached && cached.doc === currentDoc && cached.tapBtn && cached.presetSelect) {
     if (
       (cached.tapBtn.isConnected !== false && cached.presetSelect.isConnected !== false) ||
-      ($(`#${prefix}TapBtn`) === cached.tapBtn && $(`#${prefix}PresetSelect`) === cached.presetSelect)
+      ($("#tasbihTapBtn") === cached.tapBtn && $("#tasbihPresetSelect") === cached.presetSelect)
     ) {
       return cached;
     }
   }
-  const id = name => $(`#${prefix}${name}`);
+  const id = name => $(`#tasbih${name}`);
   const tapBtn = id("TapBtn");
   const presetSelect = id("PresetSelect");
   if (!presetSelect || !tapBtn) return null;
   const totalLine = id("TotalLine");
   const dailyTotalPill = id("DailyTotal");
-  const refs = {
+  tasbihSurfaceRefs = {
     doc: currentDoc,
     presetSelect,
     presetLabel: id("PresetLabel"),
@@ -960,10 +960,9 @@ function getTasbihSurfaceRefs(prefix) {
     addCustomBtn: id("AddCustomBtn"),
     dailyTotalPill,
     dailyTotalBdi: dailyTotalPill && typeof dailyTotalPill.querySelector === "function" ? dailyTotalPill.querySelector("bdi") : null,
-    dlgBody: prefix === "tasbih" ? $("#tasbihDlgBody") : null
+    dlgBody: $("#tasbihDlgBody")
   };
-  tasbihSurfaceRefsCache.set(prefix, refs);
-  return refs;
+  return tasbihSurfaceRefs;
 }
 
 function syncTasbihRingFill(refs, count, target, force = false) {
@@ -1011,8 +1010,8 @@ function syncTasbihDailyTotal(refs, total) {
   }
 }
 
-function renderTasbihCounterFastPath(prefix, opts = null) {
-  const refs = getTasbihSurfaceRefs(prefix);
+function renderTasbihCounterFastPath(opts = null) {
+  const refs = getTasbihSurfaceRefs();
   if (!refs) return;
   const info = opts && opts.info ? opts.info : getTasbihStageInfo(state.tasbih);
   const { preset, stageIndex, stage, target, totalTarget, totalCount } = info;
@@ -1022,7 +1021,7 @@ function renderTasbihCounterFastPath(prefix, opts = null) {
     refs.renderedStageIndex !== stageIndex ||
     refs.renderedCompleted !== completed
   ) {
-    renderTasbihSurface(prefix);
+    renderTasbihSurface();
     return;
   }
 
@@ -1192,8 +1191,8 @@ function syncTasbihPresetNote(refs, preset) {
   noteEl.hidden = false;
 }
 
-function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
-  const refs = getTasbihSurfaceRefs(prefix);
+function renderTasbihSurface({ forceRebuild = false } = {}) {
+  const refs = getTasbihSurfaceRefs();
   if (!refs) return;
   const {
     presetSelect,
@@ -1393,7 +1392,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   const shouldDisableProgressActions = totalCount === 0 && state.tasbih.stage === 0 && state.tasbih.count === 0 && !state.tasbih.completed;
   syncTasbihProgressActionButtons(refs, shouldDisableProgressActions, forceRebuild);
 
-  if (prefix === "tasbih" && dlgBody) {
+  if (dlgBody) {
     dlgBody.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
   }
 
@@ -1407,7 +1406,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 }
 
 function renderTasbihUI(options = {}) {
-  renderTasbihSurface("tasbih", options);
+  renderTasbihSurface(options);
 }
 
 let tasbihTriggerEl = null;
@@ -1492,19 +1491,19 @@ if (tasbihFabEl) {
   tasbihFabEl.onclick = () => openTasbihModal({ triggerEl: tasbihFabEl });
 }
 
-function bindTasbihSurfaceControls(prefix) {
-  const presetSelect = $(`#${prefix}PresetSelect`);
-  const presetMenu = $(`#${prefix}PresetMenu`);
+function bindTasbihSurfaceControls() {
+  const presetSelect = $("#tasbihPresetSelect");
+  const presetMenu = $("#tasbihPresetMenu");
   if (presetSelect) {
-    presetSelect.onclick = () => toggleTasbihDropdown(prefix);
+    presetSelect.onclick = () => toggleTasbihDropdown();
     presetSelect.onkeydown = e => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        openTasbihDropdown(prefix);
+        openTasbihDropdown();
       } else if (e.key === "Escape" && presetMenu && !presetMenu.hidden) {
         e.preventDefault();
         e.stopPropagation();
-        closeTasbihDropdown(prefix, { restoreFocus: true });
+        closeTasbihDropdown({ restoreFocus: true });
       }
     };
   }
@@ -1515,21 +1514,21 @@ function bindTasbihSurfaceControls(prefix) {
       const editBtn = target.closest(".tasbih-saved-edit");
       if (editBtn && presetMenu.contains(editBtn)) {
         if (typeof e.stopPropagation === "function") e.stopPropagation();
-        closeTasbihDropdown(prefix, { restoreFocus: false });
+        closeTasbihDropdown({ restoreFocus: false });
         beginEditTasbihCustomPreset(editBtn.dataset.tasbihCustomEdit, $("#tasbihPresetSelect"));
         return;
       }
       const delBtn = target.closest(".tasbih-saved-del");
       if (delBtn && presetMenu.contains(delBtn)) {
         if (typeof e.stopPropagation === "function") e.stopPropagation();
-        closeTasbihDropdown(prefix, { restoreFocus: false });
+        closeTasbihDropdown({ restoreFocus: false });
         openTasbihDeleteConfirm(delBtn.dataset.tasbihCustomDel, $("#tasbihPresetSelect"));
         return;
       }
       const optBtn = target.closest(".tasbih-dropdown-item");
       if (optBtn && presetMenu.contains(optBtn)) {
         const pid = optBtn.dataset.presetId;
-        closeTasbihDropdown(prefix, { restoreFocus: true });
+        closeTasbihDropdown({ restoreFocus: true });
         selectTasbihPreset(pid, { forceReset: false });
       }
     };
@@ -1567,7 +1566,7 @@ function bindTasbihSurfaceControls(prefix) {
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        closeTasbihDropdown(prefix, { restoreFocus: true });
+        closeTasbihDropdown({ restoreFocus: true });
       }
     };
   }
@@ -1575,10 +1574,10 @@ function bindTasbihSurfaceControls(prefix) {
     ["AddCustomBtn", btn => openTasbihCustomModal({ editPresetId: null, triggerEl: btn })],
     ["TapBtn", () => tapTasbih()],
     ["UndoBtn", () => undoTasbih()],
-    ["ResetBtn", btn => openTasbihResetConfirm(prefix, btn)],
+    ["ResetBtn", btn => openTasbihResetConfirm(btn)],
     ["NewRoundBtn", () => startNewTasbihRound()]
   ]) {
-    const btn = $(`#${prefix}${suffix}`);
+    const btn = $(`#tasbih${suffix}`);
     if (btn) btn.onclick = () => handler(btn);
   }
 }
@@ -1679,13 +1678,13 @@ function bindTasbihModalControls() {
       e.preventDefault();
       const menu = $("#tasbihPresetMenu");
       if (menu && !menu.hidden) {
-        closeTasbihDropdown("tasbih", { restoreFocus: true });
+        closeTasbihDropdown({ restoreFocus: true });
       } else {
         closeTasbihModal();
       }
     });
   }
-  bindTasbihSurfaceControls("tasbih");
+  bindTasbihSurfaceControls();
   const dlgBody = $("#tasbihDlgBody");
   if (dlgBody && dlgBody.dataset?.fullTapBound !== "1") {
     if (dlgBody.dataset) dlgBody.dataset.fullTapBound = "1";
@@ -1701,10 +1700,10 @@ function bindTasbihModalControls() {
 
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   const onOutsideDropdownInteraction = e => {
-    if (!openTasbihDropdownPrefix) return;
-    const wrap = $(`#${openTasbihDropdownPrefix}SelectWrap`);
+    if (!isTasbihDropdownOpen) return;
+    const wrap = $("#tasbihSelectWrap");
     if (wrap && e.target && wrap.contains?.(e.target)) return;
-    closeTasbihDropdown(openTasbihDropdownPrefix, { restoreFocus: false });
+    closeTasbihDropdown({ restoreFocus: false });
   };
   document.addEventListener("click", onOutsideDropdownInteraction);
   document.addEventListener("focusin", onOutsideDropdownInteraction);

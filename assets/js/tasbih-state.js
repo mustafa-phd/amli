@@ -2,368 +2,78 @@
 import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
 import { createDefaultTasbihState, isSafeObjectKey, buildTasbihLaunchButtonsHtml } from "./ui-helpers.js";
 
-const TASBIH_PRESETS = {
-  custom: {
-    id: "custom",
-    name: "الذكر الحر",
-    shortTag: "حر",
-    launchLabel: "فتح الذكر الحر",
-    stages: [
-      { label: "الذكر الحر", target: null }
-    ],
-    completeMsg: "تقبل الله! بلغت الهدف المحدد للذكر"
-  },
-  zahra: {
-    id: "zahra",
-    name: "تسبيح الزهراء",
-    shortTag: "100",
-    launchLabel: "بدء تسبيح الزهراء",
-    stages: [
-      { label: "الله أكبر", target: 34 },
-      { label: "الحمد لله", target: 33 },
-      { label: "سبحان الله", target: 33 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيح السيدة الزهراء عليها السلام"
-  },
-  tasbihat4: {
-    id: "tasbihat4",
-    name: "التسبيحات الأربع",
-    shortTag: "100",
-    launchLabel: "بدء التسبيحات الأربع",
-    stages: [
-      { label: "سبحان الله والحمد لله ولا إله إلا الله والله أكبر", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت التسبيحات الأربع"
-  },
-  jafar_tasbihat: {
-    id: "jafar_tasbihat",
-    name: "تسبيحات صلاة جعفر الطيار",
-    shortTag: "300",
-    launchLabel: "بدء تسبيحات صلاة جعفر الطيار",
-    stages: [
-      { label: "الركعة الأولى — التسبيحات الأربع", target: 75 },
-      { label: "الركعة الثانية — التسبيحات الأربع", target: 75 },
-      { label: "الركعة الثالثة — التسبيحات الأربع", target: 75 },
-      { label: "الركعة الرابعة — التسبيحات الأربع", target: 75 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيحات صلاة جعفر الطيار عليه السلام"
-  },
-  istighfar70: {
-    id: "istighfar70",
-    name: "الاستغفار 70",
-    shortTag: "70",
-    launchLabel: "بدء الاستغفار 70 مرة",
-    stages: [
-      { label: "أستغفر الله ربي وأتوب إليه", target: 70 }
-    ],
-    completeMsg: "تقبل الله! أتممت الاستغفار 70 مرة"
-  },
-  istighfar100: {
-    id: "istighfar100",
-    name: "الاستغفار 100",
-    shortTag: "100",
-    launchLabel: "بدء الاستغفار 100 مرة",
-    stages: [
-      { label: "أستغفر الله ربي وأتوب إليه", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت الاستغفار 100 مرة"
-  },
-  istighfar400: {
-    id: "istighfar400",
-    name: "استغفار زيادة العلم والمال",
-    shortTag: "400",
-    launchLabel: "بدء الاستغفار 400 مرة",
-    stages: [
-      { label: "أستغفر الله الذي لا إله إلا هو الحي القيوم الرحمن الرحيم بديع السماوات والأرض", target: 400 }
-    ],
-    completeMsg: "تقبل الله! أتممت استغفار زيادة العلم والمال"
-  },
-  afw300: {
-    id: "afw300",
-    name: "العفو 300",
-    shortTag: "300",
-    launchLabel: "بدء «العفو» 300 مرة",
-    stages: [
-      { label: "العفو", target: 300 }
-    ],
-    completeMsg: "تقبل الله! أتممت قول «العفو» 300 مرة"
-  },
-  salawat100: {
-    id: "salawat100",
-    name: "الصلاة على محمد وآل محمد",
-    shortTag: "100",
-    launchLabel: "بدء الصلاة على محمد وآل محمد",
-    stages: [
-      { label: "اللهم صل على محمد وآل محمد", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت الصلاة على محمد وآل محمد"
-  },
-  salawat70: {
-    id: "salawat70",
-    name: "صلوات ليلة الرغائب",
-    shortTag: "70",
-    launchLabel: "بدء صلوات ليلة الرغائب",
-    stages: [
-      { label: "اللهم صل على محمد النبي الأمي وعلى آله", target: 70 }
-    ],
-    completeMsg: "تقبل الله! أتممت صلوات ليلة الرغائب"
-  },
-  istighatha_zahra: {
-    id: "istighatha_zahra",
-    name: "استغاثة السيدة الزهراء",
-    shortTag: "100",
-    launchLabel: "بدء استغاثة السيدة الزهراء",
-    stages: [
-      { label: "يا مولاتي يا فاطمة أغيثيني", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت استغاثة السيدة فاطمة الزهراء عليها السلام"
-  },
-  iyyaka_nabudu: {
-    id: "iyyaka_nabudu",
-    name: "إياك نعبد وإياك نستعين",
-    shortTag: "100",
-    launchLabel: "بدء «إياك نعبد وإياك نستعين»",
-    stages: [
-      { label: "إياك نعبد وإياك نستعين", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت تكرار «إياك نعبد وإياك نستعين»"
-  },
-  rabb_ighfir75: {
-    id: "rabb_ighfir75",
-    name: "رب اغفر لي 75",
-    shortTag: "75",
-    launchLabel: "بدء رب اغفر لي 75 مرة",
-    stages: [
-      { label: "رَبِّ اغْفِرْ لِي", target: 75 }
-    ],
-    completeMsg: "تقبل الله! أتممت الاستغفار «رب اغفر لي» 75 مرة"
-  },
-  arafah_eve_tasbihat1000: {
-    id: "arafah_eve_tasbihat1000",
-    name: "تسبيحات ليلة عرفة",
-    shortTag: "1000",
-    launchLabel: "بدء تسبيحات ليلة عرفة",
-    stages: [
-      { label: "التسبيحات العشر في ليلة عرفة", target: 1000 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيحات ليلة عرفة"
-  },
-  arafah_tasbihat: {
-    id: "arafah_tasbihat",
-    name: "تسبيحات يوم عرفة",
-    shortTag: "200",
-    launchLabel: "بدء تسبيحات يوم عرفة",
-    stages: [
-      { label: "سبحان الله والحمد لله ولا إله إلا الله والله أكبر", target: 100 },
-      { label: "لا إله إلا الله وحده لا شريك له له الملك وله الحمد يحيي ويميت ويميت ويحيي وهو حي لا يموت بيده الخير وهو على كل شيء قدير", target: 10 },
-      { label: "أستغفر الله الذي لا إله إلا هو الحي القيوم وأتوب إليه", target: 10 },
-      { label: "يا الله", target: 10 },
-      { label: "يا رحمن", target: 10 },
-      { label: "يا رحيم", target: 10 },
-      { label: "يا بديع السماوات والأرض يا ذا الجلال والإكرام", target: 10 },
-      { label: "يا حي يا قيوم", target: 10 },
-      { label: "يا حنان يا منان", target: 10 },
-      { label: "يا لا إله إلا أنت", target: 10 },
-      { label: "آمين", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيحات يوم عرفة"
-  },
-  ramadan_tasbihat10: {
-    id: "ramadan_tasbihat10",
-    name: "تسبيحات أيام شهر رمضان",
-    shortTag: "10",
-    launchLabel: "بدء تسبيحات أيام شهر رمضان",
-    stages: [
-      { label: "التسبيحات العشر في شهر رمضان", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيحات أيام شهر رمضان"
-  },
-  ramadan_sahar: {
-    id: "ramadan_sahar",
-    name: "تسبيحات السحر في رمضان",
-    shortTag: "10",
-    launchLabel: "بدء تسبيحات السحر في رمضان",
-    stages: [
-      { label: "سبحان من يعلم جوارح القلوب", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت تسبيحات السحر في رمضان"
-  },
-  dhulhijjah_tahlil10: {
-    id: "dhulhijjah_tahlil10",
-    name: "تهليلات عشر ذي الحجة",
-    shortTag: "10",
-    launchLabel: "بدء تهليلات عشر ذي الحجة",
-    stages: [
-      { label: "لا إله إلا الله عدد الليالي والدهور", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت تهليلات العشر الأوائل من ذي الحجة"
-  },
-  laan100: {
-    id: "laan100",
-    name: "لعن قتلة أمير المؤمنين",
-    shortTag: "100",
-    launchLabel: "بدء لعن قتلة أمير المؤمنين",
-    stages: [
-      { label: "اللهم العن قتلة أمير المؤمنين", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت الذكر المأثور"
-  },
-  qadr76: {
-    id: "qadr76",
-    name: "سورة القدر 76",
-    shortTag: "76",
-    launchLabel: "بدء عداد سورة القدر",
-    stages: [
-      { label: "سورة القدر", target: 76 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 76 مرة"
-  },
-  qadr1000: {
-    id: "qadr1000",
-    name: "سورة القدر 1000",
-    shortTag: "1000",
-    launchLabel: "بدء عداد سورة القدر 1000 مرة",
-    stages: [
-      { label: "سورة القدر", target: 1000 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 1000 مرة"
-  },
-  qadr10: {
-    id: "qadr10",
-    name: "سورة القدر 10",
-    shortTag: "10",
-    launchLabel: "بدء عداد سورة القدر 10 مرات",
-    stages: [
-      { label: "سورة القدر", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 10 مرات"
-  },
-  tawhid100: {
-    id: "tawhid100",
-    name: "سورة التوحيد 100",
-    shortTag: "100",
-    launchLabel: "بدء عداد سورة التوحيد 100 مرة",
-    stages: [
-      { label: "سورة التوحيد", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 100 مرة"
-  },
-  tawhid70: {
-    id: "tawhid70",
-    name: "سورة التوحيد 70",
-    shortTag: "70",
-    launchLabel: "بدء عداد سورة التوحيد 70 مرة",
-    stages: [
-      { label: "سورة التوحيد", target: 70 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 70 مرة"
-  },
-  tawhid12: {
-    id: "tawhid12",
-    name: "سورة التوحيد 12",
-    shortTag: "12",
-    launchLabel: "بدء عداد سورة التوحيد 12 مرة",
-    stages: [
-      { label: "سورة التوحيد", target: 12 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 12 مرة"
-  },
-  first_month_prayer: {
-    id: "first_month_prayer",
-    name: "صلاة أول الشهر",
-    shortTag: "60",
-    launchLabel: "بدء عداد صلاة أول الشهر",
-    stages: [
-      { label: "الركعة الأولى — سورة التوحيد", target: 30 },
-      { label: "الركعة الثانية — سورة القدر", target: 30 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة صلاة أول الشهر"
-  },
-  shahada100: {
-    id: "shahada100",
-    name: "آية الشهادة 100",
-    shortTag: "100",
-    launchLabel: "بدء عداد آية الشهادة",
-    stages: [
-      { label: "شهد الله أنه لا إله إلا هو والملائكة وأولو العلم قائماً بالقسط", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة آية الشهادة 100 مرة"
-  },
-  insan10: {
-    id: "insan10",
-    name: "سورة الإنسان 10",
-    shortTag: "10",
-    launchLabel: "بدء عداد سورة الإنسان",
-    stages: [
-      { label: "سورة الإنسان", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة سورة الإنسان 10 مرات"
-  },
-  takbirat3: {
-    id: "takbirat3",
-    name: "التكبيرات الثلاث بعد الصلاة",
-    shortTag: "3",
-    launchLabel: "بدء التكبيرات الثلاث بعد الصلاة",
-    stages: [
-      { label: "الله أكبر", target: 3 }
-    ],
-    completeMsg: "تقبل الله! أتممت التكبيرات الثلاث بعد الصلاة"
-  },
-  basmala_hawqala7: {
-    id: "basmala_hawqala7",
-    name: "البسملة والحوقلة 7",
-    shortTag: "7",
-    launchLabel: "بدء البسملة والحوقلة 7 مرات",
-    stages: [
-      { label: "بسم الله الرحمن الرحيم لا حول ولا قوة إلا بالله العلي العظيم", target: 7 }
-    ],
-    completeMsg: "تقبل الله! أتممت البسملة والحوقلة 7 مرات"
-  },
-  shukr100: {
-    id: "shukr100",
-    name: "سجدة الشكر 100",
-    shortTag: "100",
-    launchLabel: "بدء ذكر سجدة الشكر 100 مرة",
-    stages: [
-      { label: "شكراً لله", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت ذكر سجدة الشكر 100 مرة"
-  }
-};
-
-const TASBIH_PRESET_ORDER = [
-  "custom",
-  "zahra",
-  "tasbihat4",
-  "istighfar70",
-  "istighfar100",
-  "istighfar400",
-  "rabb_ighfir75",
-  "afw300",
-  "salawat100",
-  "takbirat3",
-  "basmala_hawqala7",
-  "shukr100",
-  "istighatha_zahra",
-  "qadr10",
-  "qadr76",
-  "qadr1000",
-  "tawhid12",
-  "tawhid70",
-  "tawhid100",
-  "insan10",
-  "shahada100",
-  "arafah_eve_tasbihat1000",
-  "arafah_tasbihat",
-  "ramadan_tasbihat10",
-  "ramadan_sahar",
-  "dhulhijjah_tahlil10",
-  "salawat70",
-  "laan100",
-  "jafar_tasbihat",
-  "first_month_prayer",
-  "iyyaka_nabudu"
+const TASBIH_PRESET_CATALOG = [
+  ["custom", null, "الذكر الحر", "حر", "فتح الذكر الحر", [["الذكر الحر", null]], "تقبل الله! بلغت الهدف المحدد للذكر"],
+  ["zahra", "dhikr", "تسبيح الزهراء", "100", "بدء تسبيح الزهراء", [["الله أكبر", 34], ["الحمد لله", 33], ["سبحان الله", 33]], "تقبل الله! أتممت تسبيح السيدة الزهراء عليها السلام"],
+  ["tasbihat4", "dhikr", "التسبيحات الأربع", "100", "بدء التسبيحات الأربع", [["سبحان الله والحمد لله ولا إله إلا الله والله أكبر", 100]], "تقبل الله! أتممت التسبيحات الأربع"],
+  ["istighfar70", "dhikr", "الاستغفار 70", "70", "بدء الاستغفار 70 مرة", [["أستغفر الله ربي وأتوب إليه", 70]], "تقبل الله! أتممت الاستغفار 70 مرة"],
+  ["istighfar100", "dhikr", "الاستغفار 100", "100", "بدء الاستغفار 100 مرة", [["أستغفر الله ربي وأتوب إليه", 100]], "تقبل الله! أتممت الاستغفار 100 مرة"],
+  ["istighfar400", "dhikr", "استغفار زيادة العلم والمال", "400", "بدء الاستغفار 400 مرة", [["أستغفر الله الذي لا إله إلا هو الحي القيوم الرحمن الرحيم بديع السماوات والأرض", 400]], "تقبل الله! أتممت استغفار زيادة العلم والمال"],
+  ["rabb_ighfir75", "dhikr", "رب اغفر لي 75", "75", "بدء رب اغفر لي 75 مرة", [["رَبِّ اغْفِرْ لِي", 75]], "تقبل الله! أتممت الاستغفار «رب اغفر لي» 75 مرة"],
+  ["afw300", "dhikr", "العفو 300", "300", "بدء «العفو» 300 مرة", [["العفو", 300]], "تقبل الله! أتممت قول «العفو» 300 مرة"],
+  ["salawat100", "dhikr", "الصلاة على محمد وآل محمد", "100", "بدء الصلاة على محمد وآل محمد", [["اللهم صل على محمد وآل محمد", 100]], "تقبل الله! أتممت الصلاة على محمد وآل محمد"],
+  ["takbirat3", "dhikr", "التكبيرات الثلاث بعد الصلاة", "3", "بدء التكبيرات الثلاث بعد الصلاة", [["الله أكبر", 3]], "تقبل الله! أتممت التكبيرات الثلاث بعد الصلاة"],
+  ["basmala_hawqala7", "dhikr", "البسملة والحوقلة 7", "7", "بدء البسملة والحوقلة 7 مرات", [["بسم الله الرحمن الرحيم لا حول ولا قوة إلا بالله العلي العظيم", 7]], "تقبل الله! أتممت البسملة والحوقلة 7 مرات"],
+  ["shukr100", "dhikr", "سجدة الشكر 100", "100", "بدء ذكر سجدة الشكر 100 مرة", [["شكراً لله", 100]], "تقبل الله! أتممت ذكر سجدة الشكر 100 مرة"],
+  ["istighatha_zahra", "dhikr", "استغاثة السيدة الزهراء", "100", "بدء استغاثة السيدة الزهراء", [["يا مولاتي يا فاطمة أغيثيني", 100]], "تقبل الله! أتممت استغاثة السيدة فاطمة الزهراء عليها السلام"],
+  ["qadr10", "recitation", "سورة القدر 10", "10", "بدء عداد سورة القدر 10 مرات", [["سورة القدر", 10]], "تقبل الله! أتممت قراءة سورة القدر 10 مرات"],
+  ["qadr76", "recitation", "سورة القدر 76", "76", "بدء عداد سورة القدر", [["سورة القدر", 76]], "تقبل الله! أتممت قراءة سورة القدر 76 مرة"],
+  ["qadr1000", "recitation", "سورة القدر 1000", "1000", "بدء عداد سورة القدر 1000 مرة", [["سورة القدر", 1000]], "تقبل الله! أتممت قراءة سورة القدر 1000 مرة"],
+  ["tawhid12", "recitation", "سورة التوحيد 12", "12", "بدء عداد سورة التوحيد 12 مرة", [["سورة التوحيد", 12]], "تقبل الله! أتممت قراءة سورة التوحيد 12 مرة"],
+  ["tawhid70", "recitation", "سورة التوحيد 70", "70", "بدء عداد سورة التوحيد 70 مرة", [["سورة التوحيد", 70]], "تقبل الله! أتممت قراءة سورة التوحيد 70 مرة"],
+  ["tawhid100", "recitation", "سورة التوحيد 100", "100", "بدء عداد سورة التوحيد 100 مرة", [["سورة التوحيد", 100]], "تقبل الله! أتممت قراءة سورة التوحيد 100 مرة"],
+  ["insan10", "recitation", "سورة الإنسان 10", "10", "بدء عداد سورة الإنسان", [["سورة الإنسان", 10]], "تقبل الله! أتممت قراءة سورة الإنسان 10 مرات"],
+  ["shahada100", "recitation", "آية الشهادة 100", "100", "بدء عداد آية الشهادة", [["شهد الله أنه لا إله إلا هو والملائكة وأولو العلم قائماً بالقسط", 100]], "تقبل الله! أتممت قراءة آية الشهادة 100 مرة"],
+  ["arafah_eve_tasbihat1000", "occasion", "تسبيحات ليلة عرفة", "1000", "بدء تسبيحات ليلة عرفة", [["التسبيحات العشر في ليلة عرفة", 1000]], "تقبل الله! أتممت تسبيحات ليلة عرفة"],
+  ["arafah_tasbihat", "occasion", "تسبيحات يوم عرفة", "200", "بدء تسبيحات يوم عرفة", [
+    ["سبحان الله والحمد لله ولا إله إلا الله والله أكبر", 100],
+    ["لا إله إلا الله وحده لا شريك له له الملك وله الحمد يحيي ويميت ويميت ويحيي وهو حي لا يموت بيده الخير وهو على كل شيء قدير", 10],
+    ["أستغفر الله الذي لا إله إلا هو الحي القيوم وأتوب إليه", 10],
+    ["يا الله", 10],
+    ["يا رحمن", 10],
+    ["يا رحيم", 10],
+    ["يا بديع السماوات والأرض يا ذا الجلال والإكرام", 10],
+    ["يا حي يا قيوم", 10],
+    ["يا حنان يا منان", 10],
+    ["يا لا إله إلا أنت", 10],
+    ["آمين", 10]
+  ], "تقبل الله! أتممت تسبيحات يوم عرفة"],
+  ["ramadan_tasbihat10", "occasion", "تسبيحات أيام شهر رمضان", "10", "بدء تسبيحات أيام شهر رمضان", [["التسبيحات العشر في شهر رمضان", 10]], "تقبل الله! أتممت تسبيحات أيام شهر رمضان"],
+  ["ramadan_sahar", "occasion", "تسبيحات السحر في رمضان", "10", "بدء تسبيحات السحر في رمضان", [["سبحان من يعلم جوارح القلوب", 10]], "تقبل الله! أتممت تسبيحات السحر في رمضان"],
+  ["dhulhijjah_tahlil10", "occasion", "تهليلات عشر ذي الحجة", "10", "بدء تهليلات عشر ذي الحجة", [["لا إله إلا الله عدد الليالي والدهور", 10]], "تقبل الله! أتممت تهليلات العشر الأوائل من ذي الحجة"],
+  ["salawat70", "occasion", "صلوات ليلة الرغائب", "70", "بدء صلوات ليلة الرغائب", [["اللهم صل على محمد النبي الأمي وعلى آله", 70]], "تقبل الله! أتممت صلوات ليلة الرغائب"],
+  ["laan100", "occasion", "لعن قتلة أمير المؤمنين", "100", "بدء لعن قتلة أمير المؤمنين", [["اللهم العن قتلة أمير المؤمنين", 100]], "تقبل الله! أتممت الذكر المأثور"],
+  ["jafar_tasbihat", "complex", "تسبيحات صلاة جعفر الطيار", "300", "بدء تسبيحات صلاة جعفر الطيار", [
+    ["الركعة الأولى — التسبيحات الأربع", 75],
+    ["الركعة الثانية — التسبيحات الأربع", 75],
+    ["الركعة الثالثة — التسبيحات الأربع", 75],
+    ["الركعة الرابعة — التسبيحات الأربع", 75]
+  ], "تقبل الله! أتممت تسبيحات صلاة جعفر الطيار عليه السلام"],
+  ["first_month_prayer", "complex", "صلاة أول الشهر", "60", "بدء عداد صلاة أول الشهر", [
+    ["الركعة الأولى — سورة التوحيد", 30],
+    ["الركعة الثانية — سورة القدر", 30]
+  ], "تقبل الله! أتممت قراءة صلاة أول الشهر"],
+  ["iyyaka_nabudu", "complex", "إياك نعبد وإياك نستعين", "100", "بدء «إياك نعبد وإياك نستعين»", [["إياك نعبد وإياك نستعين", 100]], "تقبل الله! أتممت تكرار «إياك نعبد وإياك نستعين»"]
 ];
+
+const TASBIH_PRESETS = Object.create(null);
+const TASBIH_PRESET_ORDER = [];
+const TASBIH_PRESET_GROUPS = Object.create(null);
+for (const [id, group, name, shortTag, launchLabel, stages, completeMsg] of TASBIH_PRESET_CATALOG) {
+  TASBIH_PRESETS[id] = Object.freeze({
+    id,
+    name,
+    shortTag,
+    launchLabel,
+    stages: Object.freeze(stages.map(([label, target]) => Object.freeze({ label, target }))),
+    completeMsg
+  });
+  TASBIH_PRESET_ORDER.push(id);
+  if (group) TASBIH_PRESET_GROUPS[id] = group;
+}
+Object.freeze(TASBIH_PRESETS);
+Object.freeze(TASBIH_PRESET_ORDER);
+Object.freeze(TASBIH_PRESET_GROUPS);
 const TASBIH_CUSTOM_PRESETS_MAX = 20;
 const TASBIH_CUSTOM_LABEL_MAX = 60;
 const TASBIH_CUSTOM_STAGES_MAX = 10;
@@ -429,39 +139,6 @@ const TASBIH_GROUP_DEFS = Object.freeze([
   Object.freeze({ key: "occasion", label: "تسبيحات المناسبات" }),
   Object.freeze({ key: "complex", label: "أعمال مركّبة — عدّاد مساعد" })
 ]);
-
-const TASBIH_PRESET_GROUPS = Object.freeze({
-  zahra: "dhikr",
-  tasbihat4: "dhikr",
-  istighfar70: "dhikr",
-  istighfar100: "dhikr",
-  istighfar400: "dhikr",
-  rabb_ighfir75: "dhikr",
-  afw300: "dhikr",
-  salawat100: "dhikr",
-  takbirat3: "dhikr",
-  basmala_hawqala7: "dhikr",
-  shukr100: "dhikr",
-  istighatha_zahra: "dhikr",
-  qadr10: "recitation",
-  qadr76: "recitation",
-  qadr1000: "recitation",
-  tawhid12: "recitation",
-  tawhid70: "recitation",
-  tawhid100: "recitation",
-  insan10: "recitation",
-  shahada100: "recitation",
-  arafah_eve_tasbihat1000: "occasion",
-  arafah_tasbihat: "occasion",
-  ramadan_tasbihat10: "occasion",
-  ramadan_sahar: "occasion",
-  dhulhijjah_tahlil10: "occasion",
-  salawat70: "occasion",
-  laan100: "occasion",
-  jafar_tasbihat: "complex",
-  first_month_prayer: "complex",
-  iyyaka_nabudu: "complex"
-});
 
 // إشعارات تعليمية تظهر في المسبحة لما يحتاج بياناً، مع رابط صفحة العمل (aml.html) ليُقرأ أولاً
 const TASBIH_PRESET_GUIDE = Object.freeze({

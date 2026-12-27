@@ -312,32 +312,36 @@ function resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resol
   return mask;
 }
 
+function resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen) {
+  return [
+    Number.isInteger(dayMonthLen) ? dayMonthLen : (dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30),
+    Number.isInteger(nightMonthLen) ? nightMonthLen : (nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30)
+  ];
+}
+
 function resolveTimedDeedPhaseMatch(ew, { dayHijri = null, nextNightHijri = null, civilDow = null, nightDow = null, dayMonthLen = null, nightMonthLen = null } = {}) {
   if (!ew || typeof ew !== "object") return { matchDay: false, matchNight: false };
   const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
-  const resolvedDayMLen = Number.isInteger(dayMonthLen)
-    ? dayMonthLen
-    : (dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30);
-  const resolvedNightMLen = Number.isInteger(nightMonthLen)
-    ? nightMonthLen
-    : (nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30);
+  const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
   const mask = resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen);
   return { matchDay: (mask & 1) !== 0, matchNight: (mask & 2) !== 0 };
 }
 
 function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger, includeMeta = false) {
+  const emitTrigger = (fireMs, triggerKey, isNight) => {
+    if (!Number.isFinite(fireMs)) return;
+    const slotMin = getDeedSlotMinute(fireMs);
+    if (includeMeta) onTrigger(it, fireMs, slotMin, triggerKey, isNight);
+    else onTrigger(it, fireMs, slotMin);
+  };
+
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
       const sunriseMs = pt.sunrise.getTime();
       const daySpanMs = Math.max(3600000, pt.sunset.getTime() - sunriseMs);
       const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
       const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-      const fireMs = sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000;
-      if (Number.isFinite(fireMs)) {
-        const slotMin = getDeedSlotMinute(fireMs);
-        if (includeMeta) onTrigger(it, fireMs, slotMin, `dh${ew.day_hour}`, false);
-        else onTrigger(it, fireMs, slotMin);
-      }
+      emitTrigger(sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000, `dh${ew.day_hour}`, false);
     }
     return;
   }
@@ -349,14 +353,7 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       const isNightTrig = trig === "maghrib" || trig === "isha";
       if (isNightTrig ? !matchNight : !matchDay) continue;
       const base = resolveBaseAnchorDate(trig, pt, sunnah);
-      if (base) {
-        const fireMs = base.getTime() + offMs;
-        if (Number.isFinite(fireMs)) {
-          const slotMin = getDeedSlotMinute(fireMs);
-          if (includeMeta) onTrigger(it, fireMs, slotMin, trig, isNightTrig);
-          else onTrigger(it, fireMs, slotMin);
-        }
-      }
+      if (base) emitTrigger(base.getTime() + offMs, trig, isNightTrig);
     }
     return;
   }
@@ -375,12 +372,7 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
       if (base) {
         const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
-        const fireMs = base.getTime() + off * 60000;
-        if (Number.isFinite(fireMs)) {
-          const slotMin = getDeedSlotMinute(fireMs);
-          if (includeMeta) onTrigger(it, fireMs, slotMin, `${w.start_anchor}_${i}`, isNightWin);
-          else onTrigger(it, fireMs, slotMin);
-        }
+        emitTrigger(base.getTime() + off * 60000, `${w.start_anchor}_${i}`, isNightWin);
       }
     }
     return;
@@ -395,12 +387,7 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
   const base = resolveBaseAnchorDate(anchor, pt, sunnah);
   if (base) {
     const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-    const fireMs = base.getTime() + off * 60000;
-    if (Number.isFinite(fireMs)) {
-      const slotMin = getDeedSlotMinute(fireMs);
-      if (includeMeta) onTrigger(it, fireMs, slotMin, anchor || "deed", isNightDefault);
-      else onTrigger(it, fireMs, slotMin);
-    }
+    emitTrigger(base.getTime() + off * 60000, anchor || "deed", isNightDefault);
   }
 }
 
@@ -411,12 +398,7 @@ function traverseTimedDeedTriggersForDay(dayOpts, onTrigger, includeMeta = false
   const pt = schedule.pt;
   const sunnah = schedule.sunnah || null;
   const nightDow = Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null;
-  const resolvedDayMLen = Number.isInteger(dayMonthLen)
-    ? dayMonthLen
-    : (dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30);
-  const resolvedNightMLen = Number.isInteger(nightMonthLen)
-    ? nightMonthLen
-    : (nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30);
+  const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];

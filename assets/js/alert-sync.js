@@ -680,42 +680,43 @@ const ADHAN_NOTIFICATION_ACTIONS = Object.freeze([
 
 function describeStationAlert(st, { includeCopy = false } = {}) {
   const formattedTime = fmtTime((st.isPreAlert && st.targetTime) || st.time);
-  const makeSwFields = (alertKind, extra) => ({ ...extra, alertKind, formattedTime });
-  const makeNotifData = (url, alertKind, extra) => ({
-    url,
-    stationId: st.id,
-    stationName: st.name,
-    isPreAlert: Boolean(st.isPreAlert),
-    alertKind,
-    ...extra
-  });
+  const buildDesc = ({ kind, alertKind, copy = null, url = copy?.url, meta = null, swExtra = null, notifExtra = swExtra, notifActions }) => {
+    const base = {
+      kind,
+      ...meta,
+      formattedTime,
+      alertKind,
+      swFields: { ...swExtra, alertKind, formattedTime }
+    };
+    if (!copy) return base;
+    return {
+      ...base,
+      title: copy.title,
+      body: copy.body,
+      url,
+      ...(notifActions !== undefined ? { notifActions } : {}),
+      notifData: {
+        url,
+        stationId: st.id,
+        stationName: st.name,
+        isPreAlert: Boolean(st.isPreAlert),
+        alertKind,
+        ...notifExtra
+      }
+    };
+  };
 
   if (st.isPreAlert) {
     const baseStationId = st.baseStationId || st.id;
-    const copy = buildStationNotificationCopy({
-      stationId: baseStationId,
-      stationName: st.name,
-      formattedTime,
-      isPreAlert: true,
-      preAlertMinutes: st.preAlertMinutes
-    });
-    return {
+    const copy = buildStationNotificationCopy({ stationId: baseStationId, stationName: st.name, formattedTime, isPreAlert: true, preAlertMinutes: st.preAlertMinutes });
+    return buildDesc({
       kind: "pre",
-      baseStationId,
-      formattedTime,
       alertKind: "prayer",
-      title: copy.title,
-      body: copy.body,
-      url: copy.url,
-      swFields: makeSwFields("prayer", {
-        baseStationId,
-        isPreAlert: true,
-        preAlertMinutes: st.preAlertMinutes,
-        title: copy.title,
-        body: copy.body
-      }),
-      notifData: makeNotifData(copy.url, "prayer", { baseStationId })
-    };
+      copy,
+      meta: { baseStationId },
+      swExtra: { baseStationId, isPreAlert: true, preAlertMinutes: st.preAlertMinutes, title: copy.title, body: copy.body },
+      notifExtra: { baseStationId }
+    });
   }
   if (st.isHijriOccasion) {
     const occasionKey = st.occasionKey || "";
@@ -723,66 +724,44 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
     const title = st.title || HIJRI_OCCASION_TITLE;
     const body = st.body || st.name;
     const url = st.url || buildHijriOccasionFocusUrl(occasionKey, occasionPhase);
-    return {
+    const occasionFields = { isHijriOccasion: true, occasionKey, occasionPhase };
+    return buildDesc({
       kind: "occasion",
-      occasionKey,
-      occasionPhase,
-      formattedTime,
       alertKind: "dua",
-      title,
-      body,
-      url,
-      swFields: makeSwFields("dua", { isHijriOccasion: true, occasionKey, occasionPhase, title, body, url }),
-      notifData: makeNotifData(url, "dua", { isHijriOccasion: true, occasionKey, occasionPhase })
-    };
+      copy: { title, body, url },
+      meta: { occasionKey, occasionPhase },
+      swExtra: { ...occasionFields, title, body, url },
+      notifExtra: occasionFields
+    });
   }
   if (st.isDeedAlert) {
-    const copy = buildTimedDeedNotificationCopy({
-      deedId: st.deedId,
-      deedTitle: st.name,
-      formattedTime
-    });
-    const deedUrl = st.url || copy.url;
-    return {
+    const copy = buildTimedDeedNotificationCopy({ deedId: st.deedId, deedTitle: st.name, formattedTime });
+    const url = st.url || copy.url;
+    const deedFields = { isDeedAlert: true, deedId: st.deedId };
+    return buildDesc({
       kind: "deed",
-      deedId: st.deedId,
-      formattedTime,
       alertKind: copy.alertKind,
-      title: copy.title,
-      body: copy.body,
-      url: deedUrl,
-      swFields: makeSwFields(copy.alertKind, { isDeedAlert: true, deedId: st.deedId, url: deedUrl }),
-      notifData: makeNotifData(deedUrl, copy.alertKind, { isDeedAlert: true, deedId: st.deedId })
-    };
+      copy,
+      url,
+      meta: { deedId: st.deedId },
+      swExtra: { ...deedFields, url },
+      notifExtra: deedFields
+    });
   }
   const fastingType = typeof st.fastingType === "string" ? st.fastingType : "";
   const fastingExtra = fastingType ? { fastingType } : null;
   const copy = includeCopy
-    ? buildStationNotificationCopy({
-        stationId: st.id,
-        stationName: st.name,
-        formattedTime,
-        isPreAlert: false,
-        fastingType
-      })
+    ? buildStationNotificationCopy({ stationId: st.id, stationName: st.name, formattedTime, isPreAlert: false, fastingType })
     : null;
   const alertKind = copy ? copy.alertKind : resolveAlertKind(st.id, { fastingType });
-  const base = {
+  return buildDesc({
     kind: "standard",
-    fastingType,
-    formattedTime,
     alertKind,
-    swFields: makeSwFields(alertKind, fastingExtra)
-  };
-  if (!copy) return base;
-  return {
-    ...base,
-    title: copy.title,
-    body: copy.body,
-    url: copy.url,
-    notifActions: alertKind === "adhan" ? ADHAN_NOTIFICATION_ACTIONS : null,
-    notifData: makeNotifData(copy.url, alertKind, fastingExtra)
-  };
+    copy,
+    meta: { fastingType },
+    swExtra: fastingExtra,
+    notifActions: alertKind === "adhan" ? ADHAN_NOTIFICATION_ACTIONS : null
+  });
 }
 
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
@@ -1377,17 +1356,16 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     notifyServiceWorkerAlertFired(allMarkedTags, keyPrefix, validDayKeys);
     if (!firedTags.length) return;
 
-    const emitIndividualCandidate = ({ fk, desc }) => {
-      showPrayerNotification(desc.title, {
-        icon: "./assets/icons/icon-192.png",
-        tag: fk,
-        dir: "rtl",
-        lang: "ar",
-        body: desc.body,
-        ...(desc.notifActions ? { actions: desc.notifActions } : {}),
-        data: desc.notifData
-      });
-    };
+    const showFgNotif = (title, body, tag, data, actions = null) => showPrayerNotification(title, {
+      icon: "./assets/icons/icon-192.png",
+      tag,
+      dir: "rtl",
+      lang: "ar",
+      body,
+      ...(actions ? { actions } : {}),
+      data
+    });
+    const emitIndividualCandidate = ({ fk, desc }) => showFgNotif(desc.title, desc.body, fk, desc.notifData, desc.notifActions);
     if (dueCandidates.length <= MAX_FOREGROUND_NOTIFICATIONS_PER_PASS) {
       for (const candidate of dueCandidates) emitIndividualCandidate(candidate);
     } else {
@@ -1406,21 +1384,14 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
       const summaryBody = preview
         ? (rest > 0 ? `لديك ${overflow.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${overflow.length} تنبيهات: ${preview}`)
         : `لديك ${overflow.length} تنبيهات`;
-      showPrayerNotification(summaryTitle, {
-        icon: "./assets/icons/icon-192.png",
-        tag: `${keyPrefix}-alerts-summary-${Math.floor(now.getTime() / 60000)}`,
-        dir: "rtl",
-        lang: "ar",
-        body: summaryBody,
-        data: {
-          url: "/",
-          stationId: isDeedOnly ? "deeds_summary" : "alerts_summary",
-          stationName: summaryTitle,
-          isPreAlert: false,
-          isOverflowSummary: true,
-          count: overflow.length,
-          alertKind: isDeedOnly ? "dua" : "prayer"
-        }
+      showFgNotif(summaryTitle, summaryBody, `${keyPrefix}-alerts-summary-${Math.floor(now.getTime() / 60000)}`, {
+        url: "/",
+        stationId: isDeedOnly ? "deeds_summary" : "alerts_summary",
+        stationName: summaryTitle,
+        isPreAlert: false,
+        isOverflowSummary: true,
+        count: overflow.length,
+        alertKind: isDeedOnly ? "dua" : "prayer"
       });
     }
 
