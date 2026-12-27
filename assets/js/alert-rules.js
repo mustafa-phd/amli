@@ -8,6 +8,7 @@ import {
   formatArCount,
   ADHAN_CLIPS,
   monthLen,
+  normAr,
   resolveBaseAnchorDate,
   resolvePrayerTriggerStartOffset
 } from "./state.js";
@@ -156,6 +157,30 @@ function buildHijriOccasionNotificationPayload({
   };
 }
 
+const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+const REMOVED_PUSH_STATION_IDS = Object.freeze(["midnight", "ghufayla"]);
+
+const NIGHT_PRAYER_TIMED_DEED_RE = /صلاه\s+(?:الليل|الوتر|وتر|الشفع|التهجد)(?=\s|$)|نافله\s+الليل(?=\s|$)|(?:في|بعد)\s+(?:سجده|قنوت|ركوع)\s+صلاه\s+(?:الليل|الوتر|وتر)(?=\s|$)/;
+const NAFILAH_TIMED_DEED_RE = /(?:^|\s)(?:نافله|الوتيره)(?=\s|$)/;
+
+const TIMED_DEED_ALERT_TARGETS = Object.freeze({
+  nightPrayer: Object.freeze({ prefKey: "nightPrayer", topicStationId: "layl", slotPrefix: "deeds_slot_layl_" }),
+  nawafil: Object.freeze({ prefKey: "nawafil", topicStationId: "nawafil", slotPrefix: "deeds_slot_nawafil_" }),
+  extraStations: Object.freeze({ prefKey: "extraStations", topicStationId: "deeds", slotPrefix: "deeds_slot_" })
+});
+
+function resolveTimedDeedAlertTarget(itemOrTitle) {
+  const title = typeof itemOrTitle === "string"
+    ? itemOrTitle
+    : (itemOrTitle?.title || itemOrTitle?.name || "");
+  if (title) {
+    const normalized = normAr(title);
+    if (NIGHT_PRAYER_TIMED_DEED_RE.test(normalized)) return TIMED_DEED_ALERT_TARGETS.nightPrayer;
+    if (NAFILAH_TIMED_DEED_RE.test(normalized)) return TIMED_DEED_ALERT_TARGETS.nawafil;
+  }
+  return TIMED_DEED_ALERT_TARGETS.extraStations;
+}
+
 const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true, supportsPreAlert: true }),
   Object.freeze({ id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "computed", prop: "shuruq", isAdhan: false, supportsPreAlert: true }),
@@ -163,15 +188,14 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true, supportsPreAlert: true }),
   Object.freeze({ id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true, supportsPreAlert: true }),
   Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false, supportsPreAlert: true }),
   Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false, supportsPreAlert: true }),
   Object.freeze({ id: "imsak", prefKey: "imsak", recTopicStationId: "imsak_rec", name: "الإمساك", source: "fasting", prop: "fajr", offsetMinutes: -10, isAdhan: false, supportsPreAlert: true }),
   Object.freeze({ id: "iftar", prefKey: "iftar", recTopicStationId: "iftar_rec", name: "الإفطار", source: "fasting", prop: "maghrib", offsetMinutes: 0, isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "nafila_fajr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة الفجر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_dhuhr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_asr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_maghrib", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة المغرب", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "watira", prefKey: "extraStations", topicStationId: "deeds", name: "صلاة الوتيرة", source: "nafila", isAdhan: false, supportsPreAlert: false }),
+  Object.freeze({ id: "nafila_fajr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الفجر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
+  Object.freeze({ id: "nafila_dhuhr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
+  Object.freeze({ id: "nafila_asr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
+  Object.freeze({ id: "nafila_maghrib", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة المغرب", source: "nafila", isAdhan: false, supportsPreAlert: false }),
+  Object.freeze({ id: "watira", prefKey: "nawafil", topicStationId: "nawafil", name: "صلاة الوتيرة", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "deeds", prefKey: "extraStations", name: "الأعمال المستحبة", source: "deeds", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false, supportsPreAlert: false })
 ]);
@@ -463,7 +487,7 @@ function resolveTimedDeedInstancesForDay(dayOpts) {
   return out;
 }
 
-const PUSH_SYNC_SCHEMA_VERSION = 3;
+const PUSH_SYNC_SCHEMA_VERSION = 4;
 const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 
 const DIRECT_ALERT_PREF_MAP = Object.freeze({
@@ -475,7 +499,6 @@ const DIRECT_ALERT_PREF_MAP = Object.freeze({
   isha: "isha",
   imsak: "imsak",
   iftar: "iftar",
-  midnight: "midnight",
   layl: "nightPrayer"
 });
 
@@ -573,6 +596,9 @@ export {
   hasHijriOccasionForPair,
   resolveHijriOccasionsForDay,
   buildHijriOccasionNotificationPayload,
+  NAWAFIL_ALERT_STATION_IDS,
+  REMOVED_PUSH_STATION_IDS,
+  resolveTimedDeedAlertTarget,
   PUSH_STATIONS,
   getDeedSlotKey,
   resolveTimedDeedPhaseMatch,

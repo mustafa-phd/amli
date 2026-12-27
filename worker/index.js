@@ -35,6 +35,7 @@ import {
   persistBucketSchedules,
   registerWebPushForFcmToken,
   replenishAndCleanupSchedules,
+  resolveStaleDisabledTopics,
   resolveSubscribedTopics,
   signBucketProof,
   updateFcmTopicSubscriptions,
@@ -313,7 +314,10 @@ async function handlePushSubscribe(request, env, {
     : topics.filter(t => !prevTopicSet.has(t));
   const removeTopics = isFreshToken
     ? []
-    : prevTopics.filter(t => !nextTopicSet.has(t));
+    : Array.from(new Set([
+        ...prevTopics.filter(t => !nextTopicSet.has(t)),
+        ...(forceTopicSync ? resolveStaleDisabledTopics(bucketId, nextTopicSet, preAlertMinutes) : [])
+      ]));
   const needsTopicSync = addTopics.length > 0 || removeTopics.length > 0;
 
   const budget = createSubrequestBudget();
@@ -325,8 +329,8 @@ async function handlePushSubscribe(request, env, {
   const existingBucketPromise = settleAsync(() =>
     withD1SchemaRecovery(db, () =>
       db.prepare(
-        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND fire_at_utc < ? AND station_id NOT LIKE 'hijri_occ_%' AND station_id NOT LIKE 'deeds_slot_%') AS scheduled_station_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'deeds_slot_%') AS scheduled_deeds_count FROM push_buckets WHERE bucket_id = ?`
-      ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, bucketId).first()
+        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND fire_at_utc < ? AND station_id NOT LIKE 'hijri_occ_%' AND station_id NOT LIKE 'deeds_slot_%' AND station_id NOT IN ('midnight', 'ghufayla')) AS scheduled_station_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'deeds_slot_%') AS scheduled_deeds_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND topic LIKE '%_nawafil') AS scheduled_nawafil_count FROM push_buckets WHERE bucket_id = ?`
+      ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, nowSec, bucketId).first()
     )
   );
 
@@ -472,6 +476,9 @@ async function handlePushSubscribe(request, env, {
     const missingDeedSlots = Boolean(
       existing && (Number(existing.scheduled_deeds_count) || 0) === 0
     );
+    const missingNawafilTopics = Boolean(
+      existing && (Number(existing.scheduled_nawafil_count) || 0) === 0
+    );
     const coveredHorizonDays = existing
       ? Math.min(PRECOMPUTE_HORIZON_DAYS, computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone))
       : 0;
@@ -481,7 +488,7 @@ async function handlePushSubscribe(request, env, {
       coveredHorizonDays > 0 &&
       hasUpcomingHijriOccasionInHorizon(now, bucketInput.timezone, coveredHorizonDays, bucketInput.hijriOffset)
     );
-    const missingStations = missingDailyStations || missingDeedSlots || missingHijriOccasions;
+    const missingStations = missingDailyStations || missingDeedSlots || missingNawafilTopics || missingHijriOccasions;
     const subscribeThresholdIso = new Date(now.getTime() + SUBSCRIBE_MIN_HORIZON_DAYS * 86_400_000).toISOString().slice(0, 10);
     const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
 

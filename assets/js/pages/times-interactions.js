@@ -722,7 +722,7 @@ function handleTimerFilterToggle(key, ctx = {}) {
   saveTimerFilters(next);
   const enabledKeys = [];
   const disabledKeys = [];
-  for (const [filterKey, alertKey] of [["nawafil", "extraStations"], ["nightPrayer", "nightPrayer"]]) {
+  for (const [filterKey, alertKey] of [["nawafil", "nawafil"], ["nightPrayer", "nightPrayer"]]) {
     if (!prev[filterKey] && next[filterKey]) enabledKeys.push(alertKey);
     else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
   }

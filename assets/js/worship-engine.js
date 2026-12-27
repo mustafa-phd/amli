@@ -794,17 +794,9 @@ function sortDrawerDeeds(now, deeds) {
   return [...activeNow, ...upcoming, ...endedFixed, ...anytime];
 }
 
-function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
-  const activeNightSunnah = (isPreFajr && hasValidMidnight(ongoingSunnah)) ? ongoingSunnah : eveningSunnah;
-  const midnightTime = activeNightSunnah && isValidDateObj(activeNightSunnah.middleOfTheNight)
-    ? activeNightSunnah.middleOfTheNight
-    : null;
-  const midnightNightStart = activeNightSunnah && isValidDateObj(activeNightSunnah.start)
-    ? activeNightSunnah.start
-    : null;
+function buildAlertSpecialStations(dayPt) {
   const dayAnchorField = dayPt && isValidDateObj(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
   return {
-    midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime, nightStart: midnightNightStart },
     shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt), ...dayAnchorField }
   };
 }

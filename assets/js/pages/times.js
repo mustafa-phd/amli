@@ -1976,7 +1976,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
   for (let i = 0; i < coreStations.length; i++) {
     considerDate(coreStations[i]?.time, true);
   }
-  if (prefs && prefs.extraStations === true) {
+  if (prefs && (prefs.extraStations === true || prefs.nawafil === true || prefs.nightPrayer === true)) {
     const allStations = worshipCache.stations || state.stations || [];
     for (let i = 0; i < allStations.length; i++) {
       const st = allStations[i];
@@ -1996,8 +1996,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
       }
     }
     const nextSunnah = worshipCache.nextBaseTimes.sunnah;
-    if (nextSunnah && typeof nextSunnah === "object") {
-      considerDate(nextSunnah.middleOfTheNight, true);
+    if (nextSunnah && typeof nextSunnah === "object" && prefs?.nightPrayer === true) {
       considerDate(nextSunnah.nightPrayer, true);
     }
   }

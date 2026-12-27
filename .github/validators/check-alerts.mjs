@@ -22,6 +22,7 @@ import {
   getReferencedAdhanClipIds,
   resolveAlertKind,
   resolveStationSoundMode,
+  resolveTimedDeedAlertTarget,
   resolveTimedDeedInstancesForDay,
   resolveTimedDeedPhaseMatch
 } from "../../assets/js/alert-rules.js";
@@ -253,14 +254,14 @@ const ALERT_SOURCE_CHECKS = [
       ...[
         "settingsAlertsCard", "settingsNotifStateBadge", "settingsNotifEnableBtn", "settingsNotifDisableBtn",
         "notifMenuWrap", "settingsNotifRecoverySteps", "alertToggleFajr", "alertToggleShuruq", "alertToggleDhuhr",
-        "alertToggleAsr", "alertToggleMaghrib", "alertToggleIsha", "alertToggleImsak", "alertToggleMidnight",
+        "alertToggleAsr", "alertToggleMaghrib", "alertToggleIsha", "alertToggleImsak", "alertToggleNawafil",
         "alertToggleNightPrayer", "alertToggleHijriOccasions", "alertExtraStations", "alertPreOffsetSelect",
         "alertSoundSelect", "alertSoundPreviewBtn", "alertCacheStatus", "settingsCalcMethodRow",
         "settingsCalcMethodSummary", "settingsOpenCalcBtn"
       ].map(id => [`id="${id}"`, `settings.html must include #${id}`])
     ],
     mustExclude: [
-      ...["settingsNotifStatusText", "settingsNotifAudioNote", "settingsNotifDefaultLocWarn", "settingsNotifPickCityBtn", "alertPerPrayerSounds"]
+      ...["settingsNotifStatusText", "settingsNotifAudioNote", "settingsNotifDefaultLocWarn", "settingsNotifPickCityBtn", "alertPerPrayerSounds", "alertToggleMidnight"]
         .map(id => [`id="${id}"`, `settings.html must NOT include removed #${id}`]),
       ...["fajr", "dhuhr", "asr", "maghrib", "isha"]
         .map(k => [`data-station-sound="${k}"`, `settings.html must NOT include removed select[data-station-sound="${k}"]`]),
@@ -1230,7 +1231,7 @@ async function validateAlertsAudio() {
   // Referenced Adhan clips must include both global and per-prayer clips
   const clips = getReferencedAdhanClipIds(customPrefs);
   assert(clips instanceof Set && clips.has("adhan_najaf") && clips.has("adhan_hijaz") && clips.size === 2, `Expected 2 referenced clips, got ${JSON.stringify([...clips])}`);
-  assert(normDefault.imsak === true && normDefault.extraStations === true && normDefault.hijriOccasions === true && normDefault.midnight === false && normDefault.nightPrayer === false, "Default imsak/extraStations/hijriOccasions must be true while midnight/nightPrayer remain false");
+  assert(normDefault.imsak === true && normDefault.extraStations === true && normDefault.hijriOccasions === true && normDefault.nawafil === false && normDefault.nightPrayer === false && !("midnight" in normDefault), "Default imsak/extraStations/hijriOccasions must be true while nawafil/nightPrayer remain false and midnight is removed");
 
   }
 
@@ -1526,7 +1527,7 @@ function createSettingsAlertMockDom() {
     ["alertToggleMaghrib", "maghrib"],
     ["alertToggleIsha", "isha"],
     ["alertToggleImsak", "imsak"],
-    ["alertToggleMidnight", "midnight"],
+    ["alertToggleNawafil", "nawafil"],
     ["alertToggleNightPrayer", "nightPrayer"],
     ["alertExtraStations", "extraStations"]
   ]) {
@@ -1618,7 +1619,7 @@ async function validateAlertsSchedule() {
       }
     };
 
-    // 1. Post-midnight legal midnight alert catch-up grace in America/New_York on 2026-03-09 (DST)
+    // 1. Post-midnight nightPrayer (layl) alert catch-up grace in America/New_York on 2026-03-09 (DST)
     state.previewDate = null;
     state.mafatih = [];
     state.hijriDayBuckets = null;
@@ -1626,40 +1627,41 @@ async function validateAlertsSchedule() {
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), midnight: true, soundMode: "chime" });
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" });
 
     const nyRef = new Date("2026-03-09T04:00:00Z");
     const nyPrevTimes = PrayerTiming.computePrayerTimes(state.coords, PrayerTiming.shiftCalendarDate(nyRef, -1, "America/New_York"), state.calcSettings, { timeZone: "America/New_York" });
-    const midDate = nyPrevTimes.sunnah.middleOfTheNight;
-    const midMs = midDate.getTime();
-    assert(TzDate.getCivilDateKey(midDate, "America/New_York") === "2026-03-09", `Expected NY DST legal midnight on 2026-03-09, got ${TzDate.getCivilDateKey(midDate, "America/New_York")}`);
+    const laylDate = nyPrevTimes.sunnah.nightPrayer;
+    const laylMs = laylDate.getTime();
+    assert(TzDate.getCivilDateKey(laylDate, "America/New_York") === "2026-03-09", `Expected NY DST nightPrayer on 2026-03-09, got ${TzDate.getCivilDateKey(laylDate, "America/New_York")}`);
 
-    // At mid + 1s: activeMidnightSunnah must keep 2026-03-09 midnight and fire once
-    const tMidPlus1s = new Date(midMs + 1000);
-    const { stations: stations1, payload: payload1 } = buildAndSync(tMidPlus1s);
-    const swMid1 = payload1?.stations.find(s => s.id === "midnight");
-    assert(Boolean(swMid1), "NY DST mid+1s: SW payload must include midnight station");
-    assert(swMid1 && swMid1.timeMs === midMs, `NY DST mid+1s: midnight time must remain ${midDate.toISOString()}, got ${swMid1 ? new Date(swMid1.timeMs).toISOString() : "null"}`);
-    assert(swMid1 && swMid1.tag === "2026-03-08-midnight", `NY DST mid+1s: expected sunset-anchored tag 2026-03-08-midnight, got ${swMid1?.tag}`);
+    // At layl + 1s: active nocturnal sunnah must keep 2026-03-09 layl, never emit midnight, and fire once
+    const tLaylPlus1s = new Date(laylMs + 1000);
+    const { stations: stations1, payload: payload1 } = buildAndSync(tLaylPlus1s);
+    const swLayl1 = payload1?.stations.find(s => s.id === "layl");
+    assert(!payload1?.stations.some(s => s.id === "midnight"), "NY DST layl+1s: SW payload must NEVER include removed midnight station");
+    assert(Boolean(swLayl1), "NY DST layl+1s: SW payload must include layl station");
+    assert(swLayl1 && swLayl1.timeMs === laylMs, `NY DST layl+1s: layl time must remain ${laylDate.toISOString()}, got ${swLayl1 ? new Date(swLayl1.timeMs).toISOString() : "null"}`);
+    assert(swLayl1 && swLayl1.tag === "2026-03-08-layl", `NY DST layl+1s: expected sunset-anchored tag 2026-03-08-layl, got ${swLayl1?.tag}`);
     osNotifCalls = 0;
-    checkFn(tMidPlus1s, stations1);
+    checkFn(tLaylPlus1s, stations1);
     await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `NY DST mid+1s: expected 1 midnight notification, got ${osNotifCalls}`);
-    assert(state.firedToday["2026-03-08-midnight"] === true, "NY DST mid+1s: firedToday must record 2026-03-08-midnight");
+    assert(osNotifCalls === 1, `NY DST layl+1s: expected 1 layl notification, got ${osNotifCalls}`);
+    assert(state.firedToday["2026-03-08-layl"] === true, "NY DST layl+1s: firedToday must record 2026-03-08-layl");
 
-    // At mid + 4m59s: still inside grace window, must stay on 2026-03-08 night and NOT double-fire
-    const tMidPlus4m59s = new Date(midMs + ALERT_CATCHUP_MS - 1000);
-    const { stations: stations2, payload: payload2 } = buildAndSync(tMidPlus4m59s);
-    const swMid2 = payload2?.stations.find(s => s.id === "midnight");
-    assert(swMid2 && swMid2.timeMs === midMs, `NY DST mid+4m59s: midnight must stay at ${midDate.toISOString()}`);
-    checkFn(tMidPlus4m59s, stations2);
+    // At layl + 4m59s: still inside grace window, must stay on 2026-03-08 night and NOT double-fire
+    const tLaylPlus4m59s = new Date(laylMs + ALERT_CATCHUP_MS - 1000);
+    const { stations: stations2, payload: payload2 } = buildAndSync(tLaylPlus4m59s);
+    const swLayl2 = payload2?.stations.find(s => s.id === "layl");
+    assert(swLayl2 && swLayl2.timeMs === laylMs, `NY DST layl+4m59s: layl must stay at ${laylDate.toISOString()}`);
+    checkFn(tLaylPlus4m59s, stations2);
     await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `NY DST mid+4m59s: midnight must not double-fire (got ${osNotifCalls})`);
+    assert(osNotifCalls === 1, `NY DST layl+4m59s: layl must not double-fire (got ${osNotifCalls})`);
 
-    // At mid + 5m01s: past grace window, midnight advances to 2026-03-09 night
-    const { payload: payload3 } = buildAndSync(new Date(midMs + ALERT_CATCHUP_MS + 1000));
-    const swMid3 = payload3?.stations.find(s => s.id === "midnight");
-    assert(swMid3 && swMid3.tag === "2026-03-09-midnight", `NY DST mid+5m01s: midnight must advance to 2026-03-09-midnight, got ${swMid3?.tag}`);
+    // At layl + 5m01s: past grace window, next night's 2026-03-09-layl is present in SW payload
+    const { payload: payload3 } = buildAndSync(new Date(laylMs + ALERT_CATCHUP_MS + 1000));
+    const swLayl3 = payload3?.stations.find(s => s.tag === "2026-03-09-layl");
+    assert(Boolean(swLayl3), `NY DST layl+5m01s: SW payload must include next night 2026-03-09-layl (got ${JSON.stringify(payload3?.stations.filter(s => s.id === "layl").map(s => s.tag))})`);
 
     // 2. Late-night 23:56 alert cross-midnight deduplication (no duplicate at 00:00:05)
     ls.clear();
@@ -1746,18 +1748,18 @@ async function validateAlertsSchedule() {
     setCity({ lat: 39.7684, lng: -86.1581 }, "إنديانابوليس", "الولايات المتحدة", "America/Indiana/Indianapolis");
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, midnight: true, nightPrayer: true, extraStations: true, soundMode: "chime" });
-    const night1Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
-    const night2Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
-    assert(TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis") === "2026-11-01" && TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis") === "2026-11-01", "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01");
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" });
+    const night1Layl = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.nightPrayer;
+    const night2Layl = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.nightPrayer;
+    assert(TzDate.getCivilDateKey(night1Layl, "America/Indiana/Indianapolis") === "2026-11-01" && TzDate.getCivilDateKey(night2Layl, "America/Indiana/Indianapolis") === "2026-11-01", "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 nightPrayer on civil date 2026-11-01");
     await verifyTwoWindowDistinctAlerts({
       label: "DST fall-back",
-      t1: new Date(night1Mid.getTime() + 1000),
-      t2: new Date(night2Mid.getTime() + 1000),
-      tag1: "2026-10-31-midnight",
-      tag2: "2026-11-01-midnight",
-      expectedPerWindow: 2,
-      firedTags: ["2026-10-31-midnight", "2026-11-01-midnight", "2026-10-31-layl", "2026-11-01-layl"]
+      t1: new Date(night1Layl.getTime() + 1000),
+      t2: new Date(night2Layl.getTime() + 1000),
+      tag1: "2026-10-31-layl",
+      tag2: "2026-11-01-layl",
+      expectedPerWindow: 1,
+      firedTags: ["2026-10-31-layl", "2026-11-01-layl"]
     });
 
     // 9. High-latitude Tromso morning alerts crossing local midnight retain distinct solar-day tags (v215)
@@ -1817,25 +1819,27 @@ async function validateAlertsSchedule() {
     assert(Boolean(nextSolsticeAlert) && nextSolsticeAlert.id === "subh" && TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) === "2026-06-21", "Reykjavik solstice scheduleNextStationAlert must schedule 2026-06-21 subh");
     scheduleFn(reykjavikSolstice, [], []);
 
-    // 10b. Reykjavik solstice with midnight: true keeps tonight's 2026-06-20-midnight alert in foreground (warm & cold cache) and SW sync
+    // 10b. Reykjavik solstice with nightPrayer: true keeps tonight's 2026-06-20-layl alert (and never emits midnight) in foreground (warm & cold cache) and SW sync
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...REYKJAVIK_BASE_PREFS, midnight: true });
-    const expectedSolsticeMidnightMs = reykjavikPrevDay.sunnah.middleOfTheNight.getTime();
+    state.alertPrefs = saveAlertPrefs({ ...REYKJAVIK_BASE_PREFS, nightPrayer: true, extraStations: false, hijriOccasions: false });
+    const expectedSolsticeLaylMs = reykjavikPrevDay.sunnah.nightPrayer.getTime();
     const expectedSolsticeNightStartMs = reykjavikPrevDay.sunnah.start.getTime();
-    const { stations: solsticeMidnightStations, payload: solsticeMidPayload } = buildAndSync(reykjavikSolstice);
+    const { stations: solsticeLaylStations, payload: solsticeLaylPayload } = buildAndSync(reykjavikSolstice);
     for (const [cacheLabel, clearCache] of [["warm-cache", false], ["cold-cache", true]]) {
       if (clearCache) worshipCache.key = "";
-      const mid = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations).find(s => s?.id === "midnight");
-      assert(Boolean(mid?.time?.getTime() === expectedSolsticeMidnightMs && mid?.nightStart?.getTime() === expectedSolsticeNightStartMs), `Reykjavik solstice ${cacheLabel} foreground must include tonight's 2026-06-20 midnight`);
+      const built = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeLaylStations);
+      const layl = built.find(s => s?.id === "layl");
+      assert(!built.some(s => s?.id === "midnight"), `Reykjavik solstice ${cacheLabel} foreground must never emit removed midnight`);
+      assert(Boolean(layl?.time?.getTime() === expectedSolsticeLaylMs && layl?.nightStart?.getTime() === expectedSolsticeNightStartMs), `Reykjavik solstice ${cacheLabel} foreground must include tonight's 2026-06-20 layl`);
     }
-    const solsticeMidTags = Array.isArray(solsticeMidPayload?.stations) ? solsticeMidPayload.stations.map(s => s.tag) : [];
-    const swMidItem = solsticeMidPayload?.stations?.find(s => s.tag === "2026-06-20-midnight");
-    assert(new Set(solsticeMidTags).size === solsticeMidTags.length && Boolean(swMidItem && swMidItem.timeMs === expectedSolsticeMidnightMs), "Reykjavik solstice SW payload must include unique 2026-06-20-midnight");
+    const solsticeLaylTags = Array.isArray(solsticeLaylPayload?.stations) ? solsticeLaylPayload.stations.map(s => s.tag) : [];
+    const swLaylItem = solsticeLaylPayload?.stations?.find(s => s.tag === "2026-06-20-layl");
+    assert(new Set(solsticeLaylTags).size === solsticeLaylTags.length && Boolean(swLaylItem && swLaylItem.timeMs === expectedSolsticeLaylMs) && !solsticeLaylPayload?.stations?.some(s => s.id === "midnight"), "Reykjavik solstice SW payload must include unique 2026-06-20-layl and omit midnight");
 
     // 11. Null guards: buildAlertSpecialStations(null, null, null, false) and alert-sync with state.coords = null must not throw
     const nullSpecials = WorshipSchedule.buildAlertSpecialStations(null, null, null, false);
-    assert(Boolean(nullSpecials && nullSpecials.midnight && nullSpecials.midnight.time === null && nullSpecials.midnight.nightStart === null && nullSpecials.shuruq && nullSpecials.shuruq.time === null), `buildAlertSpecialStations(null, null, null, false) must return safe null times (got ${JSON.stringify(nullSpecials)})`);
+    assert(Boolean(nullSpecials && !("midnight" in nullSpecials) && nullSpecials.shuruq && nullSpecials.shuruq.time === null), `buildAlertSpecialStations(null, null, null, false) must return safe null shuruq without midnight (got ${JSON.stringify(nullSpecials)})`);
     state.coords = null;
     worshipCache.key = "";
     worshipCache.alertSpecials = null;
@@ -1901,63 +1905,70 @@ async function validateAlertsSchedule() {
 
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
-    assert(defaultAlerts.defaultsVersion === 4 && defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true && defaultAlerts.imsak === true && defaultAlerts.extraStations === true && defaultAlerts.hijriOccasions === true && defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false && defaultAlerts.midnight === false && defaultAlerts.nightPrayer === false, "Default alert prefs must have defaultsVersion=4, fajr/dhuhr/maghrib/imsak/extraStations/hijriOccasions ON, and all other 5 optional alerts OFF");
+    assert(defaultAlerts.defaultsVersion === 5 && defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true && defaultAlerts.imsak === true && defaultAlerts.extraStations === true && defaultAlerts.hijriOccasions === true && defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false && defaultAlerts.nawafil === false && defaultAlerts.nightPrayer === false && !("midnight" in defaultAlerts), "Default alert prefs must have defaultsVersion=5, fajr/dhuhr/maghrib/imsak/extraStations/hijriOccasions ON, all other 5 optional alerts (including nawafil/nightPrayer) OFF, and midnight removed");
 
     // Locked obligatory prayers cannot be turned off via normalizeAlertPrefs or saveAlertPrefs
     const forcedNorm = normalizeAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
     assert(forcedNorm.fajr === true && forcedNorm.dhuhr === true && forcedNorm.maghrib === true && forcedNorm.imsak === false, "normalizeAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while allowing imsak=false");
     const forcedSave = saveAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
-    assert(forcedSave.defaultsVersion === 4 && forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false, "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=4");
+    assert(forcedSave.defaultsVersion === 5 && forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false, "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=5");
 
-    // 3b-migration. One-time defaultsVersion: 4 migration matrix
+    // 3b-migration. One-time defaultsVersion: 5 migration matrix
     const migrationCases = [
       {
         label: "Pre-v2 legacy with default Home toggles",
         payload: { enabled: true, fajr: false, shuruq: true, dhuhr: false, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, nightPrayer: true, extraStations: true, preAlertMinutes: 10, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_hijaz" } },
-        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, midnight: false, nightPrayer: false, extraStations: true, hijriOccasions: true, preAlertMinutes: 10, soundMode: "adhan_najaf" },
+        expected: { defaultsVersion: 5, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, nawafil: false, nightPrayer: false, extraStations: true, hijriOccasions: true, preAlertMinutes: 10, soundMode: "adhan_najaf" },
         check: (res) => {
+          assert(!("midnight" in res), "Pre-v2 legacy migration must strip removed midnight key");
           assert(res.stationSoundModes.fajr === "adhan_hijaz", "Pre-v2 legacy migration must preserve stationSoundModes.fajr");
           const persisted = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
-          assert(persisted.defaultsVersion === 4 && persisted.fajr === true && persisted.dhuhr === true && persisted.maghrib === true && persisted.imsak === true && persisted.extraStations === true && persisted.hijriOccasions === true && persisted.asr === false, "loadAlertPrefs() must persist defaultsVersion=4 after migrating pre-v2 legacy payload");
-          saveAlertPrefs({ ...res, imsak: false, asr: true, extraStations: false, hijriOccasions: false });
+          assert(persisted.defaultsVersion === 5 && persisted.fajr === true && persisted.dhuhr === true && persisted.maghrib === true && persisted.imsak === true && persisted.extraStations === true && persisted.hijriOccasions === true && persisted.nawafil === false && persisted.asr === false && !("midnight" in persisted), "loadAlertPrefs() must persist defaultsVersion=5 after migrating pre-v2 legacy payload");
+          saveAlertPrefs({ ...res, imsak: false, asr: true, extraStations: false, nawafil: true, hijriOccasions: false });
           const reloaded = loadAlertPrefs();
-          assert(reloaded.defaultsVersion === 4 && reloaded.imsak === false && reloaded.asr === true && reloaded.extraStations === false && reloaded.hijriOccasions === false && reloaded.fajr === true && reloaded.dhuhr === true && reloaded.maghrib === true, "Migration must NOT re-run once defaultsVersion=4 is stored");
+          assert(reloaded.defaultsVersion === 5 && reloaded.imsak === false && reloaded.asr === true && reloaded.extraStations === false && reloaded.nawafil === true && reloaded.hijriOccasions === false && reloaded.fajr === true && reloaded.dhuhr === true && reloaded.maghrib === true, "Migration must NOT re-run once defaultsVersion=5 is stored");
         }
       },
       {
         label: "v249 (defaultsVersion=2) preserves user choices and enables deeds/occasions",
         payload: { defaultsVersion: 2, enabled: true, fajr: false, dhuhr: false, maghrib: false, imsak: false, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal", stationSoundModes: { dhuhr: "adhan_mashhad" }, userMutedAlerts: { asr: true } },
-        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, hijriOccasions: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal" },
-        check: (res) => assert(res.stationSoundModes.dhuhr === "adhan_mashhad" && res.userMutedAlerts.asr === true, "v249 migration must preserve stationSoundModes and userMutedAlerts")
+        expected: { defaultsVersion: 5, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: true, extraStations: true, nawafil: false, hijriOccasions: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal" },
+        check: (res) => assert(!("midnight" in res) && res.stationSoundModes.dhuhr === "adhan_mashhad" && res.userMutedAlerts.asr === true, "v249 migration must strip midnight and preserve stationSoundModes and userMutedAlerts")
       },
       {
-        label: "v3 -> v4 upgrades deeds/occasions ON while preserving user choices",
+        label: "v3 -> v5 upgrades deeds/occasions ON while keeping nawafil OFF",
         payload: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: false, asr: true, extraStations: false, hijriOccasions: false },
-        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: false, asr: true, extraStations: true, hijriOccasions: true }
+        expected: { defaultsVersion: 5, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: false, asr: true, extraStations: true, nawafil: false, hijriOccasions: true }
       },
       {
-        label: "v3 -> v4 respects userMutedAlerts for extraStations and hijriOccasions",
+        label: "v3 -> v5 respects userMutedAlerts for extraStations and hijriOccasions",
         payload: { defaultsVersion: 3, enabled: true, extraStations: false, hijriOccasions: false, userMutedAlerts: { extraStations: true, hijriOccasions: true } },
-        expected: { defaultsVersion: 4, enabled: true, extraStations: false, hijriOccasions: false },
-        check: (res) => assert(res.userMutedAlerts.extraStations === true && res.userMutedAlerts.hijriOccasions === true, "v3 -> v4 migration must preserve userMutedAlerts for extraStations & hijriOccasions")
+        expected: { defaultsVersion: 5, enabled: true, extraStations: false, nawafil: false, hijriOccasions: false },
+        check: (res) => assert(res.userMutedAlerts.extraStations === true && res.userMutedAlerts.hijriOccasions === true, "v3 -> v5 migration must preserve userMutedAlerts for extraStations & hijriOccasions")
       },
       {
-        label: "v3 -> v4 respects global enabled=false",
+        label: "v3 -> v5 respects global enabled=false",
         payload: { defaultsVersion: 3, enabled: false, extraStations: false, hijriOccasions: false },
-        expected: { defaultsVersion: 4, enabled: false, extraStations: false, hijriOccasions: false }
+        expected: { defaultsVersion: 5, enabled: false, extraStations: false, nawafil: false, hijriOccasions: false }
+      },
+      {
+        label: "v4 -> v5 strips midnight, defaults nawafil=false, and preserves extraStations/nightPrayer",
+        payload: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, midnight: true, extraStations: true, nightPrayer: false, hijriOccasions: true },
+        expected: { defaultsVersion: 5, enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, nawafil: false, nightPrayer: false, hijriOccasions: true },
+        check: (res) => assert(!("midnight" in res), "v4 -> v5 migration must strip removed midnight preference")
       },
       {
         label: "Pre-v2 legacy with active Home toggles + userMutedAlerts",
         storage: { [SHURUQ_TOGGLE_KEY]: "1", [ASR_FADILA_TOGGLE_KEY]: "1", [ISHA_OPT_TOGGLE_KEY]: "0", [TIMER_FILTERS_STORAGE_KEY]: JSON.stringify({ nawafil: true, nightPrayer: false }) },
         payload: { enabled: true, fajr: false, shuruq: false, dhuhr: true, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, extraStations: false, nightPrayer: false, userMutedAlerts: { asr: true } },
-        expected: { defaultsVersion: 4, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: false, extraStations: true, hijriOccasions: true, nightPrayer: true, midnight: false },
-        check: (res) => assert(res.userMutedAlerts.asr === true, "Pre-v2 legacy migration must preserve userMutedAlerts.asr")
+        expected: { defaultsVersion: 5, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: false, extraStations: true, nawafil: false, hijriOccasions: true, nightPrayer: true },
+        check: (res) => assert(!("midnight" in res) && res.userMutedAlerts.asr === true, "Pre-v2 legacy migration must strip midnight and preserve userMutedAlerts.asr")
       },
       {
         label: "Pre-v2 legacy with global enabled=false",
         keepStorage: true,
         payload: { defaultsVersion: 1, enabled: false, fajr: false, dhuhr: false, maghrib: false, shuruq: true, asr: true, isha: true, extraStations: true, nightPrayer: true },
-        expected: { defaultsVersion: 4, enabled: false, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, extraStations: false, hijriOccasions: false, nightPrayer: false }
+        expected: { defaultsVersion: 5, enabled: false, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, extraStations: false, nawafil: false, hijriOccasions: false, nightPrayer: false }
       }
     ];
 
@@ -1998,15 +2009,13 @@ async function validateAlertsSchedule() {
       const onList = collectAlertStationsFromList(
         [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti],
         null,
-        normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 10 }),
+        normalizeAlertPrefs({ enabled: true, extraStations: true, nawafil: false, preAlertMinutes: 10 }),
         { baseTimes: sampleAstro, civilDow: 5 }
       );
       const multiTriggers = onList.filter(s => s.isDeedAlert && s.deedId === 3);
       const singleDeed = onList.find(s => s.isDeedAlert && s.deedId === 9);
       assert(
-        !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar", "ghufayla"].includes(s.id)) &&
-        onList.some(s => s.id === "nafila_maghrib") &&
-        onList.some(s => s.id === "watira") &&
+        !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar", "ghufayla", "nafila_maghrib", "watira"].includes(s.id)) &&
         Boolean(singleDeed) &&
         singleDeed.id === "deed_9" &&
         singleDeed.alertKind === "dua" &&
@@ -2016,8 +2025,35 @@ async function validateAlertsSchedule() {
         new Set(multiTriggers.map(s => s.slotKey)).size === 5 &&
         multiTriggers.every(s => s.alertKind === "dua" && s.url === "/aml?id=3") &&
         !onList.some(s => s.isPreAlert),
-        `collectAlertStationsFromList must replace coarse groups with individual timed deeds, keep nafila_maghrib/watira, and exclude ghufayla without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
+        `collectAlertStationsFromList with extraStations=true, nawafil=false must include individual timed deeds and exclude coarse groups, ghufayla, and nawafil without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
       );
+      const nawafilOnlyList = collectAlertStationsFromList(
+        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti],
+        null,
+        normalizeAlertPrefs({ enabled: true, extraStations: false, nawafil: true, preAlertMinutes: 10 }),
+        { baseTimes: sampleAstro, civilDow: 5 }
+      );
+      assert(
+        nawafilOnlyList.some(s => s.id === "nafila_maghrib") &&
+        nawafilOnlyList.some(s => s.id === "watira") &&
+        !nawafilOnlyList.some(s => ["ghufayla", "deed_9", "deed_3_fajr"].includes(s.id)) &&
+        !nawafilOnlyList.some(s => s.isPreAlert),
+        `collectAlertStationsFromList with nawafil=true, extraStations=false must include nafila_maghrib/watira and exclude ghufayla & regular timed deeds (got ${JSON.stringify(nawafilOnlyList.map(s => s.id))})`
+      );
+      // Timed deed category routing: layl deeds -> nightPrayer/layl, nafilah deeds -> nawafil/nawafil, regular deeds -> extraStations/deeds
+      for (const [title, expPref, expTopic] of [
+        ["صلاة الليل", "nightPrayer", "layl"],
+        ["تعقيبات صلاة الليل", "nightPrayer", "layl"],
+        ["نافلة المغرب", "nawafil", "nawafil"],
+        ["صلاة الليلة الأولى من كل شهر", "extraStations", "deeds"],
+        ["دعاء الصباح", "extraStations", "deeds"]
+      ]) {
+        const routed = resolveTimedDeedAlertTarget(title);
+        assert(
+          routed.prefKey === expPref && routed.topicStationId === expTopic,
+          `resolveTimedDeedAlertTarget("${title}") must route to ${expPref}/${expTopic} (got ${JSON.stringify(routed)})`
+        );
+      }
       const coreWorship = WorshipSchedule.buildCoreWorshipStations({
         pt: sampleAstro.pt,
         sunnah: sampleAstro.sunnah,
@@ -2294,9 +2330,9 @@ async function validateAlertsSchedule() {
           midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: new Date(2026, 2, 10, 23, 30, 0) }
         };
         const unmutedIds = collectAlertStationsFromList(sampleStations, sampleSpecials, samplePrefs, { excusedMuted: false }).map(s => s.id);
-        assert(unmutedIds.includes("imsak") && unmutedIds.includes("imsak-pre-10"), "Unmuted alert stations must include imsak and imsak-pre-10");
+        assert(unmutedIds.includes("imsak") && unmutedIds.includes("imsak-pre-10") && !unmutedIds.includes("midnight"), "Unmuted alert stations must include imsak/imsak-pre-10 and never emit removed midnight");
         const mutedIds = collectAlertStationsFromList(sampleStations, sampleSpecials, samplePrefs, { excusedMuted: true }).map(s => s.id);
-        assert(!mutedIds.includes("imsak") && !mutedIds.includes("imsak-pre-10") && mutedIds.includes("shuruq") && mutedIds.includes("midnight"), `Excused-muted alert stations must omit imsak/imsak-pre-10 while preserving shuruq/midnight (got ${JSON.stringify(mutedIds)})`);
+        assert(!mutedIds.includes("imsak") && !mutedIds.includes("imsak-pre-10") && !mutedIds.includes("midnight") && mutedIds.includes("shuruq"), `Excused-muted alert stations must omit imsak/imsak-pre-10/midnight while preserving shuruq (got ${JSON.stringify(mutedIds)})`);
 
         // Laylat al-Qadr 19 & 23 occasion alerts
         state.hijriOffset = 0;
@@ -2459,7 +2495,7 @@ async function validateAlertsSchedule() {
         const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
         assert(nextPostExcuse && (nextPostExcuse.id === "maghrib" || nextPostExcuse.id === "iftar"), "scheduleNextStationAlert must fall back to next-day post-excuse Maghrib/Iftar");
 
-        // J4b: Pre-Fajr excused day with midnight enabled must evaluate pre-Fajr same-day alerts so foreground matches SW (maghrib < midnight)
+        // J4b: Pre-Fajr excused day with shuruq enabled must evaluate pre-Fajr same-day alerts so foreground matches SW
         const tehranCoords = { lat: 35.6892, lng: 51.389 };
         const preFajrTehran = new Date("2026-06-15T01:30:00+03:30");
         state.coords = tehranCoords;
@@ -2468,7 +2504,7 @@ async function validateAlertsSchedule() {
         state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
         state.hijriOffset = 0;
         state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
-        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, midnight: true, nightPrayer: false, extraStations: false, hijriOccasions: false };
+        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, nawafil: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
         setExcusedPauseActive(false, preFajrTehran);
         worshipCache.key = "";
         const preFajrExcusedKey = coreHooks.getIslamicDayKey(preFajrTehran);
@@ -2476,12 +2512,12 @@ async function validateAlertsSchedule() {
         worshipCache.key = "";
         const preFajrCore = buildWorshipStations(preFajrTehran).filter(s => s?.isCore);
         const preFajrAlerts = buildAlertStations(preFajrTehran, preFajrCore);
-        assert(preFajrAlerts.some(s => s.id === "midnight" && s.time.getTime() > preFajrTehran.getTime()), "Pre-Fajr excused-day alertStations must contain tonight's future midnight");
+        assert(preFajrAlerts.some(s => s.id === "shuruq" && s.time.getTime() > preFajrTehran.getTime()), "Pre-Fajr excused-day alertStations must contain today's future shuruq");
         const preFajrSwPayload = buildSwSchedulePayload(preFajrTehran, preFajrCore, preFajrAlerts);
         const earliestSwFuture = preFajrSwPayload.stations.find(s => s.timeMs > preFajrTehran.getTime());
         const preFajrNext = scheduleNextStationAlert(preFajrTehran, preFajrCore, preFajrAlerts);
-        assert(Boolean(preFajrNext) && Boolean(earliestSwFuture) && preFajrNext.id === "maghrib" && earliestSwFuture.id === "maghrib" && preFajrNext.time === earliestSwFuture.timeMs, `Pre-Fajr excused-day + midnight must schedule maghrib matching SW payload (fg=${JSON.stringify(preFajrNext)}, sw=${JSON.stringify(earliestSwFuture)})`);
-        // Steady-state 1 Hz ticks on pre-Fajr excused day + midnight must hit scheduler memo with 0 civil-day rebuilds
+        assert(Boolean(preFajrNext) && Boolean(earliestSwFuture) && preFajrNext.id === earliestSwFuture.id && preFajrNext.time === earliestSwFuture.timeMs, `Pre-Fajr excused-day + shuruq must schedule target matching SW payload (fg=${JSON.stringify(preFajrNext)}, sw=${JSON.stringify(earliestSwFuture)})`);
+        // Steady-state 1 Hz ticks on pre-Fajr excused day + shuruq must hit scheduler memo with 0 civil-day rebuilds
         {
           const origBuildCoreCheck = WorshipSchedule.buildCoreWorshipStations;
           let preFajrRebuilds = 0;
@@ -2489,9 +2525,9 @@ async function validateAlertsSchedule() {
           try {
             for (let sec = 1; sec <= 3; sec++) {
               const tickNext = scheduleNextStationAlert(new Date(preFajrTehran.getTime() + sec * 1000), preFajrCore, preFajrAlerts);
-              assert(tickNext && tickNext.id === "maghrib" && tickNext.time === earliestSwFuture.timeMs, "Pre-Fajr steady-state memo tick must preserve maghrib target");
+              assert(tickNext && tickNext.id === earliestSwFuture.id && tickNext.time === earliestSwFuture.timeMs, "Pre-Fajr steady-state memo tick must preserve target");
             }
-            assert(preFajrRebuilds === 0, `Pre-Fajr excused-day + midnight 1 Hz ticks must perform 0 civil-day rebuilds (got ${preFajrRebuilds})`);
+            assert(preFajrRebuilds === 0, `Pre-Fajr excused-day + shuruq 1 Hz ticks must perform 0 civil-day rebuilds (got ${preFajrRebuilds})`);
           } finally {
             WorshipSchedule.buildCoreWorshipStations = origBuildCoreCheck;
           }
@@ -2500,7 +2536,7 @@ async function validateAlertsSchedule() {
         state.location = { ...BAGHDAD_LOCATION };
         state.cityTimeZone = BAGHDAD_TZ;
         state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
-        state.alertPrefs.midnight = false;
+        state.alertPrefs.shuruq = false;
         worshipCache.key = "";
 
         assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
@@ -3820,12 +3856,22 @@ export async function validateWebPush() {
       horizonDays: 1
     });
     const deedSlotRows = deedsPre.rows.filter(r => r.station_id.startsWith("deeds_slot_"));
+    const regularDeedSlots = deedSlotRows.filter(r => r.topic === `amli_${baghdadBucketId}_deeds`);
+    const laylDeedSlots = deedSlotRows.filter(r => r.topic === `amli_${baghdadBucketId}_layl` && r.station_id.startsWith("deeds_slot_layl_"));
+    const nawafilDeedSlots = deedSlotRows.filter(r => r.topic === `amli_${baghdadBucketId}_nawafil` && r.station_id.startsWith("deeds_slot_nawafil_"));
     const legacyCoarseRows = deedsPre.rows.filter(r => ["morning_deeds", "ghuroob", "eve_deeds", "sahar"].includes(r.station_id));
     assert(
       deedSlotRows.length >= 15 &&
+      regularDeedSlots.length >= 10 &&
+      laylDeedSlots.length >= 1 &&
       legacyCoarseRows.length === 0 &&
-      deedSlotRows.every(r => r.topic === `amli_${baghdadBucketId}_deeds` && r.is_pre_alert === 0),
-      `precomputeBucketSchedules must emit per-minute deeds_slot_* rows on deeds topic and zero legacy coarse group rows (slots=${deedSlotRows.length}, legacy=${legacyCoarseRows.length})`
+      deedSlotRows.every(r =>
+        (r.topic === `amli_${baghdadBucketId}_deeds` ||
+          r.topic === `amli_${baghdadBucketId}_layl` ||
+          r.topic === `amli_${baghdadBucketId}_nawafil`) &&
+        r.is_pre_alert === 0
+      ),
+      `precomputeBucketSchedules must emit per-minute deeds_slot_* rows on category topics (deeds/layl/nawafil) and zero legacy coarse group rows (slots=${deedSlotRows.length}, regular=${regularDeedSlots.length}, layl=${laylDeedSlots.length}, nawafil=${nawafilDeedSlots.length}, legacy=${legacyCoarseRows.length})`
     );
     const taqibatSlots = deedSlotRows.filter(r => {
       try {
@@ -4225,7 +4271,7 @@ export async function validateWebPush() {
       horizonDays: 2
     });
     const stockholmPrevTags = stockholmPostMidnight.rows.filter(r => r.tag.startsWith("2026-06-20-")).map(r => r.tag);
-    assert(stockholmPrevTags.includes("2026-06-20-midnight") && stockholmPrevTags.includes("2026-06-20-layl") && !stockholmPrevTags.includes("2026-06-20-dhuhr"), `Stockholm post-midnight must include 2026-06-20-midnight and 2026-06-20-layl and omit past daytime rows (got ${stockholmPrevTags.join(", ")})`);
+    assert(!stockholmPrevTags.includes("2026-06-20-midnight") && stockholmPrevTags.includes("2026-06-20-layl") && !stockholmPrevTags.includes("2026-06-20-dhuhr"), `Stockholm post-midnight must include 2026-06-20-layl and omit removed midnight & past daytime rows (got ${stockholmPrevTags.join(", ")})`);
   }
 
   // 1f. computeMonthSchedules single-call reuse & exact parity across DST, high-latitude/polar, date-line & adjustments
@@ -5127,8 +5173,8 @@ export async function validateWebPush() {
       );
 
       // Hoisted/parameterized daily bucket seeder reused across backfill & quiet-window tests
-      const dailyStationIds = ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha", "midnight", "layl"];
-      const seedDailyBucket = (targetDb, refDate, { includeDeedSlot = true, stationIds = dailyStationIds, customRows = [] } = {}) => {
+      const dailyStationIds = ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha", "layl"];
+      const seedDailyBucket = (targetDb, refDate, { includeDeedSlot = true, includeNawafilSlot = true, stationIds = dailyStationIds, customRows = [] } = {}) => {
         const refSec = Math.floor(refDate.getTime() / 1000);
         const throughIso = new Date((refSec + 20 * 86400) * 1000).toISOString().slice(0, 10);
         seedBucket(targetDb, {
@@ -5158,6 +5204,21 @@ export async function validateWebPush() {
             station_name: JSON.stringify([{ id: 3, t: "التعقيبات المشتركة" }]),
             formatted_time: "05:40 ص",
             tag: "2027-01-01-deeds_slot_29990000",
+            fire_at_utc: refSec + 86400,
+            status: "pending",
+            claimed_at_utc: null,
+            sent_at_utc: null,
+            error_message: null
+          }));
+        }
+        if (includeNawafilSlot) {
+          targetDb.insertSchedule(makeBaghdadRow({
+            id: 50101,
+            topic: `amli_${baghdadBucketId}_nawafil`,
+            station_id: "nafila_fajr",
+            station_name: "نافلة الفجر",
+            formatted_time: "05:10 ص",
+            tag: "2027-01-01-nafila_fajr",
             fire_at_utc: refSec + 86400,
             status: "pending",
             claimed_at_utc: null,
@@ -5412,7 +5473,7 @@ export async function validateWebPush() {
         // 7) Server-side excusedMuted topic unsubscription in resolveSubscribedTopics & /api/push/subscribe
         const allPrefsForExcused = {
           enabled: true, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true,
-          imsak: true, iftar: true, midnight: true, nightPrayer: true, extraStations: true, hijriOccasions: true,
+          imsak: true, iftar: true, nawafil: true, nightPrayer: true, extraStations: true, hijriOccasions: true,
           preAlertMinutes: 10
         };
         const excusedTopicList = resolveSubscribedTopics(baghdadBucketId, allPrefsForExcused, { excusedMuted: true }).topics;
@@ -5423,12 +5484,16 @@ export async function validateWebPush() {
             `resolveSubscribedTopics(excusedMuted:true) must omit ${muted} and its pre-alert`
           );
         }
-        for (const kept of ["shuruq", "midnight", "layl", "deeds", "hijri_occasion"]) {
+        for (const kept of ["shuruq", "nawafil", "layl", "deeds", "hijri_occasion"]) {
           assert(
             excusedTopicList.includes(`amli_${baghdadBucketId}_${kept}`),
             `resolveSubscribedTopics(excusedMuted:true) must retain non-obligatory topic ${kept}`
           );
         }
+        assert(
+          !excusedTopicList.includes(`amli_${baghdadBucketId}_midnight`),
+          "resolveSubscribedTopics must NEVER include removed midnight topic"
+        );
         const normalTopicsForExcused = resolveSubscribedTopics(baghdadBucketId, allPrefsForExcused, { excusedMuted: false }).topics;
         const { res: excusedSubRes, json: excusedSubJson, removes: excusedRemoves } = await runIidSub({
           fcmToken: forceReRegJson.fcmToken,
@@ -5442,6 +5507,27 @@ export async function validateWebPush() {
           removedObligCount === normalTopicsForExcused.length - excusedTopicList.length &&
           excusedSubJson.topics.length === excusedTopicList.length,
           `POST /api/push/subscribe with excusedMuted:true must remove obligatory topics via IID batchRemove (removed=${removedObligCount}, remaining=${excusedSubJson.topics?.length})`
+        );
+
+        // 7b) forceTopicSync: true actively unsubscribes stale disabled topics (layl, midnight, nawafil) even when omitted from previousTopics
+        const { res: staleRepairRes, json: staleRepairJson, removes: staleRepairRemoves } = await runIidSub({
+          fcmToken: forceReRegJson.fcmToken,
+          previousTopics: [],
+          forceTopicSync: true,
+          excusedMuted: false,
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, nawafil: false, nightPrayer: false, hijriOccasions: true, preAlertMinutes: 10 }
+        });
+        const removedTopicPaths = staleRepairRemoves.map(r => (typeof r === "string" ? r : r?.to));
+        assert(
+          staleRepairRes.status === 200 && staleRepairJson.ok === true &&
+          removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_layl`) &&
+          removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_layl_pre10`) &&
+          removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_midnight`) &&
+          removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_nawafil`) &&
+          !staleRepairJson.topics.includes(`amli_${baghdadBucketId}_layl`) &&
+          !staleRepairJson.topics.includes(`amli_${baghdadBucketId}_midnight`) &&
+          !staleRepairJson.topics.includes(`amli_${baghdadBucketId}_nawafil`),
+          `forceTopicSync:true must actively unsubscribe stale disabled layl/midnight/nawafil topics even when previousTopics is empty (removes=${JSON.stringify(removedTopicPaths)})`
         );
         });
       }
@@ -5684,9 +5770,41 @@ export async function validateWebPush() {
       msg: () => "SW push handler must allow Maghrib pre-alert whose target time crosses sunset out of excusedWindows"
     },
     {
-      payload: { title: "إعمالي — منتصف الليل الشرعي", body: "حان وقت منتصف الليل", tag: "2026-12-26-midnight", stationId: "midnight", stationName: "منتصف الليل الشرعي", fireAtUtc: String(winStartSec + 18000) },
+      payload: { title: "إعمالي — صلاة الشروق", body: "حان وقت الشروق", tag: "2026-12-26-shuruq", stationId: "shuruq", stationName: "صلاة الشروق", fireAtUtc: String(winStartSec + 18000) },
       expectMuted: false,
       msg: () => "SW push handler must allow non-obligatory stations during excusedWindows"
+    },
+    {
+      payload: { title: "إعمالي — منتصف الليل الشرعي", body: "حان وقت منتصف الليل", tag: "2026-12-26-midnight", stationId: "midnight", stationName: "منتصف الليل الشرعي", fireAtUtc: String(winStartSec + 18000) },
+      expectMuted: true,
+      muteFlag: "removedStationMuted",
+      msg: () => "SW push handler must always suppress removed midnight push notifications"
+    },
+    {
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, nightPrayer: false, nawafil: false, extraStations: true, hijriOccasions: true }, stations: [] },
+      payload: { title: "إعمالي — صلاة الليل", body: "حان وقت صلاة الليل", tag: "2026-12-26-layl", stationId: "layl", stationName: "صلاة الليل", fireAtUtc: String(winStartSec + 25000) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress layl push when alertPrefs.nightPrayer is false"
+    },
+    {
+      payload: { title: "إعمالي — أعمال صلاة الليل", body: "حان وقت صلاة الليل", tag: "2026-12-26-deeds_slot_layl_29990000", stationId: "deeds_slot_layl_29990000", stationName: "صلاة الليل", fireAtUtc: String(winStartSec + 25200) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress deeds_slot_layl_* push when alertPrefs.nightPrayer is false"
+    },
+    {
+      payload: { title: "إعمالي — نافلة الفجر", body: "حان وقت نافلة الفجر", tag: "2026-12-26-nafila_fajr", stationId: "nafila_fajr", stationName: "نافلة الفجر", fireAtUtc: String(winStartSec + 28000) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress nafila_fajr push when alertPrefs.nawafil is false"
+    },
+    {
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, alertPrefs: { enabled: false, fajr: true, dhuhr: true, maghrib: true }, stations: [] },
+      payload: { title: "إعمالي — صلاة الصبح", body: "حان وقت صلاة الصبح", tag: "2026-12-26-subh-disabled", stationId: "subh", stationName: "صلاة الصبح", fireAtUtc: String(winStartSec + 30000) },
+      expectMuted: true,
+      muteFlag: "prefMuted",
+      msg: () => "SW push handler must suppress all push notifications when alertPrefs.enabled is false"
     },
     {
       schedule: { dayKey: "2026-12-26", excusedPauseActive: false, stations: [] },
@@ -5701,11 +5819,12 @@ export async function validateWebPush() {
     await swSandbox.dispatchPush(makePushPayload(row.payload));
     const last = shownNotifs[shownNotifs.length - 1];
     if (row.expectMuted) {
+      const muteFlag = row.muteFlag || "excusedMuted";
       assert(
         shownNotifs.length === before + 1 &&
         last?.opts?.silent === true &&
         last?.opts?.renotify === false &&
-        last?.opts?.data?.excusedMuted === true,
+        last?.opts?.data?.[muteFlag] === true,
         row.msg(last)
       );
     } else {
@@ -5914,14 +6033,14 @@ export async function validateWebPush() {
         const vapidV1 = TEST_VAPID_KEY;
         const vapidV2 = "BOrRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7AA";
 
-        // Initial sync populates localStorage
+        // Initial sync populates localStorage and rotates orphaned browser subscription when stored fcmToken is missing
         const initCalls = [];
         const initRes = await syncPush({
           vapidPublicKey: vapidV1,
           onCall: call => initCalls.push({ url: call.url, cache: call.cache, body: call.body }),
           subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
         });
-        assert(initRes.ok === true && initCalls.length === 2, `Initial sync must call config+subscribe (got ${initCalls.length})`);
+        assert(initRes.ok === true && initCalls.length === 2 && activeSubUnsubCount === 1 && activeSubSubscribeCount === 1, `Initial sync with orphaned browser subscription must rotate subscription and call config+subscribe (calls=${initCalls.length}, unsub=${activeSubUnsubCount}, sub=${activeSubSubscribeCount})`);
 
         // Repeat sync with unchanged signature (even after session cache reset, simulating MPA reload) -> 0 fetch calls!
         resetPushClientSessionCache();
@@ -5967,7 +6086,7 @@ export async function validateWebPush() {
           onCall: call => rotCalls.push({ url: call.url, cache: call.cache, body: call.body }),
           subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] })
         }, { force: true });
-        assert(rotRes.ok === true && rotCalls[0]?.url === "/api/push/config" && rotCalls[0]?.cache === "no-store" && rotCalls[1]?.url === "/api/push/subscribe" && rotCalls[1]?.body?.fcmToken === undefined && activeSubUnsubCount === 1 && activeSubSubscribeCount === 1 && getStoredWebPushState()?.fcmToken === "tok-2", `force:true VAPID rotation must bypass cache, unsubscribe stale sub, and omit old fcmToken (calls=${JSON.stringify(rotCalls)})`);
+        assert(rotRes.ok === true && rotCalls[0]?.url === "/api/push/config" && rotCalls[0]?.cache === "no-store" && rotCalls[1]?.url === "/api/push/subscribe" && rotCalls[1]?.body?.fcmToken === undefined && activeSubUnsubCount === 2 && activeSubSubscribeCount === 2 && getStoredWebPushState()?.fcmToken === "tok-2", `force:true VAPID rotation must bypass cache, unsubscribe stale sub, and omit old fcmToken (calls=${JSON.stringify(rotCalls)})`);
 
         // Serialized concurrent sync with mid-flight preference edit must run follow-up pass & persist newer signature
         state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 5 };
@@ -6220,7 +6339,7 @@ export async function validateWebPush() {
     const recImsakRow = shawwalPre.rows.find(r => r.station_id === "imsak" && r.fasting_type === "recommended");
     assert(Boolean(recImsakRow), "Recommended fasting day (e.g. Thursday in Shawwal) must schedule imsak with fasting_type='recommended'");
 
-    // All 5 alerted Nafilah stations on deeds topic matching computeNafilahStartTimes with zero pre-alerts and zero extra topics (ghufayla excluded)
+    // All 5 alerted Nafilah stations on nawafil topic matching computeNafilahStartTimes with zero pre-alerts (ghufayla & midnight excluded)
     const expectedNafilah = computeNafilahStartTimes({
       dayPt: astroRamDay.pt,
       eveningPt: astroRamDay.pt,
@@ -6231,8 +6350,8 @@ export async function validateWebPush() {
       const nRow = ramadanPre.rows.find(r => r.tag === `2027-02-08-${nid}`);
       const expSec = Math.round(expectedNafilah[nid].getTime() / 1000);
       assert(
-        nRow && nRow.topic === `amli_${baghdadBucketId}_deeds` && nRow.fire_at_utc === expSec && nRow.is_pre_alert === 0,
-        `Nafilah ${nid} must schedule on deeds topic at exact computeNafilahStartTimes time (got ${JSON.stringify(nRow)}, expSec=${expSec})`
+        nRow && nRow.topic === `amli_${baghdadBucketId}_nawafil` && nRow.fire_at_utc === expSec && nRow.is_pre_alert === 0,
+        `Nafilah ${nid} must schedule on nawafil topic at exact computeNafilahStartTimes time (got ${JSON.stringify(nRow)}, expSec=${expSec})`
       );
       assert(!ramadanPre.rows.some(r => r.tag === `2027-02-08-${nid}-pre-10`), `Nafilah ${nid} must NOT emit pre-alert rows`);
     }
@@ -6240,41 +6359,71 @@ export async function validateWebPush() {
       !ramadanPre.rows.some(r => r.station_id === "ghufayla" || String(r.tag || "").includes("ghufayla")),
       "ghufayla must NOT be scheduled for Web Push alerts"
     );
-    // Legacy pending ghufayla rows already in D1 must never be claimed by claimDueSchedules
+    assert(
+      !ramadanPre.rows.some(r => r.station_id === "midnight" || String(r.tag || "").includes("midnight")),
+      "midnight must NOT be scheduled for Web Push alerts"
+    );
+    // Legacy pending ghufayla, midnight, and nafilah-on-deeds rows already in D1 must never be claimed by claimDueSchedules
     {
       const legacyDb = createMockD1();
       seedBucket(legacyDb);
       const legacyFireSec = Math.floor(Date.parse("2027-02-08T15:00:00Z") / 1000);
-      await persistBucketSchedules(legacyDb, baghdadBucketId, [{
-        bucket_id: baghdadBucketId,
-        topic: `amli_${baghdadBucketId}_deeds`,
-        station_id: "ghufayla",
-        station_name: "صلاة الغفيلة",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
-        formatted_time: "٦:٠٠ م",
-        tag: "2027-02-08-ghufayla",
-        fire_at_utc: legacyFireSec,
-        fasting_type: ""
-      }], "2027-02-10", legacyFireSec - 60);
+      await persistBucketSchedules(legacyDb, baghdadBucketId, [
+        {
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_deeds`,
+          station_id: "ghufayla",
+          station_name: "صلاة الغفيلة",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "٦:٠٠ م",
+          tag: "2027-02-08-ghufayla",
+          fire_at_utc: legacyFireSec,
+          fasting_type: ""
+        },
+        {
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_midnight`,
+          station_id: "midnight",
+          station_name: "منتصف الليل الشرعي",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "١١:٣٠ م",
+          tag: "2027-02-08-midnight",
+          fire_at_utc: legacyFireSec,
+          fasting_type: ""
+        },
+        {
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_deeds`,
+          station_id: "nafila_maghrib",
+          station_name: "نافلة المغرب",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "٦:١٠ م",
+          tag: "2027-02-08-nafila_maghrib-legacy",
+          fire_at_utc: legacyFireSec,
+          fasting_type: ""
+        }
+      ], "2027-02-10", legacyFireSec - 60);
       const legacyClaimed = await claimDueSchedules(legacyDb, {
         windowStartSec: legacyFireSec - 60,
         windowEndSec: legacyFireSec + 60,
         nowSec: legacyFireSec
       });
-      assert(legacyClaimed.length === 0, `claimDueSchedules must never claim legacy pending ghufayla rows (got ${legacyClaimed.length})`);
+      assert(legacyClaimed.length === 0, `claimDueSchedules must never claim legacy pending ghufayla, midnight, or nafilah-on-deeds rows (got ${legacyClaimed.length})`);
     }
 
-    // Max topics <= 22 and worst-case bucket switch <= 45 external subrequests
+    // Max topics <= 21 (midnight removed, nawafil separated) and worst-case bucket switch <= 45 external subrequests
     const allEnabledPrefs = {
       enabled: true, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true,
-      imsak: true, iftar: true, midnight: true, nightPrayer: true, extraStations: true, hijriOccasions: true,
+      imsak: true, iftar: true, nawafil: true, nightPrayer: true, extraStations: true, hijriOccasions: true,
       preAlertMinutes: 10
     };
     const maxTopicsA = resolveSubscribedTopics(baghdadBucketId, allEnabledPrefs).topics;
     const maxTopicsB = resolveSubscribedTopics(londonBucketId, allEnabledPrefs).topics;
-    assert(maxTopicsA.length === 22 && maxTopicsB.length === 22, `All-enabled user must have exactly 22 topics (got ${maxTopicsA.length})`);
-    // Worst-case switch: 1 OAuth + 22 remove + 22 add = 45 <= 50
+    assert(maxTopicsA.length === 21 && maxTopicsB.length === 21, `All-enabled user must have exactly 21 topics (got ${maxTopicsA.length})`);
+    // Worst-case switch: 1 OAuth + 21 remove + 21 add = 43 <= 45
     const worstCaseSwitchSubrequests = 1 + maxTopicsA.length + maxTopicsB.length;
     assert(worstCaseSwitchSubrequests <= 45, `Worst-case bucket switch must be <= 45 external subrequests (got ${worstCaseSwitchSubrequests})`);
 
@@ -6855,8 +7004,8 @@ export async function validateWebPush() {
       vapidPublicKey: TEST_VAPID_KEY
     });
 
-    // 12a. PUSH_SYNC_SCHEMA_VERSION === 3, v3| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 / v2 stored sig
-    assert(PUSH_SYNC_SCHEMA_VERSION === 3, `PUSH_SYNC_SCHEMA_VERSION must be 3 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
+    // 12a. PUSH_SYNC_SCHEMA_VERSION === 4, v4| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 / v2 / v3 stored sig
+    assert(PUSH_SYNC_SCHEMA_VERSION === 4, `PUSH_SYNC_SCHEMA_VERSION must be 4 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
     await withPushWorshipEnv(
       {
         reg: mockReg,
@@ -6864,13 +7013,13 @@ export async function validateWebPush() {
       },
       async () => {
         resetPushClientSessionCache();
-        const v3Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
-        assert(v3Sig.startsWith("v3|"), `buildPushSyncSignature must start with v3| prefix (got ${v3Sig})`);
-        const unversionedSig = v3Sig.slice(3);
+        const v4Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
+        assert(v4Sig.startsWith("v4|"), `buildPushSyncSignature must start with v4| prefix (got ${v4Sig})`);
+        const unversionedSig = v4Sig.slice(3);
 
-        for (const legacySig of [unversionedSig, `v1|${unversionedSig}`, `v2|${unversionedSig}`]) {
+        for (const legacySig of [unversionedSig, `v1|${unversionedSig}`, `v2|${unversionedSig}`, `v3|${unversionedSig}`]) {
           seedStoredPushState({
-            fcmToken: "tok-legacy-v2",
+            fcmToken: "tok-legacy-v3",
             bucketId: baghdadBucketId,
             topics: [`amli_${baghdadBucketId}_subh`],
             sig: legacySig,
@@ -6880,7 +7029,7 @@ export async function validateWebPush() {
           const legacyCalls = [];
           const res = await syncPush({
             onCall: ({ url, body }) => legacyCalls.push({ url, body }),
-            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-legacy-v2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
+            subscribeRes: () => jsonResponse({ ok: true, fcmToken: "tok-legacy-v3", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] })
           });
           assert(
             res.ok === true && res.cached !== true &&
@@ -6888,8 +7037,8 @@ export async function validateWebPush() {
             legacyCalls[0].url === "/api/push/config" &&
             legacyCalls[1].url === "/api/push/subscribe" &&
             legacyCalls[1].body?.forceTopicSync === true &&
-            getStoredWebPushState()?.sig === v3Sig,
-            `Legacy sig (${legacySig.slice(0, 12)}) must bypass 7-day cache, verify VAPID, send forceTopicSync:true, and save v3| sig (calls=${JSON.stringify(legacyCalls)}, res=${JSON.stringify(res)})`
+            getStoredWebPushState()?.sig === v4Sig,
+            `Legacy sig (${legacySig.slice(0, 12)}) must bypass 7-day cache, verify VAPID, send forceTopicSync:true, and save v4| sig (calls=${JSON.stringify(legacyCalls)}, res=${JSON.stringify(res)})`
           );
         }
       }
