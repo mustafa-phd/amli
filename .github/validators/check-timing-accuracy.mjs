@@ -601,7 +601,9 @@ function validateTimingWindows(datasets) {
 
   // Declarative per-ID canonical timing-window regression rules
   const hasAll5 = ew => Array.isArray(ew?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew.prayer_triggers.includes(p));
-  const weekdayBuckets = resolveDatasets(datasets, ["buckets"]).buckets?.weekday ?? {};
+  const resolvedBuckets = resolveDatasets(datasets, ["buckets"]).buckets ?? {};
+  const weekdayBuckets = resolvedBuckets.weekday ?? {};
+  const hijriMonthBuckets = resolvedBuckets.hijri_month ?? {};
   const TIMING_WINDOW_RULES = [
     {
       ids: ["51"], ew: { is_eve: true }, labelIncludes: ["ليلة الجمعة", "شعبان"],
@@ -791,6 +793,28 @@ function validateTimingWindows(datasets) {
     {
       ids: ["262"], ew: { hijri_month: 12, hijri_day: 9, include_eve: true, phase: "both" },
       msg: (_id, _it, ew) => `ID 262: must set include_eve=true and phase='both' on 9 Dhu al-Hijjah (got ${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["96"], ew: { recurrence: "annual", hijri_month: 7, all_month: true, is_eve: false, include_eve: true, phase: "both", start_anchor: "fajr", end_anchor: "sunset" },
+      check: (_it, ew) => {
+        const w = Array.isArray(ew?.windows) ? ew.windows : [];
+        const eveIds = hijriMonthBuckets["7"]?.eve_after_sunset ?? [];
+        return w.some(sw => sw?.phase === "night" && sw.start_anchor === "sunset" && sw.end_anchor === "next_fajr") &&
+          w.some(sw => sw?.phase === "day" && sw.start_anchor === "fajr" && sw.end_anchor === "sunset") &&
+          eveIds.includes(96);
+      },
+      msg: (_id, _it, ew) => `ID 96 (Rajab shared deeds): expected include_eve=true, phase='both', fajr->sunset + sunset->next_fajr dual windows, and hijri_month['7'].eve_after_sunset membership (got ${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["119"], ew: { recurrence: "annual", hijri_month: 8, all_month: true, is_eve: false, include_eve: true, phase: "both", start_anchor: "fajr", end_anchor: "sunset" },
+      check: (_it, ew) => {
+        const w = Array.isArray(ew?.windows) ? ew.windows : [];
+        const eveIds = hijriMonthBuckets["8"]?.eve_after_sunset ?? [];
+        return w.some(sw => sw?.phase === "night" && sw.start_anchor === "sunset" && sw.end_anchor === "next_fajr") &&
+          w.some(sw => sw?.phase === "day" && sw.start_anchor === "fajr" && sw.end_anchor === "sunset") &&
+          eveIds.includes(119);
+      },
+      msg: (_id, _it, ew) => `ID 119 (Sha'ban shared deeds): expected include_eve=true, phase='both', fajr->sunset + sunset->next_fajr dual windows, and hijri_month['8'].eve_after_sunset membership (got ${JSON.stringify(ew)})`
     }
   ];
 
@@ -3592,9 +3616,9 @@ async function validateFastingTaxonomy(datasets) {
       assert(!WorshipSchedule.isPrayerPhaseStation("shuruq") && !WorshipSchedule.isPrayerPhaseStation("morning_deeds") && !WorshipSchedule.isPrayerPhaseStation("eve_deeds") && !WorshipSchedule.isPrayerPhaseStation("iftar"), "Non-prayer stations (including shuruq) must not use prayer sections");
       assert(WorshipSchedule.PRAYER_PHASES.some(p => p.key === "general" && p.label === "أعمال هذا الوقت"), "PRAYER_PHASES must include the neutral general phase");
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
-      for (const id of [36, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [36, 404, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [3, 8, 365, 413, 424, 436, 437]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [3, 8, 365, 413, 424, 436, 437, 573]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/wake-up deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
   );

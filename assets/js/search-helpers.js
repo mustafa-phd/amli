@@ -385,7 +385,8 @@ const SEARCH_SYNONYM_GROUPS = [
   ["دفع البلاء", ["دفع البلاء", "البلاء"]],
   [["ابطال السحر", "فك السحر", "للسحر"], ["إبطال السحر", "دفع السحر"]],
   ["دفع السحر", ["دفع السحر", "إبطال السحر"]],
-  [["وقت السحر", "السحور"], ["وقت السحر", "أسحار رمضان"]],
+  ["وقت السحر", ["وقت السحر", "أسحار رمضان"]],
+  ["السحور", ["دعاء السحر", "وقت السحر", "أسحار رمضان"]],
   ["اسحار رمضان", ["أسحار رمضان", "وقت السحر"]],
   ["النوم", ["قبل النوم", "النوم", "المنام"]],
   ["الارق", ["قبل النوم", "النوم", "الأرق"]],
@@ -407,6 +408,7 @@ const SEARCH_SYNONYM_GROUPS = [
   ["زياره النبي", ["زيارة رسول الله", "زيارة النبي"]],
   ["سوره ياسين", ["سورة يس"]],
   ["ياسين", ["يس"]],
+  [["سوره الفاتحه", "سوره الحمد", "الفاتحه"], ["سورة الفاتحة", "الفاتحة", "سورة الحمد", "سور الحمد"]],
   [["سوره الملك", "سوره تبارك"], ["سورة الملك", "سورة تبارك"]],
   [["الامام علي", "علي بن ابي طالب", "الامام علي بن ابي طالب"], ["أمير المؤمنين"]],
   [["الامام علي الرضا", "علي الرضا", "علي بن موسي", "الامام علي بن موسي"], ["الإمام الرضا"]],
@@ -501,7 +503,7 @@ const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
 
 const searchArWordRegexCache = new Map();
 const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام", "الحسن"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام", "الحسن", "العلي", "الاحد"]);
 const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
@@ -795,7 +797,7 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
     const normSyn = normArSearch(syns[i]);
     if (!normSyn || seen.has(normSyn)) continue;
     seen.add(normSyn);
-    alts.push(normSyn.includes(" ") ? normSyn : [normSyn]);
+    alts.push(normSyn.startsWith("سور ") ? normSyn.split(" ") : (normSyn.includes(" ") ? normSyn : [normSyn]));
   }
   if (literalTerm && !seen.has(literalTerm)) {
     seen.add(literalTerm);
@@ -805,14 +807,16 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
 }
 
 const ARABIC_PREPOSITION_STOPWORDS = new Set(["من", "عن", "في"]);
+const PROTECTION_AILMENT_IDAFA_TOPICS = new Set(["حمي", "صداع", "حسد", "عين", "شقيقه", "عقرب", "سباع"]);
 
-function isLeadingPurposeOrContextToken(tok, tokenCount) {
+function isLeadingPurposeOrContextToken(tok, tokenCount, leadTok = "") {
   if (!tok) return false;
   if (tok === "عند") return true;
   if (tokenCount >= 3 && ARABIC_PREPOSITION_STOPWORDS.has(tok)) return true;
   if (tok.startsWith("ليل") || tok.startsWith("لليل")) return false;
   if (tok.startsWith("لل") && tok.length >= 4) return true;
   if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
+  if (tokenCount === 2 && (leadTok === "دعاء" || leadTok === "الدعاء") && tok.startsWith("ال") && tok.length > 2 && PROTECTION_AILMENT_IDAFA_TOPICS.has(tok.slice(2))) return true;
   return false;
 }
 
@@ -868,7 +872,7 @@ function buildExpandedQueryGroups(rawQuery) {
   const isSoftLeadingForm =
     tokens.length >= 2 &&
     isGenericDevotionalFormWord(tokens[0]) &&
-    isLeadingPurposeOrContextToken(tokens[1], tokens.length);
+    isLeadingPurposeOrContextToken(tokens[1], tokens.length, tokens[0]);
   const startIdx = isSoftLeadingForm ? 1 : 0;
   let hasNonStopwordContent = false;
   for (let j = startIdx; j < tokens.length; j++) {
@@ -931,6 +935,12 @@ function matchesExpandedQuery(text, querySpec) {
   if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
       if (matchesArWord(text, querySpec.phraseStrings[i])) return true;
+    }
+    if (querySpec.phraseAlts) {
+      for (let i = 0; i < querySpec.phraseAlts.length; i++) {
+        const alt = querySpec.phraseAlts[i];
+        if (alt.length >= 2 && alt[0] === "سور" && matchesAllArWords(text, alt)) return true;
+      }
     }
     return false;
   }
