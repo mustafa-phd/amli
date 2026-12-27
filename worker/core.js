@@ -6,14 +6,8 @@
  * - Second-level precision per-minute Cron dispatcher (`dispatchDueSchedules`)
  * - Daily schedule replenishment & cleanup (`replenishAndCleanupSchedules`, dynamically importing `./precompute.js` only when due buckets need rows)
  */
-import TzDate, {
-  normalizeCalcSettings,
-  serializeNormalizedCalcSettingsKey,
-  normalizeAlertPrefs,
-  normalizeHijriOffset,
-  addHijriDays,
-  resolveShiftedHijriCivilDate
-} from "../assets/js/state.js";
+import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset, addHijriDays, resolveShiftedHijriCivilDate } from "../assets/js/tz-calc.js";
+import { normalizeAlertPrefs } from "../assets/js/alert-prefs.js";
 import {
   hasHijriOccasionForPair,
   buildHijriOccasionNotificationPayload,

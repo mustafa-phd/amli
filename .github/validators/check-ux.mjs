@@ -7,7 +7,8 @@ import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
   createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
 } from "./lib/harness.mjs";
-import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog, getFastingDayInfo } from "../../assets/js/state.js";
+import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
+import { getFastingDayInfo } from "../../assets/js/state.js";
 import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
 import { openStationModal } from "../../assets/js/pages/times-interactions.js";
 import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
@@ -68,8 +69,10 @@ function* iterCssDeclarations(body) {
 }
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
-import TzDate, {
-  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/state.js";
+import TzDate, { normalizeCalcSettings } from "../../assets/js/tz-calc.js";
+import { normalizeAlertPrefs } from "../../assets/js/alert-prefs.js";
+import { appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/shell-dom.js";
+import { state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, parseSavedLocationRecord, readSavedLocation, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
 import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
@@ -139,6 +142,7 @@ export async function validateUxCore(datasets) {
     swJs: readText("sw.js"),
     coreJs: readText("assets/js/core-app.js"),
     stateJs: readText("assets/js/state.js"),
+    shellDomJs: readText("assets/js/shell-dom.js"),
     notifUiJs: readText("assets/js/notif-ui.js"),
     hijriModalJs: readText("assets/js/imsakiyah-modal.js"),
     qiblaJs: readText("assets/js/qibla.js"),
@@ -212,7 +216,8 @@ export async function validateUxCore(datasets) {
     { file: "worshipHistoryJs", mustInclude: ["function countFastedDays(", "fastedDays: countFastedDays("] },
     { file: "catalogStoreJs", mustExclude: ["const manifest = await manifestPromise;", "IDB_READ_TIMEOUT_MS", "readCatalogFromIdb", "writeCatalogToIdb"] },
     { file: "hijriModalJs", mustInclude: ['ic("print", "s18")', "ResizeObserver", "overflowEnd", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
-    { file: "stateJs", mustInclude: ["ensureNotifPopover()", "AR_REMAINING_FORMS", "متبقٍ"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
+    { file: "stateJs", mustInclude: ["AR_REMAINING_FORMS", "متبقٍ"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
+    { file: "shellDomJs", mustInclude: ["ensureNotifPopover()"], mustExclude: ['id="notifAudioNote"'] },
     { file: "notifUiJs", mustInclude: ['toggleHeaderPopover("notifPopover", "notifBtn")', "/settings?from=", "الإشعارات محظورة"], mustMatch: [/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, /#settingsAlertsCard/] },
     { file: "qiblaJs", mustInclude: ['id="qiblaHeadingCard"', "headingCard.hidden = !isLive", "vibrateQiblaAligned", "QIBLA_HAPTIC_COOLDOWN_MS", "getQiblaCalibrationWarning", "QIBLA_ACCURACY_WARN_DEG", '"ios-denied"', "QIBLA_IOS_DENIED_RECOVERY_MSG", '"وجّه السهم نحو الكعبة"', '"أنت متجه نحو القبلة"'], mustExclude: ["qiblaEnableSensorBtn", "تفعيل البوصلة الحية", 'type="range"', "manualRotation", "qiblaCoords", "qiblaLocationBox", "QIBLA_TARGETS", "qiblaTargetBar", "selectQiblaTarget", "qiblaDistanceVal", "qiblaLocPill", "qibla-loc-pill", "describeQiblaPosition", "بوصلة حية", "window.orientation", "orientationchange"] },
     { file: "tasbihModalJs", mustInclude: ['id="tasbihDailyTotal"', "function restoreTasbihSnapshot(", 'actionLabel: "تراجع"', 'id="tasbihSavedList"', 'id="tasbihCustomLabelInput"', 'id="tasbihCustomSaveBtn"', 'id="tasbihPresetSelect"', 'id="tasbihPresetMenu"', 'id="tasbihAddCustomBtn"', 'id="tasbihCustomModalRoot"', "saveTasbihCustomPreset", "deleteTasbihCustomPreset", ".tasbih-actions", "isViewingGuideDeed", ".tasbih-complete-banner, .tasbih-preset-note", 'const readerView = $("#readerView")', "pauseReaderAutoScroll", "openNativeDialog(root)", "closeNativeDialog(root)", 'id="tasbihNewRoundBtn"', 'id="tasbihResetModalRoot"', 'id="tasbihResetConfirmBtn"', 'id="tasbihCustomForm"', "tasbih-saved-edit", "updateTasbihCustomPreset", "dailyTotalPill.textContent = `تسبيح اليوم: ${total}`;"], mustExclude: ["readerView.inert", 'document.body?.dataset?.page === "tracker"', '$("#tasbihModalScrim").onclick', "tasbihAutoCloseTimerId", "جلسات مكتملة", "جلسة مكتملة", "جلستان مكتملتان", "syncTasbihFabBadge", "tasbihFabBadgeDirty"], mustMatch: [/tasbihDlgCloseBtn["']?\)\.onclick\s*=\s*closeTasbihModal/, /selectTasbihPreset\([^,]+,\s*\{\s*forceReset:\s*false\s*\}\)/], mustNotMatch: [/tasbihModalScrim["']?\)\s*\.onclick\s*=\s*closeTasbihModal/] },
@@ -323,7 +328,7 @@ export async function validateUxCore(datasets) {
     }
   ]);
 
-  const popoverLine = stateJs.split(/\r?\n/).find(l => l.includes("const NOTIF_POPOVER_HTML")) || "";
+  const popoverLine = readText("assets/js/shell-dom.js").split(/\r?\n/).find(l => l.includes("const NOTIF_POPOVER_HTML")) || "";
   assert(popoverLine.includes('id="notifPopover"') && !popoverLine.includes('id="notifEnableBtn"') && !popoverLine.includes("تفعيل الإشعار") && popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">') && popoverLine.includes("<span>إدارة الإشعارات</span>") && popoverLine.includes('id="notifDisableBtn"') && popoverLine.includes("<span>تعطيل الإشعار</span>"), "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row");
 
   const locMetaBlock = locationHubJs.match(/<div class="loc-current-meta">[\s\S]*?<\/div>/)?.[0] || "";
@@ -1734,7 +1739,8 @@ export function validateA11y() {
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
-    { file: "assets/js/state.js", mustInclude: ["export function syncDisclosureTrigger(", '$("#a11yAlert") || $("#a11yStatus")', "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"', "popoverRestoreFocusMap", "function getModalFallbackFocusTarget(", "export function hideTopLayerPopover(el, { fallbackTarget = null } = {})"] },
+    { file: "assets/js/state.js", mustInclude: ['$("#a11yAlert") || $("#a11yStatus")'] },
+    { file: "assets/js/shell-dom.js", mustInclude: ["export function syncDisclosureTrigger(", "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"', "popoverRestoreFocusMap", "function getModalFallbackFocusTarget(", "export function hideTopLayerPopover(el, { fallbackTarget = null } = {})"] },
     { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode(", "relocateFocusBeforeStateChange,"] },
     { file: "assets/js/adhan-audio.js", mustInclude: ['role: "region"', '"aria-label": "شريط الأذان"', "announceStatus(msg);", 'announceStatus("تم إيقاف الأذان");', "stopAdhanPlayback({ silent: true });", 'if (e?.key !== "Escape" || banner.hidden) return;'], mustExclude: ['role: "status"', '"aria-live": "polite"'] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
@@ -1745,8 +1751,8 @@ export function validateA11y() {
     { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}', 'fallbackFocusTarget: () => $("#qadaImportBtn")', 'return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
     { file: "assets/js/pages/aml.js", mustInclude: ["function refreshActiveReaderOnVisible(", "refreshActiveReaderOnVisible(", "syncDisclosureTrigger", 'provBox.setAttribute("aria-busy", "true")', 'role="status" aria-live="polite"', "جارٍ تحميل المصادر والتخريج...", 'announceStatus("تم تحميل المصادر والتخريج")', 'role="alert"', 'id="readerSourcesRetryBtn"', "إعادة المحاولة", 'const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";', 'guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'], mustExclude: ["loadProvenancePopoverModule()\n            .then("], mustNotMatch: [/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/] },
     { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")', "relocateFocusBeforeStateChange", "relocateFocusBeforeStateChange(btn, fallbackTargets)", "relocateFocusBeforeStateChange(cancelBtn, fallbackTargets)"] },
-    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "StateMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)', "if (bar._lastSummaryKey === summaryKey) return;", "announceStatus(statusMsg);"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
-    { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
+    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "ShellDomMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)', "if (bar._lastSummaryKey === summaryKey) return;", "announceStatus(statusMsg);"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
+    { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "ShellDomMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
     { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "function renderMonthlyTimetableRowsInFrames(", "function cancelImsakiyahRowBatch(", "function ensureImsakiyahBeforePrintHook(", "renderMonthlyTimetableBody({ deferRows: true })", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell", "const imsakText = fmtTime("], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
@@ -1823,7 +1829,7 @@ export function validateA11y() {
   assert(baseHcDisabledIdx !== -1 && baseForcedColorsIdx > baseHcDisabledIdx && /@media\s*\(forced-colors:active\)[\s\S]*:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\)\{[^}]*opacity:\s*1[^}]*color:\s*GrayText[^}]*border-color:\s*GrayText[^}]*box-shadow:\s*none[\s\S]*:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\):not\(:focus-visible\)\{[^}]*outline:\s*none/.test(baseCss), "assets/css/base.css must place @media (forced-colors:active) disabled overrides (opacity:1, GrayText, box-shadow:none, outline:none) after html[data-contrast=\"high\"] rules");
 
   // === PART 3: WCAG 2.2 Structural, Focus, ARIA & Popover Checks ===
-  const sharedShellJs = readText("assets/js/state.js");
+  const sharedShellJs = readText("assets/js/shell-dom.js");
   const timesJs = readText("assets/js/pages/times.js");
   const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
@@ -3497,7 +3503,7 @@ async function validateHomeDeedSearch(datasets) {
         ".matchesHomeDeedQuery(",
         "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
         ["curRaw !== compiledShelfQuery.rawQuery", "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"],
-        "StateMod.createDeedFilterToolbarShell", "StateMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("
+        "ShellDomMod.createDeedFilterToolbarShell", "ShellDomMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("
       ],
       mustExclude: [
         ["search-helpers.js", "times.js must NOT import search-helpers.js directly"],
@@ -3513,7 +3519,7 @@ async function validateHomeDeedSearch(datasets) {
         'import("../search-helpers.js")',
         "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
         ["curRaw !== compiledQuery.rawQuery", "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery"],
-        "StateMod.reconcileDeedRowList"
+        "ShellDomMod.reconcileDeedRowList"
       ],
       mustExclude: [["getDrawerDeedSearchHay(deed).includes(", "Home drawer search must not fall back to literal contiguous .includes(query)"]],
       mustMatch: [
@@ -3557,9 +3563,9 @@ async function validateHomeDeedSearch(datasets) {
       mustInclude: ["const gsCardDisplayCache = new WeakMap()", "getGlobalSearchCardDisplay("]
     },
     {
-      file: "assets/js/state.js",
+      file: "assets/js/shell-dom.js",
       mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames(", "export function reconcileDeedRowList("],
-      mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "state.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
+      mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "shell-dom.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
     }
   ]);
   assert(typeof WorshipSchedule.getDailyUntimedSectionLabel === "function" && typeof WorshipSchedule.formatShelfDeedSearchMeta === "function" && WorshipSchedule.getShelfDeedRecurrencePill === undefined, "WorshipSchedule must export getDailyUntimedSectionLabel and formatShelfDeedSearchMeta without dead getShelfDeedRecurrencePill");
@@ -4182,11 +4188,12 @@ async function validateHomeDeedSearch(datasets) {
       !timesSrc.includes("stickyClockState.lastVisible = null;"),
       "times.js initStickyClockObserver must initialize stickyClockState.lastVisible from DOM classList"
     );
+    const shellDomSrc = readText("assets/js/shell-dom.js");
     assert(
-      stateSrc.includes("observedStickyClockH: 0") &&
-      stateSrc.includes("function syncChromeHeightsFromCache()") &&
-      stateSrc.includes("if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();"),
-      "state.js must cache observedStickyClockH in ResizeObserver and commit cached heights in scheduleChromeHeightSync()"
+      shellDomSrc.includes("observedStickyClockH: 0") &&
+      shellDomSrc.includes("function syncChromeHeightsFromCache()") &&
+      shellDomSrc.includes("if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();"),
+      "shell-dom.js must cache observedStickyClockH in ResizeObserver and commit cached heights in scheduleChromeHeightSync()"
     );
     let rectCalls = 0;
     const makeChromeEl = (id, h, visible = true) => {
@@ -4213,7 +4220,7 @@ async function validateHomeDeedSearch(datasets) {
     }
     const rafQueue = [];
     const { result: syncApi } = runInVmSandbox(
-      `${stateSrc.match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/export /g, "").replace(/function isNodeInsideContainer$/, "") || ""}
+      `${readText("assets/js/shell-dom.js").match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/export /g, "").replace(/function isNodeInsideContainer$/, "") || ""}
       ({ initChromeHeightSync, scheduleChromeHeightSync, chromeSyncState });`,
       {
         document: {
@@ -4231,7 +4238,7 @@ async function validateHomeDeedSearch(datasets) {
         requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
         cancelAnimationFrame: () => {}
       },
-      { filename: "assets/js/state.js#chrome-height-sync" }
+      { filename: "assets/js/shell-dom.js#chrome-height-sync" }
     );
     syncApi.initChromeHeightSync();
     roCallback([

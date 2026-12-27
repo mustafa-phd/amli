@@ -1,5 +1,6 @@
 // Lazy ES module: cross-tab-sync
-import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadAlertPrefs, normalizeAlertPrefs, loadTimerFilters, cancelRaf, clearTimer } from "./state.js";
+import { loadAlertPrefs, normalizeAlertPrefs } from "./alert-prefs.js";
+import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadTimerFilters, cancelRaf, clearTimer } from "./state.js";
 import { normalizeQadaLedger } from "./qada-schema.js";
 import { isExcusedPauseActiveCached, getFreshCoreStations, runSafe } from "./ui-helpers.js";
 import { loadTasbihState } from "./tasbih-state.js";

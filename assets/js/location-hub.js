@@ -1,21 +1,8 @@
 // Lazy ES module: location-hub
 
 import AstroEngine from "./astro-engine.js";
-import {
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings,
-  parseCalcNumber,
-  clampAngle,
-  clampOffset,
-  normalizeCalcSettings,
-  serializeCalcSettingsKey,
-  HIGH_LATITUDE_RULE_IDS,
-  ASR_MADHAB_IDS,
-  clearTimer
-} from "./state.js";
+import { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./tz-calc.js";
+import { clearTimer } from "./state.js";
 import {
   CALC_METHODS,
   toast,
@@ -32,8 +19,7 @@ import {
 import {
   loadCitiesCatalogData, getLoadedCitiesCatalog, findNearestCity, formatCoordFallbackLabel, isValidIanaTimeZone, resolveTimezoneForCoords, applyLocationUpdate, detectLocationByIp, autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
-import {
-  $, el, setTextIfChanged, coreHooks, lazyHooks, sharedRefs, readLocalStorageJson, writeLocalStorageJson, isValidCoords, hasResolvedLocation, state, SVG_SPRITE_HREF, ic, announceStatus, isolateLtr, isViewportMinWidth, cancelRaf } from "./state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, sharedRefs, readLocalStorageJson, writeLocalStorageJson, isValidCoords, hasResolvedLocation, state, SVG_SPRITE_HREF, ic, announceStatus, isolateLtr, isViewportMinWidth, cancelRaf } from "./state.js";
 import { bindHooks, setHiddenIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus } from "./ui-helpers.js";
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,

@@ -1,7 +1,9 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
-import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, isSwControlledPage, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./state.js";
+import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
+import { showTopLayerPopover, hideTopLayerPopover } from "./shell-dom.js";
+import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage } from "./state.js";
 import { PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
 const TONAL_NOTES = [

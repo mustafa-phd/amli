@@ -2,21 +2,8 @@
  * Zero-dependency Meeus / NOAA astronomical engine for prayer times,
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
-import TzDate, {
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_METHOD_IDS,
-  HIGH_LATITUDE_RULE_IDS,
-  ASR_MADHAB_IDS,
-  DEFAULT_CALC_SETTINGS,
-  normalizeCalcSettings,
-  serializeNormalizedCalcSettingsKey,
-  pickValidSunset,
-  resolveCombinedPrayerStarts,
-  DAY_MS,
-  coreHooks
-} from "./state.js";
+import TzDate, { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS, DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts } from "./tz-calc.js";
+import { DAY_MS, coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;

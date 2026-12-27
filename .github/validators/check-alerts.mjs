@@ -8,12 +8,14 @@ import {
   withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 import { buildTimedDeedsManifest } from "./build-catalog.mjs";
-import TzDate from "../../assets/js/state.js";
+import TzDate from "../../assets/js/tz-calc.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
-import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs, onFirstUserInteraction, HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/state.js";
+import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/tz-calc.js";
+import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs } from "../../assets/js/alert-prefs.js";
+import { onFirstUserInteraction } from "../../assets/js/shell-dom.js";
+import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
   buildHijriOccasionNotificationPayload,
@@ -124,13 +126,8 @@ import {
   serializeDeedSlotChunks
 } from "../../worker/precompute.js";
 import * as workerEntryModule from "../../worker/index.js";
-import {
-  PUSH_STATE_STORAGE_KEY,
-  getStoredWebPushState,
-  ADHAN_LEASE_KEY,
-  readAdhanLease,
-  writeAdhanLease
-} from "../../assets/js/state.js";
+import { PUSH_STATE_STORAGE_KEY, getStoredWebPushState } from "../../assets/js/alert-prefs.js";
+import { ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease } from "../../assets/js/state.js";
 import {
   PUSH_SYNC_SCHEMA_VERSION,
   buildExcusedWindows,
@@ -252,13 +249,18 @@ const ALERT_SOURCE_CHECKS = [
   {
     file: "assets/js/state.js",
     mustInclude: [
-      ['id="notifPopover"', "shared-shell.js must inject #notifPopover"],
-      ['const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";', "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1"],
+      ['const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";', "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1"]
+    ]
+  },
+  {
+    file: "assets/js/shell-dom.js",
+    mustInclude: [
+      ['id="notifPopover"', "shell-dom.js must inject #notifPopover"],
       'id="notifManageSettingsLink"',
       'id="notifDisableBtn"'
     ],
     mustExclude: [
-      ['id="notifAudioNote"', "shared-shell.js must inject #notifPopover without verbose #notifAudioNote"],
+      ['id="notifAudioNote"', "shell-dom.js must inject #notifPopover without verbose #notifAudioNote"],
       'id="notifDefaultLocWarn"', 'id="notifEnableBtn"',
       "notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"
     ]

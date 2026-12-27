@@ -1,5 +1,6 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
+import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
 import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
@@ -23,7 +24,7 @@ import {
   DEED_TASBIH_PRESETS,
   getTasbihPresetGuide
 } from "./tasbih-state.js";
-import { lookupDayBucketIds } from "./state.js";
+import { lookupDayBucketIds } from "./tz-calc.js";
 import {
   getIslamicDayContext,
   getCivilWorshipDayKey,
