@@ -90,6 +90,7 @@ import {
   SENDING_LEASE_SEC,
   STALE_BUCKET_RETENTION_SEC,
   buildBucketScheduleStatements,
+  buildBudgetedBucketScheduleStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
   claimDueSchedules,
@@ -4955,6 +4956,138 @@ export async function validateWebPush() {
       );
       assert(atomicBucketsOk && bucketUpdatesCount === 200 && writeBatches.length >= 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with pure INSERT chunks or trailing schedule_through_utc UPDATE (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
       assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/core.js");
+      assert(typeof buildBudgetedBucketScheduleStatements === "function", "buildBudgetedBucketScheduleStatements must be exported from worker/core.js");
+
+      // 5b-ii. O(R) trimRowsToCivilDayBudget incremental chunking, per-day rollback (row & byte limits), and single-pass chunk reuse
+      {
+        const makeCaptureDb = () => ({
+          prepare(sql) {
+            return {
+              bind(...params) {
+                return { sql, params };
+              }
+            };
+          }
+        });
+        const captureDb = makeCaptureDb();
+        const makeTrackedRow = (dayIdx, rowIdx, { name = "الفجر", bucketId = "0123456789abcdef" } = {}) => {
+          const day = String(dayIdx + 1).padStart(2, "0");
+          const row = {
+            bucket_id: bucketId,
+            topic: `amli_${bucketId}_subh`,
+            station_id: "subh",
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "05:00 ص",
+            tag: `2027-01-${day}|subh|r${rowIdx}`,
+            fire_at_utc: 1798761600 + dayIdx * 86400 + rowIdx,
+            fasting_type: "",
+            _reads: 0
+          };
+          Object.defineProperty(row, "station_name", {
+            enumerable: true,
+            get() {
+              row._reads++;
+              return name;
+            }
+          });
+          return row;
+        };
+
+        // (i) Row-limit rollback: 5 days x 60 rows = 300 rows. With insertLimit=1 (max 200 rows),
+        // 3 days (180 rows) fit in 1 chunk; day 4 (240 rows -> 2 chunks) rolls back completely.
+        const rowLimitRows = [];
+        for (let d = 0; d < 5; d++) {
+          for (let r = 0; r < 60; r++) rowLimitRows.push(makeTrackedRow(d, r));
+        }
+        const trimmedByRows = trimRowsToCivilDayBudget(rowLimitRows, 1);
+        const refRowChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", trimmedByRows.rows, trimmedByRows.scheduleThroughUtc, 1000)
+          .slice(0, -1)
+          .map(s => s.params[0]);
+        assert(
+          trimmedByRows.trimmed === true &&
+          trimmedByRows.committedDays === 3 &&
+          trimmedByRows.rows.length === 180 &&
+          trimmedByRows.scheduleThroughUtc === "2027-01-03" &&
+          trimmedByRows.jsonChunks.length === 1 &&
+          JSON.stringify(trimmedByRows.jsonChunks) === JSON.stringify(refRowChunks),
+          `trimRowsToCivilDayBudget row-limit rollback must stop at day 3 with byte-identical jsonChunks (days=${trimmedByRows.committedDays}, rows=${trimmedByRows.rows.length}, chunks=${trimmedByRows.jsonChunks.length})`
+        );
+
+        // (ii) Byte-limit rollback: 4 days x 10 rows with ~2KB station_name each (~20KB/day).
+        // With insertLimit=1 (64KB cap), 3 days (~60KB) fit; day 4 (~80KB -> 2 chunks) rolls back cleanly.
+        const bigName = "أ".repeat(1000); // 2000 UTF-8 bytes
+        const byteLimitRows = [];
+        for (let d = 0; d < 4; d++) {
+          for (let r = 0; r < 10; r++) byteLimitRows.push(makeTrackedRow(d, r, { name: bigName }));
+        }
+        const trimmedByBytes = trimRowsToCivilDayBudget(byteLimitRows, 1);
+        const refByteChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", trimmedByBytes.rows, trimmedByBytes.scheduleThroughUtc, 1000)
+          .slice(0, -1)
+          .map(s => s.params[0]);
+        assert(
+          trimmedByBytes.trimmed === true &&
+          trimmedByBytes.committedDays === 3 &&
+          trimmedByBytes.rows.length === 30 &&
+          trimmedByBytes.scheduleThroughUtc === "2027-01-03" &&
+          trimmedByBytes.jsonChunks.length === 1 &&
+          Buffer.byteLength(trimmedByBytes.jsonChunks[0], "utf8") <= D1_BULK_INSERT_MAX_BYTES &&
+          JSON.stringify(trimmedByBytes.jsonChunks) === JSON.stringify(refByteChunks),
+          `trimRowsToCivilDayBudget byte-limit rollback must respect 64KB cap and match chunkJsonArrayRows (days=${trimmedByBytes.committedDays}, rows=${trimmedByBytes.rows.length}, bytes=${Buffer.byteLength(trimmedByBytes.jsonChunks[0] || "", "utf8")})`
+        );
+
+        // (iii) Single-pass verification in buildBudgetedBucketScheduleStatements (both trimmed & untrimmed)
+        const singlePassTrimRows = [];
+        for (let d = 0; d < 5; d++) {
+          for (let r = 0; r < 60; r++) singlePassTrimRows.push(makeTrackedRow(d, r));
+        }
+        const budgetedTrimmed = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", singlePassTrimRows, "2027-01-05", 2, 1000);
+        const maxTrimReads = Math.max(...singlePassTrimRows.map(r => r._reads));
+        const keptAllOnce = singlePassTrimRows.slice(0, 180).every(r => r._reads === 1);
+        assert(
+          budgetedTrimmed.trimmed === true &&
+          budgetedTrimmed.stmts.length === 2 &&
+          budgetedTrimmed.committedDays === 3 &&
+          budgetedTrimmed.scheduleThroughUtc === "2027-01-03" &&
+          maxTrimReads === 1 &&
+          keptAllOnce,
+          `buildBudgetedBucketScheduleStatements (trimmed) must serialize each row at most once (maxReads=${maxTrimReads}, keptAllOnce=${keptAllOnce}, stmts=${budgetedTrimmed.stmts.length})`
+        );
+
+        const singlePassFullRows = [];
+        for (let d = 0; d < 5; d++) {
+          for (let r = 0; r < 60; r++) singlePassFullRows.push(makeTrackedRow(d, r));
+        }
+        const budgetedFull = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", singlePassFullRows, "2027-01-05", Infinity, 1000);
+        const fullAllOnce = singlePassFullRows.every(r => r._reads === 1);
+        const refFullChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", singlePassFullRows, "2027-01-05", 1000)
+          .slice(0, -1)
+          .map(s => s.params[0]);
+        const actualFullChunks = budgetedFull.stmts.slice(0, -1).map(s => s.params[0]);
+        assert(
+          budgetedFull.trimmed === false &&
+          budgetedFull.committedDays === null &&
+          budgetedFull.scheduleThroughUtc === "2027-01-05" &&
+          budgetedFull.rows === singlePassFullRows &&
+          fullAllOnce &&
+          JSON.stringify(actualFullChunks) === JSON.stringify(refFullChunks),
+          `buildBudgetedBucketScheduleStatements (Infinity/untrimmed) must run in a single pass and match chunkJsonArrayRows (fullAllOnce=${fullAllOnce}, trimmed=${budgetedFull.trimmed})`
+        );
+
+        // (iv) Edge cases: empty rows, availableStmts < 2, and oversized single row on an empty open chunk
+        const emptyOk = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", [], "2027-01-10", 1, 1000);
+        const emptyZero = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", [], "2027-01-10", 0, 1000);
+        const nonEmptyTooTight = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", [makeTrackedRow(0, 0)], "2027-01-01", 1, 1000);
+        const oversizedRow = makeTrackedRow(0, 0, { name: "x".repeat(D1_BULK_INSERT_MAX_BYTES + 128) });
+        const oversizedTrim = trimRowsToCivilDayBudget([oversizedRow], 1);
+        assert(
+          emptyOk.trimmed === false && emptyOk.stmts.length === 1 && emptyOk.scheduleThroughUtc === "2027-01-10" && emptyOk.committedDays === null &&
+          emptyZero.trimmed === true && emptyZero.stmts.length === 0 &&
+          nonEmptyTooTight.trimmed === true && nonEmptyTooTight.stmts.length === 0 && nonEmptyTooTight.committedDays === 0 &&
+          oversizedTrim.trimmed === false && oversizedTrim.rows.length === 1 && oversizedTrim.jsonChunks.length === 1,
+          `Schedule trimming edge cases failed (emptyOk=${emptyOk.stmts.length}/${emptyOk.trimmed}, emptyZero=${emptyZero.stmts.length}, tooTight=${nonEmptyTooTight.stmts.length}, oversized=${oversizedTrim.jsonChunks.length})`
+        );
+      }
     }
 
     // 5c. Deterministic bucket-day and row caps per run (no performance.now() dependency)
@@ -7822,6 +7955,98 @@ export async function validateWebPush() {
         }
       } finally {
         prunePlanDb.close();
+      }
+    }
+
+    // 13b-iii-b. Indexed decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (before & after ANALYZE) & functional decrement/zero-clamp
+    {
+      let capturedDecSql = "";
+      let capturedDecParams = [];
+      const decPlanDb = createMockD1({
+        schemaMode: "migrations",
+        onQuery(sql, params) {
+          if (sql.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - stale.stale_count)")) {
+            capturedDecSql = sql;
+            capturedDecParams = params;
+          }
+        }
+      });
+      try {
+        const sqliteDb = decPlanDb.db;
+        const decNow = new Date("2026-12-25T02:15:00Z");
+        const decNowSec = Math.floor(decNow.getTime() / 1000);
+        const staleTs = decNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
+        const freshTs = decNowSec - 3600;
+
+        // Seed 3 buckets:
+        // - b_multi: subscriber_count=5, 2 stale + 1 fresh -> decrements to 3, updated_at_utc=decNowSec
+        // - b_clamp: subscriber_count=1, 3 stale -> clamps to 0 (never negative)
+        // - b_fresh: subscriber_count=2, 2 fresh -> untouched (subscriber_count=2, updated_at_utc=freshTs)
+        decPlanDb.insertBucket({ bucket_id: "b_multi", subscriber_count: 5, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
+        decPlanDb.insertBucket({ bucket_id: "b_clamp", subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
+        decPlanDb.insertBucket({ bucket_id: "b_fresh", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
+
+        decPlanDb.insertBucketSubscriber("b_multi", "h_m_stale_1", staleTs);
+        decPlanDb.insertBucketSubscriber("b_multi", "h_m_stale_2", staleTs - 60);
+        decPlanDb.insertBucketSubscriber("b_multi", "h_m_fresh_1", freshTs);
+
+        decPlanDb.insertBucketSubscriber("b_clamp", "h_c_stale_1", staleTs);
+        decPlanDb.insertBucketSubscriber("b_clamp", "h_c_stale_2", staleTs - 60);
+        decPlanDb.insertBucketSubscriber("b_clamp", "h_c_stale_3", staleTs - 120);
+
+        decPlanDb.insertBucketSubscriber("b_fresh", "h_f_fresh_1", freshTs);
+        decPlanDb.insertBucketSubscriber("b_fresh", "h_f_fresh_2", freshTs);
+
+        await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow });
+
+        assert(
+          capturedDecSql.includes("GROUP BY +bucket_id") && capturedDecParams.length === 2,
+          `decrementStaleSubscribersStmt must use indexed UPDATE FROM with GROUP BY +bucket_id and 2 params (sql=${capturedDecSql}, params=${capturedDecParams.length})`
+        );
+
+        const bMultiAfter = decPlanDb.buckets.get("b_multi");
+        const bClampAfter = decPlanDb.buckets.get("b_clamp");
+        const bFreshAfter = decPlanDb.buckets.get("b_fresh");
+        assert(
+          bMultiAfter?.subscriber_count === 3 &&
+          bMultiAfter?.updated_at_utc === decNowSec &&
+          decPlanDb.bucketSubscribers.filter(r => r.bucket_id === "b_multi").length === 1 &&
+          bClampAfter?.subscriber_count === 0 &&
+          bClampAfter?.updated_at_utc === decNowSec &&
+          decPlanDb.bucketSubscribers.filter(r => r.bucket_id === "b_clamp").length === 0 &&
+          bFreshAfter?.subscriber_count === 2 &&
+          bFreshAfter?.updated_at_utc === freshTs,
+          `decrementStaleSubscribersStmt must aggregate multi-stale rows, clamp at 0, and leave fresh buckets untouched (multi=${JSON.stringify(bMultiAfter)}, clamp=${JSON.stringify(bClampAfter)}, fresh=${JSON.stringify(bFreshAfter)})`
+        );
+
+        // Zero-stale run must leave all buckets' updated_at_utc untouched
+        const decNow2 = new Date("2026-12-26T02:15:00Z");
+        await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow2 });
+        assert(
+          decPlanDb.buckets.get("b_multi")?.updated_at_utc === decNowSec &&
+          decPlanDb.buckets.get("b_fresh")?.updated_at_utc === freshTs,
+          `Zero-stale replenish run must not modify push_buckets.updated_at_utc`
+        );
+
+        // Seed realistic subscriber volume so ANALYZE reflects a non-trivial table rather than 3 rows
+        for (let i = 0; i < 100; i++) {
+          decPlanDb.insertBucketSubscriber("b_fresh", `h_f_bulk_${i}`, freshTs - i);
+        }
+
+        for (const phase of ["before", "after"]) {
+          if (phase === "after") sqliteDb.exec("ANALYZE;");
+          const eqp = sqliteDb
+            .prepare(`EXPLAIN QUERY PLAN ${capturedDecSql}`)
+            .all(...capturedDecParams)
+            .map(r => r.detail);
+          assert(
+            eqp.some(d => d.includes("SEARCH push_bucket_subscribers USING INDEX idx_push_bucket_subscribers_updated_at")) &&
+            eqp.every(d => !d.includes("SCAN push_bucket_subscribers")),
+            `decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use INDEX idx_push_bucket_subscribers_updated_at with zero scans: ${JSON.stringify(eqp)}`
+          );
+        }
+      } finally {
+        decPlanDb.close();
       }
     }
 

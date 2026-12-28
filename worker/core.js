@@ -1255,15 +1255,18 @@ function chunkJsonArrayRows(items, serializeItem, {
 /**
  * Trims precomputed schedule rows at complete civil-date boundaries so that their
  * `json_each` bulk INSERT statements fit within `availableInsertStmts`.
- * Returns `{ rows, scheduleThroughUtc, committedDays, trimmed }`.
+ * Serializes each row at most once in O(R) time with per-day rollback and returns
+ * `{ rows, jsonChunks, scheduleThroughUtc, committedDays, trimmed }`.
  */
 function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
   if (!Array.isArray(rows) || !rows.length) {
-    return { rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: false };
+    return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed: false };
   }
-  const limit = Number.isFinite(availableInsertStmts) ? Math.max(0, Math.trunc(availableInsertStmts)) : Infinity;
+  const limit = Number.isFinite(availableInsertStmts)
+    ? Math.max(0, Math.trunc(availableInsertStmts))
+    : (availableInsertStmts === -Infinity ? 0 : Infinity);
   if (limit <= 0) {
-    return { rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+    return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
   }
   const byDay = [];
   const dayIndex = new Map();
@@ -1280,31 +1283,68 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
     byDay[idx].rows.push(r);
   }
   const keptRows = [];
+  const serializedRows = [];
+  const closedRanges = [];
+  let openStart = 0;
+  let openRows = 0;
+  let openBytes = 2; // "[]"
   let lastDayKey = null;
   let committedDays = 0;
   let trimmed = false;
   for (let i = 0; i < byDay.length; i++) {
-    const candidate = keptRows.concat(byDay[i].rows);
-    const neededStmts = chunkJsonArrayRows(candidate, serializeScheduleBulkRow).length;
-    if (neededStmts > limit) {
+    const savedSerializedLen = serializedRows.length;
+    const savedClosedLen = closedRanges.length;
+    const savedOpenStart = openStart;
+    const savedOpenRows = openRows;
+    const savedOpenBytes = openBytes;
+    const dayRows = byDay[i].rows;
+    let exceeded = false;
+    for (let j = 0; j < dayRows.length; j++) {
+      const encoded = serializeScheduleBulkRow(dayRows[j]);
+      const itemBytes = utf8Encoder.encode(encoded).length;
+      const sepBytes = openRows > 0 ? 1 : 0;
+      if (openRows > 0 && (openRows >= D1_BULK_INSERT_MAX_ROWS || openBytes + sepBytes + itemBytes > D1_BULK_INSERT_MAX_BYTES)) {
+        closedRanges.push([openStart, serializedRows.length]);
+        openStart = serializedRows.length;
+        openRows = 1;
+        openBytes = 2 + itemBytes;
+      } else {
+        openRows++;
+        openBytes += sepBytes + itemBytes;
+      }
+      serializedRows.push(encoded);
+      if (closedRanges.length + (openRows > 0 ? 1 : 0) > limit) {
+        exceeded = true;
+        break;
+      }
+    }
+    if (exceeded) {
+      serializedRows.length = savedSerializedLen;
+      closedRanges.length = savedClosedLen;
+      openStart = savedOpenStart;
+      openRows = savedOpenRows;
+      openBytes = savedOpenBytes;
       trimmed = true;
       break;
     }
-    keptRows.push(...byDay[i].rows);
+    keptRows.push(...dayRows);
     if (byDay[i].dayKey) lastDayKey = byDay[i].dayKey;
     committedDays++;
   }
-  return { rows: keptRows, scheduleThroughUtc: lastDayKey, committedDays, trimmed };
+  const chunkCount = closedRanges.length + (openRows > 0 ? 1 : 0);
+  const jsonChunks = new Array(chunkCount);
+  for (let i = 0; i < closedRanges.length; i++) {
+    const [start, end] = closedRanges[i];
+    jsonChunks[i] = `[${serializedRows.slice(start, end).join(",")}]`;
+  }
+  if (openRows > 0) {
+    jsonChunks[closedRanges.length] = `[${serializedRows.slice(openStart).join(",")}]`;
+  }
+  return { rows: keptRows, jsonChunks, scheduleThroughUtc: lastDayKey, committedDays, trimmed };
 }
 
-/**
- * Builds set-based `json_each` D1 prepared statements to upsert precomputed schedule rows
- * (chunked by <= 200 rows and <= 64 KB per statement, 1 bound param each) and update
- * `push_buckets.schedule_through_utc`.
- */
-function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
+function buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = [];
-  const jsonChunks = chunkJsonArrayRows(rows, serializeScheduleBulkRow);
   for (let i = 0; i < jsonChunks.length; i++) {
     stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(jsonChunks[i]));
   }
@@ -1318,20 +1358,58 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
   return stmts;
 }
 
+/**
+ * Builds set-based `json_each` D1 prepared statements to upsert precomputed schedule rows
+ * (chunked by <= 200 rows and <= 64 KB per statement, 1 bound param each) and update
+ * `push_buckets.schedule_through_utc`.
+ */
+function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
+  return buildBucketScheduleStatementsFromChunks(
+    db,
+    bucketId,
+    chunkJsonArrayRows(rows, serializeScheduleBulkRow),
+    scheduleThroughUtc,
+    nowSec
+  );
+}
+
 function buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, availableStmts, nowSec = Math.floor(Date.now() / 1000)) {
-  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
-  if (stmts.length <= availableStmts) {
-    return { stmts, rows, scheduleThroughUtc, committedDays: null, trimmed: false };
+  const limit = Number.isFinite(availableStmts)
+    ? Math.max(0, Math.trunc(availableStmts))
+    : (availableStmts === -Infinity ? 0 : Infinity);
+  if (!Array.isArray(rows) || !rows.length) {
+    if (limit >= 1) {
+      return {
+        stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, [], scheduleThroughUtc, nowSec),
+        rows: Array.isArray(rows) ? rows : [],
+        scheduleThroughUtc,
+        committedDays: null,
+        trimmed: false
+      };
+    }
+    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
   }
-  const trimmed = trimRowsToCivilDayBudget(rows, availableStmts - 1);
-  if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) {
+  if (limit < 2) {
+    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+  }
+  const budgeted = trimRowsToCivilDayBudget(rows, limit - 1);
+  if (!budgeted.trimmed) {
+    return {
+      stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, budgeted.jsonChunks, scheduleThroughUtc, nowSec),
+      rows,
+      scheduleThroughUtc,
+      committedDays: null,
+      trimmed: false
+    };
+  }
+  if (!budgeted.rows.length || !budgeted.scheduleThroughUtc) {
     return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
   }
   return {
-    stmts: buildBucketScheduleStatements(db, bucketId, trimmed.rows, trimmed.scheduleThroughUtc, nowSec),
-    rows: trimmed.rows,
-    scheduleThroughUtc: trimmed.scheduleThroughUtc,
-    committedDays: trimmed.committedDays,
+    stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, budgeted.jsonChunks, budgeted.scheduleThroughUtc, nowSec),
+    rows: budgeted.rows,
+    scheduleThroughUtc: budgeted.scheduleThroughUtc,
+    committedDays: budgeted.committedDays,
     trimmed: true
   };
 }
@@ -1774,22 +1852,16 @@ async function replenishAndCleanupSchedules(env, {
 
     const decrementStaleSubscribersStmt = db.prepare(`
       UPDATE push_buckets
-      SET subscriber_count = MAX(
-            0,
-            subscriber_count - (
-              SELECT COUNT(*)
-              FROM push_bucket_subscribers
-              WHERE bucket_id = push_buckets.bucket_id
-                AND updated_at_utc < ?
-            )
-          ),
+      SET subscriber_count = MAX(0, subscriber_count - stale.stale_count),
           updated_at_utc = ?
-      WHERE bucket_id IN (
-        SELECT DISTINCT bucket_id
+      FROM (
+        SELECT bucket_id, COUNT(*) AS stale_count
         FROM push_bucket_subscribers
         WHERE updated_at_utc < ?
-      )
-    `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec);
+        GROUP BY +bucket_id
+      ) AS stale
+      WHERE push_buckets.bucket_id = stale.bucket_id
+    `).bind(nowSec, staleBucketCutoffSec);
 
     const pruneStaleSubscribersStmt = db.prepare(
       `DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`
