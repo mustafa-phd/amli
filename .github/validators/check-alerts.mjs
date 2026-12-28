@@ -5,7 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import {
   runCli, readText, repoPath, createAssert, runSourceChecks, withPatched,
-  withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  withMockEnv, withWorshipEnv, createMockDocument, createMockEventTarget, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 import { buildTimedDeedsManifest } from "./build-catalog.mjs";
 import TzDate from "../../assets/js/tz-calc.js";
@@ -610,13 +610,18 @@ async function validateAlertsAudio() {
       }
 
       // 0c. scheduleDeferredAlertSync gates eager idle scheduling on permission/activation and defers cold active-audio visits to first user interaction or passive boundary arrival
+      const savedCache = { ...worshipCache };
       await withMockEnv(
         {
           lazyHooks: { runForegroundAlertCycle: undefined },
-          state: ["coords", "locationStatus", "stationsDayKey"]
+          state: ["coords", "locationStatus", "stationsDayKey"],
+          cleanup() {
+            clearDeferredAlertTriggers();
+            Object.assign(worshipCache, savedCache);
+            setGlobal("document", dom.doc);
+          }
         },
         async () => {
-          const savedCache = { ...worshipCache };
           const resetWorshipCacheForBoot = () => {
             Object.assign(worshipCache, {
               baseKey: null, alertSpecials: null, baseTimes: null, nextBaseTimes: null,
@@ -638,8 +643,7 @@ async function validateAlertsAudio() {
           };
           const SOFT_PREFS = mkPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} });
           const futureMaghrib = (msOffset = 2 * 60 * 60 * 1000) => ({ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + msOffset), isCore: true });
-          try {
-            resetWorshipCacheForBoot();
+          resetWorshipCacheForBoot();
             // Negative cases must NOT schedule any idle task, timer, or interaction listener
             for (const nc of [
               { label: "enabled=false (granted)", permState: "granted", prefs: mkPrefs({ enabled: false, soundMode: "adhan_najaf" }) },
@@ -825,11 +829,6 @@ async function validateAlertsAudio() {
             lazyHooks.runForegroundAlertCycle = () => {};
             scheduleDeferredAlertSync();
             assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
-          } finally {
-            clearDeferredAlertTriggers();
-            Object.assign(worshipCache, savedCache);
-            setGlobal("document", dom.doc);
-          }
         }
       );
 
@@ -3711,9 +3710,11 @@ function withAlertClientEnv({
   page = null,
   dom = page === "settings" ? createSettingsAlertMockDom() : (page ? createNotificationMockDocument({ page }) : undefined),
   storage = true,
+  sessionStorage = false,
   timers = false,
   href = "https://amli.local/",
   window: winOverrides,
+  windowListeners = false,
   notification,
   navigator: navObj,
   fetch,
@@ -3723,9 +3724,16 @@ function withAlertClientEnv({
   globalKeys = [],
   state: stateKeys = ["alertPrefs", "coords", "location"],
   coreHooks: hookKeys,
+  lazyHooks: lazyHookKeys,
   cleanup
 } = {}, fn) {
   const extraGlobals = { ...(globals || {}) };
+  const sessStorage = sessionStorage
+    ? (typeof sessionStorage === "object" && typeof sessionStorage.getItem === "function"
+      ? sessionStorage
+      : createMockStorage(typeof sessionStorage === "object" ? sessionStorage : {}))
+    : null;
+  if (sessStorage) extraGlobals.sessionStorage = sessStorage;
   if (fetch !== undefined) extraGlobals.fetch = fetch;
   if (caches !== undefined) extraGlobals.caches = caches;
   if (location !== undefined) extraGlobals.location = location;
@@ -3744,14 +3752,16 @@ function withAlertClientEnv({
       ],
       state: stateKeys,
       ...(hookKeys ? { coreHooks: hookKeys } : {}),
+      ...(lazyHookKeys ? { lazyHooks: lazyHookKeys } : {}),
       ...(cleanup ? { cleanup } : {})
     },
     async ctx => {
-      const mockWin = { location: { href }, ...(winOverrides || {}) };
+      const winProps = { location: { href }, ...(winOverrides || {}) };
+      const mockWin = windowListeners ? createMockEventTarget(winProps) : winProps;
       ctx.setGlobal("window", mockWin);
       if (notification) installMockNotification({ ...notification, windowObj: mockWin });
       if (navObj !== undefined) ctx.setGlobal("navigator", navObj);
-      return fn({ ...ctx, window: mockWin });
+      return fn({ ...ctx, window: mockWin, sessionStorage: sessStorage });
     }
   );
 }
@@ -3806,16 +3816,7 @@ export async function validateWebPush() {
     targetDb.insertBucket(rec, { ignoreExisting: true });
     return rec;
   };
-  const withMockFetch = async (handler, fn) => {
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = handler;
-    try {
-      return await fn();
-    } finally {
-      globalThis.fetch = prevFetch;
-      resetFcmTokenCache();
-    }
-  };
+  const withMockFetch = (handler, fn) => withMockEnv({ globals: { fetch: handler }, cleanup: resetFcmTokenCache }, fn);
   const getSchedules = targetDb => Array.from(targetDb.schedules.values());
   const getScheduleStatusMap = targetDb => new Map(getSchedules(targetDb).map(r => [r.tag, r.status]));
   const syncPush = (apiOpts = {}, { force = false } = {}) =>
@@ -7732,6 +7733,22 @@ export async function validateWebPush() {
       "handlePushSubscribe must use 48h window bound and EXISTS checks instead of full-horizon COUNT(1) scans"
     );
 
+    const withMigrationPlanDb = async (opts, fn) => {
+      const mockDb = createMockD1(typeof opts === "string" ? { schemaMode: opts } : opts);
+      try {
+        return await fn(mockDb, mockDb.db);
+      } finally {
+        mockDb.close();
+      }
+    };
+    const assertQueryPlan = (sqliteDb, sql, params, checkFn, { analyze = true } = {}) => {
+      for (const phase of analyze ? ["before", "after"] : ["before"]) {
+        if (phase === "after") sqliteDb.exec("ANALYZE;");
+        const details = sqliteDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(r => r.detail);
+        checkFn(details, phase);
+      }
+    };
+
     // 13b-i. Empty-bucket delete (+status = 'pending') & handlePushSubscribe freshness plans on D1_SCHEMA_INIT_SQL without ANALYZE
     {
       const emptyDeleteMatch = workerIndexSrc.match(
@@ -7750,32 +7767,25 @@ export async function validateWebPush() {
       assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe freshness SELECT SQL in worker/index.js");
       const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
 
-      const planMockDb = createMockD1({ schemaMode: "init" });
-      try {
-        const sqliteDb = planMockDb.db;
-
+      await withMigrationPlanDb("init", (planMockDb, sqliteDb) => {
         // Verify query plans WITHOUT running ANALYZE (matching Cloudflare D1 behavior)
-        const deletePlanDetails = sqliteDb
-          .prepare(`EXPLAIN QUERY PLAN ${emptyDeleteSql}`)
-          .all("b_empty", 1_800_000_000, "b_empty")
-          .map(r => r.detail);
-        assert(
-          deletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
-          deletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
-          `Empty-bucket delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(deletePlanDetails)}`
-        );
+        assertQueryPlan(sqliteDb, emptyDeleteSql, ["b_empty", 1_800_000_000, "b_empty"], deletePlanDetails => {
+          assert(
+            deletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
+            deletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
+            `Empty-bucket delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(deletePlanDetails)}`
+          );
+        }, { analyze: false });
 
-        const freshnessPlanDetails = sqliteDb
-          .prepare(`EXPLAIN QUERY PLAN ${subscribeFreshnessSql}`)
-          .all(1_800_000_000, 1_800_172_800, 1_800_000_000, 1_800_000_000, "b_empty")
-          .map(r => r.detail);
-        const coveringMatches = freshnessPlanDetails.filter(d =>
-          d.includes("COVERING INDEX idx_push_schedules_bucket_station")
-        );
-        assert(
-          coveringMatches.length === 3,
-          `handlePushSubscribe freshness lookup must use COVERING INDEX idx_push_schedules_bucket_station for all 3 subqueries (got ${coveringMatches.length}): ${JSON.stringify(freshnessPlanDetails)}`
-        );
+        assertQueryPlan(sqliteDb, subscribeFreshnessSql, [1_800_000_000, 1_800_172_800, 1_800_000_000, 1_800_000_000, "b_empty"], freshnessPlanDetails => {
+          const coveringMatches = freshnessPlanDetails.filter(d =>
+            d.includes("COVERING INDEX idx_push_schedules_bucket_station")
+          );
+          assert(
+            coveringMatches.length === 3,
+            `handlePushSubscribe freshness lookup must use COVERING INDEX idx_push_schedules_bucket_station for all 3 subqueries (got ${coveringMatches.length}): ${JSON.stringify(freshnessPlanDetails)}`
+          );
+        }, { analyze: false });
 
         // Verify exact deletion semantics on real SQLite
         const nowSec = 1_800_000_000;
@@ -7804,9 +7814,7 @@ export async function validateWebPush() {
           JSON.stringify(remainingTags) === JSON.stringify(["active_future_pending", "future_sent", "past_pending"]),
           `Unexpected remaining schedules after empty-bucket delete: ${JSON.stringify(remainingTags)}`
         );
-      } finally {
-        planMockDb.close();
-      }
+      });
     }
 
     // 13b-ii. Migration 0005 covering index & factored pruneBucketsStmt regression guard on full migration schema
@@ -7835,7 +7843,7 @@ export async function validateWebPush() {
       // Capture exact pruneBucketsStmt SQL executed by replenishAndCleanupSchedules on real SQLite
       let capturedPruneBucketsSql = "";
       let capturedPruneBucketsParams = [];
-      const migMockDb = createMockD1({
+      await withMigrationPlanDb({
         schemaMode: "migrations",
         onQuery(sql, params) {
           if (sql.startsWith("DELETE FROM push_buckets")) {
@@ -7843,9 +7851,7 @@ export async function validateWebPush() {
             capturedPruneBucketsParams = params;
           }
         }
-      });
-      try {
-        const sqliteDb = migMockDb.db;
+      }, async (migMockDb, sqliteDb) => {
         const bucketIndexes = sqliteDb
           .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
           .all()
@@ -7880,18 +7886,13 @@ export async function validateWebPush() {
         );
 
         // Verify EXPLAIN QUERY PLAN before and after ANALYZE
-        for (const phase of ["before", "after"]) {
-          if (phase === "after") sqliteDb.exec("ANALYZE;");
-          const eqp = sqliteDb
-            .prepare(`EXPLAIN QUERY PLAN ${capturedPruneBucketsSql}`)
-            .all(...capturedPruneBucketsParams)
-            .map(r => r.detail);
+        assertQueryPlan(sqliteDb, capturedPruneBucketsSql, capturedPruneBucketsParams, (eqp, phase) => {
           assert(
             eqp.some(d => d.includes("SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active")) &&
             eqp.every(d => !d.includes("SCAN push_buckets") && !d.includes("MULTI-INDEX OR")),
             `pruneBucketsStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use single-pass COVERING INDEX idx_push_buckets_last_active with zero table scans or MULTI-INDEX OR: ${JSON.stringify(eqp)}`
           );
-        }
+        });
 
         // Verify exact retention edge cases and ON DELETE CASCADE behavior
         const expectedRemaining = fixtures.filter(f => !f.shouldDelete).map(f => f.id).sort();
@@ -7903,9 +7904,7 @@ export async function validateWebPush() {
           JSON.stringify(actualSchedBuckets) === JSON.stringify(expectedRemaining),
           `Factored pruneBucketsStmt retention/cascade mismatch (pruned=${pruneRes.prunedBuckets}, buckets=${JSON.stringify(actualBuckets)}, schedBuckets=${JSON.stringify(actualSchedBuckets)}, expected=${JSON.stringify(expectedRemaining)})`
         );
-      } finally {
-        migMockDb.close();
-      }
+      });
     }
 
     // 13b-iii. Migration 0007 legacy deeds_slot cleanup & indexed pruneRowsStmt EXPLAIN QUERY PLAN (before & after ANALYZE)
@@ -7919,7 +7918,7 @@ export async function validateWebPush() {
 
       let capturedPruneRowsSql = "";
       let capturedPruneRowsParams = [];
-      const prunePlanDb = createMockD1({
+      await withMigrationPlanDb({
         schemaMode: "migrations",
         onQuery(sql, params) {
           if (sql.startsWith("DELETE FROM push_schedules")) {
@@ -7927,9 +7926,7 @@ export async function validateWebPush() {
             capturedPruneRowsParams = params;
           }
         }
-      });
-      try {
-        const sqliteDb = prunePlanDb.db;
+      }, async (prunePlanDb, sqliteDb) => {
         const nowDate = new Date("2026-12-25T02:15:00Z");
         const nowSec = Math.floor(nowDate.getTime() / 1000);
         prunePlanDb.insertBucket({ bucket_id: "b_mig7", subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: nowSec, updated_at_utc: nowSec, last_active_utc: nowSec });
@@ -7954,28 +7951,21 @@ export async function validateWebPush() {
           `pruneRowsStmt must execute indexed DELETE FROM push_schedules WHERE fire_at_utc < ? with 1 param (sql=${capturedPruneRowsSql}, params=${capturedPruneRowsParams.length}, pruned=${pruneRowsRun.prunedRows})`
         );
 
-        for (const phase of ["before", "after"]) {
-          if (phase === "after") sqliteDb.exec("ANALYZE;");
-          const eqp = sqliteDb
-            .prepare(`EXPLAIN QUERY PLAN ${capturedPruneRowsSql}`)
-            .all(...capturedPruneRowsParams)
-            .map(r => r.detail);
+        assertQueryPlan(sqliteDb, capturedPruneRowsSql, capturedPruneRowsParams, (eqp, phase) => {
           assert(
             eqp.some(d => d.includes("SEARCH push_schedules USING COVERING INDEX idx_push_schedules_fire_at")) &&
             eqp.every(d => !d.includes("SCAN push_schedules") && !d.includes("json_each")),
             `pruneRowsStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use COVERING INDEX idx_push_schedules_fire_at with zero scans/json_each: ${JSON.stringify(eqp)}`
           );
-        }
-      } finally {
-        prunePlanDb.close();
-      }
+        });
+      });
     }
 
     // 13b-iii-b. Indexed decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (before & after ANALYZE) & functional decrement/zero-clamp
     {
       let capturedDecSql = "";
       let capturedDecParams = [];
-      const decPlanDb = createMockD1({
+      await withMigrationPlanDb({
         schemaMode: "migrations",
         onQuery(sql, params) {
           if (sql.includes("UPDATE push_buckets SET subscriber_count = MAX( 0, subscriber_count - stale.stale_count,") || sql.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - stale.stale_count,")) {
@@ -7983,9 +7973,7 @@ export async function validateWebPush() {
             capturedDecParams = params;
           }
         }
-      });
-      try {
-        const sqliteDb = decPlanDb.db;
+      }, async (decPlanDb, sqliteDb) => {
         const decNow = new Date("2026-12-25T02:15:00Z");
         const decNowSec = Math.floor(decNow.getTime() / 1000);
         const staleTs = decNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
@@ -8056,21 +8044,14 @@ export async function validateWebPush() {
           decPlanDb.insertBucketSubscriber("b_fresh", `h_f_bulk_${i}`, freshTs - i);
         }
 
-        for (const phase of ["before", "after"]) {
-          if (phase === "after") sqliteDb.exec("ANALYZE;");
-          const eqp = sqliteDb
-            .prepare(`EXPLAIN QUERY PLAN ${capturedDecSql}`)
-            .all(...capturedDecParams)
-            .map(r => r.detail);
+        assertQueryPlan(sqliteDb, capturedDecSql, capturedDecParams, (eqp, phase) => {
           assert(
             eqp.some(d => d.includes("SEARCH push_bucket_subscribers USING INDEX idx_push_bucket_subscribers_updated_at")) &&
             eqp.every(d => !d.includes("SCAN push_bucket_subscribers")),
             `decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use INDEX idx_push_bucket_subscribers_updated_at with zero scans: ${JSON.stringify(eqp)}`
           );
-        }
-      } finally {
-        decPlanDb.close();
-      }
+        });
+      });
     }
 
     // 13b-iv. Bulk json_each upserts/outcomes & <50 D1 query budget across replenish, subscribe+waitUntil, and cold dispatch
@@ -9718,6 +9699,7 @@ export async function validateWebPush() {
 
               // handleNotifEnableClick must cache default adhan_najaf clip immediately on both already-granted and newly-granted paths
               const realSetTimeout = globalThis.setTimeout;
+              const sleepReal = ms => new Promise(r => realSetTimeout(r, ms));
               for (const initialPerm of ["granted", "default"]) {
                 const fetchedAudioUrls = [];
                 await withAlertClientEnv(
@@ -9745,7 +9727,7 @@ export async function validateWebPush() {
                     state.location = { ...BAGHDAD_LOCATION };
                     state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
                     await handleNotifEnableClick({ stopPropagation() {} });
-                    await new Promise(r => realSetTimeout(r, 40));
+                    await sleepReal(40);
                     await flushMicrotasks();
                     const isCached = await isAdhanClipCached("adhan_najaf");
                     assert(
@@ -9927,7 +9909,7 @@ export async function validateWebPush() {
                     const stBefore = getStoredWebPushState();
                     assert(stBefore && stBefore.sig === "" && stBefore.updatedAt === 0 && stBefore.fcmToken === "tok-rot-new", `reconcileRotatedPushSubscription(syncComplete:false) must clear sig/updatedAt (got ${JSON.stringify(stBefore)})`);
                     await flushMicrotasks();
-                    await new Promise(r => realSetTimeout(r, 30));
+                    await sleepReal(30);
                     assert(syncTriggered === true, "reconcileRotatedPushSubscription(syncComplete:false) must trigger continuation syncWebPushSubscription");
                   }
                 );
@@ -10269,7 +10251,7 @@ export async function validateWebPush() {
                     // Initial cold hydration completes
                     const bootNow = new Date("2026-12-25T05:30:00+03:00");
                     runForegroundAlertCycle(bootNow, []);
-                    await new Promise(r => realSetTimeout(r, 15));
+                    await sleepReal(15);
                     assert(state.firedToday["2026-12-25-subh"] === true, "Initial cold hydration must merge SW cache tags");
 
                     // Hide tab: must NOT reset cold hydration state
@@ -10282,7 +10264,7 @@ export async function validateWebPush() {
                     swPosted.length = 0;
                     shownNotifs.length = 0;
                     checkStationNotifications(deedDueNow, [], [timedDeed]);
-                    await new Promise(r => realSetTimeout(r, 10));
+                    await sleepReal(10);
                     assert(
                       !state.firedToday["2026-12-25-deed-9-0540"] &&
                       shownNotifs.length === 0 &&
@@ -10295,7 +10277,7 @@ export async function validateWebPush() {
                     mockDoc.hidden = false;
                     mockDoc.visibilityState = "visible";
                     handleForegroundVisibilityChange(deedDueNow);
-                    await new Promise(r => realSetTimeout(r, 15));
+                    await sleepReal(15);
                     assert(state.firedToday["2026-12-25-deed-9-0540"] === true, "Returning to visible tab must hydrate newly fired SW tags from CacheStorage");
 
                     // Cold-boot reload within FOREGROUND_PUSH_DEFER_MS defers to active Web Push
@@ -10303,7 +10285,7 @@ export async function validateWebPush() {
                     swPosted.length = 0;
                     shownNotifs.length = 0;
                     checkStationNotifications(new Date("2026-12-25T05:41:04+03:00"), [], [deedWithin], { isColdHydration: true, _swCacheHydrated: true });
-                    await new Promise(r => realSetTimeout(r, 10));
+                    await sleepReal(10);
                     assert(
                       !state.firedToday["2026-12-25-deed-12-0541"] &&
                       swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED").length === 0,
@@ -10316,7 +10298,7 @@ export async function validateWebPush() {
                     swPosted.length = 0;
                     shownNotifs.length = 0;
                     checkStationNotifications(new Date("2026-12-25T05:42:20+03:00"), [], [deedBeyond, dhuhrLive], { isColdHydration: true, _swCacheHydrated: true });
-                    await new Promise(r => realSetTimeout(r, 10));
+                    await sleepReal(10);
                     const markMsgs = swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED");
                     const markedTags = markMsgs.flatMap(m => m.tags || []);
                     assert(
@@ -10334,55 +10316,44 @@ export async function validateWebPush() {
               // Regression 7 (Round 62): Align core-app getEffectiveAlertPrefs fallback to adhan_najaf & trigger secondary-page foreground alerts after location resolves
               {
                 // 7a. Fallback alignment when coreHooks.normalizeAlertPrefs is absent
-                const origNormalize = coreHooks.normalizeAlertPrefs;
-                const origAlertPrefs = state.alertPrefs;
-                try {
-                  coreHooks.normalizeAlertPrefs = undefined;
-                  state.alertPrefs = null;
-                  const fbNull = getEffectiveAlertPrefs();
-                  assert(fbNull.enabled === true && fbNull.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNull) === true, `Null alertPrefs fallback must default soundMode to adhan_najaf (got ${JSON.stringify(fbNull)})`);
+                withMockEnv(
+                  { state: ["alertPrefs"], coreHooks: { normalizeAlertPrefs: undefined } },
+                  () => {
+                    state.alertPrefs = null;
+                    const fbNull = getEffectiveAlertPrefs();
+                    assert(fbNull.enabled === true && fbNull.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNull) === true, `Null alertPrefs fallback must default soundMode to adhan_najaf (got ${JSON.stringify(fbNull)})`);
 
-                  state.alertPrefs = { enabled: true };
-                  const fbNoSound = getEffectiveAlertPrefs();
-                  assert(fbNoSound.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNoSound) === true, `AlertPrefs missing soundMode must default to adhan_najaf (got ${JSON.stringify(fbNoSound)})`);
+                    state.alertPrefs = { enabled: true };
+                    const fbNoSound = getEffectiveAlertPrefs();
+                    assert(fbNoSound.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNoSound) === true, `AlertPrefs missing soundMode must default to adhan_najaf (got ${JSON.stringify(fbNoSound)})`);
 
-                  state.alertPrefs = { enabled: false };
-                  const fbDisabled = getEffectiveAlertPrefs();
-                  assert(fbDisabled.enabled === false && shouldEagerLoadAlertSync(fbDisabled) === false, `Explicit enabled:false must be preserved (got ${JSON.stringify(fbDisabled)})`);
+                    state.alertPrefs = { enabled: false };
+                    const fbDisabled = getEffectiveAlertPrefs();
+                    assert(fbDisabled.enabled === false && shouldEagerLoadAlertSync(fbDisabled) === false, `Explicit enabled:false must be preserved (got ${JSON.stringify(fbDisabled)})`);
 
-                  state.alertPrefs = { enabled: true, soundMode: "off" };
-                  const fbOff = getEffectiveAlertPrefs();
-                  assert(fbOff.soundMode === "off" && hasActiveAlertAudio(fbOff) === false, `Explicit soundMode:'off' must be preserved (got ${JSON.stringify(fbOff)})`);
-                } finally {
-                  coreHooks.normalizeAlertPrefs = origNormalize;
-                  state.alertPrefs = origAlertPrefs;
-                }
+                    state.alertPrefs = { enabled: true, soundMode: "off" };
+                    const fbOff = getEffectiveAlertPrefs();
+                    assert(fbOff.soundMode === "off" && hasActiveAlertAudio(fbOff) === false, `Explicit soundMode:'off' must be preserved (got ${JSON.stringify(fbOff)})`);
+                  }
+                );
 
                 // 7b. Post-geolocation syncLocationTimezoneEffects triggers secondary-page foreground alerts without duplicating listeners or running on times
                 let fgCycleCalls = 0;
                 let bgSyncCalls = 0;
-                const origRunFg = coreHooks.runForegroundAlertCycleFromState;
-                const origBgSync = coreHooks.triggerBackgroundAlertSync;
-                const origLoadHijri = coreHooks.loadHijriDate;
-                const origRenderTimes = coreHooks.renderWorshipTimes;
-                const origInvalidate = coreHooks.invalidateWorshipCache;
-                const origSyncLocUI = coreHooks.syncLocationUI;
-                const origTab = state.activeTab;
-                const origCoords = state.coords;
-                try {
-                  coreHooks.runForegroundAlertCycleFromState = () => { fgCycleCalls++; return []; };
-                  coreHooks.triggerBackgroundAlertSync = () => { bgSyncCalls++; return null; };
-                  coreHooks.loadHijriDate = () => {};
-                  coreHooks.renderWorshipTimes = () => {};
-                  coreHooks.invalidateWorshipCache = () => {};
-                  coreHooks.syncLocationUI = () => {};
-
-                  await withMockEnv(
-                    {
-                      storage: true,
-                      notification: { permission: "granted" }
-                    },
-                    async () => {
+                await withMockEnv(
+                  {
+                    state: ["activeTab", "coords", "alertPrefs", "renderedTabs"],
+                    coreHooks: {
+                      runForegroundAlertCycleFromState: () => { fgCycleCalls++; return []; },
+                      triggerBackgroundAlertSync: () => { bgSyncCalls++; return null; },
+                      loadHijriDate: () => {},
+                      renderWorshipTimes: () => {},
+                      invalidateWorshipCache: () => {},
+                      syncLocationUI: () => {}
+                    }
+                  },
+                  async () => {
+                    await withMockEnv({ storage: true, notification: { permission: "granted" } }, async () => {
                       state.alertPrefs = null;
                       for (const secPage of ["aml", "tracker", "calendar", "library", "settings"]) {
                         state.activeTab = secPage;
@@ -10397,49 +10368,29 @@ export async function validateWebPush() {
                       fgCycleCalls = 0;
                       coreHooks.syncLocationTimezoneEffects();
                       assert(fgCycleCalls === 0, `syncLocationTimezoneEffects on 'times' must NOT invoke secondary-page syncPageLiveState (calls=${fgCycleCalls})`);
-                    }
-                  );
+                    });
 
-                  // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation
-                  let pointerdownAdds = 0;
-                  const secDoc = {
-                    body: { dataset: { page: "aml" } },
-                    querySelector() { return null; },
-                    addEventListener(type) { if (type === "pointerdown") pointerdownAdds++; },
-                    removeEventListener() {}
-                  };
-                  const origTrackerRendered = state.renderedTabs.tracker;
-                  await withMockEnv(
-                    {
-                      storage: true,
-                      globals: { document: secDoc },
-                      notification: { permission: "default" }
-                    },
-                    async () => {
-                      state.renderedTabs.tracker = false;
-                      state.activeTab = "aml";
-                      state.alertPrefs = null;
-                      state.coords = BAGHDAD_COORDS;
-                      fgCycleCalls = 0;
-                      coreHooks.syncLocationTimezoneEffects();
-                      coreHooks.syncLocationTimezoneEffects();
-                      assert(
-                        pointerdownAdds === 1 && fgCycleCalls === 0,
-                        `Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`
-                      );
-                    }
-                  );
-                  state.renderedTabs.tracker = origTrackerRendered;
-                } finally {
-                  coreHooks.runForegroundAlertCycleFromState = origRunFg;
-                  coreHooks.triggerBackgroundAlertSync = origBgSync;
-                  coreHooks.loadHijriDate = origLoadHijri;
-                  coreHooks.renderWorshipTimes = origRenderTimes;
-                  coreHooks.invalidateWorshipCache = origInvalidate;
-                  coreHooks.syncLocationUI = origSyncLocUI;
-                  state.activeTab = origTab;
-                  state.coords = origCoords;
-                }
+                    // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation
+                    const secMockDom = createMockDocument({ page: "aml" });
+                    await withMockEnv(
+                      { storage: true, dom: secMockDom, notification: { permission: "default" } },
+                      async () => {
+                        state.renderedTabs.tracker = false;
+                        state.activeTab = "aml";
+                        state.alertPrefs = null;
+                        state.coords = BAGHDAD_COORDS;
+                        fgCycleCalls = 0;
+                        coreHooks.syncLocationTimezoneEffects();
+                        coreHooks.syncLocationTimezoneEffects();
+                        const pointerdownAdds = secMockDom.doc.listenerCount("pointerdown");
+                        assert(
+                          pointerdownAdds === 1 && fgCycleCalls === 0,
+                          `Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`
+                        );
+                      }
+                    );
+                  }
+                );
 
                 // R62 Batch 2 regressions: verified SW audio cache writes, permission-recovery caching, non-SW onclose,
                 // deferred SW_ACTIVATED reload, pagehide lease release, _onAdhanBus/handleRemoteAdhanPlaying guards,
@@ -10477,27 +10428,16 @@ export async function validateWebPush() {
                       store: { caches: { async open() { return audioCacheMock; }, async keys() { return []; }, async delete() { return true; } } },
                       fetchImpl: async () => makeAudioRes()
                     });
-                    const fetchHandler = (swAudio.listeners.get("fetch") || [])[0];
-                    assert(typeof fetchHandler === "function", "sw.js must register fetch listener");
-                    const dispatchAudioFetch = (range = null) => {
-                      let resPromise = null;
-                      const waitPromises = [];
-                      fetchHandler({
-                        request: { method: "GET", url: audioUrl, headers: new Headers(range ? { range } : {}) },
-                        respondWith(p) { resPromise = p; },
-                        waitUntil(p) { waitPromises.push(p); }
-                      });
-                      return { resPromise, waitPromises };
-                    };
+                    assert(typeof (swAudio.listeners.get("fetch") || [])[0] === "function", "sw.js must register fetch listener");
 
                     // Non-Range must wait for cache.put before resolving
                     let nonRangeSettled = false;
-                    const nr = dispatchAudioFetch(null);
-                    nr.resPromise.then(() => { nonRangeSettled = true; });
+                    const nr = swAudio.dispatchFetch(audioUrl);
+                    nr.responsePromise.then(() => { nonRangeSettled = true; });
                     await flushMicrotasks();
                     assert(nonRangeSettled === false && putFinished === false, "Non-Range /assets/audio/ fetch must await cache.put before returning");
                     putGate.resolve();
-                    await nr.resPromise;
+                    await nr.responsePromise;
                     assert(putFinished === true && audioStore.has(audioUrl), "Non-Range /assets/audio/ fetch must populate amli-audio-v2 before returning");
 
                     // QuotaExceededError on non-Range must still release inflightAudioFetches so next fetch retries cleanly
@@ -10505,20 +10445,20 @@ export async function validateWebPush() {
                     failPut = true;
                     putGate = createDeferred();
                     putGate.resolve();
-                    const failRes = await dispatchAudioFetch(null).resPromise;
+                    const failRes = await swAudio.dispatchFetch(audioUrl).responsePromise;
                     assert(failRes && failRes.status === 200 && !audioStore.has(audioUrl), "Failed cache.put must return 200 without falsely populating cache");
                     failPut = false;
-                    const retryRes = await dispatchAudioFetch(null).resPromise;
+                    const retryRes = await swAudio.dispatchFetch(audioUrl).responsePromise;
                     assert(retryRes && retryRes.status === 200 && audioStore.has(audioUrl), "inflightAudioFetches must be released in finally after failed cache.put");
 
                     // Range request must return immediately without awaiting slow scheduleCachePut
                     audioStore.clear();
                     putGate = createDeferred();
-                    const rg = dispatchAudioFetch("bytes=0-3");
-                    const rgRes = await rg.resPromise;
+                    const rg = swAudio.dispatchFetch(audioUrl, { headers: { range: "bytes=0-3" } });
+                    const rgRes = await rg.responsePromise;
                     assert(rgRes && rgRes.status === 206 && !audioStore.has(audioUrl), "Range /assets/audio/ fetch must return immediately via scheduleCachePut");
                     putGate.resolve();
-                    await Promise.all(rg.waitPromises);
+                    await rg.waitUntilPromise;
                     assert(audioStore.has(audioUrl), "Range scheduleCachePut must finish caching asynchronously");
 
                     // fetchAndCacheAdhanClip and playAdhanClip on SW-controlled page must return cached:false when amli-audio-v2 is empty
@@ -10562,42 +10502,26 @@ export async function validateWebPush() {
                     const permStatus = { state: "denied", onchange: null };
                     let permCaches = createMockCaches({ stateful: true });
                     let fetchedPermAudio = [];
-                    const visListeners = [];
-                    const permDoc = {
-                      hidden: true,
-                      readyState: "complete",
-                      documentElement: { hasAttribute: () => false, removeAttribute() {}, getAttribute: () => null, setAttribute() {}, dataset: {} },
-                      body: { dataset: { page: "times" }, appendChild() {} },
-                      querySelector: () => null,
-                      querySelectorAll: () => [],
-                      addEventListener(type, fn) { if (type === "visibilitychange") visListeners.push(fn); },
-                      removeEventListener() {}
-                    };
-                    const permWin = {
-                      location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" },
-                      addEventListener() {},
-                      removeEventListener() {},
-                      Notification: { permission: "denied" }
-                    };
-                    await withMockEnv(
+                    const permDom = createMockDocument({ page: "times", hidden: true });
+                    permDom.doc.readyState = "complete";
+                    await withAlertClientEnv(
                       {
+                        dom: permDom,
                         storage: true,
-                        globals: {
-                          document: permDoc,
-                          window: permWin,
-                          Notification: permWin.Notification,
-                          caches: permCaches.caches,
-                          fetch: async url => {
-                            fetchedPermAudio.push(String(url));
-                            return { ok: true, status: 200, url: String(url), clone() { return this; } };
-                          },
-                          navigator: {
-                            serviceWorker: { controller: null },
-                            permissions: { query: async () => permStatus }
-                          }
+                        windowListeners: true,
+                        window: { location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" } },
+                        notification: { permission: "denied" },
+                        caches: permCaches.caches,
+                        fetch: async url => {
+                          fetchedPermAudio.push(String(url));
+                          return { ok: true, status: 200, url: String(url), clone() { return this; } };
+                        },
+                        navigator: {
+                          serviceWorker: { controller: null },
+                          permissions: { query: async () => permStatus }
                         }
                       },
-                      async () => {
+                      async ({ window: permWin }) => {
                         state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
                         // permissions.query onchange: denied -> granted
                         getNotifPermission(true);
@@ -10606,7 +10530,7 @@ export async function validateWebPush() {
                         permStatus.state = "granted";
                         permWin.Notification.permission = "granted";
                         permStatus.onchange();
-                        for (let i = 0; i < 8; i++) await flushMicrotasks();
+                        await flushMicrotasks(64);
                         assert(
                           fetchedPermAudio.some(u => u.includes("adhan-najaf.mp3")),
                           `permissions.query onchange recovery must cache default adhan_najaf (fetched=${JSON.stringify(fetchedPermAudio)})`
@@ -10620,9 +10544,9 @@ export async function validateWebPush() {
                         setNotifPermissionCache("denied");
                         bootPage({ page: "times", onRender() {} });
                         permWin.Notification.permission = "granted";
-                        permDoc.hidden = false;
-                        for (const fn of visListeners) fn();
-                        for (let i = 0; i < 8; i++) await flushMicrotasks();
+                        permDom.doc.hidden = false;
+                        permDom.doc.dispatch("visibilitychange");
+                        await flushMicrotasks(64);
                         assert(
                           fetchedPermAudio.some(u => u.includes("adhan-najaf.mp3")),
                           `visibilitychange permission recovery must cache default adhan_najaf (fetched=${JSON.stringify(fetchedPermAudio)})`
@@ -10634,46 +10558,37 @@ export async function validateWebPush() {
                   // (3) Non-SW Notification.onclose stops Adhan for non-deed Adhan alerts and is a no-op for deed/pre-alert/occasion/coalesced
                   {
                     const createdNotifs = [];
-                    class MockFallbackNotification {
-                      constructor(title, opts) { this.title = title; this.opts = opts; this.onclose = null; createdNotifs.push(this); }
-                    }
-                    MockFallbackNotification.permission = "granted";
                     let stopCalls = 0;
-                    const origStopHook = lazyHooks.stopAdhanPlayback;
-                    await withMockEnv(
+                    await withAlertClientEnv(
                       {
                         storage: true,
-                        globals: {
-                          Notification: MockFallbackNotification,
-                          window: { Notification: MockFallbackNotification, location: { href: "https://amli.local/" } },
-                          navigator: {}
-                        }
+                        notification: {
+                          permission: "granted",
+                          onConstruct(title, opts) { this.title = title; this.opts = opts; createdNotifs.push(this); }
+                        },
+                        navigator: {},
+                        lazyHooks: { stopAdhanPlayback: () => { stopCalls++; } }
                       },
                       async () => {
-                        try {
-                          lazyHooks.stopAdhanPlayback = () => { stopCalls++; };
-                          setNotifPermissionCache("granted");
-                          showPrayerNotification("صلاة الظهر — إعمالي", { data: { stationId: "dhuhr", alertKind: "adhan" } });
-                          assert(typeof createdNotifs[0]?.onclose === "function", "Non-SW Adhan fallback Notification must attach onclose");
-                          createdNotifs[0].onclose();
-                          assert(stopCalls === 1, `Closing non-SW Adhan Notification must call stopAdhanPlayback (stopCalls=${stopCalls})`);
+                        setNotifPermissionCache("granted");
+                        showPrayerNotification("صلاة الظهر — إعمالي", { data: { stationId: "dhuhr", alertKind: "adhan" } });
+                        assert(typeof createdNotifs[0]?.onclose === "function", "Non-SW Adhan fallback Notification must attach onclose");
+                        createdNotifs[0].onclose();
+                        assert(stopCalls === 1, `Closing non-SW Adhan Notification must call stopAdhanPlayback (stopCalls=${stopCalls})`);
 
-                          for (const nonAdhanData of [
-                            { stationId: "deed_9", isDeedAlert: true, alertKind: "adhan" },
-                            { stationId: "dhuhr-pre-10", isPreAlert: true, alertKind: "adhan" },
-                            { stationId: "hijri_occ_1", isHijriOccasion: true, alertKind: "adhan" },
-                            { stationId: "dhuhr", coalesced: true, alertKind: "adhan" },
-                            { stationId: "shuruq", alertKind: "prayer" }
-                          ]) {
-                            const prevLen = createdNotifs.length;
-                            showPrayerNotification("تنبيه — إعمالي", { data: nonAdhanData });
-                            assert(
-                              createdNotifs.length === prevLen + 1 && createdNotifs[prevLen].onclose === null,
-                              `Non-SW non-Adhan/deed/coalesced Notification must NOT attach onclose (data=${JSON.stringify(nonAdhanData)})`
-                            );
-                          }
-                        } finally {
-                          lazyHooks.stopAdhanPlayback = origStopHook;
+                        for (const nonAdhanData of [
+                          { stationId: "deed_9", isDeedAlert: true, alertKind: "adhan" },
+                          { stationId: "dhuhr-pre-10", isPreAlert: true, alertKind: "adhan" },
+                          { stationId: "hijri_occ_1", isHijriOccasion: true, alertKind: "adhan" },
+                          { stationId: "dhuhr", coalesced: true, alertKind: "adhan" },
+                          { stationId: "shuruq", alertKind: "prayer" }
+                        ]) {
+                          const prevLen = createdNotifs.length;
+                          showPrayerNotification("تنبيه — إعمالي", { data: nonAdhanData });
+                          assert(
+                            createdNotifs.length === prevLen + 1 && createdNotifs[prevLen].onclose === null,
+                            `Non-SW non-Adhan/deed/coalesced Notification must NOT attach onclose (data=${JSON.stringify(nonAdhanData)})`
+                          );
                         }
                       }
                     );
@@ -10681,112 +10596,87 @@ export async function validateWebPush() {
 
                   // (4) Deferred SW_ACTIVATED reload during local Adhan playback + flush on onended and stopAdhanPlayback
                   {
-                    const origCoreHooks = { ...coreHooks };
-                    let swMsgListener = null;
                     let reloadCalls = 0;
-                    const sessMap = new Map();
-                    const mockSession = {
-                      getItem: k => (sessMap.has(k) ? sessMap.get(k) : null),
-                      setItem: (k, v) => { sessMap.set(k, String(v)); },
-                      removeItem: k => { sessMap.delete(k); }
-                    };
-                    const reloadDoc = createNotificationMockDocument({ page: "times" });
                     let lastAdhanAudio = null;
-                    await withMockEnv(
+                    const mockSw = createMockServiceWorker({ controller: { state: "activated" }, withListeners: true });
+                    await withAlertClientEnv(
                       {
-                        dom: reloadDoc,
+                        page: "times",
                         storage: true,
-                        globals: {
-                          sessionStorage: mockSession,
-                          window: {
-                            location: {
-                              href: "https://amli.local/",
-                              pathname: "/",
-                              search: "",
-                              hash: "",
-                              origin: "https://amli.local",
-                              reload() { reloadCalls++; }
-                            },
-                            addEventListener() {},
-                            removeEventListener() {}
-                          },
-                          navigator: {
-                            serviceWorker: {
-                              controller: { state: "activated" },
-                              addEventListener(type, fn) { if (type === "message") swMsgListener = fn; }
-                            }
+                        sessionStorage: true,
+                        windowListeners: true,
+                        window: {
+                          location: {
+                            href: "https://amli.local/",
+                            pathname: "/",
+                            search: "",
+                            hash: "",
+                            origin: "https://amli.local",
+                            reload() { reloadCalls++; }
                           }
-                        }
+                        },
+                        navigator: { serviceWorker: mockSw },
+                        coreHooks: Object.keys(coreHooks),
+                        cleanup: () => stopAdhanPlayback({ silent: true, broadcast: false })
                       },
-                      async ({ setGlobal }) => {
-                        try {
-                          await import("../../assets/js/core-app.js?r62swreload=1");
-                          assert(typeof swMsgListener === "function", "core-app.js must bind navigator.serviceWorker message listener");
-                          state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
-                          installMockAudio(setGlobal, {
-                            onCreate: a => { lastAdhanAudio = a; },
-                            onPlay: () => Promise.resolve()
-                          }, { attachToWindow: true });
+                      async ({ setGlobal, sessionStorage }) => {
+                        await import("../../assets/js/core-app.js?r62swreload=1");
+                        assert(mockSw.listenerCount("message") > 0, "core-app.js must bind navigator.serviceWorker message listener");
+                        state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+                        installMockAudio(setGlobal, {
+                          onCreate: a => { lastAdhanAudio = a; },
+                          onPlay: () => Promise.resolve()
+                        }, { attachToWindow: true });
 
-                          // Start local Adhan playback, fire SW_ACTIVATED -> reload must be deferred
-                          await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
-                          assert(isAdhanPlaying() === true, "Local Adhan must be playing before SW_ACTIVATED");
-                          swMsgListener({ data: { type: "SW_ACTIVATED", version: "152" } });
-                          assert(reloadCalls === 0, `SW_ACTIVATED during local Adhan must defer reload (reloadCalls=${reloadCalls})`);
+                        // Start local Adhan playback, fire SW_ACTIVATED -> reload must be deferred
+                        await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
+                        assert(isAdhanPlaying() === true, "Local Adhan must be playing before SW_ACTIVATED");
+                        mockSw.dispatch("message", { data: { type: "SW_ACTIVATED", version: "152" } });
+                        assert(reloadCalls === 0, `SW_ACTIVATED during local Adhan must defer reload (reloadCalls=${reloadCalls})`);
 
-                          // Finishing playback via onended must clear lease and flush deferred reload
-                          lastAdhanAudio.onended();
-                          assert(reloadCalls === 1 && readAdhanLease() === null, `onended must clear lease and flush deferred SW reload (reloadCalls=${reloadCalls})`);
+                        // Finishing playback via onended must clear lease and flush deferred reload
+                        lastAdhanAudio.onended();
+                        assert(reloadCalls === 1 && readAdhanLease() === null, `onended must clear lease and flush deferred SW reload (reloadCalls=${reloadCalls})`);
 
-                          // Also verify flush on manual stopAdhanPlayback (fresh module instance for clean _swReload flag)
-                          reloadCalls = 0;
-                          sessMap.clear();
-                          swMsgListener = null;
-                          await import("../../assets/js/core-app.js?r62swreload=2");
-                          await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
-                          swMsgListener({ data: { type: "SW_ACTIVATED", version: "153" } });
-                          assert(reloadCalls === 0, "Second SW_ACTIVATED during local Adhan must also defer reload");
-                          stopAdhanPlayback({ silent: true, broadcast: false });
-                          assert(reloadCalls === 1, `stopAdhanPlayback must flush deferred SW reload (reloadCalls=${reloadCalls})`);
-                        } finally {
-                          stopAdhanPlayback({ silent: true, broadcast: false });
-                          Object.assign(coreHooks, origCoreHooks);
-                        }
+                        // Also verify flush on manual stopAdhanPlayback (fresh module instance for clean _swReload flag)
+                        reloadCalls = 0;
+                        sessionStorage.clear();
+                        mockSw.listeners.clear();
+                        await import("../../assets/js/core-app.js?r62swreload=2");
+                        await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
+                        mockSw.dispatch("message", { data: { type: "SW_ACTIVATED", version: "153" } });
+                        assert(reloadCalls === 0, "Second SW_ACTIVATED during local Adhan must also defer reload");
+                        stopAdhanPlayback({ silent: true, broadcast: false });
+                        assert(reloadCalls === 1, `stopAdhanPlayback must flush deferred SW reload (reloadCalls=${reloadCalls})`);
                       }
                     );
                   }
 
                   // (5) pagehide clears ADHAN_LEASE_KEY only when owned by ADHAN_TAB_ID
                   {
-                    const pagehideListeners = [];
-                    const phDoc = {
-                      hidden: false,
-                      readyState: "complete",
-                      documentElement: { hasAttribute: () => false, removeAttribute() {}, getAttribute: () => null, setAttribute() {}, dataset: {} },
-                      body: { dataset: { page: "times" }, appendChild() {} },
-                      querySelector: () => null,
-                      querySelectorAll: () => [],
-                      addEventListener() {},
-                      removeEventListener() {}
-                    };
-                    const phWin = {
-                      location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" },
-                      addEventListener(type, fn) { if (type === "pagehide") pagehideListeners.push(fn); },
-                      removeEventListener() {}
-                    };
-                    await withMockEnv({ storage: true, globals: { document: phDoc, window: phWin } }, async () => {
-                      bootPage({ page: "times", onRender() {} });
-                      assert(pagehideListeners.length > 0, "bootPage must bind window pagehide listener");
-                      // Owned by this tab -> cleared on pagehide
-                      writeAdhanLease({ tabId: coreHooks.adhanTabId, playbackId: "owned-1", label: "صلاة الفجر" });
-                      for (const fn of pagehideListeners) fn();
-                      assert(readAdhanLease() === null, "pagehide must clear ADHAN_LEASE_KEY when owned by ADHAN_TAB_ID");
-                      // Owned by another tab -> preserved on pagehide
-                      writeAdhanLease({ tabId: "remote-other-tab", playbackId: "remote-2", label: "صلاة الفجر" });
-                      for (const fn of pagehideListeners) fn();
-                      assert(readAdhanLease()?.tabId === "remote-other-tab", "pagehide must NOT clear ADHAN_LEASE_KEY owned by another tab");
-                      writeAdhanLease(null);
-                    });
+                    const phDom = createMockDocument({ page: "times", hidden: false });
+                    phDom.doc.readyState = "complete";
+                    await withAlertClientEnv(
+                      {
+                        dom: phDom,
+                        storage: true,
+                        windowListeners: true,
+                        window: { location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" } }
+                      },
+                      async ({ window: phWin }) => {
+                        bootPage({ page: "times", onRender() {} });
+                        assert(phWin.listenerCount("pagehide") > 0, "bootPage must bind window pagehide listener");
+                        // Owned by this tab -> cleared on pagehide
+                        writeAdhanLease({ tabId: coreHooks.adhanTabId, playbackId: "owned-1", label: "صلاة الفجر" });
+                        phWin.dispatch("pagehide");
+                        assert(readAdhanLease() === null, "pagehide must clear ADHAN_LEASE_KEY when owned by ADHAN_TAB_ID");
+                        // Owned by another tab -> preserved on pagehide
+                        writeAdhanLease({ tabId: "remote-other-tab", playbackId: "remote-2", label: "صلاة الفجر" });
+                        phWin.dispatch("pagehide");
+                        assert(readAdhanLease()?.tabId === "remote-other-tab", "pagehide must NOT clear ADHAN_LEASE_KEY owned by another tab");
+                        writeAdhanLease(null);
+                      }
+                    );
                   }
 
                   // (6) handleRemoteAdhanPlaying & _onAdhanBus generation + live remote lease guard
@@ -10828,14 +10718,10 @@ export async function validateWebPush() {
                     const disabledPrefs = normalizeAlertPrefs({ enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_hijaz" } });
                     assert(resolveStationSoundMode("fajr", disabledPrefs) === "off", "resolveStationSoundMode must return 'off' when prefs.enabled === false");
                     assert(resolveStationSoundMode("shuruq", disabledPrefs) === "off", "resolveStationSoundMode must return 'off' for non-adhan station when prefs.enabled === false");
-                    const origPrefs = state.alertPrefs;
-                    try {
-                      state.alertPrefs = disabledPrefs;
+                    await withPatched(state, { alertPrefs: disabledPrefs }, async () => {
                       const trigRes = await handlePlayAdhanTrigger("fajr", "صلاة الفجر", { fromUserGesture: true });
                       assert(trigRes.played === false && trigRes.reason === "muted", `handlePlayAdhanTrigger must return muted when prefs.enabled === false (got ${JSON.stringify(trigRes)})`);
-                    } finally {
-                      state.alertPrefs = origPrefs;
-                    }
+                    });
                   }
 
                   // (8) sw.js notificationclose with data.coalesced === true must NOT call broadcastStopAdhan()

@@ -1203,56 +1203,39 @@ function normalizeAssetRelPath(rawPath) {
   return String(rawPath || "").replace(/^(?:\.\/|\/)+/, "");
 }
 
+const JS_VERSIONED_REF_RE = /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g;
+const HTML_VERSIONED_REF_RE = /((?:href|src)\s*=\s*["'])((?:\.\/|\/)assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?["'])/g;
+const HEADERS_VERSIONED_REF_RE = /(<)(\/assets\/[^>?\s]+)\?v=[0-9A-Za-z._-]+((?:#[^>]*)?>)/g;
+const SW_MANIFEST_BLOCK_RES = Object.freeze([
+  /(const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[)([\s\S]*?)(\];)/,
+  /(const\s+ROUTE_ASSETS\s*=\s*\{)([\s\S]*?)(\};)/,
+  /(const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[)([\s\S]*?)(\];)/
+]);
+
+function rewriteVersionedAssetRefs(text, pattern, getHash8, { closeQuote = false } = {}) {
+  return text.replace(pattern, (full, prefix, assetPath, suffix) => {
+    const h = getHash8(assetPath);
+    return h ? `${prefix}${assetPath}?v=${h}${suffix}${closeQuote ? prefix : ""}` : full;
+  });
+}
+
 function syncVersionedRefsInJs(src, getHash8) {
-  return src.replace(
-    /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g,
-    (full, q, assetPath, frag) => {
-      const h = getHash8(assetPath);
-      return h ? `${q}${assetPath}?v=${h}${frag}${q}` : full;
-    }
-  );
+  return rewriteVersionedAssetRefs(src, JS_VERSIONED_REF_RE, getHash8, { closeQuote: true });
 }
 
 function syncVersionedRefsInHtml(html, getHash8) {
-  return html.replace(
-    /((?:href|src)\s*=\s*["'])((?:\.\/|\/)assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?["'])/g,
-    (full, prefix, assetPath, suffix) => {
-      const h = getHash8(assetPath);
-      return h ? `${prefix}${assetPath}?v=${h}${suffix}` : full;
-    }
-  );
+  return rewriteVersionedAssetRefs(html, HTML_VERSIONED_REF_RE, getHash8);
 }
 
 function syncVersionedRefsInHeaders(headersText, getHash8) {
-  return headersText.replace(
-    /(<)(\/assets\/[^>?\s]+)\?v=[0-9A-Za-z._-]+((?:#[^>]*)?>)/g,
-    (full, open, assetPath, close) => {
-      const h = getHash8(assetPath);
-      return h ? `${open}${assetPath}?v=${h}${close}` : full;
-    }
-  );
+  return rewriteVersionedAssetRefs(headersText, HEADERS_VERSIONED_REF_RE, getHash8);
 }
 
 function syncSwManifestAssetHashes(swText, getHash8) {
-  const blockRes = [
-    /(const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[)([\s\S]*?)(\];)/,
-    /(const\s+ROUTE_ASSETS\s*=\s*\{)([\s\S]*?)(\};)/,
-    /(const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[)([\s\S]*?)(\];)/
-  ];
-  let out = swText;
-  for (const re of blockRes) {
-    out = out.replace(re, (full, head, body, tail) => {
-      const nextBody = body.replace(
-        /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g,
-        (mFull, q, assetPath, frag) => {
-          const h = getHash8(assetPath);
-          return h ? `${q}${assetPath}?v=${h}${frag}${q}` : mFull;
-        }
-      );
-      return `${head}${nextBody}${tail}`;
-    });
-  }
-  return out;
+  return SW_MANIFEST_BLOCK_RES.reduce(
+    (out, re) => out.replace(re, (_, head, body, tail) => `${head}${syncVersionedRefsInJs(body, getHash8)}${tail}`),
+    swText
+  );
 }
 
 function renderChromeAppBar(cfg, v) {
