@@ -3,7 +3,7 @@
  */
 import {
   registerHooks } from "node:module";
-import { runCli, readJson, readText, createAssert, runSourceChecks,
+import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks,
   createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 
@@ -2033,17 +2033,11 @@ function ensureColdBootResolverHook() {
 async function importColdLocationModules(scenario) {
   ensureColdBootResolverHook();
   const tag = `?cold=${encodeURIComponent(scenario)}-${++coldBootImportSeq}`;
-  const origVersionsDesc = Object.getOwnPropertyDescriptor(process, "versions");
-  Object.defineProperty(process, "versions", { value: {}, configurable: true });
-  try {
+  return withPatched(process, { versions: {} }, async () => {
     const coldLocIp = await import(`../../assets/js/location-ip.js${tag}`);
     const coldLocHub = await import(`../../assets/js/location-hub.js${tag}`);
     return { coldLocIp, coldLocHub };
-  } finally {
-    if (origVersionsDesc) {
-      Object.defineProperty(process, "versions", origVersionsDesc);
-    }
-  }
+  });
 }
 
 async function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, extraCoreHooks = {}, lazyHooks: extraLazyHooks }, fn) {
@@ -2455,10 +2449,8 @@ async function runCrossTabSyncChecks(assert) {
 
     // 5b. Cross-tab FIRED_ALERTS_KEY rehydration and TIMER_FILTERS_STORAGE_KEY alert-resync trigger
     {
-      const origScheduleAlert = coreHooks.scheduleNextStationAlert;
       let alertResyncCalls = 0;
-      coreHooks.scheduleNextStationAlert = () => { alertResyncCalls += 1; };
-      try {
+      withPatched(coreHooks, { scheduleNextStationAlert: () => { alertResyncCalls += 1; } }, () => {
         const civilNow = TzDate.getCivilDate(new Date(), getActiveTimeZone());
         const todayCivilKey = TzDate.formatCivilDateKey(civilNow.year, civilNow.month, civilNow.day);
         const peerTag = `${todayCivilKey}-dhuhr`;
@@ -2481,9 +2473,7 @@ async function runCrossTabSyncChecks(assert) {
           alertResyncCalls >= 1,
           `Cross-tab TIMER_FILTERS_STORAGE_KEY change must trigger alert resync (calls=${alertResyncCalls})`
         );
-      } finally {
-        coreHooks.scheduleNextStationAlert = origScheduleAlert;
-      }
+      });
     }
 
     // 6. Read-modify-write concurrent prayer completions (Tab A marks Fajr; stale Tab B marks Dhuhr; Tab B unchecks Fajr)
@@ -2549,13 +2539,10 @@ async function runCrossTabSyncChecks(assert) {
       ls.resetCounters();
       const origJsonStringify = JSON.stringify;
       let stringifyCount = 0;
-      JSON.stringify = function (...args) { stringifyCount++; return origJsonStringify.apply(this, args); };
-      try {
+      withPatched(JSON, { stringify(...args) { stringifyCount++; return origJsonStringify.apply(this, args); } }, () => {
         loadWorshipHistory();
         loadProgressStore();
-      } finally {
-        JSON.stringify = origJsonStringify;
-      }
+      });
       assert(ls.getWriteCount(WORSHIP_HISTORY_KEY) === 0, `Clean reload must perform 0 writes, got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)}`);
       assert(stringifyCount === 0, `Clean reload must perform 0 JSON.stringify calls, got ${stringifyCount}`);
 
@@ -2615,9 +2602,7 @@ async function runCrossTabSyncChecks(assert) {
         children: [],
         appendChild(node) { node.parentNode = this; if (!this.children.includes(node)) this.children.push(node); return node; }
       };
-      const prevBody = document.body;
-      document.body = bodyHost;
-      try {
+      withPatched(document, { body: bodyHost }, () => {
         const fakePop = {
           id: "snack",
           hidden: true,
@@ -2648,9 +2633,7 @@ async function runCrossTabSyncChecks(assert) {
         assert(dialogEvents.indexOf("hidden=false") !== -1 && dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showModal"), `openNativeDialog must unhide before showModal (${dialogEvents.join(",")})`);
         closeNativeDialog(fakeDlg);
         assert(dialogEvents.includes("close(hidden=true)"), `closeNativeDialog must set dlg.hidden = true before calling dlg.close() (${dialogEvents.join(",")})`);
-      } finally {
-        document.body = prevBody;
-      }
+      });
     }
 
     // 6c. linkedBackupActiveCache invalidates on cross-tab storage event (key or null) and visibility sync
@@ -2686,8 +2669,7 @@ async function runCrossTabSyncChecks(assert) {
       // JSON read-through cache hit (0 extra getItem, 1 JSON.parse across multiple reads) + defensive copy isolation
       const origParse = JSON.parse;
       let parseCount = 0;
-      JSON.parse = (...args) => { parseCount++; return origParse(...args); };
-      try {
+      withPatched(JSON, { parse: (...args) => { parseCount++; return origParse(...args); } }, () => {
         const j1 = readLocalStorageJson(testKey, null, { plainObject: true });
         assert(j1 && j1.nested.list.length === 2, "Expected parsed nested JSON from readLocalStorageJson");
         j1.nested.list.push(999);
@@ -2696,9 +2678,7 @@ async function runCrossTabSyncChecks(assert) {
         assert(parseCount === 1, `Expected 1 JSON.parse for cached JSON reads, got ${parseCount}`);
         assert(ls.getReadCount(testKey) === 1, `Expected 0 extra getItem calls on cached JSON read, got ${ls.getReadCount(testKey)}`);
         assert(j2.nested.list.length === 2 && j2.nested.flag === true, "Mutating returned JSON object must not corrupt cached entry");
-      } finally {
-        JSON.parse = origParse;
-      }
+      });
 
       // fresh: true bypasses cache and refreshes cached entry
       ls.map.set(testKey, JSON.stringify({ nested: { list: [7], flag: false } }));
@@ -2721,14 +2701,10 @@ async function runCrossTabSyncChecks(assert) {
 
       // Owner-swap auto-invalidation when globalThis.localStorage reference changes
       const altLs = createMockStorage({ initial: { [testKey]: JSON.stringify({ owner: "alt" }) } });
-      const prevLs = globalThis.localStorage;
-      try {
-        globalThis.localStorage = altLs;
+      withPatched(globalThis, { localStorage: altLs }, () => {
         assert(readLocalStorageJson(testKey, null)?.owner === "alt", "Swapping globalThis.localStorage owner must auto-invalidate cache");
         assert(altLs.getReadCount(testKey) === 1, `Expected 1 read on new owner, got ${altLs.getReadCount(testKey)}`);
-      } finally {
-        globalThis.localStorage = prevLs;
-      }
+      });
       assert(readLocalStorageJson(testKey, null)?.v === 3, "Restoring original localStorage owner must auto-invalidate cache");
 
       // Write/remove keep cache coherent
@@ -2739,54 +2715,52 @@ async function runCrossTabSyncChecks(assert) {
       assert(safeGetStorageItem(testKey) === null && ls.getReadCount(testKey) === readsBeforePostWrite, "safeRemoveStorageItem must cache null without extra getItem");
 
       // syncSavedDeedMetaCache partial-catalog degradation guard & zero-write no-op when unchanged
-      const prevDataById = state.dataById;
-      const prevCatalogScope = state.catalogScope;
-      try {
-        const fullDeed = {
-          id: 3,
-          title: "التعقيبات المشتركة",
-          type: "تعقيبات",
-          book: "الباب الأول: الأدعية والتعقيبات",
-          main: "في التعقيبات المشتركة",
-          category: "التعقيبات والأذكار",
-          about: "تعقيب وذكر مأثور بعد الصلاة.",
-          temporal: "يومي / أوقات اليوم",
-          tags: ["التعقيبات", "الأذكار", "أعمال يومية"],
-          entry_kind: "practice",
-          requires_wudu: false,
-          canonical_id: 3
-        };
-        const partialHomeDeed = {
-          id: 3,
-          title: "التعقيبات المشتركة",
-          type: "تعقيبات",
-          main: "في التعقيبات المشتركة",
-          temporal: "يومي / أوقات اليوم"
-        };
-        state.catalogScope = "full";
-        state.dataById = new Map([[3, fullDeed]]);
-        syncSavedDeedMetaCache({ savedIds: [3] });
-        ls.resetCounters();
+      withPatched(state, { dataById: state.dataById, catalogScope: state.catalogScope }, () => {
+        try {
+          const fullDeed = {
+            id: 3,
+            title: "التعقيبات المشتركة",
+            type: "تعقيبات",
+            book: "الباب الأول: الأدعية والتعقيبات",
+            main: "في التعقيبات المشتركة",
+            category: "التعقيبات والأذكار",
+            about: "تعقيب وذكر مأثور بعد الصلاة.",
+            temporal: "يومي / أوقات اليوم",
+            tags: ["التعقيبات", "الأذكار", "أعمال يومية"],
+            entry_kind: "practice",
+            requires_wudu: false,
+            canonical_id: 3
+          };
+          const partialHomeDeed = {
+            id: 3,
+            title: "التعقيبات المشتركة",
+            type: "تعقيبات",
+            main: "في التعقيبات المشتركة",
+            temporal: "يومي / أوقات اليوم"
+          };
+          state.catalogScope = "full";
+          state.dataById = new Map([[3, fullDeed]]);
+          syncSavedDeedMetaCache({ savedIds: [3] });
+          ls.resetCounters();
 
-        // Partial home catalog must NOT degrade richer cached metadata and must perform 0 writes
-        state.catalogScope = "home";
-        state.dataById = new Map([[3, partialHomeDeed]]);
-        const partialWrite = syncSavedDeedMetaCache({ savedIds: [3] });
-        assert(partialWrite === false, "Partial home syncSavedDeedMetaCache must return false when existing metadata is richer/unchanged");
-        assert(ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, `Partial home syncSavedDeedMetaCache must perform 0 writes, got ${ls.getWriteCount("mafatih_saved_deed_meta_v1")}`);
-        const preserved = readSavedDeedMetaCache()["3"];
-        assert(preserved && preserved.book === fullDeed.book && preserved.category === fullDeed.category && preserved.about === fullDeed.about && Array.isArray(preserved.tags) && preserved.tags.length === 3 && preserved.entry_kind === "practice" && preserved.requires_wudu === false && preserved.canonical_id === 3, "Partial home catalog must preserve all richer cached metadata fields");
+          // Partial home catalog must NOT degrade richer cached metadata and must perform 0 writes
+          state.catalogScope = "home";
+          state.dataById = new Map([[3, partialHomeDeed]]);
+          const partialWrite = syncSavedDeedMetaCache({ savedIds: [3] });
+          assert(partialWrite === false, "Partial home syncSavedDeedMetaCache must return false when existing metadata is richer/unchanged");
+          assert(ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, `Partial home syncSavedDeedMetaCache must perform 0 writes, got ${ls.getWriteCount("mafatih_saved_deed_meta_v1")}`);
+          const preserved = readSavedDeedMetaCache()["3"];
+          assert(preserved && preserved.book === fullDeed.book && preserved.category === fullDeed.category && preserved.about === fullDeed.about && Array.isArray(preserved.tags) && preserved.tags.length === 3 && preserved.entry_kind === "practice" && preserved.requires_wudu === false && preserved.canonical_id === 3, "Partial home catalog must preserve all richer cached metadata fields");
 
-        // Full catalog re-sync when unchanged must also perform 0 writes
-        state.catalogScope = "full";
-        state.dataById = new Map([[3, fullDeed]]);
-        const unchangedWrite = syncSavedDeedMetaCache({ savedIds: [3] });
-        assert(unchangedWrite === false && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, "Full catalog syncSavedDeedMetaCache must skip writing when metadata is unchanged");
-      } finally {
-        state.dataById = prevDataById;
-        state.catalogScope = prevCatalogScope;
-        safeRemoveStorageItem("mafatih_saved_deed_meta_v1");
-      }
+          // Full catalog re-sync when unchanged must also perform 0 writes
+          state.catalogScope = "full";
+          state.dataById = new Map([[3, fullDeed]]);
+          const unchangedWrite = syncSavedDeedMetaCache({ savedIds: [3] });
+          assert(unchangedWrite === false && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, "Full catalog syncSavedDeedMetaCache must skip writing when metadata is unchanged");
+        } finally {
+          safeRemoveStorageItem("mafatih_saved_deed_meta_v1");
+        }
+      });
     }
 
     // 7. Read-modify-write debounced dhikr taps + concurrent prayer completion

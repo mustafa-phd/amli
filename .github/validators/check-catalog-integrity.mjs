@@ -193,13 +193,13 @@ function validateParity(datasets) {
       const spec = PROJECTED_FIELD_SPECS[field];
       if (spec) {
         if (spec.eq) {
-          if (!spec.eq(fullItem, projected)) errors.push(spec.msg(id, lbl));
+          assert(spec.eq(fullItem, projected), spec.msg(id, lbl));
         } else {
           const expected = spec.expected(fullItem);
           assert(!(projected[field] !== expected || (spec.strictOmit && expected === undefined && field in projected)), spec.msg(id, lbl));
         }
-      } else if ((!skipUndefined || fullItem[field] !== undefined) && !stableEq(fullItem[field], projected[field])) {
-        errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${lbl}`);
+      } else {
+        assert((skipUndefined && fullItem[field] === undefined) || stableEq(fullItem[field], projected[field]), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${lbl}`);
       }
     }
   };
@@ -211,9 +211,7 @@ function validateParity(datasets) {
 
     // 1. mafatih_index.json parity
     const idxItem = indexById.get(id);
-    if (!idxItem) {
-      errors.push(`ID ${id}: missing from data/mafatih_index.json`);
-    } else {
+    if (check(idxItem, `ID ${id}: missing from data/mafatih_index.json`)) {
       checkProjectedFields(id, "data/mafatih_index.json", item, idxItem, INDEX_PARITY_FIELDS);
       const rawRecurrence = typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence
         ? item.execution_window.recurrence
@@ -228,17 +226,11 @@ function validateParity(datasets) {
     // 2. data/details/chunk_*.json combined chunk parity
     const chunkNum = Math.floor(id / DETAIL_CHUNK_STEP);
     const chunkRel = `data/details/chunk_${chunkNum}.json`;
-    if (!chunkMap.has(chunkNum)) {
-      if (!existsSync(repoPath(chunkRel))) {
-        errors.push(`ID ${id}: missing chunk file ${chunkRel}`);
-      } else {
-        chunkMap.set(chunkNum, readJson(chunkRel));
-      }
+    if (!chunkMap.has(chunkNum) && check(existsSync(repoPath(chunkRel)), `ID ${id}: missing chunk file ${chunkRel}`)) {
+      chunkMap.set(chunkNum, readJson(chunkRel));
     }
     const detail = chunkMap.get(chunkNum)?.[idStr];
-    if (!detail) {
-      errors.push(`ID ${id}: missing from ${chunkRel}`);
-    } else {
+    if (check(detail, `ID ${id}: missing from ${chunkRel}`)) {
       for (const omittedField of DETAIL_CHUNK_OMITTED_FIELDS) {
         assert(!(omittedField in detail), `ID ${id}: omitted field '${omittedField}' must not appear in ${chunkRel}`);
       }
@@ -249,33 +241,31 @@ function validateParity(datasets) {
       assert(Array.isArray(detail.citations), `ID ${id}: missing compact 'citations' array in ${chunkRel}`);
       assert(("subtemporal" in detail), `ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       for (const field of CHUNK_OPTIONAL_FIELDS) {
-        assert(!(!stableEq(detail[field], item[field])), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
+        assert(stableEq(detail[field], item[field]), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
       }
     }
 
     assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     assert(!(item.entry_kind === "reference_note" && !VALID_REFERENCE_NOTE_TYPES.has(item.type)), `ID ${id} (reference_note): invalid practice-only type ${JSON.stringify(item.type)}`);
-    assert(!(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)),  `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}` );
+    assert(!(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)), `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}`);
 
     // 3. data/calendar_schedule.json parity (including is_eve / include_eve flags)
     const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
     const hasFullCal = item.calendar_rules !== undefined;
     const schedRules = schedule[idStr];
-    if (isNonPracticeNote && (hasFullCal || schedRules !== undefined)) {
-      errors.push(`ID ${id} (${item.entry_kind}): must not have calendar_rules in mafatih_full.json or calendar_schedule.json`);
+    if (isNonPracticeNote) {
+      assert(!hasFullCal && schedRules === undefined, `ID ${id} (${item.entry_kind}): must not have calendar_rules in mafatih_full.json or calendar_schedule.json`);
     } else if (hasFullCal) {
       scheduledCount++;
-      if (!schedRules) {
-        errors.push(`ID ${id}: has calendar_rules in data/mafatih_full.json but missing from data/calendar_schedule.json`);
-      } else if (!stableEq(item.calendar_rules.map(r => {
-        if (!r || typeof r !== "object" || r.is_eve !== false) return r;
-        const { is_eve: _omit, ...rest } = r;
-        return rest;
-      }), schedRules)) {
-        errors.push(`ID ${id}: calendar_rules (including is_eve/include_eve) diverges between data/mafatih_full.json and data/calendar_schedule.json`);
+      if (check(schedRules, `ID ${id}: has calendar_rules in data/mafatih_full.json but missing from data/calendar_schedule.json`)) {
+        assert(stableEq(item.calendar_rules.map(r => {
+          if (!r || typeof r !== "object" || r.is_eve !== false) return r;
+          const { is_eve: _omit, ...rest } = r;
+          return rest;
+        }), schedRules), `ID ${id}: calendar_rules (including is_eve/include_eve) diverges between data/mafatih_full.json and data/calendar_schedule.json`);
       }
-    } else if (schedRules !== undefined) {
-      errors.push(`ID ${id}: present in data/calendar_schedule.json but has no calendar_rules in data/mafatih_full.json`);
+    } else {
+      assert(schedRules === undefined, `ID ${id}: present in data/calendar_schedule.json but has no calendar_rules in data/mafatih_full.json`);
     }
   }
 
@@ -291,13 +281,10 @@ function validateParity(datasets) {
   if (buckets && typeof buckets === "object") {
     for (const [sec, val] of Object.entries(buckets)) {
       if (sec === "version") continue;
-      if (!val || typeof val !== "object" || Object.keys(val).length === 0) {
-        errors.push(`data/calendar_schedule.json buckets.${sec} must be omitted when empty`);
-        continue;
-      }
+      if (!check(val && typeof val === "object" && Object.keys(val).length > 0, `data/calendar_schedule.json buckets.${sec} must be omitted when empty`)) continue;
       const entries = sec === "monthly_last_day" ? [[sec, val]] : Object.entries(val);
       for (const [k, b] of entries) {
-        if (!check(!(!b || typeof b !== "object" || Object.keys(b).length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`)) continue;
+        if (!check(b && typeof b === "object" && Object.keys(b).length > 0, `data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`)) continue;
         assert(!(Array.isArray(b.eve_after_sunset) && b.eve_after_sunset.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty eve_after_sunset array`);
         assert(!(Array.isArray(b.daytime) && b.daytime.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty daytime array`);
       }
@@ -305,15 +292,10 @@ function validateParity(datasets) {
   }
 
   // 5. data/mafatih_home_index.json parity & canonical_id closure
-  if (!Array.isArray(homeIndex)) {
-    errors.push("data/mafatih_home_index.json must be an array");
-  } else {
+  if (check(Array.isArray(homeIndex), "data/mafatih_home_index.json must be an array")) {
     const homeById = new Map();
     for (const item of homeIndex) {
-      if (!Number.isInteger(item?.id)) {
-        errors.push(`mafatih_home_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
-        continue;
-      }
+      if (!check(Number.isInteger(item?.id), `mafatih_home_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`)) continue;
       assert(!(homeById.has(item.id)), `mafatih_home_index.json duplicate ID ${item.id}`);
       homeById.set(item.id, item);
       const fullItem = fullById.get(item.id);
@@ -322,19 +304,15 @@ function validateParity(datasets) {
         assert(!(omitted in item), `ID ${item.id}: omitted field '${omitted}' must not appear in data/mafatih_home_index.json`);
       }
       checkProjectedFields(item.id, "data/mafatih_home_index.json", fullItem, item, HOME_INDEX_FIELDS);
-      if (item.schedule_mode === "excluded") {
-        errors.push(`ID ${item.id}: excluded row must not appear in data/mafatih_home_index.json`);
-      } else if (item.execution_window?.recurrence === "anytime") {
-        errors.push(`ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
+      if (check(item.schedule_mode !== "excluded", `ID ${item.id}: excluded row must not appear in data/mafatih_home_index.json`)) {
+        assert(item.execution_window?.recurrence !== "anytime", `ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
       }
     }
     for (const excludedId of [20, 143, 555]) {
       assert(!(homeById.has(excludedId)), `ID ${excludedId}: excluded duplicate must be omitted from data/mafatih_home_index.json`);
     }
     const item182 = fullById.get(182);
-    if (!item182) {
-      errors.push("ID 182: missing from data/mafatih_full.json");
-    } else {
+    if (check(item182, "ID 182: missing from data/mafatih_full.json")) {
       const cls182 = classifyWorshipItem(item182);
       assert(!(cls182.mode !== "timed" || cls182.anchor !== "fajr"), `ID 182: classifyWorshipItem expected mode='timed' anchor='fajr', got mode=${JSON.stringify(cls182.mode)} anchor=${JSON.stringify(cls182.anchor)}`);
     }
