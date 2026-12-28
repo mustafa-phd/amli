@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v150';
+const CACHE_NAME = 'amli-v151';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -189,13 +189,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/adhan-audio.min.js': '0da90a0c44da577c',
   './assets/js/alert-prefs.min.js': '963366efab7f033f',
   './assets/js/alert-rules.min.js': '1cafe4d207157141',
-  './assets/js/alert-sync.min.js': 'd0286107c83342a5',
+  './assets/js/alert-sync.min.js': '4b5d9ff900433715',
   './assets/js/astro-engine.min.js': '3e20f4e94d4ccdfe',
   './assets/js/backup.min.js': '3a72a69b1b0a8736',
   './assets/js/catalog-store.min.js': 'e1f65a0d890f11ca',
   './assets/js/catalog-sync.min.js': '6054b472c1b8a910',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': 'df804f42d48f5a7c',
+  './assets/js/core-app.min.js': '6914d23a0c7ae679',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
   './assets/js/imsakiyah-modal.min.js': '570ad74f0974b90b',
   './assets/js/location-hub.min.js': '347880fbf847575e',

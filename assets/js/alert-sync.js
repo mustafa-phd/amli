@@ -1089,16 +1089,15 @@ async function hydrateFiredAlertsFromSwCache(now = new Date()) {
   }
 }
 
+function handleForegroundVisibilityChange(now = new Date()) {
+  foregroundCycleGuard = null;
+  if (typeof document !== "undefined" && !document.hidden) {
+    hydrateFiredAlertsFromSwCache(now).catch(() => {});
+  }
+}
+
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      foregroundHydrationGen++;
-      foregroundHydrationState = "idle";
-      foregroundCycleGuard = null;
-    } else {
-      hydrateFiredAlertsFromSwCache(new Date()).catch(() => {});
-    }
-  });
+  document.addEventListener("visibilitychange", () => handleForegroundVisibilityChange());
 }
 
 const FOREGROUND_PUSH_DEFER_MS = 12_000;
@@ -1341,12 +1340,12 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     if (!validDayKeys.includes(stationDayKey)) validDayKeys.push(stationDayKey);
     const fk = buildAlertStationTag(st, stationDayKey);
     if (state.firedToday[fk] || seenPending.has(fk)) continue;
+    if (elapsed < FOREGROUND_PUSH_DEFER_MS && isStationCoveredByActivePush(st)) {
+      continue;
+    }
     if (effectiveColdHydration && st.isDeedAlert && elapsed > 0) {
       seenPending.add(fk);
       pendingSilentTags.push(fk);
-      continue;
-    }
-    if (elapsed < FOREGROUND_PUSH_DEFER_MS && isStationCoveredByActivePush(st)) {
       continue;
     }
     seenPending.add(fk);
@@ -1382,12 +1381,11 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
       dueCandidates.push({ st, fk, desc });
     }
 
-    const allMarkedTags = silentlyMarkedTags.length ? [...silentlyMarkedTags, ...firedTags] : firedTags;
-    if (!allMarkedTags.length) return;
+    if (!silentlyMarkedTags.length && !firedTags.length) return;
 
     saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
-    notifyServiceWorkerAlertFired(allMarkedTags, keyPrefix, validDayKeys);
     if (!firedTags.length) return;
+    notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
 
     const showFgNotif = (title, body, tag, data, actions = null) => {
       const isAdhan = data?.alertKind === "adhan";
@@ -1867,7 +1865,8 @@ async function runSinglePushSyncPass({
   _forceRotate = false,
   _isContinuation = false,
   _continuationRemoveTopics = [],
-  _continuationBestEffortRemoveTopics = []
+  _continuationBestEffortRemoveTopics = [],
+  _previousFcmToken = ""
 } = {}) {
   const filterNonEmptyStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === "string" && t) : []);
   const pushSyncFailure = (reason, { configured = true, active = false, ...extra } = {}) => ({
@@ -1991,6 +1990,8 @@ async function runSinglePushSyncPass({
   }
 
   const useFreshRegistration = Boolean(rotated || !stored?.fcmToken);
+  const effectivePreviousFcmToken = (typeof _previousFcmToken === "string" && _previousFcmToken)
+    || (useFreshRegistration && stored?.fcmToken ? stored.fcmToken : "");
   const shouldForceTopicSync = Boolean(
     useFreshRegistration ||
     (!_isContinuation && (force || isStaleSync || isOutdatedSigSchema || needsSubRecovery))
@@ -2013,6 +2014,7 @@ async function runSinglePushSyncPass({
       body: JSON.stringify({
         subscription: subscriptionJson,
         fcmToken: useFreshRegistration ? undefined : stored.fcmToken,
+        ...(effectivePreviousFcmToken ? { previousFcmToken: effectivePreviousFcmToken } : {}),
         previousBucketId: stored?.bucketId || undefined,
         previousBucketProof: stored?.bucketProof || undefined,
         previousTopics: previousTopicsToSend,
@@ -2024,8 +2026,9 @@ async function runSinglePushSyncPass({
     if (res?.status === 503) return pushSyncFailure("unconfigured", { configured: false });
     if (res?.status === 410) {
       if (_retryOn410) {
+        const priorToken = effectivePreviousFcmToken || stored?.fcmToken || "";
         saveStoredWebPushState(stored ? { ...stored, fcmToken: "", endpoint: "", sig: "" } : null);
-        return runSinglePushSyncPass({ force: true, fetchImpl, _retryOn410: false, _forceRotate: true });
+        return runSinglePushSyncPass({ force: true, fetchImpl, _retryOn410: false, _forceRotate: true, _previousFcmToken: priorToken });
       }
       return pushSyncFailure("token-invalid");
     }
@@ -2075,13 +2078,16 @@ async function runSinglePushSyncPass({
         topics: appliedTopics,
         endpoint: resolvedEndpoint
       });
+      const preservedPrevToken = effectivePreviousFcmToken
+        || (stored?.fcmToken && stored.fcmToken !== data.fcmToken ? stored.fcmToken : "");
       return pushSyncFailure("sync-incomplete", {
         active: appliedTopics.length > 0,
         bucketId: preservedBucketId,
         topics: appliedTopics,
         __needsFollowUp: true,
         __continuationRemoveTopics: pendingRemoveTopics,
-        __continuationBestEffortRemoveTopics: pendingBestEffortRemoveTopics
+        __continuationBestEffortRemoveTopics: pendingBestEffortRemoveTopics,
+        __continuationPreviousFcmToken: preservedPrevToken
       });
     }
 
@@ -2149,15 +2155,20 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
         const continuationBestEffortRemoveTopics = Array.isArray(res.__continuationBestEffortRemoveTopics)
           ? res.__continuationBestEffortRemoveTopics
           : [];
+        const continuationPreviousFcmToken = typeof res.__continuationPreviousFcmToken === "string"
+          ? res.__continuationPreviousFcmToken
+          : "";
         delete res.__needsFollowUp;
         delete res.__continuationRemoveTopics;
         delete res.__continuationBestEffortRemoveTopics;
+        delete res.__continuationPreviousFcmToken;
         nextReq = {
           force: Boolean(queued?.force),
           fetchImpl: queued?.fetchImpl || nextReq.fetchImpl,
           _isContinuation: isContinuation && !queued?.force,
           _continuationRemoveTopics: isContinuation ? continuationRemoveTopics : [],
-          _continuationBestEffortRemoveTopics: isContinuation ? continuationBestEffortRemoveTopics : []
+          _continuationBestEffortRemoveTopics: isContinuation ? continuationBestEffortRemoveTopics : [],
+          _previousFcmToken: isContinuation ? continuationPreviousFcmToken : ""
         };
         continue;
       }
@@ -2170,6 +2181,7 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
     if (lastResult && "__needsFollowUp" in lastResult) delete lastResult.__needsFollowUp;
     if (lastResult && "__continuationRemoveTopics" in lastResult) delete lastResult.__continuationRemoveTopics;
     if (lastResult && "__continuationBestEffortRemoveTopics" in lastResult) delete lastResult.__continuationBestEffortRemoveTopics;
+    if (lastResult && "__continuationPreviousFcmToken" in lastResult) delete lastResult.__continuationPreviousFcmToken;
     return lastResult;
   })();
 
@@ -2239,6 +2251,7 @@ export {
   rehydrateFiredAlertsFromStorage,
   mergeFiredAlertTags,
   hydrateFiredAlertsFromSwCache,
+  handleForegroundVisibilityChange,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
   PUSH_SYNC_SCHEMA_VERSION,
