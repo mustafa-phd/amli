@@ -472,8 +472,18 @@ function isAutoplayBlockedError(err) {
 }
 
 async function playAdhanClip(clipIdOverride, opts = {}) {
+  const cancelledResult = () => ({ played: false, cached: false, reason: "cancelled" });
+  const failUnavailable = () => {
+    hideAdhanBanner();
+    return { played: false, cached: false, reason: "unavailable" };
+  };
+  const cleanupStaleAudio = (audio, blobUrl) => {
+    cleanupFailedAdhanAudio(audio, blobUrl);
+    if (!activeAdhanAudio) hideAdhanBanner();
+  };
+
   if (Number.isInteger(opts?.generation) && opts.generation !== lazyHooks._adhanGen) {
-    return { played: false, cached: false, reason: "cancelled" };
+    return cancelledResult();
   }
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const clipId = clipIdOverride || prefs.soundMode;
@@ -488,7 +498,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const isStale = () => gen !== lazyHooks._adhanGen;
 
   const showAutoplayBlockedBanner = (cached = false) => {
-    if (isStale()) return { played: false, cached: false, reason: "cancelled" };
+    if (isStale()) return cancelledResult();
     showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   };
@@ -501,20 +511,14 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
     if (allowNetwork) {
-      if (!resolveAdhanClipUrl(clipId)) {
-        hideAdhanBanner();
-        return { played: false, cached: false, reason: "unavailable" };
-      }
+      if (!resolveAdhanClipUrl(clipId)) return failUnavailable();
       const cached = await cacheAdhanClip(clipId).catch(() => false);
-      if (isStale()) return { played: false, cached: false, reason: "cancelled" };
+      if (isStale()) return cancelledResult();
       return { played: false, cached, reason: "no-audio-api" };
     }
     const cached = await isAdhanClipCached(clipId);
-    if (isStale()) return { played: false, cached: false, reason: "cancelled" };
-    if (!cached) {
-      hideAdhanBanner();
-      return { played: false, cached: false, reason: "unavailable" };
-    }
+    if (isStale()) return cancelledResult();
+    if (!cached) return failUnavailable();
     return { played: false, cached: true, reason: "no-audio-api" };
   }
 
@@ -541,16 +545,14 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       await Promise.resolve(typeof audio.play === "function" ? audio.play() : null);
     } catch (err) {
       if (isStale()) {
-        cleanupFailedAdhanAudio(audio, blobUrl);
-        if (!activeAdhanAudio) hideAdhanBanner();
+        cleanupStaleAudio(audio, blobUrl);
         return { cancelled: true };
       }
       if (err && typeof err === "object") err._audio = audio;
       throw err;
     }
     if (isStale()) {
-      cleanupFailedAdhanAudio(audio, blobUrl);
-      if (!activeAdhanAudio) hideAdhanBanner();
+      cleanupStaleAudio(audio, blobUrl);
       return { cancelled: true };
     }
     emitAdhanBusEvent({
@@ -564,16 +566,35 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     return { cancelled: false };
   };
 
+  const attemptStartAudio = async (srcUrl, blobUrl, { cachedOnAutoplay = false, cleanupOnError = false } = {}) => {
+    try {
+      const started = await startAudio(srcUrl, blobUrl);
+      if (started.cancelled || isStale()) return { ok: false, result: cancelledResult() };
+      return { ok: true };
+    } catch (err) {
+      const audio = err && err._audio;
+      if (isStale()) {
+        cleanupStaleAudio(audio, blobUrl);
+        return { ok: false, result: cancelledResult() };
+      }
+      if (isAutoplayBlockedError(err)) {
+        cleanupFailedAdhanAudio(audio, blobUrl);
+        return { ok: false, result: showAutoplayBlockedBanner(cachedOnAutoplay) };
+      }
+      if (cleanupOnError) {
+        cleanupFailedAdhanAudio(audio, blobUrl);
+      } else if (audio && activeAdhanAudio === audio) {
+        clearLocalAdhanPlayback({ silent: true });
+      }
+      return { ok: false, result: null };
+    }
+  };
+
   if (allowNetwork) {
     const resolvedUrl = resolveAdhanClipUrl(clipId);
-    if (!resolvedUrl) {
-      hideAdhanBanner();
-      return { played: false, cached: false, reason: "unavailable" };
-    }
-
-    try {
-      const started = await startAudio(resolvedUrl, null);
-      if (started.cancelled || isStale()) return { played: false, cached: false, reason: "cancelled" };
+    if (!resolvedUrl) return failUnavailable();
+    const attempt = await attemptStartAudio(resolvedUrl, null);
+    if (attempt.ok) {
       if (isSwControlledPage()) {
         const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
         keepSet.add(clipId);
@@ -581,54 +602,29 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
         return { played: true, cached: true };
       }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
-      if (isStale()) return { played: false, cached: false, reason: "cancelled" };
+      if (isStale()) return cancelledResult();
       return { played: true, cached };
-    } catch (err) {
-      const audio = err && err._audio;
-      if (isStale()) {
-        cleanupFailedAdhanAudio(audio);
-        if (!activeAdhanAudio) hideAdhanBanner();
-        return { played: false, cached: false, reason: "cancelled" };
-      }
-      if (isAutoplayBlockedError(err)) {
-        cleanupFailedAdhanAudio(audio);
-        return showAutoplayBlockedBanner(false);
-      }
-      if (audio && activeAdhanAudio === audio) clearLocalAdhanPlayback({ silent: true });
     }
+    if (attempt.result) return attempt.result;
   }
 
-  if (isStale()) return { played: false, cached: false, reason: "cancelled" };
+  if (isStale()) return cancelledResult();
   const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId);
   if (isStale()) {
     if (isBlob && url) revokeBlobUrl(url);
-    return { played: false, cached: false, reason: "cancelled" };
+    return cancelledResult();
   }
-  if (!url) {
-    hideAdhanBanner();
-    return { played: false, cached: false, reason: "unavailable" };
-  }
+  if (!url) return failUnavailable();
 
-  try {
-    const started = await startAudio(url, isBlob ? url : null);
-    if (started.cancelled || isStale()) return { played: false, cached: false, reason: "cancelled" };
-    return { played: true, cached };
-  } catch (err) {
-    cleanupFailedAdhanAudio(err && err._audio, isBlob ? url : null);
-    if (isStale()) {
-      if (!activeAdhanAudio) hideAdhanBanner();
-      return { played: false, cached: false, reason: "cancelled" };
-    }
-    if (isAutoplayBlockedError(err)) {
-      return showAutoplayBlockedBanner(cached);
-    }
-    hideAdhanBanner();
-    const corruptUrl = resolveAdhanClipUrl(clipId);
-    if (corruptUrl) {
-      openAdhanAudioCache().then(c => c?.delete?.(corruptUrl)).catch(() => {});
-    }
-    return { played: false, cached: false, reason: "decode-error" };
+  const attempt = await attemptStartAudio(url, isBlob ? url : null, { cachedOnAutoplay: cached, cleanupOnError: true });
+  if (attempt.ok) return { played: true, cached };
+  if (attempt.result) return attempt.result;
+  hideAdhanBanner();
+  const corruptUrl = resolveAdhanClipUrl(clipId);
+  if (corruptUrl) {
+    openAdhanAudioCache().then(c => c?.delete?.(corruptUrl)).catch(() => {});
   }
+  return { played: false, cached: false, reason: "decode-error" };
 }
 
 const ADHAN_STATION_LABELS = Object.freeze({

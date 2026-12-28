@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v144';
+const CACHE_NAME = 'amli-v145';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -186,10 +186,10 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '4e42136075b8b137',
-  './assets/js/alert-prefs.min.js': '90bcd1669e1bde85',
+  './assets/js/adhan-audio.min.js': '0da90a0c44da577c',
+  './assets/js/alert-prefs.min.js': '963366efab7f033f',
   './assets/js/alert-rules.min.js': '1cafe4d207157141',
-  './assets/js/alert-sync.min.js': '39b2ef04e13f95dd',
+  './assets/js/alert-sync.min.js': 'fa61dfd77d5a8e82',
   './assets/js/astro-engine.min.js': '6f9eb345393f4683',
   './assets/js/backup.min.js': '5877fb5559363c51',
   './assets/js/catalog-store.min.js': 'e1f65a0d890f11ca',
@@ -800,13 +800,7 @@ self.addEventListener('fetch', e => {
           .then(res => (pendingUpgradeDetected && !isDetailRequest
             ? (res?.ok ? sanitizeResponse(res) : res)
             : cacheResponseIfOk(res, getCache(targetCacheName), reqUrl)))
-          .catch(() =>
-            getCache(targetCacheName)
-              .then(async c => {
-                const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
-                return sanitizeOrOffline(cached);
-              })
-          )
+          .catch(() => matchSanitizedOrOffline(getCache(targetCacheName), reqUrl, { ignoreSearchFallback: true }))
       );
       return;
     }
@@ -1513,9 +1507,12 @@ function showSilentCoalescedNotification({
 self.addEventListener('message', e => {
   const data = e?.data;
   if (!data || typeof data !== 'object') return;
+  const waitForWork = (evt, work) => {
+    if (typeof evt.waitUntil === 'function') evt.waitUntil(work);
+  };
   if (data.type === 'SYNC_PRAYER_SCHEDULE' && data.schedule && Array.isArray(data.schedule.stations)) {
     const incoming = data.schedule;
-    const work = enqueueFiredCacheOp(async () => {
+    waitForWork(e, enqueueFiredCacheOp(async () => {
       const nextStations = [...incoming.stations];
       const nextSchedule = { ...incoming, stations: nextStations };
       const isDeedCategoryEnabled = prefKey => {
@@ -1555,14 +1552,12 @@ self.addEventListener('message', e => {
         }
       }
       await writeAlertCacheJson(ALERT_SCHEDULE_KEY, nextSchedule);
-    });
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    }));
   } else if (data.type === 'SYNC_PUSH_CONTEXT' && data.context && typeof data.context === 'object') {
     const context = data.context;
-    const work = enqueueFiredCacheOp(() => writePushContextIfChanged(context));
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    waitForWork(e, enqueueFiredCacheOp(() => writePushContextIfChanged(context)));
   } else if (data.type === 'CLEAR_PUSH_CONTEXT') {
-    const work = enqueueFiredCacheOp(async () => {
+    waitForWork(e, enqueueFiredCacheOp(async () => {
       lastWrittenPushContextJson = null;
       await deleteAlertCacheKey(PUSH_CONTEXT_KEY);
       const existing = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
@@ -1578,12 +1573,10 @@ self.addEventListener('message', e => {
           updatedAt: Date.now()
         });
       }
-    });
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    }));
   } else if (data.type === 'STOP_ADHAN') {
     const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
-    const work = broadcastToWindowClients({ type: 'STOP_ADHAN' }, { excludeClientId: sourceClientId });
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    waitForWork(e, broadcastToWindowClients({ type: 'STOP_ADHAN' }, { excludeClientId: sourceClientId }));
   } else if (data.type === 'MARK_PRAYER_FIRED' && (data.tag || (Array.isArray(data.tags) && data.tags.length))) {
     const incomingTags = [];
     if (Array.isArray(data.tags)) {
@@ -1596,23 +1589,21 @@ self.addEventListener('message', e => {
     }
     if (!incomingTags.length) return;
     const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
-    const work = enqueueFiredCacheOp(async () => {
+    waitForWork(e, enqueueFiredCacheOp(async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
       const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
       addTagDateKeys(validKeys, incomingTags);
       const fired = pruneFiredMap(existing, validKeys);
       for (const t of incomingTags) fired[t] = true;
       await commitFiredAlertsInSw(fired, incomingTags, typeof data.dayKey === 'string' ? data.dayKey : '', { excludeClientId: sourceClientId });
-    });
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    }));
   } else if (data.type === 'SKIP_WAITING') {
     if (typeof self.skipWaiting === 'function') self.skipWaiting();
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
     const replyPort = e.ports?.[0];
-    const work = warmSecondaryRoutes().then(() => {
+    waitForWork(e, warmSecondaryRoutes().then(() => {
       try { replyPort?.postMessage({ ok: secondaryWarmCompleted, cacheName: CACHE_NAME }); } catch {}
-    });
-    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+    }));
   }
 });
 
@@ -1687,23 +1678,20 @@ function resolvePushMuteReason({
 async function handleIncomingPush(pushData) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   const raw = parsePushPayload(pushData) || {};
-  const stationId = typeof raw.stationId === 'string' ? raw.stationId.trim() : '';
-  const stationName = typeof raw.stationName === 'string' ? raw.stationName.trim() : '';
+  const trimStr = (val, fallback = '') => (typeof val === 'string' && val.trim() ? val.trim() : fallback);
+  const stationId = trimStr(raw.stationId);
+  const stationName = trimStr(raw.stationName);
   const isPreAlert = raw.isPreAlert === true || raw.isPreAlert === '1' || raw.isPreAlert === 'true';
   const isHijriOccasion = raw.isHijriOccasion === true || raw.isHijriOccasion === '1' || raw.isHijriOccasion === 'true';
-  const fastingType = typeof raw.fastingType === 'string' ? raw.fastingType.trim() : '';
-  const alertKind = typeof raw.alertKind === 'string' ? raw.alertKind.trim() : '';
-  const baseStationId = typeof raw.baseStationId === 'string' && raw.baseStationId.trim()
-    ? raw.baseStationId.trim()
-    : stationId;
+  const fastingType = trimStr(raw.fastingType);
+  const alertKind = trimStr(raw.alertKind);
+  const baseStationId = trimStr(raw.baseStationId, stationId);
   const fireAtRaw = Number(raw.fireAtUtc);
   const baseTimeMs = Number.isFinite(fireAtRaw) && fireAtRaw > 0
     ? (fireAtRaw > 1e12 ? fireAtRaw : fireAtRaw * 1000)
     : Date.now();
   const fallbackDatePrefix = formatUtcDateKey(new Date(baseTimeMs));
-  const tag = typeof raw.tag === 'string' && raw.tag.trim()
-    ? raw.tag.trim()
-    : `${fallbackDatePrefix}-push-${stationId || 'adhan'}-${Math.floor(baseTimeMs / 60000)}`;
+  const tag = trimStr(raw.tag, `${fallbackDatePrefix}-push-${stationId || 'adhan'}-${Math.floor(baseTimeMs / 60000)}`);
   const preAlertMinutes = Number(raw.preAlertMinutes) || 0;
   const targetTimeMs = (isPreAlert && preAlertMinutes > 0)
     ? baseTimeMs + preAlertMinutes * 60000
@@ -1747,7 +1735,7 @@ async function handleIncomingPush(pushData) {
     });
     if (muteReason) return coalescePush(muteReason);
 
-    const formattedTime = typeof raw.formattedTime === 'string' ? raw.formattedTime.trim() : '';
+    const formattedTime = trimStr(raw.formattedTime);
 
     let deedsList = null;
     if (raw.deeds) {
@@ -1770,9 +1758,7 @@ async function handleIncomingPush(pushData) {
       const datePrefixMatch = /^(\d{4}-\d{2}-\d{2})-/.exec(tag);
       const civilDatePrefix = datePrefixMatch ? datePrefixMatch[1] : fallbackDatePrefix;
       const slotMatch = /^deeds_slot_(?:(?:layl|nawafil)_)?(.+?)(?:_p\d+)?$/.exec(stationId);
-      const slotId = (typeof raw.slotKey === 'string' && raw.slotKey.trim())
-        ? raw.slotKey.trim()
-        : (slotMatch ? slotMatch[1] : (stationId || String(Math.floor(baseTimeMs / 60000))));
+      const slotId = trimStr(raw.slotKey, slotMatch ? slotMatch[1] : (stationId || String(Math.floor(baseTimeMs / 60000))));
       const deedTags = deedsList.map(d => `${civilDatePrefix}-deed-${d.id}-${slotId}`);
       const fired = await loadPrunedFiredMap(schedule, [tag, ...deedTags]);
       const unfiredDeeds = [];
@@ -1825,14 +1811,10 @@ async function handleIncomingPush(pushData) {
       });
     }
 
-    const title = (typeof raw.title === 'string' && raw.title.trim())
-      ? raw.title.trim()
-      : formatSwNotificationTitle(stationName || 'تنبيه الصلاة');
-    const body = (typeof raw.body === 'string' && raw.body.trim())
-      ? raw.body.trim()
-      : (stationName
-          ? (formattedTime ? `حان الآن وقت ${stationName} (${formattedTime})` : `حان الآن وقت ${stationName}`)
-          : 'حان الآن وقت الصلاة');
+    const title = trimStr(raw.title) || formatSwNotificationTitle(stationName || 'تنبيه الصلاة');
+    const body = trimStr(raw.body) || (stationName
+      ? (formattedTime ? `حان الآن وقت ${stationName} (${formattedTime})` : `حان الآن وقت ${stationName}`)
+      : 'حان الآن وقت الصلاة');
 
     const fired = await loadPrunedFiredMap(schedule, [tag]);
     if (fired[tag]) {
@@ -1857,8 +1839,10 @@ async function handleIncomingPush(pushData) {
 
     const extraData = { fromPush: true };
     if (isHijriOccasion) {
-      if (typeof raw.occasionKey === 'string' && raw.occasionKey.trim()) extraData.occasionKey = raw.occasionKey.trim();
-      if (typeof raw.occasionPhase === 'string' && raw.occasionPhase.trim()) extraData.occasionPhase = raw.occasionPhase.trim();
+      const occasionKey = trimStr(raw.occasionKey);
+      const occasionPhase = trimStr(raw.occasionPhase);
+      if (occasionKey) extraData.occasionKey = occasionKey;
+      if (occasionPhase) extraData.occasionPhase = occasionPhase;
     }
     const shown = await showSwAlertNotification({
       title,
@@ -1971,6 +1955,15 @@ async function handlePushSubscriptionChange(event) {
       sig
     });
   };
+  const persistPartialFailure = (fcmToken, topics) => persistAndBroadcast({
+    fcmToken,
+    bucketId: ctx.bucketId || '',
+    bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
+    topics,
+    sig: '',
+    updatedAt: 0,
+    syncComplete: false
+  });
 
   let currentToken = '';
   let lastAppliedTopics = [];
@@ -1997,15 +1990,7 @@ async function handlePushSubscriptionChange(event) {
       const errApplied = filterStrings(errData?.appliedTopics);
       const partialToken = (typeof errData?.fcmToken === 'string' && errData.fcmToken) || currentToken;
       if (partialToken && (errData?.appliedTopics || lastAppliedTopics.length > 0)) {
-        await persistAndBroadcast({
-          fcmToken: partialToken,
-          bucketId: ctx.bucketId || '',
-          bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
-          topics: errData?.appliedTopics ? errApplied : lastAppliedTopics,
-          sig: '',
-          updatedAt: 0,
-          syncComplete: false
-        });
+        await persistPartialFailure(partialToken, errData?.appliedTopics ? errApplied : lastAppliedTopics);
       }
       return false;
     }
@@ -2038,15 +2023,7 @@ async function handlePushSubscriptionChange(event) {
   }
 
   if (currentToken) {
-    await persistAndBroadcast({
-      fcmToken: currentToken,
-      bucketId: ctx.bucketId || '',
-      bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
-      topics: lastAppliedTopics,
-      sig: '',
-      updatedAt: 0,
-      syncComplete: false
-    });
+    await persistPartialFailure(currentToken, lastAppliedTopics);
   }
   return false;
 }
