@@ -257,7 +257,7 @@ function computeMonthlyTimetable({
   }
 
   const daysCount = monthLen(safeYear, safeMonth);
-  const params = AstroEngine.buildCalcParameters(coords, calcSettings, AstroEngine);
+  const params = AstroEngine.buildCalcParameters(coords, calcSettings);
   const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now, safeOffset);
   const firstZonedNoon = TzDate.civilDateToZonedNoon(
     {

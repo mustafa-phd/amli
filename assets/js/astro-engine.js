@@ -676,26 +676,16 @@ function invalidateSunsetBoundaryCache() {
   boundaryCache.clear();
 }
 
-function resolveTimingEngine(engineLib) {
-  const lib = engineLib || AstroEngine;
-  if (!lib || typeof lib.buildParameters !== "function" || typeof lib.computeDaySchedule !== "function") {
-    throw new Error("PrayerTiming requires AstroEngine (assets/js/astro-engine.js) to be loaded.");
-  }
-  return lib;
-}
-
-function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
-  const engine = resolveTimingEngine(engineLib);
+function buildCalcParameters(coordsOrLatLng, settings) {
   const coords = resolveCoords(coordsOrLatLng, { throwOnInvalid: true });
-  return engine.buildParameters(coords, normalizeCalcSettings(settings));
+  return buildParameters(coords, normalizeCalcSettings(settings));
 }
 
 function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
-  const engine = resolveTimingEngine(options.engine || options.astroEngine);
   const coords = resolveCoords(coordsOrLatLng, { throwOnInvalid: true });
-  const params = options.params || buildCalcParameters(coords, settings, engine);
+  const params = options.params || buildCalcParameters(coords, settings);
   const timeZone = options.timeZone || settings?.timeZone || "";
-  const schedule = engine.computeDaySchedule(coords, date, params, timeZone ? { timeZone } : undefined);
+  const schedule = computeDaySchedule(coords, date, params, timeZone ? { timeZone } : undefined);
   return { ...schedule, prevSunnah: schedule.ongoingNight };
 }
 

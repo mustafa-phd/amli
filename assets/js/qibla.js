@@ -6,7 +6,7 @@ import { $, coreHooks, lazyHooks, state, isValidCoords, ic, announceStatus, isIo
 const WMM_EPOCH = 2025.0;
 // [n, m, g, h, gDot, hDot]  (nT, nT/yr)
 const WMM = [[1,0,-29351.8,0,12,0],[1,1,-1410.8,4545.4,9.7,-21.5],[2,0,-2556.6,0,-11.6,0],[2,1,2951.1,-3133.6,-5.2,-27.7],[2,2,1649.3,-815.1,-8,-12.1],[3,0,1361,0,-1.3,0],[3,1,-2404.1,-56.6,-4.2,4],[3,2,1243.8,237.5,0.4,-0.3],[3,3,453.6,-549.5,-15.6,-4.1],[4,0,895,0,-1.6,0],[4,1,799.5,278.6,-2.4,-1.1],[4,2,55.7,-133.9,-6,4.1],[4,3,-281.1,212,5.6,1.6],[4,4,12.1,-375.6,-7,-4.4],[5,0,-233.2,0,0.6,0],[5,1,368.9,45.4,1.4,-0.5],[5,2,187.2,220.2,0,2.2],[5,3,-138.7,-122.9,0.6,0.4],[5,4,-142,43,2.2,1.7],[5,5,20.9,106.1,0.9,1.9],[6,0,64.4,0,-0.2,0],[6,1,63.8,-18.4,-0.4,0.3],[6,2,76.9,16.8,0.9,-1.6],[6,3,-115.7,48.8,1.2,-0.4],[6,4,-40.9,-59.8,-0.9,0.9],[6,5,14.9,10.9,0.3,0.7],[6,6,-60.7,72.7,0.9,0.9],[7,0,79.5,0,-0,0],[7,1,-77,-48.9,-0.1,0.6],[7,2,-8.8,-14.4,-0.1,0.5],[7,3,59.3,-1,0.5,-0.8],[7,4,15.8,23.4,-0.1,0],[7,5,2.5,-7.4,-0.8,-1],[7,6,-11.1,-25.1,-0.8,0.6],[7,7,14.2,-2.3,0.8,-0.2],[8,0,23.2,0,-0.1,0],[8,1,10.8,7.1,0.2,-0.2],[8,2,-17.5,-12.6,0,0.5],[8,3,2,11.4,0.5,-0.4],[8,4,-21.7,-9.7,-0.1,0.4],[8,5,16.9,12.7,0.3,-0.5],[8,6,15,0.7,0.2,-0.6],[8,7,-16.8,-5.2,-0,0.3],[8,8,0.9,3.9,0.2,0.2],[9,0,4.6,0,-0,0],[9,1,7.8,-24.8,-0.1,-0.3],[9,2,3,12.2,0.1,0.3],[9,3,-0.2,8.3,0.3,-0.3],[9,4,-2.5,-3.3,-0.3,0.3],[9,5,-13.1,-5.2,0,0.2],[9,6,2.4,7.2,0.3,-0.1],[9,7,8.6,-0.6,-0.1,-0.2],[9,8,-8.7,0.8,0.1,0.4],[9,9,-12.9,10,-0.1,0.1],[10,0,-1.3,0,0.1,0],[10,1,-6.4,3.3,0,0],[10,2,0.2,0,0.1,-0],[10,3,2,2.4,0.1,-0.2],[10,4,-1,5.3,-0,0.1],[10,5,-0.6,-9.1,-0.3,-0.1],[10,6,-0.9,0.4,0,0.1],[10,7,1.5,-4.2,-0.1,0],[10,8,0.9,-3.8,-0.1,-0.1],[10,9,-2.7,0.9,-0,0.2],[10,10,-3.9,-9.1,-0,-0],[11,0,2.9,0,0,0],[11,1,-1.5,0,-0,-0],[11,2,-2.5,2.9,0,0.1],[11,3,2.4,-0.6,0,-0],[11,4,-0.6,0.2,0,0.1],[11,5,-0.1,0.5,-0.1,-0],[11,6,-0.6,-0.3,0,-0],[11,7,-0.1,-1.2,-0,0.1],[11,8,1.1,-1.7,-0.1,-0],[11,9,-1,-2.9,-0.1,0],[11,10,-0.2,-1.8,-0.1,0],[11,11,2.6,-2.3,-0.1,0],[12,0,-2,0,0,0],[12,1,-0.2,-1.3,0,-0],[12,2,0.3,0.7,-0,0],[12,3,1.2,1,-0,-0.1],[12,4,-1.3,-1.4,-0,0.1],[12,5,0.6,-0,-0,-0],[12,6,0.6,0.6,0.1,-0],[12,7,0.5,-0.1,-0,-0],[12,8,-0.1,0.8,0,0],[12,9,-0.4,0.1,0,-0],[12,10,-0.2,-1,-0.1,-0],[12,11,-1.3,0.1,-0,0],[12,12,-0.7,0.2,-0.1,-0.1]];
-const WMM_A_KM = 6378.137, WMM_F_INV = 298.257223563, WMM_RE_KM = 6371.2, WMM_RAD = Math.PI / 180;
+const WMM_A_KM = 6378.137, WMM_F_INV = 298.257223563, WMM_RE_KM = 6371.2, DEG_TO_RAD = Math.PI / 180;
 const WMM_E2 = (2 - 1 / WMM_F_INV) / WMM_F_INV, WMM_N_MAX = 12;
 
 function decimalYear(date) {
@@ -18,7 +18,7 @@ function estimateDeclination(lat, lng, date = new Date(), heightKm = 0) {
   const la = Number(lat), lo = Number(lng);
   if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 89.9) return null;
   const dt = Math.min(Math.max(decimalYear(date) - WMM_EPOCH, 0), 5.5);
-  const phi = la * WMM_RAD, lam = lo * WMM_RAD, sp = Math.sin(phi), cp = Math.cos(phi);
+  const phi = la * DEG_TO_RAD, lam = lo * DEG_TO_RAD, sp = Math.sin(phi), cp = Math.cos(phi);
   const rc = WMM_A_KM / Math.sqrt(1 - WMM_E2 * sp * sp);
   const p = (rc + heightKm) * cp, z = (rc * (1 - WMM_E2) + heightKm) * sp, r = Math.hypot(p, z);
   const phiG = Math.asin(z / r), theta = Math.PI / 2 - phiG, c = Math.cos(theta), s = Math.sin(theta);
@@ -51,7 +51,7 @@ function estimateDeclination(lat, lng, date = new Date(), heightKm = 0) {
   }
   const psi = phiG - phi;
   const x = xN * Math.cos(psi) - zD * Math.sin(psi);
-  return Math.atan2(yE, x) / WMM_RAD;
+  return Math.atan2(yE, x) / DEG_TO_RAD;
 }
 
 const QIBLA_ALIGNMENT_THRESHOLD_DEG = 5;
@@ -75,8 +75,7 @@ const ARABIC_CARDINAL_DIRECTIONS = [
 
 function normalizeAngle(deg) {
   const num = Number(deg);
-  if (!Number.isFinite(num)) return 0;
-  return ((num % 360) + 360) % 360;
+  return Number.isFinite(num) ? AstroEngine.unwindAngle(num) : 0;
 }
 
 function shortestAngleDelta(fromDeg, toDeg) {
@@ -85,15 +84,10 @@ function shortestAngleDelta(fromDeg, toDeg) {
   return ((to - from + 540) % 360) - 180;
 }
 
-const DEG_TO_RAD = Math.PI / 180;
-const RAD_TO_DEG = 180 / Math.PI;
 const QIBLA_TOP_HORIZ_SQ_MIN = 0.12;
 
 function computeQiblaBearing(lat, lng) {
-  const latNum = Number(lat);
-  const lngNum = Number(lng);
-  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
-  return normalizeAngle(AstroEngine.computeQibla(latNum, lngNum));
+  return AstroEngine.computeQibla(lat, lng);
 }
 
 function getArabicCardinalDirection(deg) {
@@ -175,7 +169,7 @@ function computeTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg, screenAngle 
   if (east * east + north * north < 1e-6) {
     return normalizeAngle(360 - alpha + offset);
   }
-  return normalizeAngle(Math.atan2(east, north) * RAD_TO_DEG);
+  return normalizeAngle(Math.atan2(east, north) / DEG_TO_RAD);
 }
 
 function extractCompassHeading(event, screenAngle = 0) {
@@ -376,6 +370,7 @@ function updateQiblaCompassVisuals() {
   }
   if (pointerGroup) {
     pointerGroup.hidden = !hasBearing;
+    pointerGroup.toggleAttribute?.("hidden", !hasBearing);
     if (hasBearing) {
       pointerGroup.setAttribute("transform", `rotate(${bearing.toFixed(2)} 150 150)`);
       pointerGroup.dataset.bearing = bearing.toFixed(1);
@@ -589,6 +584,17 @@ function resolveIosPermissionOutcome(outcome, { fromPromptButton = false } = {})
   );
 }
 
+function requestIosOrientationPermission() {
+  try {
+    return Promise.resolve(DeviceOrientationEvent.requestPermission()).then(
+      result => ({ ok: true, result }),
+      error => ({ ok: false, error })
+    );
+  } catch (error) {
+    return Promise.resolve({ ok: false, error });
+  }
+}
+
 function startQiblaSensor(permissionPromise = null) {
   if (typeof window === "undefined" || typeof DeviceOrientationEvent === "undefined") {
     setQiblaSensorMode(
@@ -599,17 +605,7 @@ function startQiblaSensor(permissionPromise = null) {
   }
   if (needsIosOrientationPermission()) {
     setQiblaSensorMode("waiting", "");
-    let pending = permissionPromise;
-    if (!pending) {
-      try {
-        pending = Promise.resolve(DeviceOrientationEvent.requestPermission()).then(
-          result => ({ ok: true, result }),
-          error => ({ ok: false, error })
-        );
-      } catch (error) {
-        pending = Promise.resolve({ ok: false, error });
-      }
-    }
+    const pending = permissionPromise || requestIosOrientationPermission();
     Promise.resolve(pending).then(raw => {
       const outcome = raw && typeof raw === "object" && "ok" in raw
         ? raw
@@ -626,13 +622,9 @@ function requestIosQiblaPermission() {
     attachQiblaOrientationListeners();
     return;
   }
-  try {
-    Promise.resolve(DeviceOrientationEvent.requestPermission())
-      .then(result => resolveIosPermissionOutcome({ ok: true, result }, { fromPromptButton: true }))
-      .catch(error => resolveIosPermissionOutcome({ ok: false, error }, { fromPromptButton: true }));
-  } catch (error) {
-    resolveIosPermissionOutcome({ ok: false, error }, { fromPromptButton: true });
-  }
+  requestIosOrientationPermission().then(outcome => {
+    resolveIosPermissionOutcome(outcome, { fromPromptButton: true });
+  });
 }
 
 /* ── Position used by the compass ───────────────────────────────────────────────
@@ -660,43 +652,39 @@ function acquireGpsForQibla() {
   { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
 }
 
+function setSkeletonField(el, isResolving, text, { skClass = "", exactBearing } = {}) {
+  if (!el) return;
+  if (skClass) el.classList.toggle(skClass, isResolving);
+  if (isResolving) {
+    el.setAttribute("data-sk", "");
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = "\u00A0";
+    if (exactBearing !== undefined) el.dataset.bearingExact = "";
+  } else {
+    el.removeAttribute("data-sk");
+    el.removeAttribute("aria-hidden");
+    el.textContent = text;
+    if (exactBearing !== undefined) el.dataset.bearingExact = exactBearing;
+  }
+}
+
 function refreshQiblaLocationUI() {
   const pos = currentQiblaPosition();
   const hasCoords = isValidCoords(pos.lat, pos.lng);
+  const resolving = pos.kind === "resolving";
   const bearing = hasCoords ? computeQiblaBearing(pos.lat, pos.lng) : null;
   const cardinal = hasCoords ? getArabicCardinalDirection(bearing) : "";
   qiblaRuntime.bearing = bearing;
   qiblaRuntime.declination = hasCoords ? (estimateDeclination(pos.lat, pos.lng) ?? 0) : 0;
 
-  const degEl = $("#qiblaDegreeVal");
-  const cardEl = $("#qiblaCardinalVal");
+  setSkeletonField($("#qiblaDegreeVal"), resolving, hasCoords ? formatQiblaDegreeText(bearing) : "--°", {
+    skClass: "sk-w1",
+    exactBearing: hasCoords ? bearing.toFixed(2) : ""
+  });
+  setSkeletonField($("#qiblaCardinalVal"), resolving, hasCoords ? cardinal : "غير محدد", {
+    skClass: "sk-w2"
+  });
   const svgEl = $("#qiblaCompassSvg");
-  const pickLocBtn = $("#qiblaPickLocBtn");
-
-  if (degEl) {
-    if (pos.kind === "resolving") {
-      degEl.setAttribute("data-sk", "");
-      degEl.setAttribute("aria-hidden", "true");
-      degEl.textContent = "\u00A0";
-      degEl.dataset.bearingExact = "";
-    } else {
-      degEl.removeAttribute("data-sk");
-      degEl.removeAttribute("aria-hidden");
-      degEl.textContent = hasCoords ? formatQiblaDegreeText(bearing) : "--°";
-      degEl.dataset.bearingExact = hasCoords ? bearing.toFixed(2) : "";
-    }
-  }
-  if (cardEl) {
-    if (pos.kind === "resolving") {
-      cardEl.setAttribute("data-sk", "");
-      cardEl.setAttribute("aria-hidden", "true");
-      cardEl.textContent = "\u00A0";
-    } else {
-      cardEl.removeAttribute("data-sk");
-      cardEl.removeAttribute("aria-hidden");
-      cardEl.textContent = hasCoords ? cardinal : "غير محدد";
-    }
-  }
   if (svgEl) {
     svgEl.setAttribute(
       "aria-label",
@@ -705,6 +693,7 @@ function refreshQiblaLocationUI() {
         : "بوصلة اتجاه القبلة — بانتظار تحديد الموقع"
     );
   }
+  const pickLocBtn = $("#qiblaPickLocBtn");
   if (pickLocBtn) {
     pickLocBtn.hidden = pos.kind !== "unset";
   }
@@ -714,27 +703,14 @@ function refreshQiblaLocationUI() {
 
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   coreHooks.resetSharedModalState("qiblaDialogOpen");
-
   qiblaRuntime.position = null;
-  const startPos = currentQiblaPosition();
-  const hasCoords = isValidCoords(startPos.lat, startPos.lng);
-  const resolving = startPos.kind === "resolving";
-  const bearing = hasCoords ? computeQiblaBearing(startPos.lat, startPos.lng) : null;
-  const cardinal = hasCoords ? getArabicCardinalDirection(bearing) : "غير محدد";
-  const degText = hasCoords ? formatQiblaDegreeText(bearing) : "--°";
-  const initialModePill = hasCoords ? "اتجاه ثابت بالنسبة للشمال" : getUnresolvedQiblaModeText();
-  const initialSvgLabel = hasCoords
-    ? `بوصلة اتجاه القبلة بزاوية ${degText} ${cardinal}`
-    : "بوصلة اتجاه القبلة — بانتظار تحديد الموقع";
-  qiblaRuntime.bearing = bearing;
-  qiblaRuntime.declination = hasCoords ? (estimateDeclination(startPos.lat, startPos.lng) ?? 0) : 0;
   qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
   $("#dlgBody").innerHTML = `<div class="qibla-shell" id="qiblaDialogShell">
-<div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static" data-has-bearing="${hasCoords ? "true" : "false"}">
+<div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static" data-has-bearing="false">
 <div class="qibla-svg-stage">
-<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="${initialSvgLabel}">
+<svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة — بانتظار تحديد الموقع">
 <circle class="qibla-ring-outer" cx="150" cy="150" r="104"/>
 <circle class="qibla-ring-inner" cx="150" cy="150" r="66"/>
 <g class="qibla-dial-group" id="qiblaDialGroup" data-heading="" transform="rotate(0 150 150)">
@@ -743,11 +719,11 @@ ${buildQiblaDialTicksSvg()}
 <text class="qibla-cardinal" x="222" y="150">شرق</text>
 <text class="qibla-cardinal" x="150" y="222">جنوب</text>
 <text class="qibla-cardinal" x="78" y="150">غرب</text>
-<g class="qibla-pointer-group" id="qiblaPointerGroup" data-bearing="${hasCoords ? bearing.toFixed(1) : ""}"${hasCoords ? ` transform="rotate(${bearing.toFixed(2)} 150 150)"` : " hidden"}>
+<g class="qibla-pointer-group" id="qiblaPointerGroup" data-bearing="" hidden>
 <line class="qibla-bearing-ray" x1="150" y1="150" x2="150" y2="52"/>
-<g class="qibla-kaaba-marker" id="qiblaKaabaMarker" transform="translate(150 36) rotate(${hasCoords ? (-bearing).toFixed(2) : "0.00"})">
+<g class="qibla-kaaba-marker" id="qiblaKaabaMarker" transform="translate(150 36) rotate(0.00)">
 <rect class="qibla-kaaba-pill" x="-23" y="-28" width="46" height="15" rx="7.5"/>
-<text class="qibla-kaaba-deg" id="qiblaKaabaDegLabel" x="0" y="-20">${hasCoords ? degText : ""}</text>
+<text class="qibla-kaaba-deg" id="qiblaKaabaDegLabel" x="0" y="-20"></text>
 <circle class="qibla-kaaba-halo" cx="0" cy="0" r="14"/>
 <rect class="qibla-kaaba-badge" x="-8" y="-8" width="16" height="16" rx="2.5"/>
 <rect class="qibla-kaaba-band" x="-7.5" y="-4" width="15" height="2.6"/>
@@ -768,8 +744,8 @@ ${buildQiblaDialTicksSvg()}
 <div class="qibla-metrics-grid">
 <div class="qibla-metric-card is-qibla">
 <span class="qibla-metric-label">اتجاه القبلة</span>
-<span class="qibla-degree-val${resolving ? " sk-w1" : ""}" id="qiblaDegreeVal" data-bearing-exact="${hasCoords ? bearing.toFixed(2) : ""}"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : degText}</span>
-<span class="qibla-cardinal-val${resolving ? " sk-w2" : ""}" id="qiblaCardinalVal"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : cardinal}</span>
+<span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact=""></span>
+<span class="qibla-cardinal-val" id="qiblaCardinalVal"></span>
 </div>
 <div class="qibla-metric-card is-heading" id="qiblaHeadingCard" hidden>
 <span class="qibla-metric-label">اتجاهك الحالي</span>
@@ -778,9 +754,9 @@ ${buildQiblaDialTicksSvg()}
 </div>
 </div>
 <div class="qibla-status-row">
-<span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">${initialModePill}</span>
+<span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite"></span>
 </div>
-<button type="button" class="btn tonal sl qibla-pick-loc-btn" id="qiblaPickLocBtn"${startPos.kind === "unset" ? "" : " hidden"}>${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
+<button type="button" class="btn tonal sl qibla-pick-loc-btn" id="qiblaPickLocBtn" hidden>${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
 <div class="qibla-cta-bar" id="qiblaCtaBar" hidden></div>
@@ -792,7 +768,6 @@ ${buildQiblaDialTicksSvg()}
   }
 
   refreshQiblaLocationUI();
-
   coreHooks.showModal(triggerEl);
   startQiblaSensor(permissionPromise);
   acquireGpsForQibla();
