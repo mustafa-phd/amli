@@ -1,7 +1,7 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
 import TzDate from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
-import { transitionContainerSafely, focusElementSafely } from "./shell-dom.js";
+import { appendNodesInFrames, cancelNodeBatch, transitionContainerSafely, focusElementSafely } from "./shell-dom.js";
 import { getFastingDayInfo } from "./state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./ui-helpers.js";
 import { addHijriDays } from "./tz-calc.js";
@@ -497,24 +497,12 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
     slots.fastBadgeText = null;
   }
 
-  if (slots.hijriDateText) {
-    if (slots.hijriDateText.nodeValue !== dateTexts.hijriText) slots.hijriDateText.nodeValue = dateTexts.hijriText;
-  } else if (slots.hijriDateEl) {
-    setTextIfChanged(slots.hijriDateEl, dateTexts.hijriText);
-  }
-  if (slots.gregDateText) {
-    if (slots.gregDateText.nodeValue !== dateTexts.gregText) slots.gregDateText.nodeValue = dateTexts.gregText;
-  } else if (slots.gregDateEl) {
-    setTextIfChanged(slots.gregDateEl, dateTexts.gregText);
-  }
+  if (slots.hijriDateText.nodeValue !== dateTexts.hijriText) slots.hijriDateText.nodeValue = dateTexts.hijriText;
+  if (slots.gregDateText.nodeValue !== dateTexts.gregText) slots.gregDateText.nodeValue = dateTexts.gregText;
 
   for (let c = 0; c < timeVals.length; c++) {
-    const txt = slots.timeCellTexts?.[c];
-    if (txt) {
-      if (txt.nodeValue !== timeVals[c]) txt.nodeValue = timeVals[c];
-    } else {
-      setTextIfChanged(slots.timeCells[c], timeVals[c]);
-    }
+    const txt = slots.timeCellTexts[c];
+    if (txt.nodeValue !== timeVals[c]) txt.nodeValue = timeVals[c];
   }
 }
 
@@ -534,11 +522,7 @@ function serializeMonthlyRowFallbackHtml(row, timeCols = getActiveImsakiyahTimeC
 
 function cancelImsakiyahRowBatch(modalState = state.activeModal) {
   if (!modalState) return;
-  modalState._imsakiyahRenderToken = (modalState._imsakiyahRenderToken || 0) + 1;
-  if (modalState._imsakiyahRowsRafId != null) {
-    cancelRaf(modalState._imsakiyahRowsRafId);
-    modalState._imsakiyahRowsRafId = null;
-  }
+  cancelNodeBatch(modalState, "_cancelImsakiyahRows");
   modalState._flushImsakiyahRows = null;
 }
 
@@ -614,17 +598,14 @@ function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveIms
   const indices = patchInPlace
     ? buildVisibleFirstRowOrder(total, tableWrap ? tableWrap.scrollTop : 0)
     : Array.from({ length: total }, (_, i) => i);
-  let cursor = 0;
+  let nextCursor = 0;
   let done = false;
 
   const finish = () => {
     if (done) return;
     done = true;
     if (modalState) {
-      if (modalState._imsakiyahRowsRafId != null) {
-        cancelRaf(modalState._imsakiyahRowsRafId);
-        modalState._imsakiyahRowsRafId = null;
-      }
+      modalState._cancelImsakiyahRows = null;
       if (modalState._flushImsakiyahRows === flushAllSync) {
         modalState._flushImsakiyahRows = null;
       }
@@ -632,70 +613,48 @@ function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveIms
     if (typeof onComplete === "function") onComplete();
   };
 
-  const processBatch = (maxCount, enforceBudget) => {
-    const startMs = enforceBudget && typeof performance !== "undefined" && typeof performance.now === "function"
-      ? performance.now()
-      : 0;
-    const end = Math.min(cursor + maxCount, total);
-    let frag = null;
-    let processed = 0;
-    while (cursor < end) {
-      const idx = indices[cursor++];
-      if (patchInPlace) {
-        const tr = tbody.children[idx];
-        if (tr && tr._imsakiyahSlots) {
-          syncMonthlyTimetableRow(tr, rows[idx], timeCols);
-        } else {
-          if (!frag) frag = document.createDocumentFragment();
-          frag.appendChild(buildMonthlyTimetableRowEl(rows[idx], timeCols));
-        }
-      } else {
-        if (!frag) frag = document.createDocumentFragment();
-        frag.appendChild(buildMonthlyTimetableRowEl(rows[idx], timeCols));
-      }
-      processed++;
-      if (enforceBudget && startMs > 0 && processed >= 1 && (performance.now() - startMs) >= IMSAKIYAH_FRAME_BUDGET_MS) {
-        break;
+  const renderItem = idx => {
+    if (patchInPlace) {
+      const tr = tbody.children[idx];
+      if (tr && tr._imsakiyahSlots) {
+        syncMonthlyTimetableRow(tr, rows[idx], timeCols);
+        return null;
       }
     }
-    if (frag) tbody.appendChild(frag);
+    return buildMonthlyTimetableRowEl(rows[idx], timeCols);
   };
 
   const flushAllSync = () => {
     if (done) return;
-    if (cursor < total) {
-      processBatch(total - cursor, false);
+    cancelNodeBatch(modalState, "_cancelImsakiyahRows");
+    if (nextCursor < total) {
+      const frag = document.createDocumentFragment();
+      for (let i = nextCursor; i < total; i++) {
+        const node = renderItem(indices[i]);
+        if (node) frag.appendChild(node);
+      }
+      if (frag.childNodes.length) tbody.appendChild(frag);
+      nextCursor = total;
     }
     finish();
   };
 
-  if (total === 0 || !modalState || typeof requestAnimationFrame !== "function") {
+  if (total === 0 || !modalState) {
     flushAllSync();
     return;
   }
 
-  const token = modalState._imsakiyahRenderToken;
   modalState._flushImsakiyahRows = flushAllSync;
   ensureImsakiyahBeforePrintHook(modalState);
-
-  const scheduleNextFrame = () => {
-    if (done || token !== modalState._imsakiyahRenderToken) return;
-    modalState._imsakiyahRowsRafId = requestAnimationFrame(() => {
-      modalState._imsakiyahRowsRafId = null;
-      if (done || token !== modalState._imsakiyahRenderToken || tbody.isConnected === false) return;
-      processBatch(IMSAKIYAH_ROW_CHUNK_SIZE, true);
-      if (cursor < total) scheduleNextFrame();
-      else finish();
-    });
-  };
-
-  if (deferFirstFrame) {
-    scheduleNextFrame();
-  } else {
-    processBatch(IMSAKIYAH_VISIBLE_SLICE, false);
-    if (cursor < total) scheduleNextFrame();
-    else finish();
-  }
+  const cancel = appendNodesInFrames(tbody, indices, {
+    initialCount: deferFirstFrame ? 0 : IMSAKIYAH_VISIBLE_SLICE,
+    chunkSize: IMSAKIYAH_ROW_CHUNK_SIZE,
+    frameBudgetMs: IMSAKIYAH_FRAME_BUDGET_MS,
+    renderNode: renderItem,
+    onChunk: (_mounted, _start, end) => { nextCursor = end; },
+    onComplete: finish
+  });
+  if (!done) modalState._cancelImsakiyahRows = cancel;
 }
 
 function appendMonthlyTimetableRows(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {

@@ -232,6 +232,18 @@ function renderPendingNoticeHtml(text) {
     : "";
 }
 
+function renderTierNoticeHtml(text, cls) {
+  return text ? `<p class="${cls}">${text}</p>` : "";
+}
+
+function renderMafatihPathHtml(pathParts, variant = "panel") {
+  if (!pathParts.length) return "";
+  const joined = pathParts.map(p => escapeHtml(p)).join(" › ");
+  return variant === "popover"
+    ? `<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${joined}</p>`
+    : `<div class="prov-path"><span class="prov-path-label">موضعه في مفاتيح الجنان:</span><span class="prov-path-val">${joined}</span></div>`;
+}
+
 function renderCitationListHtml(citations, { variant = "panel" } = {}) {
   const esc = escapeHtml;
   const isPopover = variant === "popover";
@@ -240,34 +252,20 @@ function renderCitationListHtml(citations, { variant = "panel" } = {}) {
     const bookHeadHtml = f.bookTitle
       ? `<div class="prov-book"><span>${esc(f.bookTitle)}</span>${f.tierPillHtml}</div>`
       : "";
+    const fields = [
+      ["المؤلف:", "المؤلف:", f.authorText],
+      ["الطبعة:", "الطبعة:", f.editionText],
+      ["الراوي:", "الراوي:", f.narratorText],
+      ["الباب:", "الباب / الفصل:", f.sectionText],
+      ["الموضع:", Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:", f.vpNum],
+      ["الموضع:", "الموضع:", !f.hasStructuredLoc ? f.volumePageText : ""]
+    ].filter(([, , val]) => Boolean(val));
     if (isPopover) {
-      const details = [
-        f.authorText ? `المؤلف: ${esc(f.authorText)}` : "",
-        f.editionText ? `الطبعة: ${esc(f.editionText)}` : "",
-        f.narratorText ? `الراوي: ${esc(f.narratorText)}` : "",
-        f.sectionText ? `الباب: ${esc(f.sectionText)}` : "",
-        f.vpNum ? `الموضع: ${esc(f.vpNum)}` : "",
-        !f.hasStructuredLoc && f.volumePageText ? `الموضع: ${esc(f.volumePageText)}` : ""
-      ].filter(Boolean).join(" • ");
+      const details = fields.map(([popLabel, , val]) => `${popLabel} ${esc(val)}`).join(" • ");
       return `<li class="prov-item">${bookHeadHtml}${details ? `<div class="source-pop-meta">${details}</div>` : ""}${f.noteText ? `<div class="source-pop-note">${esc(f.noteText)}</div>` : ""}</li>`;
     }
-    const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
-    const metaRows = [
-      f.authorText ? `<div class="prov-row"><dt>المؤلف:</dt><dd>${esc(f.authorText)}</dd></div>` : "",
-      f.editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${esc(f.editionText)}</dd></div>` : "",
-      f.narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${esc(f.narratorText)}</dd></div>` : "",
-      f.sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${esc(f.sectionText)}</dd></div>` : "",
-      f.vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${esc(f.vpNum)}</dd></div>` : "",
-      !f.hasStructuredLoc && f.volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${esc(f.volumePageText)}</dd></div>` : ""
-    ].filter(Boolean).join("");
-    const metaHtml = metaRows ? `<dl class="prov-meta">${metaRows}</dl>` : "";
-    return `
-      <li class="prov-item">
-        ${bookHeadHtml}
-        ${metaHtml}
-        ${f.noteText ? `<p class="prov-note">${esc(f.noteText)}</p>` : ""}
-      </li>
-    `;
+    const metaRows = fields.map(([, panelLabel, val]) => `<div class="prov-row"><dt>${panelLabel}</dt><dd>${esc(val)}</dd></div>`).join("");
+    return `<li class="prov-item">${bookHeadHtml}${metaRows ? `<dl class="prov-meta">${metaRows}</dl>` : ""}${f.noteText ? `<p class="prov-note">${esc(f.noteText)}</p>` : ""}</li>`;
   }).join("")}</ul>`;
 }
 
@@ -316,7 +314,7 @@ function renderProvenanceHtml(item, options = {}) {
     tierNoticeText
   } = buildProvenanceViewModel(item, options, { showPending: true });
 
-  const tierContextNoticeHtml = tierNoticeText ? `<p class="prov-notice">${tierNoticeText}</p>` : "";
+  const tierContextNoticeHtml = renderTierNoticeHtml(tierNoticeText, "prov-notice");
   const primaryNoteHtml = primarySourceNote
     ? `<p class="prov-source-note"><span class="prov-source-note-label">ملاحظة المصدر الأولي:</span>${escapeHtml(primarySourceNote)}</p>`
     : "";
@@ -325,16 +323,14 @@ function renderProvenanceHtml(item, options = {}) {
   if (citations.length > 0) {
     bodyHtml = `${renderCitationListHtml(citations, { variant: "panel" })}${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
   } else if (isStructuralIntro || status === "mafatih_only") {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">${getTierContextNoticeText(isStructuralIntro ? "structural_note" : "mafatih_only")}</p>`;
+    bodyHtml = `${primaryNoteHtml}${renderTierNoticeHtml(getTierContextNoticeText(isStructuralIntro ? "structural_note" : "mafatih_only"), "prov-notice")}`;
   } else if (primaryNoteHtml) {
-    bodyHtml = `${primaryNoteHtml}<p class="prov-notice">التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+    bodyHtml = `${primaryNoteHtml}${renderTierNoticeHtml("التخريج الحديثي التفصيلي قيد المراجعة والتوثيق؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.", "prov-notice")}`;
   } else {
-    bodyHtml = `<p class="prov-notice">جارٍ العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.</p>`;
+    bodyHtml = renderTierNoticeHtml("جارٍ العمل على توثيق التخريج الأولي لهذا العمل من أمهات كتب الحديث؛ ويُعرض أدناه موضعه في كتاب مفاتيح الجنان.", "prov-notice");
   }
 
-  const pathHtml = pathParts.length
-    ? `<div class="prov-path"><span class="prov-path-label">موضعه في مفاتيح الجنان:</span><span class="prov-path-val">${pathParts.map(p => escapeHtml(p)).join(" › ")}</span></div>`
-    : "";
+  const pathHtml = renderMafatihPathHtml(pathParts, "panel");
 
   return `
     <section class="prov-box" aria-label="المصدر والتخريج">
@@ -399,7 +395,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   } = buildProvenanceViewModel(entry, options, { showPending: Boolean(entry && typeof entry === "object") });
   const directSource = item && typeof item.source === "string" ? normalizeUiDigits(item.source.trim()) : "";
   const directRef = item && typeof item.reference === "string" ? normalizeUiDigits(item.reference.trim()) : "";
-  const tierContextNoticeHtml = popoverTierNotice ? `<p class="source-pop-notice">${popoverTierNotice}</p>` : "";
+  const tierContextNoticeHtml = renderTierNoticeHtml(popoverTierNotice, "source-pop-notice");
 
   const parts = [];
   if (citations.length > 0) {
@@ -414,9 +410,8 @@ function renderActSourcePopoverHtml(entry, options = {}) {
   if (directSource) parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
   if (directRef && directRef !== directSource) parts.push(`<p class="source-pop-line">${escapeHtml(directRef)}</p>`);
   if (primaryNote) parts.push(`<p class="source-pop-note">${escapeHtml(primaryNote)}</p>`);
-  if (pathParts.length > 0) {
-    parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
-  }
+  const pathHtml = renderMafatihPathHtml(pathParts, "popover");
+  if (pathHtml) parts.push(pathHtml);
 
   const contentHtml = parts.length > 0
     ? parts.join("")
@@ -1012,23 +1007,9 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   return "";
 }
 
-function hasActSourceMetadataLight(entry) {
-  if (!entry || typeof entry !== "object") return false;
-  if (typeof lazyHooks.hasActSourceMetadata === "function") return lazyHooks.hasActSourceMetadata(entry);
-  if (Array.isArray(entry.citations) && entry.citations.length > 0) return true;
-  if (state.citationsById && entry.id != null) {
-    const rec = state.citationsById[String(entry.id)];
-    if (rec && Array.isArray(rec.citations) && rec.citations.length > 0) return true;
-  }
-  for (const seg of [entry.source, entry.reference, entry.primary_source_note, entry.book, entry.part, entry.main]) {
-    if (typeof seg === "string" && seg.trim()) return true;
-  }
-  return false;
-}
-
 function syncDlgSourceButton(entry) {
   const btn = $("#dlgSourceBtn");
-  const hasSource = hasActSourceMetadataLight(entry);
+  const hasSource = hasActSourceMetadata(entry);
   if (btn) btn.hidden = !hasSource;
   if (!hasSource) closeDlgSourcePopover(false);
   return hasSource;

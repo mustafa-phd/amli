@@ -45,11 +45,11 @@ const GLOBAL_SEARCH_FRAME_BUDGET_MS = 12;
 const GLOBAL_SEARCH_CHUNK_SIZE = 8;
 let globalSearchUserExpanded = false;
 
-function getInitialGlobalSearchPageSize(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
+function getInitialGlobalSearchPageSize(matchesDesktop = isDesktopViewport()) {
   return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_PAGE_SIZE : GLOBAL_SEARCH_MOBILE_PAGE_SIZE;
 }
 
-function getGlobalSearchSyncCount(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
+function getGlobalSearchSyncCount(matchesDesktop = isDesktopViewport()) {
   return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_SYNC_COUNT : GLOBAL_SEARCH_MOBILE_SYNC_COUNT;
 }
 
@@ -73,11 +73,6 @@ const searchAccordionState = {
 };
 let searchAccordionLayoutSyncBound = false;
 let searchCatsDropdownGlobalBound = false;
-
-function isSearchDesktopViewport() {
-  if (typeof isDesktopViewport === "function") return isDesktopViewport();
-  return typeof window !== "undefined" && (typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1024px)").matches : window.innerWidth >= 1024);
-}
 
 function getSearchAccordionElements(key) {
   if (key === "acts") {
@@ -160,7 +155,7 @@ function applySearchAccordionState(key, isOpen) {
   setSearchDisclosureOpen(key, isOpen, { syncState: true });
 }
 
-function syncSearchAccordionsToViewport(matchesDesktop = isSearchDesktopViewport()) {
+function syncSearchAccordionsToViewport(matchesDesktop = (typeof isDesktopViewport === "function" ? isDesktopViewport() : Boolean(window.matchMedia?.("(min-width: 1024px)").matches))) {
   if (!searchAccordionState.acts.userToggled) {
     applySearchAccordionState("acts", matchesDesktop);
   }
@@ -199,17 +194,14 @@ function initSearchAccordions() {
   setSearchCatsDropdownOpen(false);
   syncSearchAccordionsToViewport();
   if (!searchAccordionLayoutSyncBound) {
+    const onViewportChange = matches => syncSearchAccordionsToViewport(matches);
     if (typeof subscribeDesktopViewport === "function") {
-      if (subscribeDesktopViewport(matches => syncSearchAccordionsToViewport(matches))) {
+      searchAccordionLayoutSyncBound = Boolean(subscribeDesktopViewport(onViewportChange));
+    } else {
+      const mq = window.matchMedia?.("(min-width: 1024px)");
+      if (mq?.addEventListener) {
         searchAccordionLayoutSyncBound = true;
-      }
-    } else if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-      const mq = window.matchMedia("(min-width: 1024px)");
-      if (mq && typeof mq.addEventListener === "function") {
-        searchAccordionLayoutSyncBound = true;
-        mq.addEventListener("change", e => {
-          syncSearchAccordionsToViewport(Boolean(e.matches));
-        });
+        mq.addEventListener("change", e => onViewportChange(Boolean(e.matches)));
       }
     }
   }
@@ -635,7 +627,7 @@ function getGlobalSearchLimit() {
     : (typeof getInitialGlobalSearchPageSize === "function" ? getInitialGlobalSearchPageSize() : GLOBAL_SEARCH_PAGE_SIZE);
 }
 
-function syncGlobalSearchLimitToViewport(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
+function syncGlobalSearchLimitToViewport(matchesDesktop = isDesktopViewport()) {
   if (globalSearchUserExpanded) return;
   const nextLimit = getInitialGlobalSearchPageSize(matchesDesktop);
   if (state.globalSearchLimit !== nextLimit) {
@@ -770,8 +762,7 @@ function showRecentQueriesTray() {
 }
 
 function hideRecentQueriesTray() {
-  const tray = $("#recentQueriesTray");
-  if (tray) tray.hidden = true;
+  recentQueriesDropdown.close();
 }
 
 const gsCardDisplayCache = new WeakMap();
@@ -1163,18 +1154,10 @@ const searchControlsWrapEl = globalSearchInputEl && typeof globalSearchInputEl.c
   ? globalSearchInputEl.closest(".gs-controls")
   : null;
 const recentQueriesTrayEl = $("#recentQueriesTray");
-
-function dismissRecentTrayOnEscape(e, returnFocusToInput) {
-  if (!e || e.key !== "Escape") return;
-  const tray = $("#recentQueriesTray");
-  if (!tray || tray.hidden) return;
-  e.preventDefault();
-  hideRecentQueriesTray();
-  if (returnFocusToInput && globalSearchInputEl) {
-    suppressRecentTrayOnNextFocus = true;
-    focusElementSafely(globalSearchInputEl);
-  }
-}
+const recentQueriesDropdown = createDismissibleDropdown({
+  getPanel: () => $("#recentQueriesTray"),
+  getContainer: () => searchControlsWrapEl
+});
 
 if (globalSearchInputEl) {
   globalSearchInputEl.oninput = e => {
@@ -1201,11 +1184,8 @@ if (globalSearchInputEl) {
   globalSearchInputEl.addEventListener("click", e => {
     if (!normArSearch(e.target.value)) showRecentQueriesTray();
   });
+  recentQueriesDropdown.bindEscapeOn(globalSearchInputEl, { onlyWhenOpen: true });
   globalSearchInputEl.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-      dismissRecentTrayOnEscape(e, false);
-      return;
-    }
     if (e.key === "Enter") {
       e.preventDefault();
       debouncedRenderGlobalSearch.cancel();
@@ -1219,36 +1199,17 @@ if (globalSearchInputEl) {
 }
 if (recentQueriesTrayEl && typeof recentQueriesTrayEl.addEventListener === "function") {
   recentQueriesTrayEl.addEventListener("keydown", e => {
-    dismissRecentTrayOnEscape(e, true);
-  });
-}
-if (searchControlsWrapEl && typeof searchControlsWrapEl.addEventListener === "function") {
-  searchControlsWrapEl.addEventListener("focusout", e => {
-    const tray = $("#recentQueriesTray");
-    if (!tray || tray.hidden) return;
-    const nextFocus = e && e.relatedTarget;
-    if (nextFocus && typeof searchControlsWrapEl.contains === "function" && searchControlsWrapEl.contains(nextFocus)) {
-      return;
-    }
-    setTimeout(() => {
-      const curActive = typeof document !== "undefined" ? document.activeElement : null;
-      if (!curActive || (typeof searchControlsWrapEl.contains === "function" && !searchControlsWrapEl.contains(curActive))) {
-        hideRecentQueriesTray();
-      }
-    }, 0);
-  });
-}
-if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("pointerdown", e => {
-    const tray = $("#recentQueriesTray");
-    if (!tray || tray.hidden) return;
-    const target = e && e.target;
-    if (searchControlsWrapEl && target && typeof searchControlsWrapEl.contains === "function" && searchControlsWrapEl.contains(target)) {
-      return;
-    }
+    if (e.key !== "Escape" || !recentQueriesDropdown.isOpen()) return;
+    e.preventDefault();
+    e.stopPropagation();
     hideRecentQueriesTray();
+    if (globalSearchInputEl) {
+      suppressRecentTrayOnNextFocus = true;
+      focusElementSafely(globalSearchInputEl);
+    }
   });
 }
+recentQueriesDropdown.bindGlobalDismiss();
 const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
   debouncedRenderGlobalSearch.cancel();
   const input = $("#globalSearchInput");
