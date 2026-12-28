@@ -172,6 +172,20 @@ function precomputeBucketSchedules({
   const params = AstroEngine.buildCalcParameters({ lat, lng }, normalizedCalc);
   const activePreOffsets = normalizePreOffsetsList(preOffsets);
   const rows = [];
+  const pushRow = (topic, stationId, stationName, formattedTime, tag, fireAtUtc, preAlertMinutes = 0, fastingType = "") => {
+    rows.push({
+      bucket_id: bucketId,
+      topic,
+      station_id: stationId,
+      station_name: stationName,
+      is_pre_alert: preAlertMinutes > 0 ? 1 : 0,
+      pre_alert_minutes: preAlertMinutes,
+      formatted_time: formattedTime,
+      tag,
+      fire_at_utc: fireAtUtc,
+      fasting_type: fastingType
+    });
+  };
   const startMs = startDate.getTime();
   const minFireSec = Math.floor(startMs / 1000) - 60;
   const normalizedStartOffset = Math.max(0, Math.trunc(Number(startDayOffset) || 0));
@@ -264,36 +278,14 @@ function precomputeBucketSchedules({
             : (st.topicStationId || st.id);
 
           if (exactFireSec >= minFireSec) {
-            rows.push({
-              bucket_id: bucketId,
-              topic: buildTopicName(bucketId, topicStationId, 0),
-              station_id: st.id,
-              station_name: st.name,
-              is_pre_alert: 0,
-              pre_alert_minutes: 0,
-              formatted_time: formattedTime,
-              tag: `${civilDateKey}-${st.id}`,
-              fire_at_utc: exactFireSec,
-              fasting_type: fastingType
-            });
+            pushRow(buildTopicName(bucketId, topicStationId, 0), st.id, st.name, formattedTime, `${civilDateKey}-${st.id}`, exactFireSec, 0, fastingType);
           }
 
           if (st.supportsPreAlert !== false) {
             for (const preMins of activePreOffsets) {
               const preFireSec = exactFireSec - preMins * 60;
               if (preFireSec < minFireSec) continue;
-              rows.push({
-                bucket_id: bucketId,
-                topic: buildTopicName(bucketId, topicStationId, preMins),
-                station_id: st.id,
-                station_name: st.name,
-                is_pre_alert: 1,
-                pre_alert_minutes: preMins,
-                formatted_time: formattedTime,
-                tag: `${civilDateKey}-${st.id}-pre-${preMins}`,
-                fire_at_utc: preFireSec,
-                fasting_type: fastingType
-              });
+              pushRow(buildTopicName(bucketId, topicStationId, preMins), st.id, st.name, formattedTime, `${civilDateKey}-${st.id}-pre-${preMins}`, preFireSec, preMins, fastingType);
             }
           }
         }
@@ -303,18 +295,7 @@ function precomputeBucketSchedules({
           const occ = dayOccasions[o];
           const exactFireSec = Math.round(occ.time.getTime() / 1000);
           if (exactFireSec < minFireSec) continue;
-          rows.push({
-            bucket_id: bucketId,
-            topic: buildTopicName(bucketId, "hijri_occasion", 0),
-            station_id: occ.id,
-            station_name: occ.name,
-            is_pre_alert: 0,
-            pre_alert_minutes: 0,
-            formatted_time: formatLocalTimeArabic(occ.time, timezone),
-            tag: `${civilDateKey}-${occ.id}`,
-            fire_at_utc: exactFireSec,
-            fasting_type: ""
-          });
+          pushRow(buildTopicName(bucketId, "hijri_occasion", 0), occ.id, occ.name, formatLocalTimeArabic(occ.time, timezone), `${civilDateKey}-${occ.id}`, exactFireSec);
         }
 
         if (TIMED_DEEDS_CATALOG.length > 0) {
@@ -369,18 +350,7 @@ function precomputeBucketSchedules({
                 const slotStationId = c === 0
                   ? `${slot.slotPrefix}${slot.slotKeyInt}`
                   : `${slot.slotPrefix}${slot.slotKeyInt}_p${c + 1}`;
-                rows.push({
-                  bucket_id: bucketId,
-                  topic: slotTopic,
-                  station_id: slotStationId,
-                  station_name: chunks[c],
-                  is_pre_alert: 0,
-                  pre_alert_minutes: 0,
-                  formatted_time: formattedTime,
-                  tag: `${civilDateKey}-${slotStationId}`,
-                  fire_at_utc: slot.fireSec,
-                  fasting_type: ""
-                });
+                pushRow(slotTopic, slotStationId, chunks[c], formattedTime, `${civilDateKey}-${slotStationId}`, slot.fireSec);
               }
             }
           }

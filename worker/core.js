@@ -636,6 +636,10 @@ function isValidFcmTopic(topic) {
   return typeof topic === "string" && VALID_TOPIC_RE.test(topic);
 }
 
+function uniqueValidTopics(topics) {
+  return Array.isArray(topics) ? Array.from(new Set(topics.filter(isValidFcmTopic))) : [];
+}
+
 const INVALID_IID_TOKEN_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "UNREGISTERED"]);
 
 async function mutateFcmTopicMembership({
@@ -700,8 +704,8 @@ async function updateFcmTopicSubscriptions({
   fetchImpl = defaultFetch,
   budget = null
 }) {
-  const uniqueAdd = Array.from(new Set(addTopics.filter(isValidFcmTopic)));
-  const uniqueRemove = Array.from(new Set(removeTopics.filter(isValidFcmTopic)));
+  const uniqueAdd = uniqueValidTopics(addTopics);
+  const uniqueRemove = uniqueValidTopics(removeTopics);
   const effectiveFetch = budget ? budget.wrapFetch(fetchImpl) : fetchImpl;
 
   const available = budget ? budget.remaining() : Infinity;
@@ -1252,6 +1256,20 @@ function chunkJsonArrayRows(items, serializeItem, {
   return chunks;
 }
 
+function normalizeBudgetLimit(available) {
+  return Number.isFinite(available)
+    ? Math.max(0, Math.trunc(available))
+    : (available === -Infinity ? 0 : Infinity);
+}
+
+function emptyTrimmedBudgetResult(trimmed) {
+  return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed };
+}
+
+function emptyBudgetedStatementsResult() {
+  return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+}
+
 /**
  * Trims precomputed schedule rows at complete civil-date boundaries so that their
  * `json_each` bulk INSERT statements fit within `availableInsertStmts`.
@@ -1259,15 +1277,9 @@ function chunkJsonArrayRows(items, serializeItem, {
  * `{ rows, jsonChunks, scheduleThroughUtc, committedDays, trimmed }`.
  */
 function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
-  if (!Array.isArray(rows) || !rows.length) {
-    return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed: false };
-  }
-  const limit = Number.isFinite(availableInsertStmts)
-    ? Math.max(0, Math.trunc(availableInsertStmts))
-    : (availableInsertStmts === -Infinity ? 0 : Infinity);
-  if (limit <= 0) {
-    return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
-  }
+  if (!Array.isArray(rows) || !rows.length) return emptyTrimmedBudgetResult(false);
+  const limit = normalizeBudgetLimit(availableInsertStmts);
+  if (limit <= 0) return emptyTrimmedBudgetResult(true);
   const byDay = [];
   const dayIndex = new Map();
   for (let i = 0; i < rows.length; i++) {
@@ -1374,44 +1386,28 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
 }
 
 function buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, availableStmts, nowSec = Math.floor(Date.now() / 1000)) {
-  const limit = Number.isFinite(availableStmts)
-    ? Math.max(0, Math.trunc(availableStmts))
-    : (availableStmts === -Infinity ? 0 : Infinity);
+  const limit = normalizeBudgetLimit(availableStmts);
+  const buildResult = (jsonChunks, keptRows, throughUtc, committedDays, trimmed) => ({
+    stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, throughUtc, nowSec),
+    rows: keptRows,
+    scheduleThroughUtc: throughUtc,
+    committedDays,
+    trimmed
+  });
   if (!Array.isArray(rows) || !rows.length) {
-    if (limit >= 1) {
-      return {
-        stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, [], scheduleThroughUtc, nowSec),
-        rows: Array.isArray(rows) ? rows : [],
-        scheduleThroughUtc,
-        committedDays: null,
-        trimmed: false
-      };
-    }
-    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+    return limit >= 1
+      ? buildResult([], Array.isArray(rows) ? rows : [], scheduleThroughUtc, null, false)
+      : emptyBudgetedStatementsResult();
   }
-  if (limit < 2) {
-    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
-  }
+  if (limit < 2) return emptyBudgetedStatementsResult();
   const budgeted = trimRowsToCivilDayBudget(rows, limit - 1);
   if (!budgeted.trimmed) {
-    return {
-      stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, budgeted.jsonChunks, scheduleThroughUtc, nowSec),
-      rows,
-      scheduleThroughUtc,
-      committedDays: null,
-      trimmed: false
-    };
+    return buildResult(budgeted.jsonChunks, rows, scheduleThroughUtc, null, false);
   }
   if (!budgeted.rows.length || !budgeted.scheduleThroughUtc) {
-    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+    return emptyBudgetedStatementsResult();
   }
-  return {
-    stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, budgeted.jsonChunks, budgeted.scheduleThroughUtc, nowSec),
-    rows: budgeted.rows,
-    scheduleThroughUtc: budgeted.scheduleThroughUtc,
-    committedDays: budgeted.committedDays,
-    trimmed: true
-  };
+  return buildResult(budgeted.jsonChunks, budgeted.rows, budgeted.scheduleThroughUtc, budgeted.committedDays, true);
 }
 
 async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS, { d1Budget = null } = {}) {
@@ -2015,6 +2011,7 @@ export {
   resetFcmTokenCache,
   registerWebPushForFcmToken,
   isValidFcmTopic,
+  uniqueValidTopics,
   mutateFcmTopicMembership,
   sliceTopicBatch,
   updateFcmTopicSubscriptions,

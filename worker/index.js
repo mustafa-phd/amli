@@ -31,7 +31,6 @@ import {
   getFcmAccessToken,
   hashSubscriberToken,
   hasUpcomingHijriOccasionInHorizon,
-  isValidFcmTopic,
   normalizeBucketInput,
   normalizePreOffsetsList,
   parsePreOffsetsJson,
@@ -42,6 +41,7 @@ import {
   resolveSubscribedTopics,
   signBucketProof,
   sliceTopicBatch,
+  uniqueValidTopics,
   updateFcmTopicSubscriptions,
   verifyBucketProof,
   withD1SchemaRecovery
@@ -74,11 +74,15 @@ function errorResponse(error, status, extra = null) {
   return jsonResponse({ ok: false, ...(extra || {}), error }, status);
 }
 
+function trimStr(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function getPushConfig(env) {
   const serviceAccount = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
-  const vapidPublicKey = typeof env?.VAPID_PUBLIC_KEY === "string" ? env.VAPID_PUBLIC_KEY.trim() : "";
-  const webApiKey = typeof env?.FIREBASE_WEB_API_KEY === "string" ? env.FIREBASE_WEB_API_KEY.trim() : "";
-  const appId = typeof env?.FIREBASE_APP_ID === "string" ? env.FIREBASE_APP_ID.trim() : "";
+  const vapidPublicKey = trimStr(env?.VAPID_PUBLIC_KEY);
+  const webApiKey = trimStr(env?.FIREBASE_WEB_API_KEY);
+  const appId = trimStr(env?.FIREBASE_APP_ID);
   if (
     !serviceAccount ||
     !env?.DB ||
@@ -207,11 +211,10 @@ async function syncTopicsOrError({
     });
   };
 
-  const uniqueAdd = Array.from(new Set(addTopics.filter(isValidFcmTopic)));
-  const uniqueRemove = Array.from(new Set(removeTopics.filter(isValidFcmTopic)));
+  const uniqueAdd = uniqueValidTopics(addTopics);
+  const uniqueRemove = uniqueValidTopics(removeTopics);
   const reqRemoveSet = new Set(uniqueRemove);
-  const uniqueBestEffort = Array.from(new Set(bestEffortRemoveTopics.filter(isValidFcmTopic)))
-    .filter(t => !reqRemoveSet.has(t));
+  const uniqueBestEffort = uniqueValidTopics(bestEffortRemoveTopics).filter(t => !reqRemoveSet.has(t));
   const bestEffortSet = new Set(uniqueBestEffort);
   const allRemoves = [...uniqueRemove, ...uniqueBestEffort];
 
@@ -282,32 +285,27 @@ async function syncTopicsOrError({
 
       if ((unauthAdds.length > 0 || unauthRemoves.length > 0) && !tokenRefreshed) {
         tokenRefreshed = true;
-        if (budget && !budget.canConsume(1)) {
-          pendingAdds.unshift(...unauthAdds);
-          pendingRemoves.unshift(...unauthRemoves);
-          failedAdds = failedAdds.filter(f => f.status !== 401);
-          failedRemoves = failedRemoves.filter(f => f.status !== 401);
-        } else {
+        let retryAdds = [];
+        let retryRemoves = [];
+        let deferAdds = unauthAdds;
+        let deferRemoves = unauthRemoves;
+        if (!budget || budget.canConsume(1)) {
           accessToken = await getAccessToken({ forceRefresh: true });
-          const retryBudget = budget ? budget.remaining() : Infinity;
-          const {
-            addsToRun: retryAdds,
-            pendingAdds: overflowAdds,
-            removesToRun: retryRemoves,
-            pendingRemoves: overflowRemoves
-          } = sliceTopicBatch(unauthAdds, unauthRemoves, retryBudget);
-
-          pendingAdds.unshift(...overflowAdds);
-          pendingRemoves.unshift(...overflowRemoves);
-          failedAdds = failedAdds.filter(f => f.status !== 401);
-          failedRemoves = failedRemoves.filter(f => f.status !== 401);
-
-          if (retryAdds.length > 0 || retryRemoves.length > 0) {
-            const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
-            if (retryOutcome.tokenInvalid) tokenInvalid = true;
-            failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
-            failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
-          }
+          const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, budget ? budget.remaining() : Infinity);
+          retryAdds = sliced.addsToRun;
+          retryRemoves = sliced.removesToRun;
+          deferAdds = sliced.pendingAdds;
+          deferRemoves = sliced.pendingRemoves;
+        }
+        pendingAdds.unshift(...deferAdds);
+        pendingRemoves.unshift(...deferRemoves);
+        failedAdds = failedAdds.filter(f => f.status !== 401);
+        failedRemoves = failedRemoves.filter(f => f.status !== 401);
+        if (retryAdds.length > 0 || retryRemoves.length > 0) {
+          const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
+          if (retryOutcome.tokenInvalid) tokenInvalid = true;
+          failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
+          failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
         }
       }
 
@@ -462,15 +460,13 @@ async function handlePushSubscribe(request, env, {
   }
 
   const forceReregister = body?.forceReregister === true;
-  const incomingFcmToken = typeof body?.fcmToken === "string" && body.fcmToken.trim() ? body.fcmToken.trim() : "";
+  const incomingFcmToken = trimStr(body?.fcmToken);
   let fcmToken = forceReregister ? "" : incomingFcmToken;
   if (!fcmToken && !body?.subscription?.endpoint) {
     return errorResponse("Missing PushSubscription or fcmToken", 400);
   }
 
-  const prevTopics = Array.isArray(body?.previousTopics)
-    ? body.previousTopics.filter(isValidFcmTopic)
-    : [];
+  const prevTopics = uniqueValidTopics(body?.previousTopics);
   const nextTopicSet = new Set(topics);
   const prevTopicSet = new Set(prevTopics);
   const isFreshToken = !fcmToken;
@@ -479,13 +475,9 @@ async function handlePushSubscribe(request, env, {
   const addTopics = (isFreshToken || forceTopicSync)
     ? [...topics]
     : topics.filter(t => !prevTopicSet.has(t));
-  const removeTopics = isFreshToken
-    ? []
-    : Array.from(new Set(prevTopics.filter(t => !nextTopicSet.has(t))));
+  const removeTopics = isFreshToken ? [] : prevTopics.filter(t => !nextTopicSet.has(t));
   const requiredRemoveSet = new Set(removeTopics);
-  const incomingBestEffortRemoves = Array.isArray(body?.bestEffortRemoveTopics)
-    ? body.bestEffortRemoveTopics.filter(isValidFcmTopic)
-    : [];
+  const incomingBestEffortRemoves = uniqueValidTopics(body?.bestEffortRemoveTopics);
   const bestEffortRemoveTopics = isFreshToken
     ? []
     : Array.from(new Set([
@@ -627,11 +619,9 @@ async function handlePushSubscribe(request, env, {
     existingRes = await readExistingBucket();
   }
 
-  const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
-  const prevBucketProof = typeof body?.previousBucketProof === "string" ? body.previousBucketProof.trim() : "";
-  const explicitPreviousFcmToken = typeof body?.previousFcmToken === "string" && body.previousFcmToken.trim()
-    ? body.previousFcmToken.trim()
-    : "";
+  const prevBucketId = trimStr(body?.previousBucketId);
+  const prevBucketProof = trimStr(body?.previousBucketProof);
+  const explicitPreviousFcmToken = trimStr(body?.previousFcmToken);
   const proofToken = explicitPreviousFcmToken || incomingFcmToken;
   const needsPrevProofCheck = Boolean(
     prevBucketId &&
@@ -853,10 +843,10 @@ async function handlePushUnsubscribe(request, env, {
   if (!parsedBody.ok) return parsedBody.response;
   const body = parsedBody.body;
 
-  const fcmToken = typeof body?.fcmToken === "string" ? body.fcmToken.trim() : "";
-  const topics = Array.isArray(body?.topics) ? body.topics.filter(isValidFcmTopic) : [];
-  const bucketId = typeof body?.bucketId === "string" ? body.bucketId.trim() : "";
-  const bucketProof = typeof body?.bucketProof === "string" ? body.bucketProof.trim() : "";
+  const fcmToken = trimStr(body?.fcmToken);
+  const topics = uniqueValidTopics(body?.topics);
+  const bucketId = trimStr(body?.bucketId);
+  const bucketProof = trimStr(body?.bucketProof);
 
   if (fcmToken && topics.length > 0) {
     try {
