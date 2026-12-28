@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v145';
+const CACHE_NAME = 'amli-v146';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -189,16 +189,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/adhan-audio.min.js': '0da90a0c44da577c',
   './assets/js/alert-prefs.min.js': '963366efab7f033f',
   './assets/js/alert-rules.min.js': '1cafe4d207157141',
-  './assets/js/alert-sync.min.js': 'fa61dfd77d5a8e82',
-  './assets/js/astro-engine.min.js': '6f9eb345393f4683',
+  './assets/js/alert-sync.min.js': 'd0286107c83342a5',
+  './assets/js/astro-engine.min.js': '3e20f4e94d4ccdfe',
   './assets/js/backup.min.js': '5877fb5559363c51',
   './assets/js/catalog-store.min.js': 'e1f65a0d890f11ca',
   './assets/js/catalog-sync.min.js': '6054b472c1b8a910',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
   './assets/js/core-app.min.js': '419b72030d75a504',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
-  './assets/js/imsakiyah-modal.min.js': 'afdbc4fb2245f3ab',
-  './assets/js/location-hub.min.js': '1ecd83189b318b14',
+  './assets/js/imsakiyah-modal.min.js': '71007b4661d6e00f',
+  './assets/js/location-hub.min.js': 'd35b370558e27776',
   './assets/js/location-ip.min.js': '7f1c47a027e90d93',
   './assets/js/notif-ui.min.js': '9179182d1692853f',
   './assets/js/pages/aml.min.js': '7db4269f561f7a8c',
@@ -210,7 +210,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/tracker.min.js': 'a122b9044028acd4',
   './assets/js/provenance-popover.min.js': 'c5b15a39953f655e',
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
-  './assets/js/qibla.min.js': 'edaab45fdc4111c2',
+  './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/saved-deed-meta.min.js': 'b1ba4fee90db3cca',
   './assets/js/search-helpers.min.js': '908e414107c45871',
   './assets/js/shell-dom.min.js': '61e4b58d4d7b1865',
@@ -220,7 +220,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/tasbih-state.min.js': '96155ae4cf25c3e1',
   './assets/js/tz-calc.min.js': '2faa2ab821e9e41c',
   './assets/js/ui-helpers.min.js': 'f95f9c9522001644',
-  './assets/js/worship-engine.min.js': '8f5fd831b766d83f',
+  './assets/js/worship-engine.min.js': '0359aa32709eee8e',
   './assets/js/worship-history.min.js': '4cfd5f354e297874',
   './calendar.html': '05f861e9202e40b8',
   './data/calendar_schedule.json': '5d1d8252186b48a6',

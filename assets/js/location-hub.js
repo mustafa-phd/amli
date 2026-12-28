@@ -109,10 +109,7 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
   const timeZone = tzOverride !== undefined
     ? tzOverride
     : (state.location && typeof state.location.tz === "string" ? state.location.tz.trim() : "");
-  return AstroEngine.computePrayerTimes(coords, now, activeSettings, {
-    engine: AstroEngine,
-    timeZone
-  });
+  return AstroEngine.computePrayerTimes(coords, now, activeSettings, { timeZone });
 };
 const isManifestFileStale = (...args) => (
   typeof coreHooks.isManifestFileStale === "function"

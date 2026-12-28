@@ -569,7 +569,7 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
   if (fastHijri) {
     dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, dayMonthLen));
   }
-  const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
+  const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt);
   const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
     excusedMuted,
     baseTimes: dayBase,
