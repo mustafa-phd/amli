@@ -18,6 +18,7 @@ import {
 import {
   PRECOMPUTE_HORIZON_DAYS,
   buildTopicName,
+  chunkJsonArrayRows,
   formatLocalTimeArabic,
   normalizePreOffsetsList
 } from "./core.js";
@@ -137,30 +138,11 @@ function selectCandidateTimedDeeds(dayHijri, nextNightHijri, civilDow) {
 }
 
 function serializeDeedSlotChunks(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
-  if (!Array.isArray(deeds) || !deeds.length) return [];
-  const chunks = [];
-  let current = [];
-  let currentBytes = 2; // "[]"
-  for (let i = 0; i < deeds.length; i++) {
-    const deed = deeds[i];
-    const frag = typeof deed._slotJson === "string"
-      ? deed._slotJson
-      : JSON.stringify({ id: deed.id, t: deed.title });
-    const fragBytes = Number.isInteger(deed._slotJsonBytes)
-      ? deed._slotJsonBytes
-      : utf8Encoder.encode(frag).length;
-    const nextBytes = currentBytes + (current.length ? 1 : 0) + fragBytes;
-    if (current.length > 0 && nextBytes > maxBytes) {
-      chunks.push(`[${current.join(",")}]`);
-      current = [frag];
-      currentBytes = 2 + fragBytes;
-    } else {
-      current.push(frag);
-      currentBytes = nextBytes;
-    }
-  }
-  if (current.length > 0) chunks.push(`[${current.join(",")}]`);
-  return chunks;
+  return chunkJsonArrayRows(
+    deeds,
+    deed => (typeof deed._slotJson === "string" ? deed._slotJson : JSON.stringify({ id: deed.id, t: deed.title })),
+    { maxRows: Infinity, maxBytes, measureItemBytes: deed => deed._slotJsonBytes }
+  );
 }
 
 /**
