@@ -610,6 +610,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       if (row) {
         const r = row._refs;
         r.deed = deed;
+        r.dateKey = deed.completionDayKey || dateKey;
         r.triggerBtn = triggerBtn;
         syncDrawerItemCompletion(r.btn, done, r);
         if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
@@ -626,12 +627,12 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         }, doneIcon, body, cloneDrawerChevIcon());
         ShellDomMod.syncDeedCompletionStatus(btn, done);
         row = el("li", { class: "w-drawer-item-row" }, btn);
-        row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
+        row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, dateKey: deed.completionDayKey || dateKey, triggerBtn };
         btn.onclick = e => {
           if (e) e.stopPropagation();
           const cur = row._refs;
           if (cur && cur.deed && cur.deed.rawItem) {
-            openTimesDeed(cur.deed.rawItem, { triggerEl: cur.triggerBtn || btn });
+            openTimesDeed(cur.deed.rawItem, { triggerEl: cur.triggerBtn || btn, dateKey: cur.deed.completionDayKey || cur.dateKey || getCivilWorshipDayKey() });
           }
         };
       }
@@ -1150,14 +1151,14 @@ export function getStationGuide(station) {
   };
 }
 
-export async function openStationModal(st, { dateObj = null, triggerEl = null } = {}) {
+export async function openStationModal(st, { dateObj = null, dateKey = null, triggerEl = null } = {}) {
   const [dm] = await Promise.all([
     loadDeedModalModule(),
     ensureOverlaysCss(),
     ensureDeedSharedCss()
   ]);
   resetSharedModalState();
-  const dateKey = (dateObj ? getHijriDateKey(dateObj) : "") || getCivilWorshipDayKey();
+  const effDateKey = (typeof dateKey === "string" && dateKey) || (st && st.completionDayKey) || (dateObj ? getHijriDateKey(dateObj) : "") || getCivilWorshipDayKey();
   const includeWudu = shouldIncludeWuduForStation(st);
   const guide = getStationGuide(st);
   const steps = Array.isArray(guide?.steps) && guide.steps.length
@@ -1166,8 +1167,8 @@ export async function openStationModal(st, { dateObj = null, triggerEl = null } 
   const totalSteps = steps.length
     ? getAccordionItems(steps, { includeWudu }).length
     : getStationTotalSteps(st);
-  const progress = getItemProgress(dateKey, st.id);
-  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
+  const progress = getItemProgress(effDateKey, st.id);
+  state.activeModal = { dateKey: effDateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
   dm.syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
@@ -1277,7 +1278,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
     getDrawerFilterState,
     buildDrawerSig
   } = ctx;
-  const dateKey = getCivilWorshipDayKey();
+  const fallbackDateKey = getCivilWorshipDayKey();
   let activeCoreStations;
   if (typeof getMemoizedFilteredSchedule === "function") {
     activeCoreStations = getMemoizedFilteredSchedule().filtered.coreStations;
@@ -1296,11 +1297,12 @@ export function refreshWorshipProgressUI(ctx = {}) {
   $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
     const itemId = wrap.dataset.itemId;
     const st = stationMap.get(itemId);
+    const meta = wrap._meta;
+    const refs = wrap._refs;
+    const dateKey = (st && st.completionDayKey) || (meta && meta.st && meta.st.completionDayKey) || (meta && meta.dateKey) || fallbackDateKey;
     const card = $(".w-card", wrap);
     const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
     const prog = getItemProgress(dateKey, itemId);
-    const meta = wrap._meta;
-    const refs = wrap._refs;
     const foot = card ? $(".card-prog-foot", card) : null;
     const cardMode = meta?.mode || (wrap.classList.contains("ended-fixed") ? "ended" : wrap.classList.contains("active-now") ? "active" : "upcoming");
     const sectionMode = meta?.sectionMode || cardMode;
@@ -1332,8 +1334,9 @@ export function refreshWorshipProgressUI(ctx = {}) {
         } else {
           refs.drawerList.querySelectorAll(".w-drawer-item[data-item-id]").forEach(btn => {
             const dId = btn.dataset.itemId;
-            const dDone = dId ? getItemProgress(dateKey, dId).done : false;
             const rowRefs = btn.parentElement && btn.parentElement._refs;
+            const dDateKey = (rowRefs && rowRefs.deed && rowRefs.deed.completionDayKey) || dateKey;
+            const dDone = dId ? getItemProgress(dDateKey, dId).done : false;
             if (syncDrawerItemCompletion(btn, dDone, rowRefs)) {
               refs.drawerList._renderSig = "";
             }
@@ -1343,5 +1346,5 @@ export function refreshWorshipProgressUI(ctx = {}) {
       refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
     }
   });
-  ShellDomMod.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), dateKey, getItemProgress);
+  ShellDomMod.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), fallbackDateKey, getItemProgress);
 }

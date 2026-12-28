@@ -48,7 +48,9 @@ import {
   fmtTime,
   getActiveTimeZone,
   getHijriDateKey,
+  getCivilWorshipDayKey,
   getIslamicDayKey,
+  openItemReader,
   formatHijriDateAr,
   isWorshipDayExcused,
   setWorshipDayExcused,
@@ -1062,6 +1064,74 @@ export async function validateTracker() {
         state.worshipHistory = {};
         loadWorshipHistory(daytimeNow);
         assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5e: loadWorshipHistory must bypass stale storageRawCache and load fresh excused day");
+
+        // Round 63: aml.html hijriOffset hydration, openItemReader dayKey forwarding, post-sunset fallback, and visibilitychange parity
+        {
+          excStorage.setItem("mafatih_hijri_offset", "1");
+          state.hijriOffset = 0;
+          state.hijri = null;
+          let assignedUrl = "";
+          const { doc: timesDoc } = createMockDocument({ page: "times" });
+          withMockEnv(
+            {
+              globals: {
+                document: timesDoc,
+                window: {
+                  location: {
+                    pathname: "/index.html",
+                    search: "",
+                    assign(u) { assignedUrl = u; }
+                  }
+                }
+              }
+            },
+            () => {
+              openItemReader({ id: 51, title: "دعاء كميل" }, { from: "times", dayKey: "1447-08-15" });
+              assert(
+                assignedUrl === "/aml?id=51&from=times&dayKey=1447-08-15",
+                `openItemReader must forward valid dayKey to /aml URL (got ${assignedUrl})`
+              );
+            }
+          );
+
+          const { doc: amlDoc } = createMockDocument({ page: "aml" });
+          withMockEnv(
+            {
+              globals: {
+                document: amlDoc,
+                window: {
+                  location: { pathname: "/aml", search: "?id=51&from=times&dayKey=1447-08-15" },
+                  addEventListener() {},
+                  removeEventListener() {}
+                }
+              }
+            },
+            () => {
+              bootPage({
+                pageId: "aml",
+                catalogNeeds: { index: false, schedule: false, buckets: false },
+                onRender() {}
+              });
+              assert(state.hijriOffset === 1, `bootPage on aml must hydrate state.hijriOffset=+1 (got ${state.hijriOffset})`);
+              const postSunsetBaghdad = new Date("2026-02-02T19:00:00Z"); // 22:00 Asia/Baghdad
+              const civilKeyWithOffset = getCivilWorshipDayKey(postSunsetBaghdad);
+              const islamicKeyWithOffset = getIslamicDayKey(postSunsetBaghdad);
+              assert(
+                Boolean(civilKeyWithOffset) && civilKeyWithOffset !== islamicKeyWithOffset,
+                `Post-sunset Baghdad civil key (${civilKeyWithOffset}) must differ from Islamic key (${islamicKeyWithOffset})`
+              );
+            }
+          );
+
+          const amlJsSrc = readText("assets/js/pages/aml.js");
+          assert(
+            amlJsSrc.includes("getRequestedDayKeyFromUrl") &&
+            amlJsSrc.includes("getCivilWorshipDayKey()") &&
+            !amlJsSrc.includes("coreHooks.getIslamicDayKey") &&
+            amlJsSrc.includes("const nextDateKey = resolvedHijriKey || active.dateKey;"),
+            "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"
+          );
+        }
       }
     );
   }
