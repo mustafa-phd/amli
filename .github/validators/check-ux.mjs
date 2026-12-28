@@ -3484,13 +3484,15 @@ async function validateHomeDeedSearch(datasets) {
         'import("../search-helpers.js")',
         "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
         ["curRaw !== compiledQuery.rawQuery", "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery"],
-        "ShellDomMod.reconcileDeedRowList"
+        "ShellDomMod.reconcileDeedRowList",
+        ["useFragmentWhenEmpty: true", "times-interactions.js populateDrawerList must pass useFragmentWhenEmpty: true for single-commit DocumentFragment mounting"]
       ],
       mustExclude: [["getDrawerDeedSearchHay(deed).includes(", "Home drawer search must not fall back to literal contiguous .includes(query)"]],
       mustMatch: [
         [/const searchHelpersLoader = createLazyModuleLoader\(\(\) => import\("\.\.\/search-helpers\.js"\)\);[\s\S]*?export function loadSearchHelpersModule\(\)[\s\S]*?searchHelpersLoader\.load\(\)/, "times-interactions.js must lazily load ../search-helpers.js via createLazyModuleLoader-backed loadSearchHelpersModule()"],
         [/searchInput\.onfocus\s*=\s*\(\)\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/, "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on search input focus"],
-        [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/, "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on search input events"]
+        [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/, "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on search input events"],
+        [/function openAndScrollStationDrawer\([\s\S]*?populateDrawerList\([\s\S]*?refs\.drawerPanel\.hidden = false;/, "openAndScrollStationDrawer must populate drawer rows before unhiding refs.drawerPanel"]
       ],
       mustNotMatch: [[/^\s*import\s+[^(\n]*search-helpers\.js/m, "times-interactions.js must NOT statically import search-helpers.js"]]
     },
@@ -3993,6 +3995,10 @@ async function validateHomeDeedSearch(datasets) {
     const shelfChunkSize = Number(timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/)?.[1] || 0);
     assert(mobileBatchSize >= 8 && mobileBatchSize <= 12 && desktopBatchSize >= 60 && shelfChunkSize >= 4 && shelfChunkSize <= 12, `times.js shelf batch thresholds must be 8-12 mobile / >=60 desktop / 4-12 chunk so mobile expansion streams via appendNodesInFrames (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`);
 
+    const timesInteractionsSrc = readText("assets/js/pages/times-interactions.js");
+    const drawerInitialBatchSize = Number(timesInteractionsSrc.match(/const DRAWER_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    assert(drawerInitialBatchSize >= 48, `times-interactions.js DRAWER_INITIAL_BATCH_SIZE must be >= 48 so 24-34 spec prayer drawers commit in one DocumentFragment pass (got ${drawerInitialBatchSize})`);
+
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input
     await withMockEnv({ dom: { doc: mockDoc } }, () => {
       const panel = mockDoc.createElement("div"), grid = mockDoc.createElement("div");
@@ -4139,6 +4145,41 @@ async function validateHomeDeedSearch(datasets) {
           assert(c6.children.length === 3 && c6.children[0] === reusedHeader && c6.children[1] === reusedRow, "reconcileDeedRowList must reuse existing header and row nodes in initial slice");
           while (chunkFrames.flushNext()) {}
           assert(c6.children.length === 6 && c6Done === 1 && c6._cancelBatch === null, "reconcileDeedRowList must stream remaining grouped specs and fire onComplete");
+
+          // 4i. Runtime check: populateDrawerList mounts 28-deed prayer drawer in one DocumentFragment commit with 0 rAF callbacks
+          const largeDrawerPanel = mockDoc.createElement("div");
+          largeDrawerPanel.hidden = true;
+          const largeDrawerList = mockDoc.createElement("ul");
+          largeDrawerPanel.appendChild(largeDrawerList);
+          mockDoc.body.appendChild(largeDrawerPanel);
+          const largeDrawerBtn = mockDoc.createElement("button");
+          const largeDrawerDeeds = allDeeds.slice(0, 28);
+          const largeDrawerFilter = { query: "", remainingOnly: false };
+          const largeDrawerCtx = {
+            worshipRenderState: { openDrawers: new Set(["subh"]) },
+            getDrawerDeedId: d => d.id,
+            getDrawerFilterState: () => largeDrawerFilter,
+            transitionContainerSafely: (_c, fn) => fn(),
+            reconcileChildOrder: fakeReconcile,
+            openTimesDeed: () => {}
+          };
+          const origCreateFrag = mockDoc.createDocumentFragment.bind(mockDoc);
+          let drawerFragCount = 0;
+          mockDoc.createDocumentFragment = () => { drawerFragCount++; return origCreateFrag(); };
+          try {
+            populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, largeDrawerCtx);
+          } finally {
+            mockDoc.createDocumentFragment = origCreateFrag;
+          }
+          const mountedRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
+          assert(
+            drawerFragCount === 1 && chunkFrames.getPendingCount() === 0 && !largeDrawerList._cancelBatch && mountedRowCount === largeDrawerDeeds.length,
+            `populateDrawerList must mount all ${largeDrawerDeeds.length} prayer drawer rows synchronously in 1 DocumentFragment with 0 rAF callbacks (frags=${drawerFragCount}, pendingRaf=${chunkFrames.getPendingCount()}, rows=${mountedRowCount})`
+          );
+          const firstRowBeforeRefresh = largeDrawerList.children.find(c => c.className === "w-drawer-item-row");
+          populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-03", stationId: "subh" }, largeDrawerCtx);
+          const firstRowAfterRefresh = largeDrawerList.children.find(c => c.className === "w-drawer-item-row");
+          assert(firstRowAfterRefresh === firstRowBeforeRefresh && chunkFrames.getPendingCount() === 0, "Re-populating an already mounted prayer drawer must reuse existing row DOM nodes without rAF chunking");
         }
       );
     }

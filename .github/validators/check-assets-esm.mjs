@@ -2297,6 +2297,61 @@ export async function validateSwCacheSafety() {
       message: "sw.js must serve cached HTML on navigation when offline"
     });
 
+    // 2d-preload. Navigation preload: reuse e.preloadResponse with 0 extra fetch() calls, fall back on undefined/rejection,
+    //             and skip cache overwrite + trigger registration.update() on mismatched asset hashes in preloaded HTML.
+    {
+      const preloadHtml = "<!doctype html><html><body>preloaded-tracker</body></html>";
+      await assertSwFetch(navHtmlUrl, {
+        options: { mode: "navigate", preloadResponse: Promise.resolve(htmlRes(preloadHtml)) },
+        expectedDelta: 0,
+        expectedBody: preloadHtml,
+        message: "sw.js must reuse resolved e.preloadResponse with 0 extra fetch() calls"
+      });
+      const cachedPreload = await activeCache.match("./tracker.html");
+      const cachedPreloadBody = cachedPreload ? await cachedPreload.clone().text() : "";
+      assert(cachedPreloadBody === preloadHtml, `sw.js must update cached HTML from same-version e.preloadResponse (cache has ${cachedPreloadBody})`);
+
+      await assertSwFetch(navHtmlUrl, {
+        options: { mode: "navigate", preloadResponse: Promise.resolve(undefined) },
+        expectedDelta: 1,
+        expectedCacheInit: "no-cache",
+        expectedBody: `fresh:${navHtmlUrl}`,
+        message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse resolves to undefined"
+      });
+
+      const rejectedPreload = Promise.reject(new Error("Preload aborted"));
+      rejectedPreload.catch(() => {});
+      await assertSwFetch(navHtmlUrl, {
+        options: { mode: "navigate", preloadResponse: rejectedPreload },
+        expectedDelta: 1,
+        expectedCacheInit: "no-cache",
+        expectedBody: `fresh:${navHtmlUrl}`,
+        message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse rejects"
+      });
+
+      let preloadUpdateCalls = 0;
+      let preloadNetHits = 0;
+      const preloadMismatchSw = createSw({
+        fetchImpl: async () => {
+          preloadNetHits++;
+          return htmlRes("<html>should-not-fetch</html>");
+        }
+      });
+      preloadMismatchSw.context.self.registration.update = () => { preloadUpdateCalls++; return Promise.resolve(); };
+      const preloadMismatchCache = await preloadMismatchSw.seedCache(cacheName, [["./tracker.html", htmlRes("<html>cached-same-ver</html>")]]);
+      const mismatchedPreloadHtml = `<!doctype html><script src="./assets/js/pages/times.min.js?v=${futureTimesHash}"></script>`;
+      const { body: mismatchPreloadBody } = await fetchText(preloadMismatchSw, navHtmlUrl, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(htmlRes(mismatchedPreloadHtml))
+      });
+      const afterMismatchCached = await preloadMismatchCache.match("./tracker.html");
+      const afterMismatchBody = afterMismatchCached ? await afterMismatchCached.clone().text() : "";
+      assert(
+        preloadNetHits === 0 && mismatchPreloadBody === mismatchedPreloadHtml && afterMismatchBody === "<html>cached-same-ver</html>" && preloadUpdateCalls === 1,
+        `sw.js must serve mismatched e.preloadResponse without extra fetch, preserve existing cache, and trigger registration.update() (netHits=${preloadNetHits}, updateCalls=${preloadUpdateCalls}, cache=${afterMismatchBody})`
+      );
+    }
+
     // 2d-ii. Activate broadcasts SW_ACTIVATED with CACHE_VERSION and SKIP_WAITING message calls self.skipWaiting()
     {
       const postedMsgs = [];
@@ -3204,7 +3259,7 @@ export async function validateSwCacheSafety() {
     const preloadDisableIdx = orderEvents.indexOf("navigationPreload.disable");
     const preloadEnableIdx = orderEvents.indexOf("navigationPreload.enable");
     const keysIdx = orderEvents.indexOf("detailCache.keys");
-    assert(preloadEnableIdx === -1 && preloadDisableIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadDisableIdx < keysIdx && claimIdx < keysIdx, `navigationPreload.disable and clients.claim must run before detailCache.keys without enabling navigationPreload (order: ${orderEvents.slice(0, 6).join(" -> ")})`);
+    assert(preloadDisableIdx === -1 && preloadEnableIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadEnableIdx < claimIdx && claimIdx < keysIdx, `navigationPreload.enable must run before clients.claim and detailCache.keys without disabling navigationPreload (order: ${orderEvents.slice(0, 6).join(" -> ")})`);
     assert(peakDeleteConcurrency >= 2 && peakDeleteConcurrency <= 4, `Legacy detail cleanup concurrency must be bounded to PRECACHE_CONCURRENCY (4), got peak=${peakDeleteConcurrency}`);
     for (let i = 1; i <= 8; i++) {
       assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/${i}.json`)), `Legacy /data/deeds/${i}.json must be deleted`);
@@ -4872,6 +4927,75 @@ async function validatePerfBudgets() {
     }
   }
 
+  // 7. Runtime check: scheduleColdPaintSlice uses rAF -> setTimeout(0) paint boundary when visible, direct setTimeout(0) when hidden, and cancels both handles
+  {
+    const coldSliceMatch = timesJs.match(/let coldPaintRafId = null;[\s\S]*?function scheduleColdPaintSlice\(fn\)\s*\{[\s\S]*?\n\}/);
+    assert(Boolean(coldSliceMatch), "times.js must define coldPaintRafId, cancelPendingColdPaintSlice, and scheduleColdPaintSlice");
+    if (coldSliceMatch) {
+      let nextRafId = 1, nextTimerId = 1;
+      const rafs = new Map(), timers = new Map();
+      const cancelledRafs = [], cancelledTimers = [];
+      const docState = { visibilityState: "visible" };
+      const sandbox = {
+        document: docState,
+        requestAnimationFrame(cb) { const id = nextRafId++; rafs.set(id, cb); return id; },
+        cancelAnimationFrame(id) { cancelledRafs.push(id); rafs.delete(id); },
+        setTimeout(cb, ms) { const id = nextTimerId++; timers.set(id, { cb, ms }); return id; },
+        clearTimeout(id) { cancelledTimers.push(id); timers.delete(id); },
+        cancelRaf(id) { if (id != null) { cancelledRafs.push(id); rafs.delete(id); } return null; },
+        clearTimer(id) { if (id != null) { cancelledTimers.push(id); timers.delete(id); } return null; },
+        deferredBaseWarmTimerId: null,
+        deferredCatalogWarmTimerId: null,
+        deferredSecondaryPassTimerId: null,
+        process: undefined
+      };
+      const { result: api } = runInVmSandbox(
+        `${coldSliceMatch[0]}; ({ scheduleColdPaintSlice, cancelPendingColdPaintSlice, getPending: () => coldPaintPending });`,
+        sandbox,
+        { filename: "assets/js/pages/times.js#scheduleColdPaintSlice" }
+      );
+
+      // 7a. Visible tab: schedules rAF first, then setTimeout(0) inside rAF callback
+      let visibleRuns = 0;
+      api.scheduleColdPaintSlice(() => { visibleRuns++; });
+      assert(api.getPending() === true && rafs.size === 1 && timers.size === 0 && visibleRuns === 0, "Visible scheduleColdPaintSlice must queue rAF before setTimeout(0) without running synchronously");
+      const [rafId1, rafCb1] = [...rafs.entries()][0];
+      rafs.delete(rafId1);
+      rafCb1();
+      assert(api.getPending() === true && timers.size === 1 && visibleRuns === 0, "Visible scheduleColdPaintSlice rAF callback must schedule setTimeout(0) instead of running inside the same frame");
+      const [timerId1, timerEntry1] = [...timers.entries()][0];
+      timers.delete(timerId1);
+      timerEntry1.cb();
+      assert(api.getPending() === false && visibleRuns === 1 && timerEntry1.ms === 0, "Visible scheduleColdPaintSlice must execute callback once after rAF + setTimeout(0)");
+
+      // 7b. Hidden tab: skips rAF and schedules setTimeout(0) directly
+      docState.visibilityState = "hidden";
+      let hiddenRuns = 0;
+      api.scheduleColdPaintSlice(() => { hiddenRuns++; });
+      assert(api.getPending() === true && rafs.size === 0 && timers.size === 1 && hiddenRuns === 0, "Hidden scheduleColdPaintSlice must skip rAF and queue setTimeout(0) directly");
+      const [timerId2, timerEntry2] = [...timers.entries()][0];
+      timers.delete(timerId2);
+      timerEntry2.cb();
+      assert(api.getPending() === false && hiddenRuns === 1, "Hidden scheduleColdPaintSlice must execute callback once on timer");
+
+      // 7c. Cancellation during rAF phase and during timer phase
+      docState.visibilityState = "visible";
+      let cancelledRuns = 0;
+      api.scheduleColdPaintSlice(() => { cancelledRuns++; });
+      const pendingRafId = [...rafs.keys()][0];
+      api.cancelPendingColdPaintSlice();
+      assert(api.getPending() === false && rafs.size === 0 && cancelledRafs.includes(pendingRafId), "cancelPendingColdPaintSlice must cancel pending rAF handle and reset coldPaintPending");
+
+      api.scheduleColdPaintSlice(() => { cancelledRuns++; });
+      const [rafId3, rafCb3] = [...rafs.entries()][0];
+      rafs.delete(rafId3);
+      rafCb3();
+      const pendingTimerId = [...timers.keys()][0];
+      api.cancelPendingColdPaintSlice();
+      assert(api.getPending() === false && timers.size === 0 && cancelledTimers.includes(pendingTimerId) && cancelledRuns === 0, "cancelPendingColdPaintSlice must cancel pending timer handle after rAF and prevent execution");
+    }
+  }
+
   return {
     name: "perf-budgets",
     ok: errors.length === 0,
@@ -4888,7 +5012,7 @@ const TIMES_INTERACTION_ONLY_FNS = [
 
 const PERF_SOURCE_CHECKS = [
   { file: "assets/js/tasbih-modal.js", mustInclude: ["function setSingleTextNodeValue("], mustMatch: [[/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"], [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"], [/setSingleTextNodeValue\(refs\.countMain,\s*countStr\)/, "tasbih-modal.js must update refs.countMain via setSingleTextNodeValue"]] },
-  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeStationBoundaryWindow", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask[\s\S]*?!state\.dataLoaded && bootCtx && bootCtx\.catalogTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.barrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
+  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeStationBoundaryWindow", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"], ["scheduler.yield", "times.js must not use scheduler.yield() in scheduleColdPaintSlice"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask[\s\S]*?!state\.dataLoaded && bootCtx && bootCtx\.catalogTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.barrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
@@ -4919,7 +5043,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
   { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
-  { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.disable", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.enable", "e.preloadResponse", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
+  { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.enable", "e.preloadResponse", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.disable", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
 ];
 
 export async function validatePerf(datasets) {

@@ -416,7 +416,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   return bar;
 }
 
-const DRAWER_INITIAL_BATCH_SIZE = 6;
+const DRAWER_INITIAL_BATCH_SIZE = 64;
 const DRAWER_CHUNK_SIZE = 6;
 const DRAWER_FRAME_BUDGET_MS = 6;
 
@@ -640,6 +640,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     initialCount: DRAWER_INITIAL_BATCH_SIZE,
     chunkSize: DRAWER_CHUNK_SIZE,
     frameBudgetMs: DRAWER_FRAME_BUDGET_MS,
+    useFragmentWhenEmpty: true,
     reconcile: reconcileChildOrder,
     cancelTarget: listEl,
     cancelProp: "_cancelBatch",
@@ -850,13 +851,13 @@ function openAndScrollStationDrawer(candidate, ctx = {}) {
   worshipRenderState.openDrawers.add(sid);
   wrap.classList.add("drawer-open");
   refs.drawerToggleBtn.setAttribute("aria-expanded", "true");
-  if (refs.drawerPanel) refs.drawerPanel.hidden = false;
   if (wrap._meta && refs.drawerPanel && refs.drawerList) {
     populateDrawerList(refs.drawerPanel, refs.drawerList, wrap._meta.attachedDeeds, refs.drawerToggleBtn, {
       dateKey: wrap._meta.dateKey,
       stationId: sid
     }, ctx);
   }
+  if (refs.drawerPanel) refs.drawerPanel.hidden = false;
   scrollElementIntoViewSafe(wrap);
   return true;
 }
