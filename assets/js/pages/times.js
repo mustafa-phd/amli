@@ -49,12 +49,12 @@ function getTimesStationsDayKey(now = new Date()) {
   return `${getCivilWorshipDayKey(now)}|${getIslamicDayKey(now)}`;
 }
 
-function openTimesDeed(rawItem, { triggerEl = null, dateObj = null } = {}) {
+function openTimesDeed(rawItem, { triggerEl = null, dateObj = null, dateKey = null } = {}) {
   if (!rawItem) return;
   const effDateObj = dateObj || resolveCivilHijriDate();
+  const effDateKey = (typeof dateKey === "string" && dateKey) || getHijriDateKey(effDateObj) || getCivilWorshipDayKey();
   const tasbihPresetId = StateMod.getDedicatedTasbihPresetId(rawItem);
   if (tasbihPresetId) {
-    const dateKey = getHijriDateKey(effDateObj) || getCivilWorshipDayKey();
     const itemId = "m-" + rawItem.id;
     const rawSteps = Array.isArray(rawItem.steps) ? rawItem.steps : [];
     const totalSteps = getAccordionItems(rawSteps, { includeWudu: true, wuduFirst: true }).length;
@@ -63,15 +63,15 @@ function openTimesDeed(rawItem, { triggerEl = null, dateObj = null } = {}) {
       triggerEl,
       autoCloseOnComplete: true,
       onComplete: () => {
-        if (!getItemProgress(dateKey, itemId).done) {
-          toggleItemCompleteAll(dateKey, itemId, totalSteps);
+        if (!getItemProgress(effDateKey, itemId).done) {
+          toggleItemCompleteAll(effDateKey, itemId, totalSteps);
         }
-        syncProgressViews(dateKey);
+        syncProgressViews(effDateKey);
       }
     });
     return;
   }
-  openItemReader(rawItem, { dateObj: effDateObj, triggerEl, from: "times" });
+  openItemReader(rawItem, { dateObj: effDateObj, dayKey: effDateKey, triggerEl, from: "times" });
 }
 
 const timesInteractionsLoader = createLazyModuleLoader(() => import("./times-interactions.js"));
@@ -719,12 +719,13 @@ function getRawAnytimeDeeds(stations = state.stations) {
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
-  const dateKey = getCivilWorshipDayKey(now);
+  const fallbackDateKey = getCivilWorshipDayKey(now);
   const list = Array.isArray(stations) ? stations : [];
   const total = list.length;
   let completed = 0;
   list.forEach(st => {
-    if (getItemProgress(dateKey, st.id).done) completed++;
+    const stDateKey = (st && st.completionDayKey) || fallbackDateKey;
+    if (getItemProgress(stDateKey, st.id).done) completed++;
   });
   const summaryKey = `${completed}/${total}`;
   if (bar._lastSummaryKey === summaryKey) return;
@@ -786,8 +787,9 @@ function bindWorshipCardClick(wrap, card) {
   card.onclick = () => {
     const meta = wrap._meta;
     if (!meta?.st) return;
-    if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
-    else openStationModal(meta.st, { triggerEl: card });
+    const stDateKey = meta.st.completionDayKey || meta.dateKey || getCivilWorshipDayKey();
+    if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card, dateKey: stDateKey });
+    else openStationModal(meta.st, { triggerEl: card, dateKey: stDateKey });
   };
   bindModalWarmup(card, warmTimesInteractions);
 }
@@ -886,10 +888,11 @@ function hydrateWorshipCardRefs(wrap) {
   return wrap._refs;
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EMPTY_ATTACHED_DEEDS, sectionMode = mode) {
+function syncWorshipCardWrap(existingWrap, st, mode, fallbackDateKey, attachedDeeds = EMPTY_ATTACHED_DEEDS, sectionMode = mode) {
   if (!Array.isArray(attachedDeeds) || attachedDeeds.length === 0) {
     attachedDeeds = EMPTY_ATTACHED_DEEDS;
   }
+  const dateKey = (st && st.completionDayKey) || fallbackDateKey || getCivilWorshipDayKey();
   const totalSteps = getStationTotalSteps(st);
   const prog = getItemProgress(dateKey, st.id);
   const timeMs = st && st.time && typeof st.time.getTime === "function" ? st.time.getTime() : -1;
@@ -1519,7 +1522,10 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
             btn = el("button", {
               type: "button", className: "shelf-deed-btn sl",
               dataset: dId ? { itemId: dId } : undefined,
-              onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
+              onclick: () => {
+                const cur = btn._refs?.deed;
+                if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn, dateKey: cur.completionDayKey || getCivilWorshipDayKey() });
+              }
             }, titleEl);
             btn._refs = { titleEl, metaEl: null, deed };
           }
@@ -1811,7 +1817,8 @@ function renderWorshipSections(now, stations) {
   const groupSig = list => list.map(st => {
     const deedIds = (sortedGroupedMafatih.get(st.id) || []).map(d => (d?.id != null ? String(d.id) : "")).join(";");
     const timeMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : "anytime";
-    return `${st.id}@${timeMs}|${st.name}|${deedIds}`;
+    const stDateKey = st.completionDayKey || dateKey;
+    return `${st.id}@${timeMs}#${stDateKey}|${st.name}|${deedIds}`;
   }).join(",");
   const nextSignature = `live:${dateKey}|dl:${dataLoadedFlag ? 1 : 0}|f:${filterSig}|${groupSig(activeNow)}|${groupSig(upcoming)}|${groupSig(endedFixed)}|any:${deferSecondary ? "deferred" : anytimeDeeds.map(d => d.id).join(",")}`;
 
@@ -1913,7 +1920,7 @@ function renderWorshipSections(now, stations) {
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
-      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, dateKey, sortedMap.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
+      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, st.completionDayKey || dateKey, sortedMap.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
       const refs = wrap._refs;
       if (!refs || refs.lastIsObligatory !== isObligatory) {
         wrap.classList.toggle("is-obligatory-prayer", isObligatory);

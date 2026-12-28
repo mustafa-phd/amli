@@ -14,7 +14,9 @@ import {
   getIslamicDayContext,
   computeAutoHijriDate,
   addHijriDays,
+  addHijriDateKeyDays,
   getHijriDateKey,
+  getCivilWorshipDayKey,
   monthLen,
   getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS,
@@ -135,6 +137,7 @@ function resolveScheduleTimeContext({
     isAfterSunset,
     isBeforePrevSunset,
     isPreFajr,
+    isOngoingEveningBeforeLegalMidnight,
     calendarDayPt,
     calendarDaySunnah,
     dayPt,
@@ -310,6 +313,19 @@ function resolveStationWindows({
   };
 }
 
+const NOCTURNAL_COMPLETION_STATION_IDS = new Set(["eve_deeds", "layl", "sahar"]);
+const CARRIED_EVENING_COMPLETION_STATION_IDS = new Set(["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]);
+
+function resolveStationCompletionDayKey(stationId, { civilDayKey = "", nightDayKey = "", isOngoingEveningBeforeLegalMidnight = false } = {}) {
+  if (NOCTURNAL_COMPLETION_STATION_IDS.has(stationId)) {
+    return nightDayKey || civilDayKey || "";
+  }
+  if (isOngoingEveningBeforeLegalMidnight && CARRIED_EVENING_COMPLETION_STATION_IDS.has(stationId)) {
+    return (civilDayKey ? addHijriDateKeyDays(civilDayKey, -1) : "") || civilDayKey || "";
+  }
+  return civilDayKey || "";
+}
+
 function buildCoreWorshipStations(opts = {}) {
   const {
     asrStart: asrStartArg,
@@ -319,7 +335,10 @@ function buildCoreWorshipStations(opts = {}) {
     maghribEnd: maghribEndArg,
     showShuruq = false,
     showAsrFadila = false,
-    showIshaOpt = false
+    showIshaOpt = false,
+    civilDayKey: civilDayKeyArg = "",
+    nightDayKey: nightDayKeyArg = "",
+    isOngoingEveningBeforeLegalMidnight: ongoingEveningArg
   } = opts;
   const {
     ctx,
@@ -333,6 +352,11 @@ function buildCoreWorshipStations(opts = {}) {
     layl,
     sahar
   } = resolveStationWindows({ ...opts, sunsetLeadMins: 15 });
+  const isOngoingEvening = typeof ongoingEveningArg === "boolean"
+    ? ongoingEveningArg
+    : Boolean(ctx && ctx.isOngoingEveningBeforeLegalMidnight);
+  const civilDayKey = civilDayKeyArg || getCivilWorshipDayKey(opts.now || (ctx && ctx.now) || new Date());
+  const nightDayKey = nightDayKeyArg || civilDayKey;
 
   const combinedStarts = resolveCombinedPrayerStarts({
     dayPt: effectiveDayPt,
@@ -361,7 +385,20 @@ function buildCoreWorshipStations(opts = {}) {
 
   const dayAnchorField = isValidDateObj(effectiveDayPt.dhuhr) ? { dayAnchor: effectiveDayPt.dhuhr } : {};
   const mkStation = (id, name, kind, category, time, endTime, stepCount, extra) => ({
-    id, name, kind, category, isCore: true, time, endTime, stepCount, ...extra
+    id,
+    name,
+    kind,
+    category,
+    isCore: true,
+    time,
+    endTime,
+    stepCount,
+    completionDayKey: resolveStationCompletionDayKey(id, {
+      civilDayKey,
+      nightDayKey,
+      isOngoingEveningBeforeLegalMidnight: isOngoingEvening
+    }),
+    ...extra
   });
   const mkDay = (id, name, kind, category, time, endTime, stepCount, extra) =>
     mkStation(id, name, kind, category, time, endTime, stepCount, { ...dayAnchorField, ...extra });
@@ -924,9 +961,7 @@ function getDeedPrayerPhase(deed) {
   const ew = raw.execution_window;
   const pos = ew && ew.trigger_position;
   let phase;
-  if (pos === "before" && isTaqibatDeed(raw)) {
-    phase = "after";
-  } else if (pos === "before" || pos === "during" || pos === "after") {
+  if (pos === "before" || pos === "during" || pos === "after") {
     phase = pos;
   } else {
     const title = typeof raw.title === "string" ? raw.title : (typeof deed.name === "string" ? deed.name : "");
@@ -1055,10 +1090,8 @@ function isTaqibatDeed(deed) {
     const ew = raw && raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;
     const pos = ew && typeof ew.trigger_position === "string" ? ew.trigger_position.trim() : "";
     const typeNorm = raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "");
-    if (pos === "during") {
+    if (pos === "during" || pos === "before") {
       result = false;
-    } else if (pos === "before") {
-      result = typeNorm === "تعقيبات";
     } else if (pos === "after") {
       result = Array.isArray(ew.prayer_triggers)
         && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
@@ -1800,8 +1833,22 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
     }
   }
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
-    const dowFiltered = Number.isInteger(ctx.islamicDow)
-      ? ew.windows.filter(w => !w || !Array.isArray(w.weekdays) || w.weekdays.length === 0 || w.weekdays.includes(ctx.islamicDow))
+    const hasDow = Number.isInteger(ctx.islamicDow);
+    const civilDow = hasDow ? (ctx.isAfterSunset ? ((ctx.islamicDow + 6) % 7) : ctx.islamicDow) : null;
+    const dowFiltered = hasDow
+      ? ew.windows.filter(w => {
+        if (!w || !Array.isArray(w.weekdays) || w.weekdays.length === 0) return true;
+        const isNocturnalSub = Boolean(
+          w.is_eve === true ||
+          w.phase === "night" ||
+          w.start_anchor === "maghrib" ||
+          w.start_anchor === "isha" ||
+          w.start_anchor === "midnight" ||
+          w.start_anchor === "last_third" ||
+          w.end_anchor === "next_fajr"
+        );
+        return w.weekdays.includes(isNocturnalSub ? ctx.islamicDow : civilDow);
+      })
       : ew.windows;
     const baseWindows = dowFiltered.length > 0 ? dowFiltered : ew.windows;
     const hasPhaseTagged = baseWindows.some(w => w && (w.phase === "night" || w.phase === "day"));
@@ -2055,7 +2102,8 @@ function getDailyBaseCacheKey(cachedBase, scheduleCtx, dayCtx, nowMs) {
   const solarPhase = (dayCtx && dayCtx.solarPhase) || ((isAfterSunset || isPreFajr) ? "night" : "day");
   const hasBuckets = state.hijriDayBuckets ? 1 : 0;
   const hasSchedule = state.calendarSchedule ? 1 : 0;
-  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${state.data.length}`;
+  const isOngoingEvening = scheduleCtx && scheduleCtx.isOngoingEveningBeforeLegalMidnight ? 1 : 0;
+  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${isOngoingEvening}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${state.data.length}`;
 }
 
 function isDailyBaseCacheValid(dailyBaseKey) {
@@ -2402,6 +2450,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     dailyItemsRef: state.dailyItems,
     dataByIdRef: state.dataById,
     isRamadan,
+    nightDayKey: (nightHijri ? getHijriDateKey(nightHijri) : "") || dayCtx.islamicDayKey || "",
     islamicDow,
     solarPhase,
     daySpanMs,
@@ -2482,16 +2531,24 @@ function buildWorshipStations(now = new Date()) {
   );
   const indepBoundaries = createBoundaryCollector(nowMs, -Infinity, Infinity, depBoundaries);
 
+  const civilDayKey = getCivilWorshipDayKey(now);
+  const nightDayKey = dailyBase.nightDayKey || dayCtx.islamicDayKey || civilDayKey;
   const base = WorshipSchedule.buildCoreWorshipStations({
     ...scheduleCtx,
+    civilDayKey,
+    nightDayKey,
     showShuruq: state.showShuruq,
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt,
     isRamadan: dailyBase.isRamadan
   });
+  const coreDayKeyById = new Map();
   for (let i = 0; i < base.length; i++) {
     const st = base[i];
-    if (st) depBoundaries.collectRange(st.time, st.endTime);
+    if (st) {
+      depBoundaries.collectRange(st.time, st.endTime);
+      coreDayKeyById.set(st.id, st.completionDayKey || civilDayKey);
+    }
   }
 
   if (!reuseIndepWindows) {
@@ -2529,8 +2586,12 @@ function buildWorshipStations(now = new Date()) {
     const pushToStation = (stationId, entry) => {
       if (!coreIdSet.has(stationId) || attachedStations.has(stationId)) return;
       attachedStations.add(stationId);
+      const stationDayKey = coreDayKeyById.get(stationId) || civilDayKey;
+      const keyedEntry = entry.completionDayKey === stationDayKey
+        ? entry
+        : { ...entry, completionDayKey: stationDayKey };
       if (!groupedMafatih.has(stationId)) groupedMafatih.set(stationId, []);
-      groupedMafatih.get(stationId).push(entry);
+      groupedMafatih.get(stationId).push(keyedEntry);
     };
     if (Array.isArray(fanOutCandidates) && fanOutCandidates.length > 1) {
       for (let c = 0; c < fanOutCandidates.length; c++) {
@@ -2545,7 +2606,14 @@ function buildWorshipStations(now = new Date()) {
         if (targetStationId === "standalone_timed" || targetStationId === "anytime_daily") continue;
         const entryForStation = targetStationId === timedEntry.parentStationId
           ? timedEntry
-          : { ...timedEntry, parentStationId: targetStationId, scheduleAnchor: candAnchor, time: cand.start, endTime: cand.end };
+          : {
+            ...timedEntry,
+            parentStationId: targetStationId,
+            scheduleAnchor: candAnchor,
+            time: cand.start,
+            endTime: cand.end,
+            completionDayKey: coreDayKeyById.get(targetStationId) || civilDayKey
+          };
         pushToStation(targetStationId, entryForStation);
       }
     }
@@ -2639,6 +2707,13 @@ function buildWorshipStations(now = new Date()) {
         parentStationId = "anytime_daily";
       }
       timedEntry = buildTimedDeedEntry(spec, effectiveAnchor, resolvedWindow, parentStationId, isStandaloneTimed);
+      timedEntry.completionDayKey = isStandaloneTimed
+        ? resolveStationCompletionDayKey(spec.matchedAsEve ? "eve_deeds" : effectiveAnchor, {
+          civilDayKey,
+          nightDayKey,
+          isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
+        })
+        : (coreDayKeyById.get(parentStationId) || civilDayKey);
       if (!isDep && !spec.parentDependsOnToggles && !isWindowActive) {
         spec.cachedEntry = timedEntry;
       }
@@ -2666,7 +2741,9 @@ function buildWorshipStations(now = new Date()) {
     ? [...dailyBase.anytimeDeeds, ...extraUntimed].sort(WorshipSchedule.compareDeedsBySpecificity)
     : dailyBase.anytimeDeeds;
 
-  const fastingStations = dailyBase.fastingStations;
+  const fastingStations = dailyBase.fastingStations.map(st => (
+    st.completionDayKey === civilDayKey ? st : { ...st, completionDayKey: civilDayKey }
+  ));
   const coreWithFasting = fastingStations.length ? [...base, ...fastingStations] : base;
   const stations = [...coreWithFasting, ...sortedMafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;

@@ -732,9 +732,9 @@ function validateTimingWindows(datasets) {
       msg: (_id, _it, ew) => `ID 555: excluded duplicate of ID 447 must keep single morning window (fajr +14m -> sunrise) with no dual windows[] (got ${JSON.stringify(ew)})`
     },
     {
-      ids: ["573"], ew: { recurrence: "daily", trigger_position: "before", start_offset_mins: -5, end_offset_mins: 20 },
+      ids: ["573"], ew: { recurrence: "daily", trigger_position: "after", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 0, end_offset_mins: 0 },
       check: (_it, ew) => Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length === 1 && ew.prayer_triggers[0] === "dhuhr",
-      msg: (_id, _it, ew) => `ID 573: must use trigger_position='before' on dhuhr with Zawal offsets -5..+20m (got ${JSON.stringify(ew)})`
+      msg: (_id, _it, ew) => `ID 573: must use trigger_position='after' on dhuhr..asr with 0 offsets (got ${JSON.stringify(ew)})`
     },
     {
       ids: ["125"], ew: { hijri_month: 8, is_eve: true },
@@ -3570,10 +3570,10 @@ async function validateFastingTaxonomy(datasets) {
       assert(!WorshipSchedule.isPrayerPhaseStation("shuruq") && !WorshipSchedule.isPrayerPhaseStation("morning_deeds") && !WorshipSchedule.isPrayerPhaseStation("eve_deeds") && !WorshipSchedule.isPrayerPhaseStation("iftar"), "Non-prayer stations (including shuruq) must not use prayer sections");
       assert(WorshipSchedule.PRAYER_PHASES.some(p => p.key === "general" && p.label === "أعمال هذا الوقت"), "PRAYER_PHASES must include the neutral general phase");
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
-      for (const id of [36, 404, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [36, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
       for (const id of [3, 8, 365, 413, 424, 436, 437, 573]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/wake-up deed ${id} must default to the general phase (got ${phaseOf(id)})`);
+      for (const id of [404, 444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Non-trigger deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
   );
 
@@ -3789,8 +3789,30 @@ function validateDynamicStationAttachment(datasets) {
       }
       {
         const r573 = resolveDeedStationDirect(byId.get(573), ctxDhuhr5, false);
-        const dMs = ctxDhuhr5.scheduleCtx.pt.dhuhr.getTime();
-        assert(r573.resolvedWindow && r573.resolvedWindow.start.getTime() === dMs - 5 * 60000 && r573.resolvedWindow.end.getTime() === dMs + 20 * 60000, "Zawal ID 573: expected dhuhr-5m..dhuhr+20m");
+        assert(
+          r573.resolvedWindow &&
+          r573.resolvedWindow.start.getTime() === ctxDhuhr5.scheduleCtx.pt.dhuhr.getTime() &&
+          r573.resolvedWindow.end.getTime() === ctxDhuhr5.scheduleCtx.dayPt.asr.getTime(),
+          "Zawal ID 573: expected dhuhr..asr post-Zawal window"
+        );
+      }
+      {
+        // Round 63: #52 Friday Asr sub-window must follow civilDow across Thursday/Friday sunset rollover
+        const thuPostSunset = new Date("2026-02-19T16:30:00Z"); // 19:30 Asia/Baghdad (Thursday night / Friday eve)
+        const friDaytime = new Date("2026-02-20T12:00:00Z"); // 15:00 Asia/Baghdad (Friday afternoon)
+        const friPostSunset = new Date("2026-02-20T16:30:00Z"); // 19:30 Asia/Baghdad (Friday night / Saturday eve)
+        for (const [ts, expectInAsr, label] of [
+          [thuPostSunset, false, "Thursday post-sunset (Friday eve)"],
+          [friDaytime, true, "Friday daytime"],
+          [friPostSunset, true, "Friday post-sunset (Saturday eve)"]
+        ]) {
+          invalidateWorshipCache();
+          state.hijri = computeAutoHijriDate(ts);
+          buildWorshipStations(ts);
+          const asrDeeds = worshipCache.groupedMafatih.get("asr") || [];
+          const has52 = asrDeeds.some(d => d.id === "m-52" || d.rawItem?.id === 52);
+          assert(has52 === expectInAsr, `ID 52 in Asr drawer at ${label}: expected ${expectInAsr}, got ${has52}`);
+        }
       }
       for (const id of [3, 104]) {
         const r = resolveDeedStationDirect(byId.get(id), ctxDhuhr5, false);
@@ -4832,7 +4854,7 @@ async function validateNightDeedsAndDayBoundaries(ds) {
         await openStationModal(mag1900, { triggerEl: null });
         assert(state.activeModal?.dateKey === "1448-07-18", `Modal dateKey at 19:00 maghrib must equal civil key 1448-07-18 (got ${state.activeModal?.dateKey})`);
         await openStationModal(eveCore1900, { triggerEl: null });
-        assert(state.activeModal?.dateKey === "1448-07-18", `Modal dateKey at 19:00 eve_deeds must equal civil key 1448-07-18 (got ${state.activeModal?.dateKey})`);
+        assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 19:00 eve_deeds must equal continuous Islamic night key 1448-07-19 (got ${state.activeModal?.dateKey})`);
 
         frozenNowMs = afterMidnight.getTime();
         state.hijri = computeAutoHijriDate(afterMidnight);
@@ -4840,8 +4862,79 @@ async function validateNightDeedsAndDayBoundaries(ds) {
         await openStationModal(subh0005, { triggerEl: null });
         assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 00:05 subh must equal civil key 1448-07-19 (got ${state.activeModal?.dateKey})`);
         await openStationModal(eveCore0005, { triggerEl: null });
-        assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 00:05 eve_deeds must equal civil key 1448-07-19 (got ${state.activeModal?.dateKey})`);
+        assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 00:05 eve_deeds must equal continuous Islamic night key 1448-07-19 (got ${state.activeModal?.dateKey})`);
       });
+
+      // Round 63: Baghdad Nisf Sha'ban Eve midnight continuity (2026-02-02 22:00 -> 2026-02-03 00:15 -> 2026-02-03 22:00)
+      {
+        const tEve2200 = new Date("2026-02-02T19:00:00Z"); // 22:00 Asia/Baghdad
+        const tEve0015 = new Date("2026-02-02T21:15:00Z"); // 00:15 Asia/Baghdad
+        const tNext2200 = new Date("2026-02-03T19:00:00Z"); // 22:00 Asia/Baghdad next night
+        state.coords = { ...BAGHDAD_COORDS };
+        state.location = { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" };
+        state.hijriOffset = 0;
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tEve2200);
+        buildWorshipStations(tEve2200);
+        const eve2200 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
+        const m51At2200 = (worshipCache.groupedMafatih.get("eve_deeds") || []).find(d => d.id === "m-51");
+        assert(Boolean(eve2200?.completionDayKey && m51At2200?.completionDayKey === eve2200.completionDayKey), "Baghdad 22:00 eve_deeds and m-51 must share nocturnal completionDayKey");
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tEve0015);
+        buildWorshipStations(tEve0015);
+        const eve0015 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
+        const m51At0015 = (worshipCache.groupedMafatih.get("eve_deeds") || []).find(d => d.id === "m-51");
+        const layl0015 = worshipCache.coreStations.find(s => s.id === "layl");
+        assert(eve0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 eve_deeds must keep 22:00 night key ${eve2200.completionDayKey} (got ${eve0015?.completionDayKey})`);
+        assert(m51At0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 m-51 must keep 22:00 night key ${eve2200.completionDayKey} (got ${m51At0015?.completionDayKey})`);
+        assert(layl0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 layl must share continuous night key ${eve2200.completionDayKey} (got ${layl0015?.completionDayKey})`);
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tNext2200);
+        buildWorshipStations(tNext2200);
+        const eveNext2200 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
+        const laylNext2200 = worshipCache.coreStations.find(s => s.id === "layl");
+        assert(eveNext2200?.completionDayKey !== eve0015.completionDayKey && laylNext2200?.completionDayKey !== layl0015.completionDayKey, "Baghdad next-night 22:00 must advance nocturnal completionDayKey so 00:15 completions do not leak");
+      }
+
+      // Round 63: Madrid summer ongoing evening prayer past 00:00 (2026-06-18 22:30 -> 2026-06-19 00:15 -> 2026-06-19 22:30)
+      {
+        const MADRID_COORDS = { lat: 40.4168, lng: -3.7038 };
+        const MADRID_LOC = { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" };
+        const tMad2230 = new Date("2026-06-18T20:30:00Z"); // 22:30 Europe/Madrid (UTC+2)
+        const tMad0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid (before ~01:22 legal midnight)
+        const tMadNext2230 = new Date("2026-06-19T20:30:00Z"); // 22:30 Europe/Madrid next evening
+        const prevCoords = state.coords;
+        const prevLoc = state.location;
+        state.coords = { ...MADRID_COORDS };
+        state.location = { ...MADRID_LOC };
+        state.hijriOffset = 0;
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tMad2230);
+        buildWorshipStations(tMad2230);
+        const isha2230 = worshipCache.coreStations.find(s => s.id === "isha");
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tMad0015);
+        buildWorshipStations(tMad0015);
+        const isha0015 = worshipCache.coreStations.find(s => s.id === "isha");
+        const maghrib0015 = worshipCache.coreStations.find(s => s.id === "maghrib");
+        assert(Boolean(isha2230?.completionDayKey) && isha0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over isha must retain 22:30 key ${isha2230?.completionDayKey} (got ${isha0015?.completionDayKey})`);
+        assert(maghrib0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over maghrib must retain previous civil key ${isha2230?.completionDayKey} (got ${maghrib0015?.completionDayKey})`);
+
+        invalidateWorshipCache();
+        state.hijri = computeAutoHijriDate(tMadNext2230);
+        buildWorshipStations(tMadNext2230);
+        const ishaNext2230 = worshipCache.coreStations.find(s => s.id === "isha");
+        assert(ishaNext2230?.completionDayKey !== isha0015.completionDayKey, `Madrid next evening 22:30 isha must advance key beyond ${isha0015?.completionDayKey} (got ${ishaNext2230?.completionDayKey})`);
+
+        state.coords = prevCoords;
+        state.location = prevLoc;
+        invalidateWorshipCache();
+      }
     }
 
     // 6. Civil-midnight cache bounds, DST midnight boundaries, and unified rollover coordinator

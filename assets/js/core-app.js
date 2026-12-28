@@ -1446,6 +1446,7 @@ function bootPage(pageConfig = {}) {
     else if (page !== "aml") recordSettingsReturnOrigin(page);
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
+    state.hijriOffset = readHijriOffset();
     if (page !== "aml") loadHijriDate(undefined, { deferRollover: isBrowserOrigin });
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
@@ -1768,7 +1769,9 @@ async function openItemReader(it, opts = {}) {
     if (id != null && typeof window !== "undefined" && window.location) {
       try { sessionStorage?.setItem?.("mafatih_aml_from_app", "1"); } catch {}
       const from = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
-      const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}`;
+      const rawDk = (typeof opts?.dayKey === "string" && opts.dayKey) || (opts?.dateObj ? getHijriDateKey(opts.dateObj) : "");
+      const dk = isValidHijriDateKey(rawDk) ? rawDk : "";
+      const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}${dk ? `&dayKey=${encodeURIComponent(dk)}` : ""}`;
       window.location.assign ? window.location.assign(url) : (window.location.href = url);
     }
     return;

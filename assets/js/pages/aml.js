@@ -1,4 +1,5 @@
 // Page entry module: Standalone Deed Reader (aml.html).
+import { isValidHijriDateKey } from "../tz-calc.js";
 import * as TasbihStateMod from "../tasbih-state.js";
 import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../shell-dom.js";
 import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
@@ -13,6 +14,7 @@ import {
   toast,
   closeHeaderPopovers,
   getHijriDateKey,
+  getCivilWorshipDayKey,
   syncProgressViews,
   isStructuralNote,
   isReferenceNote,
@@ -1264,7 +1266,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
       completeBtn.onclick = () => {
-        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey || coreHooks.getIslamicDayKey?.() || "";
+        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey || getCivilWorshipDayKey();
         if (state.activeReader && state.activeReader.dateKey !== liveDateKey) {
           state.activeReader.dateKey = liveDateKey;
         }
@@ -1320,7 +1322,8 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
   const active = state.activeReader;
   const rv = $("#readerView");
   if (!active || !active.item || !rv || rv.hidden) return false;
-  const nextDateKey = getHijriDateKey(dateObj || state.hijri);
+  const resolvedHijriKey = getHijriDateKey(dateObj || state.hijri);
+  const nextDateKey = resolvedHijriKey || active.dateKey;
   const item = active.item;
   const nonActionable = isNonActionable(item);
 
@@ -1377,6 +1380,7 @@ async function openItemReader(
   it,
   {
     dateObj = state.hijri,
+    dayKey = "",
     prefetchedDetailPromise = null,
     prefetchedDetailController = null,
     prefetchedItemId = null
@@ -1406,7 +1410,8 @@ async function openItemReader(
     return;
   }
 
-  const dateKey = getHijriDateKey(dateObj || state.hijri) || (isOpenedFromTimesPage() ? coreHooks.getIslamicDayKey?.() || "" : "");
+  const validDayKey = typeof dayKey === "string" && isValidHijriDateKey(dayKey) ? dayKey : "";
+  const dateKey = validDayKey || getHijriDateKey(dateObj || state.hijri) || (isOpenedFromTimesPage() ? getCivilWorshipDayKey() : "");
   if (state.readerSepia) rv.setAttribute("data-reader-surface", "sepia");
   else rv.removeAttribute("data-reader-surface");
   const titleEl = $("#readerTitle");
@@ -1797,12 +1802,20 @@ async function resolveCanonicalDeed(initialItem, fetchNext = fetchCombinedDeedRe
   return current;
 }
 
+function getRequestedDayKeyFromUrl() {
+  if (typeof window === "undefined" || !window.location) return "";
+  const params = new URLSearchParams(window.location.search || "");
+  const raw = (params.get("dayKey") || "").trim();
+  return isValidHijriDateKey(raw) ? raw : "";
+}
+
 async function loadRequestedDeed() {
   const deedId = getRequestedDeedIdFromUrl();
   if (deedId === null) {
     renderMissingDeedState(false);
     return;
   }
+  const requestedDayKey = getRequestedDayKeyFromUrl();
   syncDeedUrlId(deedId, false);
   const deedCssReady = ensureDeedSharedCss();
   const bundle = await fetchCombinedDeedRecord(deedId);
@@ -1818,7 +1831,7 @@ async function loadRequestedDeed() {
     itemDetailCache.set(resolvedId, resolvedBundle);
     setDeedDocumentTitle(resolvedBundle);
     await deedCssReady;
-    await openItemReader(resolvedBundle, { dateObj: state.hijri, fromUrl: true });
+    await openItemReader(resolvedBundle, { dateObj: state.hijri, dayKey: requestedDayKey, fromUrl: true });
     return;
   }
   let prefetchedDetailController = null;
@@ -1854,6 +1867,7 @@ async function loadRequestedDeed() {
   await deedCssReady;
   await openItemReader(resolvedItem, {
     dateObj: state.hijri,
+    dayKey: requestedDayKey,
     fromUrl: true,
     prefetchedDetailPromise,
     prefetchedDetailController,

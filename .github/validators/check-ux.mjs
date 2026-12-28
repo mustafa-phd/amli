@@ -3920,11 +3920,26 @@ async function validateHomeDeedSearch(datasets) {
 
     // Symmetric synonyms: التوحيد, الحمل / دعاء للحمل, جمادى الثانية, الإمام المهدي
     const tawhidIds = searchIndexIds("التوحيد");
-    assert(tawhidIds.length === 8 && tawhidIds.includes(493), `Query "التوحيد" must return 8 hits including #493 (got ${JSON.stringify(tawhidIds)})`);
+    assert(tawhidIds.length === 7 && tawhidIds.includes(493), `Query "التوحيد" must return 7 hits including #493 (got ${JSON.stringify(tawhidIds)})`);
     assert(searchIndexIds("دعاء للحمل").length >= 2 && searchIndexIds("الحمل").length >= 2, "Pregnancy queries 'الحمل' / 'دعاء للحمل' must return pregnancy/birth deeds");
     const jumada2 = searchIndexIds("جمادى الثانية");
     assert(jumada2.length === 2 && jumada2.join(",") === searchIndexIds("جمادى الآخرة").join(","), `Query "جمادى الثانية" must match "جمادى الآخرة" (2 hits, got ${JSON.stringify(jumada2)})`);
     assert(searchIndexIds("الإمام المهدي").join(",") === searchIndexIds("صاحب الزمان").join(","), `Query "الإمام المهدي" must match "صاحب الزمان"`);
+
+    // Round 63: Arabic search recall, vocative splitting, Imam attribution, weekday tie-breaker & #702 home parity
+    assert(searchIndexIds("دعاء يامن ارجوه").includes(104) && searchIndexIds("دعاء يامن ارجوه").includes(617), "Joined vocative 'دعاء يامن ارجوه' must match #104 and #617");
+    assert(normArSearch("بنيامين") === "بنيامين" && normArSearch("يمن") === "يمن", "Vocative يامن split must stay anchored to word boundaries");
+    assert(searchIndexIds("قضاء الحاجة").length >= 15, "Query 'قضاء الحاجة' must restore broad recall via الحاجة/الحوائج symmetry");
+    assert(searchIndexIds("أدعية الفرج").length === 5, "Query 'أدعية الفرج' must match 'دعاء الفرج' (5 hits)");
+    assert(searchIndexIds("دعاء كميل لأمير المؤمنين").includes(51) && searchIndexIds("دعاء الصباح لأمير المؤمنين").includes(50), "Imam-attributed queries must match #51 and #50");
+    assert(searchIndexIds("زيارة الإمام الحسن المجتبى").includes(44), "Query 'زيارة الإمام الحسن المجتبى' must match #44");
+    assert(searchIndexIds("دعاء على الأعداء").includes(252) && searchIndexIds("دعاء على الأعداء").includes(500), "Query 'دعاء على الأعداء' must match #252 and #500");
+    const homeIndexFor702 = readJson("data/mafatih_home_index.json");
+    const home702Row = homeIndexFor702.find(it => it.id === 702);
+    assert(
+      Boolean(home702Row && matchesItemSearchQuery(computeItemSearchFields(home702Row), getSearchQuerySpec("زكاة الفطرة"))),
+      "Home index search parity: #702 must match 'زكاة الفطرة' via projected non-boilerplate about"
+    );
 
     // Round 48: double-lam proclitics, definite الولادة, suhoor adjacency, soft generic form words & Library relevance group order
     for (const [procliticQ, bareQ, expectedCount] of [

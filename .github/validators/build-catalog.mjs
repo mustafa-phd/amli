@@ -208,6 +208,7 @@ export const HOME_INDEX_FIELDS = [
   "home_section",
   "temporal",
   "main",
+  "about",
   "tags",
   "execution_window",
   "schedule_mode",
@@ -220,7 +221,6 @@ export const HOME_INDEX_FIELDS = [
 ];
 
 export const HOME_INDEX_OMITTED_FIELDS = [
-  "about",
   "book",
   "category",
   "subtemporal",
@@ -228,6 +228,43 @@ export const HOME_INDEX_OMITTED_FIELDS = [
   "verification_status",
   "calendar_rules"
 ];
+
+const HOME_ABOUT_BOILERPLATE_PREFIXES = new Set([
+  "مجموعة أعمال وأذكار مأثورة",
+  "دعاء مأثور من مفاتيح الجنان",
+  "صلاة مستحبة مأثورة في مفاتيح الجنان",
+  "زيارة مأثورة من مفاتيح الجنان",
+  "تعقيب وذكر مأثور بعد الصلاة",
+  "ذكر وتسبيح مأثور من مفاتيح الجنان",
+  "صلوات مأثورة على المعصومين عليهم السلام",
+  "بيان الفضائل والثواب المأثور",
+  "تلاوة ومروية مأثورة من مفاتيح الجنان",
+  "آداب وأحكام عبادية مأثورة"
+]);
+
+export function projectHomeIndexAbout(item) {
+  const about = typeof item?.about === "string" ? item.about.trim() : "";
+  if (!about) return undefined;
+  const title = typeof item?.title === "string" ? item.title.trim() : "";
+  if (title) {
+    const suffix = `: ${title}.`;
+    if (about.endsWith(suffix)) {
+      const prefix = about.slice(0, -suffix.length).trim();
+      if (HOME_ABOUT_BOILERPLATE_PREFIXES.has(prefix)) return undefined;
+      const main = typeof item?.main === "string" ? item.main.trim() : "";
+      const type = typeof item?.type === "string" ? item.type.trim() : "";
+      if (main) {
+        if (type === "أدعية" && (prefix === `دعاء مأثور ${main}` || prefix === `دعاء مأثور في ${main}`)) {
+          return undefined;
+        }
+        if (type === "صلوات ركعتية" && prefix === `صلاة مستحبة مأثورة في ${main}`) {
+          return undefined;
+        }
+      }
+    }
+  }
+  return about;
+}
 
 const DAILY_OR_WEEKLY_TEMPORALS = new Set([
   "يومي / أوقات اليوم",
@@ -304,6 +341,11 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
     if (!includedIds.has(item.id)) continue;
     const homeRecord = {};
     for (const field of HOME_INDEX_FIELDS) {
+      if (field === "about") {
+        const projectedAbout = projectHomeIndexAbout(item);
+        if (projectedAbout !== undefined) homeRecord.about = projectedAbout;
+        continue;
+      }
       const val = item[field];
       if (val === undefined) continue;
       if (field === "requires_wudu" && val === false) continue;

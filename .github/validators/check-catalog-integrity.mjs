@@ -33,6 +33,7 @@ import {
 import {
   HOME_INDEX_FIELDS,
   HOME_INDEX_OMITTED_FIELDS,
+  projectHomeIndexAbout,
   buildHomeIndex,
   buildDetailChunks,
   compactExecutionWindow,
@@ -186,6 +187,7 @@ function validateParity(datasets) {
     entry_kind: { expected: f => (f.entry_kind && f.entry_kind !== "practice" ? f.entry_kind : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'entry_kind' in ${lbl} must be omitted when "practice"` },
     verification_status: { expected: f => (f.verification_status && f.verification_status !== "verified" ? f.verification_status : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'verification_status' in ${lbl} must be omitted when "verified"` },
     timing_label: { expected: f => (typeof f.execution_window?.label_ar === "string" && f.execution_window.label_ar.trim() ? f.execution_window.label_ar.trim() : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'timing_label' diverges between data/mafatih_full.json and ${lbl}` },
+    about: { expected: (f, lbl) => (lbl === "data/mafatih_home_index.json" ? projectHomeIndexAbout(f) : f.about), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'about' diverges between data/mafatih_full.json and ${lbl}` },
     execution_window: { eq: (f, p) => stableEq(compactExecutionWindow(f.execution_window), p.execution_window), msg: (id, lbl) => `ID ${id}: 'execution_window' diverges between data/mafatih_full.json and ${lbl}` }
   };
   const checkProjectedFields = (id, lbl, fullItem, projected, fields, { skipUndefined = false } = {}) => {
@@ -195,7 +197,7 @@ function validateParity(datasets) {
         if (spec.eq) {
           assert(spec.eq(fullItem, projected), spec.msg(id, lbl));
         } else {
-          const expected = spec.expected(fullItem);
+          const expected = spec.expected(fullItem, lbl);
           assert(!(projected[field] !== expected || (spec.strictOmit && expected === undefined && field in projected)), spec.msg(id, lbl));
         }
       } else {
@@ -439,6 +441,7 @@ function validateDuplicates(datasets) {
     [555, 447],
     [565, 642],
     [609, 71],
+    [667, 422],
     [677, 661]
   ];
   for (const [dupId, canonId] of expectedCanonicalLinks) {
@@ -2775,7 +2778,7 @@ export function validateShelfConsistency(datasets) {
   const homeById = new Map(homeIndex.map(it => [it.id, it]));
 
   const discoverable = full.filter(isDiscoverableEntry);
-  assert(discoverable.length === 691, `Expected 691 discoverable entries, got ${discoverable.length}`);
+  assert(discoverable.length === 690, `Expected 690 discoverable entries, got ${discoverable.length}`);
 
   const shelfCounts = new Map();
   const distinctTypes = new Set();
@@ -2883,7 +2886,7 @@ export function validateShelfConsistency(datasets) {
   assert(distinctTypes.size === 13, `Expected 13 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
 
   // Semantic shelf purity & reclassified entry guards
-  assert(khawasItems.length === 28, `Expected exactly 28 pure Surah/Ayah entries in خواص السور والآيات, got ${khawasItems.length}`);
+  assert(khawasItems.length === 27, `Expected exactly 27 pure Surah/Ayah entries in خواص السور والآيات, got ${khawasItems.length}`);
   for (const k of khawasItems) {
     assert(SURAH_KISA_TITLE_RE.test(k.title || ""), `ID ${k.id}: non-Surah/Ayah entry in خواص السور والآيات (${JSON.stringify(k.title)})`);
   }
@@ -3154,7 +3157,7 @@ export function validateShelfConsistency(datasets) {
   const item677 = allFullById.get(677);
   assert(Boolean(item677) && getCanonicalShelf({ ...item677, category: "" }) === "أدعية الحوائج والفرج", `Fallback getCanonicalShelf for #677 must resolve to أدعية الحوائج والفرج, got ${JSON.stringify(item677 ? getCanonicalShelf({ ...item677, category: "" }) : null)}`);
   const quranTaggedIds = discoverable.filter(it => it.tags.includes("القرآن")).map(it => it.id);
-  assert(quranTaggedIds.length === 36, `Expected exactly 36 genuine القرآن entries (25 khawas + 11 topical), got ${quranTaggedIds.length}`);
+  assert(quranTaggedIds.length === 35, `Expected exactly 35 genuine القرآن entries (24 khawas + 11 topical), got ${quranTaggedIds.length}`);
 
   const salawatShelfEntries = discoverable.filter(it => it.category === "الصلوات على المعصومين");
   assert(salawatShelfEntries.length === 21, `Expected 21 الصلوات على المعصومين entries, got ${salawatShelfEntries.length}`);
@@ -3337,7 +3340,7 @@ export function validateShelfConsistency(datasets) {
     { queries: ["سورة الفلق", "سورة الناس", "سورة التكاثر", "سورة الحمد"], sorted: true, mustInclude: [668] },
     { q: "سورة الكافرون", sorted: true, mustInclude: [401, 665] },
     { q: "سورة النصر", sorted: true, mustInclude: [401] },
-    { q: "سورة الإخلاص", sorted: true, exactCount: 8 },
+    { q: "سورة الإخلاص", sorted: true, exactCount: 7 },
     { queries: ["وجع الأسنان", "وجع الظهر", "وجع البطن", "وجع العين", "وجع الرأس", "وجع"], sorted: true, minCount: 1 },
     { q: "سيد الشهداء", sorted: true, mustInclude: [249, 252] },
     { q: "سلمان الفارسي", sorted: true, exactIds: [284, 283] },
@@ -3459,8 +3462,8 @@ export function validateShelfConsistency(datasets) {
     { q: "صلاة على النبي", sorted: true, exactCount: 8, firstId: 497, mustInclude: [497, 314, 21] },
     { q: "الصلوات على النبي", sorted: true, exactCount: 8, firstId: 314, mustInclude: [314, 120, 148] },
     { q: "دعاء لليلة الجمعة", sorted: true, exactIds: [51] },
-    { queries: ["للإمام علي", "بالإمام علي"], sorted: true, exactCount: 26, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
-    { q: "دعاء للإمام علي", sorted: true, exactCount: 26, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
+    { queries: ["للإمام علي", "بالإمام علي"], sorted: true, exactCount: 30, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
+    { q: "دعاء للإمام علي", sorted: true, exactCount: 30, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
     { q: "دعاء في السجود", sorted: true, exactIds: [411, 342], firstId: 411 },
     { q: "دعاء عن الرضا", sorted: true, minCount: 10, firstHasTag: "الإمام الرضا", mustInclude: [287, 567, 627] },
     { q: "فك السحر", sorted: true, exactIds: [543, 544], firstId: 543 },
@@ -3481,15 +3484,34 @@ export function validateShelfConsistency(datasets) {
     { q: "صلاة الاستغاثة بالبتول", sorted: true, exactIds: [496] },
     { q: "دعاء على الظالم", sorted: true, exactIds: [252, 500], mustInclude: [252, 500] },
     { q: "دعاء الإمام الحسن", sorted: true, minCount: 2, mustInclude: [450], mustExclude: [580] },
-    { q: "زيارة الإمام الحسن", sorted: true, minCount: 4, mustInclude: [44, 272, 293] }
+    { q: "زيارة الإمام الحسن", sorted: true, minCount: 4, mustInclude: [44, 272, 293] },
+    // Round 63: Arabic search recall, vocative splitting, Imam attribution & weekday tie-breaker
+    { q: "قضاء الحاجة", sorted: true, minCount: 15, mustInclude: [595, 489] },
+    { q: "تعويذة", sorted: true, exactCount: 33 },
+    { queries: ["دعاء أوجاع", "دعاء ألم"], sorted: true, minCount: 5 },
+    { q: "أدعية الفرج", sorted: true, exactCount: 5, mustInclude: [65, 73, 363, 591, 692] },
+    { q: "دعاء يامن ارجوه", sorted: true, mustInclude: [104, 617] },
+    { q: "زيارة الإمام الحسن المجتبى", sorted: true, mustInclude: [44] },
+    { q: "دعاء على الأعداء", sorted: true, mustInclude: [252, 500] },
+    { q: "دعاء كميل لأمير المؤمنين", sorted: true, mustInclude: [51] },
+    { q: "دعاء الصباح لأمير المؤمنين", sorted: true, mustInclude: [50] }
   ];
-  // Round 56 relative ordering checks (literal vs synonym tiers & weekday prefix)
+  // Round 56 & 63 relative ordering checks (literal vs synonym tiers & weekday prefix)
   const afiyahIds = runSortedSearchIds("العافية");
   assert(afiyahIds.indexOf(507) !== -1 && afiyahIds.indexOf(508) !== -1 && afiyahIds.indexOf(507) < afiyahIds.indexOf(508), `Query "العافية" must rank #507 ahead of #508, got ${JSON.stringify(afiyahIds.slice(0, 8))}`);
   const mahdiIds = runSortedSearchIds("الإمام المهدي");
   assert(mahdiIds.indexOf(303) < mahdiIds.indexOf(294) && mahdiIds.indexOf(76) < mahdiIds.indexOf(294), `Query "الإمام المهدي" must rank #303 and #76 ahead of #294, got ${JSON.stringify(mahdiIds.slice(0, 8))}`);
   const hasanZiyarahIds = runSortedSearchIds("زيارة الإمام الحسن");
   assert(hasanZiyarahIds.indexOf(44) !== -1 && hasanZiyarahIds.indexOf(272) !== -1 && hasanZiyarahIds.indexOf(44) < hasanZiyarahIds.indexOf(272), `Query "زيارة الإمام الحسن" must rank #44 ahead of #272, got ${JSON.stringify(hasanZiyarahIds)}`);
+  assert(hasanZiyarahIds.indexOf(44) !== -1 && hasanZiyarahIds.indexOf(293) !== -1 && hasanZiyarahIds.indexOf(44) < hasanZiyarahIds.indexOf(293), `Query "زيارة الإمام الحسن" must rank #44 ahead of #293, got ${JSON.stringify(hasanZiyarahIds)}`);
+  // Home index non-boilerplate about parity for #702
+  const home702 = homeById.get(702);
+  assert(Boolean(home702 && typeof home702.about === "string" && home702.about.includes("زكاة الفطرة")), "ID 702 must retain non-boilerplate about in data/mafatih_home_index.json");
+  const home702Sf = computeItemSearchFields(home702);
+  assert(matchesItemSearchQuery(home702Sf, buildExpandedQueryGroups("زكاة الفطرة")), "Home index search for 'زكاة الفطرة' must match #702 via projected about");
+  for (const imamId of [50, 51, 54, 55]) {
+    assert(fullById.get(imamId)?.tags?.includes("أمير المؤمنين"), `ID ${imamId}: must carry 'أمير المؤمنين' tag`);
+  }
   const hasanNameIds = runSortedSearchIds("أبو الحسن");
   assert(hasanNameIds.includes(38) && hasanNameIds.includes(272), `Query "أبو الحسن" must still match #38 and #272, got ${JSON.stringify(hasanNameIds)}`);
   const surahQadrIds = runSortedSearchIds("سورة القدر");
@@ -3531,7 +3553,7 @@ export function validateShelfConsistency(datasets) {
     ["مذاكرة", "المذاكرة", { nonEmpty: true }], ["أبوين", "الأبوين", { nonEmpty: true }], ["تزويج", "التزويج", { nonEmpty: true }],
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
-    ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
+    ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
     ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
     ["صلاة", "الصلاة", { exactCount: 134 }],
@@ -3682,7 +3704,7 @@ export function validateShelfConsistency(datasets) {
     }
     assert(coldMismatches === 0, `Cold-cache temporal parity had ${coldMismatches} mismatch(es) across ${discIndex.length} entries`);
     assert(fallbackMismatches === 0, `Legacy temporal-fallback parity had ${fallbackMismatches} mismatch(es) across ${discIndex.length} entries`);
-    assert(mutlaqCount === 416, `Expected 416 "مطلق" cold-cache entries across ${discIndex.length} discoverable items, got ${mutlaqCount}`);
+    assert(mutlaqCount === 415, `Expected 415 "مطلق" cold-cache entries across ${discIndex.length} discoverable items, got ${mutlaqCount}`);
   }
 
   // Library matchesLibraryQuery string-path expanded matching parity (phraseStrings & tokenGroups)
