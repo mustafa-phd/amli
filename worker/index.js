@@ -20,7 +20,7 @@ import {
   DAILY_PUSH_STATION_COUNT,
   D1_REPLENISH_BATCH_STMTS,
   MAX_SUBREQUESTS_PER_INVOCATION,
-  buildBucketScheduleStatements,
+  buildBudgetedBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
   createD1QueryBudget,
@@ -41,7 +41,7 @@ import {
   resolveStaleDisabledTopics,
   resolveSubscribedTopics,
   signBucketProof,
-  trimRowsToCivilDayBudget,
+  sliceTopicBatch,
   updateFcmTopicSubscriptions,
   verifyBucketProof,
   withD1SchemaRecovery
@@ -144,15 +144,6 @@ async function isVerifiedBucketProof(privateKeyPem, bucketId, fcmToken, proof, c
     proof &&
     await verifyBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl)
   );
-}
-
-function sliceTopicBatch(addList, removeList, cap) {
-  const addsToRun = addList.slice(0, cap);
-  const pendingAdds = addList.slice(addsToRun.length);
-  const remCap = cap === Infinity ? Infinity : Math.max(0, cap - addsToRun.length);
-  const removesToRun = removeList.slice(0, remCap);
-  const pendingRemoves = removeList.slice(removesToRun.length);
-  return { addsToRun, pendingAdds, removesToRun, pendingRemoves };
 }
 
 function buildTopicSyncResult({
@@ -783,26 +774,9 @@ async function handlePushSubscribe(request, env, {
         const horizonDays = hasWaitUntil ? IMMEDIATE_SUBSCRIBE_HORIZON_DAYS : PRECOMPUTE_HORIZON_DAYS;
         if (startDayOffset < horizonDays) {
           const computed = await computeBucketWindow(startDayOffset, horizonDays);
-          let rowsToPersist = computed.rows;
-          let throughToPersist = computed.scheduleThroughUtc;
-          let schedStmts = buildBucketScheduleStatements(db, bucketId, rowsToPersist, throughToPersist, nowSec);
-          const availableForSched = d1Budget.remaining() - stmts.length;
-          if (schedStmts.length > availableForSched && availableForSched >= 2) {
-            const trimmed = trimRowsToCivilDayBudget(rowsToPersist, availableForSched - 1);
-            if (trimmed.rows.length > 0 && trimmed.scheduleThroughUtc) {
-              rowsToPersist = trimmed.rows;
-              throughToPersist = trimmed.scheduleThroughUtc;
-              schedStmts = buildBucketScheduleStatements(db, bucketId, rowsToPersist, throughToPersist, nowSec);
-            } else {
-              schedStmts = [];
-              rowsToPersist = [];
-            }
-          } else if (schedStmts.length > availableForSched) {
-            schedStmts = [];
-            rowsToPersist = [];
-          }
-          stmts.push(...schedStmts);
-          precomputedRows = rowsToPersist.length;
+          const budgeted = buildBudgetedBucketScheduleStatements(db, bucketId, computed.rows, computed.scheduleThroughUtc, d1Budget.remaining() - stmts.length, nowSec);
+          stmts.push(...budgeted.stmts);
+          precomputedRows = budgeted.rows.length;
         }
         if (hasWaitUntil) {
           deferredTailStartOffset = Math.max(startDayOffset, IMMEDIATE_SUBSCRIBE_HORIZON_DAYS);
@@ -828,17 +802,9 @@ async function handlePushSubscribe(request, env, {
         .then(() => computeBucketWindow(deferredTailStartOffset, tailHorizonDays))
         .then(({ rows, scheduleThroughUtc }) => {
           if (d1Budget.remaining() < 2) return;
-          let tailRows = rows;
-          let tailThrough = scheduleThroughUtc;
-          let tailStmts = buildBucketScheduleStatements(db, bucketId, tailRows, tailThrough, nowSec);
-          if (tailStmts.length > d1Budget.remaining()) {
-            const trimmed = trimRowsToCivilDayBudget(tailRows, d1Budget.remaining() - 1);
-            if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) return;
-            tailRows = trimmed.rows;
-            tailThrough = trimmed.scheduleThroughUtc;
-            tailStmts = buildBucketScheduleStatements(db, bucketId, tailRows, tailThrough, nowSec);
-          }
-          return executeD1Batches(db, tailStmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+          const budgeted = buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, d1Budget.remaining(), nowSec);
+          if (!budgeted.stmts.length) return;
+          return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
         })
         .catch(err => {
           console.error("[amli-worker] deferred tail schedule persistence failed:", err);

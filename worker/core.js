@@ -83,47 +83,44 @@ function createBudgetExhaustedError(message = "Worker subrequest budget exhauste
   return err;
 }
 
+function createInvocationBudget(limit, defaultLimit, { allowInfinity = false, includeRecord = false } = {}) {
+  const hardLimit = allowInfinity && limit === Infinity
+    ? Infinity
+    : (Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : defaultLimit);
+  let used = 0;
+  const toCount = count => Math.max(0, Math.trunc(Number(count) || 0));
+
+  const budget = {
+    get limit() { return hardLimit; },
+    get used() { return used; },
+    remaining() { return hardLimit === Infinity ? Infinity : Math.max(0, hardLimit - used); },
+    canConsume(count = 1) { return used + toCount(count) <= hardLimit; },
+    consume(count = 1) {
+      const n = toCount(count);
+      if (used + n > hardLimit) return false;
+      used += n;
+      return true;
+    }
+  };
+  if (includeRecord) {
+    budget.record = (count = 1) => (used += toCount(count));
+  }
+  return budget;
+}
+
 /**
  * Tracks external fetch subrequests within a single Worker invocation to stay
  * safely below Cloudflare Workers Free Tier's 50-subrequest hard ceiling.
  */
 function createSubrequestBudget(limit = MAX_SUBREQUESTS_PER_INVOCATION) {
-  const hardLimit = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : MAX_SUBREQUESTS_PER_INVOCATION;
-  let used = 0;
-
-  const budget = {
-    get limit() {
-      return hardLimit;
-    },
-    get used() {
-      return used;
-    },
-    remaining() {
-      return Math.max(0, hardLimit - used);
-    },
-    canConsume(count = 1) {
-      const n = Math.max(0, Math.trunc(Number(count) || 0));
-      return used + n <= hardLimit;
-    },
-    consume(count = 1) {
-      const n = Math.max(0, Math.trunc(Number(count) || 0));
-      if (used + n > hardLimit) return false;
-      used += n;
-      return true;
-    },
-    wrapFetch(fetchImpl = defaultFetch) {
-      if (fetchImpl && fetchImpl._subrequestBudget === budget) {
-        return fetchImpl;
-      }
-      const wrapped = (...args) => {
-        if (!budget.consume(1)) {
-          return Promise.reject(createBudgetExhaustedError());
-        }
-        return fetchImpl(...args);
-      };
-      wrapped._subrequestBudget = budget;
-      return wrapped;
-    }
+  const budget = createInvocationBudget(limit, MAX_SUBREQUESTS_PER_INVOCATION);
+  budget.wrapFetch = (fetchImpl = defaultFetch) => {
+    if (fetchImpl && fetchImpl._subrequestBudget === budget) return fetchImpl;
+    const wrapped = (...args) => (
+      budget.consume(1) ? fetchImpl(...args) : Promise.reject(createBudgetExhaustedError())
+    );
+    wrapped._subrequestBudget = budget;
+    return wrapped;
   };
   return budget;
 }
@@ -133,37 +130,7 @@ function createSubrequestBudget(limit = MAX_SUBREQUESTS_PER_INVOCATION) {
  * safely below Cloudflare D1 Free Tier's 50-query hard ceiling.
  */
 function createD1QueryBudget(limit = MAX_D1_QUERIES_PER_INVOCATION) {
-  const hardLimit = limit === Infinity
-    ? Infinity
-    : (Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : MAX_D1_QUERIES_PER_INVOCATION);
-  let used = 0;
-
-  return {
-    get limit() {
-      return hardLimit;
-    },
-    get used() {
-      return used;
-    },
-    remaining() {
-      return hardLimit === Infinity ? Infinity : Math.max(0, hardLimit - used);
-    },
-    canConsume(count = 1) {
-      const n = Math.max(0, Math.trunc(Number(count) || 0));
-      return used + n <= hardLimit;
-    },
-    consume(count = 1) {
-      const n = Math.max(0, Math.trunc(Number(count) || 0));
-      if (used + n > hardLimit) return false;
-      used += n;
-      return true;
-    },
-    record(count = 1) {
-      const n = Math.max(0, Math.trunc(Number(count) || 0));
-      used += n;
-      return used;
-    }
-  };
+  return createInvocationBudget(limit, MAX_D1_QUERIES_PER_INVOCATION, { allowInfinity: true, includeRecord: true });
 }
 
 const ensuredD1Schemas = new WeakMap();
@@ -379,26 +346,20 @@ async function getBucketProofHmacKey(privateKeyPem, cryptoImpl = globalThis.cryp
   return key;
 }
 
+async function signHmacPayload(privateKeyPem, payload, cryptoImpl = globalThis.crypto) {
+  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
+  const sig = await cryptoImpl.subtle.sign("HMAC", key, utf8Encoder.encode(payload));
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
 async function signBucketProof(privateKeyPem, bucketId, fcmToken, cryptoImpl = globalThis.crypto) {
   if (!privateKeyPem || !bucketId || !fcmToken) return "";
-  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
-  const sig = await cryptoImpl.subtle.sign(
-    "HMAC",
-    key,
-    utf8Encoder.encode(`amli-bucket-proof-v1:${bucketId}:${fcmToken}`)
-  );
-  return bytesToBase64Url(new Uint8Array(sig));
+  return signHmacPayload(privateKeyPem, `amli-bucket-proof-v1:${bucketId}:${fcmToken}`, cryptoImpl);
 }
 
 async function hashSubscriberToken(privateKeyPem, fcmToken, cryptoImpl = globalThis.crypto) {
   if (!privateKeyPem || !fcmToken) return "";
-  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
-  const sig = await cryptoImpl.subtle.sign(
-    "HMAC",
-    key,
-    utf8Encoder.encode(`amli-subscriber-hash-v1:${fcmToken}`)
-  );
-  return bytesToBase64Url(new Uint8Array(sig));
+  return signHmacPayload(privateKeyPem, `amli-subscriber-hash-v1:${fcmToken}`, cryptoImpl);
 }
 
 async function verifyBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl = globalThis.crypto) {
@@ -722,6 +683,15 @@ async function mutateFcmTopicMembership({
   return data;
 }
 
+function sliceTopicBatch(addList, removeList, cap) {
+  const addsToRun = addList.slice(0, cap);
+  const pendingAdds = addList.slice(addsToRun.length);
+  const remCap = cap === Infinity ? Infinity : Math.max(0, cap - addsToRun.length);
+  const removesToRun = removeList.slice(0, remCap);
+  const pendingRemoves = removeList.slice(removesToRun.length);
+  return { addsToRun, pendingAdds, removesToRun, pendingRemoves };
+}
+
 async function updateFcmTopicSubscriptions({
   fcmToken,
   addTopics = [],
@@ -735,11 +705,7 @@ async function updateFcmTopicSubscriptions({
   const effectiveFetch = budget ? budget.wrapFetch(fetchImpl) : fetchImpl;
 
   const available = budget ? budget.remaining() : Infinity;
-  const addsToRun = uniqueAdd.slice(0, available);
-  const skippedAdds = uniqueAdd.slice(addsToRun.length);
-  const remainingAfterAdds = available === Infinity ? Infinity : Math.max(0, available - addsToRun.length);
-  const removesToRun = uniqueRemove.slice(0, remainingAfterAdds);
-  const skippedRemoves = uniqueRemove.slice(removesToRun.length);
+  const { addsToRun, pendingAdds: skippedAdds, removesToRun, pendingRemoves: skippedRemoves } = sliceTopicBatch(uniqueAdd, uniqueRemove, available);
 
   const ops = [
     ...addsToRun.map(topic =>
@@ -1258,15 +1224,18 @@ function serializeScheduleBulkRow(r) {
 
 function chunkJsonArrayRows(items, serializeItem, {
   maxRows = D1_BULK_INSERT_MAX_ROWS,
-  maxBytes = D1_BULK_INSERT_MAX_BYTES
+  maxBytes = D1_BULK_INSERT_MAX_BYTES,
+  measureItemBytes = null
 } = {}) {
   if (!Array.isArray(items) || !items.length) return [];
   const chunks = [];
   let current = [];
   let currentBytes = 2; // "[]"
   for (let i = 0; i < items.length; i++) {
-    const encoded = serializeItem(items[i]);
-    const itemBytes = utf8Encoder.encode(encoded).length;
+    const item = items[i];
+    const encoded = serializeItem(item);
+    const measured = measureItemBytes ? measureItemBytes(item, encoded) : null;
+    const itemBytes = Number.isInteger(measured) ? measured : utf8Encoder.encode(encoded).length;
     const sepBytes = current.length > 0 ? 1 : 0;
     if (current.length > 0 && (current.length >= maxRows || currentBytes + sepBytes + itemBytes > maxBytes)) {
       chunks.push(`[${current.join(",")}]`);
@@ -1347,6 +1316,24 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
   );
 
   return stmts;
+}
+
+function buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, availableStmts, nowSec = Math.floor(Date.now() / 1000)) {
+  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
+  if (stmts.length <= availableStmts) {
+    return { stmts, rows, scheduleThroughUtc, committedDays: null, trimmed: false };
+  }
+  const trimmed = trimRowsToCivilDayBudget(rows, availableStmts - 1);
+  if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) {
+    return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
+  }
+  return {
+    stmts: buildBucketScheduleStatements(db, bucketId, trimmed.rows, trimmed.scheduleThroughUtc, nowSec),
+    rows: trimmed.rows,
+    scheduleThroughUtc: trimmed.scheduleThroughUtc,
+    committedDays: trimmed.committedDays,
+    trimmed: true
+  };
 }
 
 async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS, { d1Budget = null } = {}) {
@@ -1886,33 +1873,19 @@ async function replenishAndCleanupSchedules(env, {
       horizonDays: effectiveHorizonDays
     });
 
-    let rowsToPersist = computed.rows;
-    let throughToPersist = computed.scheduleThroughUtc;
-    let persistedDays = effectiveDays;
-    let trimmedByQueryBudget = false;
-    let bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rowsToPersist, throughToPersist, nowSec);
-
-    if (bucketStmts.length > d1Budget.remaining()) {
-      const availableInsertStmts = d1Budget.remaining() - 1;
-      const trimmed = trimRowsToCivilDayBudget(rowsToPersist, availableInsertStmts);
-      if (!trimmed.rows.length || !trimmed.scheduleThroughUtc) {
-        stoppedEarly = true;
-        break;
-      }
-      rowsToPersist = trimmed.rows;
-      throughToPersist = trimmed.scheduleThroughUtc;
-      persistedDays = Math.min(effectiveDays, trimmed.committedDays);
-      trimmedByQueryBudget = true;
-      bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rowsToPersist, throughToPersist, nowSec);
+    const budgeted = buildBudgetedBucketScheduleStatements(db, b.bucket_id, computed.rows, computed.scheduleThroughUtc, d1Budget.remaining(), nowSec);
+    if (!budgeted.stmts.length) {
+      stoppedEarly = true;
+      break;
     }
 
-    await executeD1Batches(db, bucketStmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+    await executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
 
-    computedBucketDays += persistedDays;
-    insertedRows += rowsToPersist.length;
+    computedBucketDays += budgeted.trimmed ? Math.min(effectiveDays, budgeted.committedDays) : effectiveDays;
+    insertedRows += budgeted.rows.length;
     replenishedBuckets++;
 
-    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || trimmedByQueryBudget) {
+    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || budgeted.trimmed) {
       stoppedEarly = true;
       break;
     }
@@ -1962,6 +1935,7 @@ export {
   registerWebPushForFcmToken,
   isValidFcmTopic,
   mutateFcmTopicMembership,
+  sliceTopicBatch,
   updateFcmTopicSubscriptions,
   buildFcmTopicMessageBody,
   quantizeCoord,
@@ -1977,8 +1951,10 @@ export {
   hasUpcomingHijriOccasionInHorizon,
   filterClockStandaloneDeeds,
   buildPushNotificationPayload,
+  chunkJsonArrayRows,
   trimRowsToCivilDayBudget,
   buildBucketScheduleStatements,
+  buildBudgetedBucketScheduleStatements,
   isD1SchemaError,
   ensureD1Schema,
   withD1SchemaRecovery,
