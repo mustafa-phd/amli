@@ -1,6 +1,6 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset } from "./tz-calc.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, applyHijriMonthsTable, utcDayToLocalDate, compareHijriDates, diffHijriDays, getHijriDateKey as getHijriDateKeyPure, parseHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, addHijriDateKeyDays, resolveHijriCivilDate, gregorianKeyToHijriKey as gregorianKeyToHijriKeyPure } from "./tz-calc.js";
 import { ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, hasUserActivated, onFirstUserInteraction } from "./shell-dom.js";
-import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, buildLocationPayload, writeUnifiedLocationSettings, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, buildLocationPayload, writeUnifiedLocationSettings, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, STATE_ARABIC_LETTER_RE, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -94,7 +94,6 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
 }
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!safeGetStorageItem(CONTRAST_KEY)) applyContrast(null, false); });
 
-const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
 const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=04b7e914";
@@ -381,66 +380,6 @@ if (notifCloseBtnEl) notifCloseBtnEl.onclick = e => {
   $("#notifBtn")?.focus();
 };
 
-function applyHijriMonthsTable(payload) {
-  if (!isPlainRecord(payload)) return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
-  let count = 0, changed = false;
-  const assignLen = (y, m, len) => {
-    if ((len !== 29 && len !== 30) || !isValidHijriYM(y, m)) return;
-    const key = `${y}-${m}`;
-    if (HIJRI_CONFIG.monthLengths[key] !== len) changed = true;
-    HIJRI_CONFIG.monthLengths[key] = len; count++;
-  };
-  if (isPlainRecord(payload.years)) {
-    for (const [yk, arr] of Object.entries(payload.years)) {
-      if (!/^\d{3,4}$/.test(yk) || !Array.isArray(arr) || arr.length !== 12 || !arr.every(v => v === 29 || v === 30)) continue;
-      const y = Number.parseInt(yk, 10);
-      for (let i = 0; i < 12; i++) assignLen(y, i + 1, arr[i]);
-    }
-  }
-  if (isPlainRecord(payload.monthLengths)) {
-    for (const [k, len] of Object.entries(payload.monthLengths)) {
-      const m = /^(\d{3,4})-(1[0-2]|[1-9])$/.exec(k);
-      if (m) assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
-    }
-  }
-  if (typeof payload.anchorGregorian === "string" && ISO_DATE_KEY_RE.test(payload.anchorGregorian)) {
-    if (HIJRI_CONFIG.anchorGregorian !== payload.anchorGregorian) changed = true;
-    HIJRI_CONFIG.anchorGregorian = payload.anchorGregorian;
-  }
-  if (isValidHijriObj(payload.anchorHijri)) {
-    const { year, month, day } = payload.anchorHijri, a = HIJRI_CONFIG.anchorHijri;
-    if (a.year !== year || a.month !== month || a.day !== day) changed = true;
-    HIJRI_CONFIG.anchorHijri = { year, month, day };
-  }
-  if (count > 0) {
-    HIJRI_CONFIG.tableVersion = Number.isInteger(payload.version) && payload.version > 0 ? payload.version : 1;
-    HIJRI_CONFIG.tableSource = "external";
-  }
-  return { applied: count > 0, count, changed, version: HIJRI_CONFIG.tableVersion || 0 };
-}
-
-function utcDayToLocalDate(utcDay) {
-  const d = new Date(utcDay * DAY_MS);
-  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-function compareHijriDates(a, b) {
-  if (a.year !== b.year) return a.year - b.year;
-  if (a.month !== b.month) return a.month - b.month;
-  return a.day - b.day;
-}
-
-function diffHijriDays(from, to) {
-  const cmp = compareHijriDates(from, to);
-  if (cmp === 0) return 0;
-  const sign = cmp < 0 ? 1 : -1, start = cmp < 0 ? from : to, end = cmp < 0 ? to : from;
-  if (start.year === end.year && start.month === end.month) return sign * (end.day - start.day);
-  let days = monthLen(start.year, start.month) - start.day, y = start.year, m = start.month + 1;
-  if (m > 12) { m = 1; y++; }
-  while (y < end.year || (y === end.year && m < end.month)) { days += monthLen(y, m); if (++m > 12) { m = 1; y++; } }
-  return sign * (days + end.day);
-}
-
 function getActiveTimeZone() {
   return typeof state.location?.tz === "string" ? state.location.tz.trim() : "";
 }
@@ -521,25 +460,8 @@ function hijriToGregorian(y, m, d, now = new Date(), hijriOffsetOverride = null)
   return new Date(shifted.year, shifted.month - 1, shifted.day);
 }
 
-function getHijriDateKey(h = state.hijri) { return h && h.year && h.month && h.day ? TzDate.formatCivilDateKey(h.year, h.month, h.day) : ""; }
-function parseIsoDateKeyParts(dateKey) { const m = ISO_DATE_KEY_RE.exec(String(dateKey || "")); return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null; }
-function parseHijriDateKey(dateKey) { const p = parseIsoDateKeyParts(dateKey); return p && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 30 ? p : null; }
-function isLegacyGregorianDateKey(dateKey) { const p = parseIsoDateKeyParts(dateKey); return Boolean(p && p.year >= 1900 && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 31); }
-function isValidHijriDateKey(dateKey) { const h = parseHijriDateKey(dateKey); return Boolean(h && h.year >= 1300 && h.year < 1900 && h.day >= 1 && h.day <= monthLen(h.year, h.month)); }
-function addHijriDateKeyDays(hijriOrKey, delta) { const h = typeof hijriOrKey === "string" ? parseHijriDateKey(hijriOrKey) : hijriOrKey; return h ? getHijriDateKey(addHijriDays(h, delta)) : ""; }
-function gregorianToAnchorHijri(gy, gm, gd) {
-  const a = parseIsoDateKeyParts(HIJRI_CONFIG.anchorGregorian);
-  if (!a || !HIJRI_CONFIG.anchorHijri) return null;
-  return addHijriDays(HIJRI_CONFIG.anchorHijri, Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(a.year, a.month - 1, a.day)) / DAY_MS));
-}
-function gregorianKeyToHijriKey(gregKey, offset = null) {
-  const p = parseIsoDateKeyParts(gregKey);
-  if (!p || p.year < 1900 || p.month < 1 || p.month > 12 || p.day < 1 || p.day > 31) return "";
-  const base = (HIJRI_INTL.supported && HIJRI_INTL.fromGregorian(p.year, p.month, p.day)) || gregorianToAnchorHijri(p.year, p.month, p.day);
-  if (!base) return "";
-  const eff = Number.isInteger(offset) ? offset : getHijriOffset();
-  return getHijriDateKey(eff ? addHijriDays(base, eff) : base);
-}
+const getHijriDateKey = (h = state.hijri) => getHijriDateKeyPure(h);
+const gregorianKeyToHijriKey = (gregKey, offset = null) => gregorianKeyToHijriKeyPure(gregKey, Number.isInteger(offset) ? offset : getHijriOffset());
 function resolveHijriDate(now) {
   const offset = getHijriOffset();
   if (isValidDateObj(now)) return addHijriDays(computeAutoHijriDate(now), offset);
@@ -648,11 +570,7 @@ function computeAutoHijriDate(now = new Date(), rolloverOverride = null, timeZon
     : getSunsetRollover(now);
   const tz = timeZoneOverride !== undefined ? timeZoneOverride : getActiveTimeZone();
   const civil = TzDate.shiftCivilDate(TzDate.getCivilDate(now, tz), afterSunset);
-  if (HIJRI_INTL.supported) {
-    const resolved = HIJRI_INTL.fromGregorian(civil.year, civil.month, civil.day);
-    if (resolved) return resolved;
-  }
-  return gregorianToAnchorHijri(civil.year, civil.month, civil.day);
+  return resolveHijriCivilDate(civil.year, civil.month, civil.day);
 }
 
 function migrateLegacyHijriOverride(now = new Date()) {
@@ -928,8 +846,7 @@ const _fbPendingPractice = it => Boolean(it && (!it.entry_kind || it.entry_kind 
 const _fbCanonicalShelf = it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة";
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
 const isReferenceNote = it => Boolean(it && it.entry_kind === "reference_note");
-const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
-const hasArabicText = it => typeof it?.arabic_text === "string" && ARABIC_LETTER_RE.test(it.arabic_text.trim());
+const hasArabicText = it => typeof it?.arabic_text === "string" && STATE_ARABIC_LETTER_RE.test(it.arabic_text.trim());
 function resolveCanonicalItem(itemOrId) {
   if (itemOrId == null) return null;
   let cur = typeof itemOrId === "object" ? itemOrId : (state.dataById instanceof Map ? state.dataById.get(Number(itemOrId)) : null);

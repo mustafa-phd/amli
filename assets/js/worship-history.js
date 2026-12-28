@@ -1,23 +1,13 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
-import { addHijriDays } from "./tz-calc.js";
+import { addHijriDays, addHijriDateKeyDays, getHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, gregorianKeyToHijriKey } from "./tz-calc.js";
 import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress } from "./state.js";
 import { normalizeQadaLedger } from "./qada-schema.js";
-import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, isObligatoryFastingHijriDate } from "./ui-helpers.js";
+import { bindHooks, saveExcusedPauseActive, isSafeObjectKey } from "./ui-helpers.js";
 
 const {
-  addHijriDateKeyDays,
-  getHijriDateKey,
-  isLegacyGregorianDateKey,
-  isValidHijriDateKey,
-  gregorianKeyToHijriKey,
   resolveCivilHijriDate,
   getCivilWorshipDayKey
 } = bindHooks([
-  "addHijriDateKeyDays",
-  "getHijriDateKey",
-  "isLegacyGregorianDateKey",
-  "isValidHijriDateKey",
-  "gregorianKeyToHijriKey",
   "resolveCivilHijriDate",
   "getCivilWorshipDayKey"
 ]);
@@ -139,7 +129,7 @@ const LEGACY_PROGRESS_STORAGE_KEYS = [
 
 function resolveLegacyDateKey(rawKey) {
   if (!isSafeObjectKey(rawKey)) return "";
-  const targetKey = isLegacyGregorianDateKey(rawKey) ? gregorianKeyToHijriKey(rawKey) : rawKey;
+  const targetKey = isLegacyGregorianDateKey(rawKey) ? gregorianKeyToHijriKey(rawKey, state.hijriOffset) : rawKey;
   return (targetKey && isSafeObjectKey(targetKey) && isValidHijriDateKey(targetKey)) ? targetKey : "";
 }
 
@@ -160,7 +150,7 @@ function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
   if (typeof dateKeyOrObj === "string" && dateKeyOrObj.trim()) {
     const trimmed = dateKeyOrObj.trim();
     if (isValidHijriDateKey(trimmed)) return trimmed;
-    if (isLegacyGregorianDateKey(trimmed)) return gregorianKeyToHijriKey(trimmed) || "";
+    if (isLegacyGregorianDateKey(trimmed)) return gregorianKeyToHijriKey(trimmed, state.hijriOffset) || "";
     return "";
   }
   if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
@@ -761,7 +751,7 @@ function getWorshipDayObligatoryCount(history, dateKey) {
 }
 
 function isObligatoryFastingDayKey(dateKey) {
-  return isObligatoryFastingHijriDate(dateKey);
+  return getFastingDayRuling(dateKey) === "obligatory";
 }
 
 function getWorshipDayFastingStatus(history, dateKey) {
