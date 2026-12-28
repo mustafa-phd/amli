@@ -3,7 +3,7 @@
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
 import { showTopLayerPopover, hideTopLayerPopover } from "./shell-dom.js";
-import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage } from "./state.js";
+import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease } from "./state.js";
 import { PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
 const TONAL_NOTES = [
@@ -57,6 +57,7 @@ let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
 let activePlaybackId = "";
 let adhanBannerMeasureRafId = null;
+let suppressSwReloadFlush = false;
 const inflightAdhanCacheFetches = new Map();
 
 function emitAdhanBusEvent(msg) {
@@ -244,11 +245,10 @@ function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
               await res.body.cancel().catch(() => {});
             }
           } catch {}
-          schedulePruneUnusedAdhanCache(keepSet, cache);
-          return { cached: true, response: null };
         }
-        schedulePruneUnusedAdhanCache(keepSet, cache);
-        return { cached: true, response: res };
+        const verified = Boolean(await cache.match(resolved).catch(() => null));
+        if (verified) schedulePruneUnusedAdhanCache(keepSet, cache);
+        return { cached: verified, response: opts.cacheOnly ? null : res };
       }
       await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
       schedulePruneUnusedAdhanCache(keepSet, cache);
@@ -425,15 +425,21 @@ function stopAdhanPlayback(opts = {}) {
   if (opts?.broadcast !== false) {
     emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId: prevPlaybackId });
   }
+  if (!suppressSwReloadFlush) coreHooks.flushPendingSwReload?.();
 }
 
 function handleRemoteAdhanPlaying(msg = {}) {
+  if (Number.isInteger(msg?.generation) && msg.generation !== lazyHooks._adhanGen) return;
+  const lease = readAdhanLease();
+  const localTabId = coreHooks.adhanTabId || "";
+  if (!lease || (localTabId && lease.tabId === localTabId)) return;
+  if (msg?.playbackId && lease.playbackId && lease.playbackId !== msg.playbackId) return;
   lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
   clearLocalAdhanPlayback({ silent: true });
-  showAdhanBanner(msg.label || "الأذان", {
+  showAdhanBanner(msg.label || lease.label || "الأذان", {
     needsGesture: false,
-    clipId: msg.clipId || "",
-    stationName: msg.stationName || ""
+    clipId: msg.clipId || lease.clipId || "",
+    stationName: msg.stationName || lease.stationName || ""
   });
 }
 
@@ -493,7 +499,8 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const label = rawName ? (/^(?:ال)?أذان/.test(rawName) ? rawName : `الأذان — ${rawName}`) : clip.label;
   const stationName = rawName || clip.label;
 
-  stopAdhanPlayback({ silent: true });
+  suppressSwReloadFlush = true;
+  try { stopAdhanPlayback({ silent: true }); } finally { suppressSwReloadFlush = false; }
   const gen = lazyHooks._adhanGen;
   const isStale = () => gen !== lazyHooks._adhanGen;
 
@@ -536,6 +543,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       if (activeAdhanAudio === audio) {
         clearLocalAdhanPlayback();
         emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId });
+        coreHooks.flushPendingSwReload?.();
       }
     };
     audio.onended = cleanupOnDone;
@@ -599,7 +607,9 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
         const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
         keepSet.add(clipId);
         schedulePruneUnusedAdhanCache(keepSet);
-        return { played: true, cached: true };
+        const cached = await isAdhanClipCached(clipId).catch(() => false);
+        if (isStale()) return cancelledResult();
+        return { played: true, cached };
       }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
       if (isStale()) return cancelledResult();
@@ -636,6 +646,7 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
   const gen = resolvePlaybackGeneration(opts);
   if (gen === null) return { played: false, reason: "cancelled" };
   const prefs = coreHooks.getEffectiveAlertPrefs();
+  if (prefs?.enabled === false) return { played: false, reason: "muted" };
   const triggerOpts = {
     fastingType: typeof opts?.fastingType === "string" ? opts.fastingType : "",
     alertKind: typeof opts?.alertKind === "string" ? opts.alertKind : ""
@@ -659,6 +670,7 @@ Object.assign(lazyHooks, {
   unlockAlertAudio,
   playAlertChime,
   stopAdhanPlayback,
+  isAdhanPlaying,
   handleAdhanBannerPlayClick,
   handleRemoteAdhanPlaying
 });
