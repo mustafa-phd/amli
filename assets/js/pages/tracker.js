@@ -1362,10 +1362,23 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
   }
 }
 
-function renderTrackerTab() {
+function renderTrackerTab(options = {}) {
   const now = new Date();
+  const locationOnly = options?.scope === "location";
   bindTrackerDateNavHandlers();
   renderTrackerChecklist(now);
+  if (locationOnly) {
+    const grid = $("#trackerHistoryGrid");
+    const dateCtx = resolveTrackerDateContext(now);
+    const hijriOffsetKey = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+    const sameDayContext = Boolean(
+      grid?.dataset?.renderedTodayKey &&
+      grid.dataset.renderedTodayKey === dateCtx.todayKey &&
+      grid.dataset.renderedHijriOffset === String(hijriOffsetKey)
+    );
+    if (!sameDayContext) renderTrackerHistory(now);
+    return;
+  }
   renderTrackerHistory(now);
   if (!state.renderedTabs.tracker && typeof process === "undefined" && typeof setTimeout === "function") {
     setTimeout(() => {
@@ -2331,7 +2344,11 @@ bootPage({
     scheduleNextFajrRefresh();
   },
   onLocationUpdated() {
-    scheduleNextFajrRefresh();
+    if (typeof process === "undefined") {
+      schedulePostPaintIdleWork(() => scheduleNextFajrRefresh(), 1500, 80);
+    } else {
+      scheduleNextFajrRefresh();
+    }
   },
   onVisible() {
     const persisted = Boolean(arguments[0]?.persisted);

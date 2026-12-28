@@ -1722,7 +1722,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/, [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;", [".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]], mustNotMatch: [/td\.imsakiyah-date-cell/] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{", '.imsakiyah-table[data-cols-locked="true"]{table-layout:fixed}', ".imsakiyah-table col{width:auto!important}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/, [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;", [".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]], mustNotMatch: [/td\.imsakiyah-date-cell/] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1742,7 +1742,7 @@ export function validateA11y() {
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "ShellDomMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
-    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "function renderMonthlyTimetableRowsInFrames(", "function cancelImsakiyahRowBatch(", "function ensureImsakiyahBeforePrintHook(", "renderMonthlyTimetableBody({ deferRows: true })", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell", "const imsakText = fmtTime("], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
+    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "function lockImsakiyahColumnWidths(", "function unlockImsakiyahColumnWidths(", "function renderMonthlyTimetableRowsInFrames(", "function cancelImsakiyahRowBatch(", "function ensureImsakiyahBeforePrintHook(", "renderMonthlyTimetableBody({ deferRows: true })", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell", "const imsakText = fmtTime(", "tableWrap.scrollTop"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
     { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"', "<span>معاينة تنبيه الصلاة</span>", "<span>معاينة تنبيه الدعاء</span>"], mustMatch: [/id="settingsBtn"[^>]*aria-current="page"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
     { file: "tracker.html", mustInclude: ['id="trackerHistoryGrid" role="group"'], mustMatch: [/id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/] },
     { file: "aml.html", mustInclude: ['id="readerResumeChip" role="region" aria-label="متابعة القراءة" hidden'], mustExclude: ['id="readerResumeChip" role="status"'], mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
@@ -2574,6 +2574,7 @@ async function validateCalendarUx() {
         mustMatch: [
           [/\.imsakiyah-table\{[^}]*display\s*:\s*table\b/, "assets/css/overlays.css .imsakiyah-table must use native display:table with table-layout:auto"],
           [/\.imsakiyah-table\{[^}]*table-layout\s*:\s*auto\b/, "assets/css/overlays.css .imsakiyah-table must use native display:table with table-layout:auto"],
+          [/\.imsakiyah-table\[data-cols-locked="true"\]\{[^}]*table-layout\s*:\s*fixed\b/, "assets/css/overlays.css .imsakiyah-table[data-cols-locked=\"true\"] must lock to table-layout:fixed"],
           [/\.imsakiyah-fast-badge\{[^}]*max-width\s*:\s*100%/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
           [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*normal\b/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
           [/\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/, "assets/css/overlays.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"]
@@ -3068,7 +3069,9 @@ async function validateLibrarySearchPicker() {
         "normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection",
         ["initialFocusEl: input", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal"],
         ["initialFocusEl: searchInput", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionDeedPickerModal"],
-        ["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/pages/library.js must pass prog as progOverride to renderProgressBadgeHtml"]
+        ["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/pages/library.js must pass prog as progOverride to renderProgressBadgeHtml"],
+        ["bindModalWarmup(quickAddBtn, warmPickerSearchCache)", "assets/js/pages/library.js must warm picker search cache on #libraryQuickAddBtn via bindModalWarmup"],
+        ["cancelActivePickerFilterBatch()", "assets/js/pages/library.js must support cancelling in-flight time-sliced cold picker filtering"]
       ],
       mustExclude: [
         ['addBtn.id = "libraryNewColBtn"', "assets/js/pages/library.js must bind static #libraryNewColBtn instead of appending it inside #libraryCollectionBar"],
@@ -3400,6 +3403,62 @@ async function validateLibrarySearchPicker() {
     assert(pickerList.children.length === DEED_PICKER_PAGE_SIZE, `Expected ${DEED_PICKER_PAGE_SIZE} filtered rows after frame flush, got ${pickerList.children.length}`);
     if (origConnectedDesc) Object.defineProperty(pickerList, "isConnected", origConnectedDesc);
     else delete pickerList.isConnected;
+
+    // 2f-cold. Cold-cache time-sliced picker filtering yields between slices and cancels stale runs on new input
+    {
+      const savedData = state.data;
+      const coldItems = savedData.map(it => ({ ...it }));
+      state.data = coldItems;
+      const timerQueue = [];
+      let nextTid = 1;
+      let fakeNow = 0;
+      const origPerf = globalThis.performance;
+      const origSetTimeout = globalThis.setTimeout;
+      const origClearTimeout = globalThis.clearTimeout;
+      setGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
+      setGlobal("performance", { now: () => { fakeNow += 7; return fakeNow; } });
+      setGlobal("setTimeout", (fn, ms) => {
+        const id = nextTid++;
+        timerQueue.push({ id, fn, ms, cancelled: false });
+        return id;
+      });
+      setGlobal("clearTimeout", id => {
+        const item = timerQueue.find(t => t.id === id);
+        if (item) item.cancelled = true;
+      });
+      try {
+        pickerSearch.value = "دعاء";
+        pickerSearch.oninput({ target: pickerSearch });
+        // Run the 100ms debounce timer -> starts first 12ms cold filter slice and schedules next slice
+        const debounceTask = timerQueue.find(t => !t.cancelled && t.ms === 100);
+        assert(Boolean(debounceTask), "Browser picker oninput must schedule debounced search render");
+        debounceTask.cancelled = true;
+        debounceTask.fn();
+        const sliceTask = timerQueue.find(t => !t.cancelled && t.ms === 0);
+        assert(Boolean(sliceTask), "Cold-cache picker search must yield via time-sliced continuation when slice budget is reached");
+
+        // Typing a second query mid-slice cancels the stale slice timer cleanly
+        pickerSearch.value = "زياره عاشوراء";
+        pickerSearch.oninput({ target: pickerSearch });
+        assert(sliceTask.cancelled === true, "New picker query mid-slice must cancel stale cold-filter slice timer");
+
+        // Flush remaining timers -> renders only the latest query ('زياره عاشوراء' -> 1 match)
+        let guard = 0;
+        while (timerQueue.some(t => !t.cancelled) && guard++ < 50) {
+          const next = timerQueue.find(t => !t.cancelled);
+          next.cancelled = true;
+          next.fn();
+        }
+        frames.flush();
+        assert(pickerList.children.length === 1, `Expected latest query after mid-slice cancellation to render 1 match, got ${pickerList.children.length}`);
+      } finally {
+        state.data = savedData;
+        setGlobal("window", undefined);
+        setGlobal("performance", origPerf);
+        setGlobal("setTimeout", origSetTimeout);
+        setGlobal("clearTimeout", origClearTimeout);
+      }
+    }
 
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library
     ls.resetWriteCount();
