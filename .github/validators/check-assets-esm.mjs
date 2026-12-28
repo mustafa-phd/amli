@@ -11,7 +11,7 @@ import {
   INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
+  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
@@ -1421,31 +1421,20 @@ function parseCspDirectives(cspValue) {
   return directives;
 }
 
-function checkSecurityHeaders(errors, appJsFiles) {
-  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
-  if (!existsSync(repoPath("_headers"))) {
-    errors.push("Missing required _headers file at repository root");
-    return;
-  }
+function checkSecurityHeaders({ errors, assert, check }, appJsFiles) {
+  if (!check(existsSync(repoPath("_headers")), "Missing required _headers file at repository root")) return;
   const { routes, parseErrors } = parseHeadersFile(readText("_headers"));
   errors.push(...parseErrors);
   const { hash: expectedBootHash } = buildInlineBoot();
 
   const globalHeaders = routes.get("/*");
-  if (!globalHeaders) {
-    errors.push('_headers must define a global "/*" rule with HTTP security headers');
-  } else {
+  if (check(globalHeaders, '_headers must define a global "/*" rule with HTTP security headers')) {
     const cspValues = globalHeaders.get("content-security-policy");
-    if (!cspValues || cspValues.length === 0) {
-      errors.push('_headers "/*" rule is missing Content-Security-Policy');
-    } else {
+    if (check(cspValues && cspValues.length > 0, '_headers "/*" rule is missing Content-Security-Policy')) {
       const directives = parseCspDirectives(cspValues[0]);
       const requireDirectiveSources = (name, expectedSources) => {
         const sources = directives.get(name);
-        if (!sources) {
-          errors.push(`Content-Security-Policy is missing required directive "${name}"`);
-          return null;
-        }
+        if (!check(sources, `Content-Security-Policy is missing required directive "${name}"`)) return null;
         for (const src of expectedSources) {
           assert(sources.includes(src), `Content-Security-Policy directive "${name}" must include "${src}"`);
         }
@@ -1460,7 +1449,7 @@ function checkSecurityHeaders(errors, appJsFiles) {
             assert(!(srcs.includes(forbidden)), `Content-Security-Policy directive "${dirName}" must not allow ${forbidden}`);
           }
           if (dirName === "script-src") {
-            assert(!(!srcs.includes(expectedBootHash) || srcs.length !== 2), `Content-Security-Policy directive "script-src" must be exactly "'self' ${expectedBootHash}" (got "${srcs.join(" ")}")`);
+            assert(srcs.includes(expectedBootHash) && srcs.length === 2, `Content-Security-Policy directive "script-src" must be exactly "'self' ${expectedBootHash}" (got "${srcs.join(" ")}")`);
           }
         }
       }
@@ -1474,46 +1463,39 @@ function checkSecurityHeaders(errors, appJsFiles) {
       requireDirectiveSources("form-action", ["'self'"]);
 
       const objectSrc = directives.get("object-src");
-      assert(!(!objectSrc || objectSrc.length !== 1 || objectSrc[0] !== "'none'"), `Content-Security-Policy directive "object-src" must be "'none'"`);
+      assert(objectSrc && objectSrc.length === 1 && objectSrc[0] === "'none'", `Content-Security-Policy directive "object-src" must be "'none'"`);
       const frameAncestors = directives.get("frame-ancestors");
-      assert(!(!frameAncestors || frameAncestors.length !== 1 || frameAncestors[0] !== "'none'"), `Content-Security-Policy directive "frame-ancestors" must be "'none'"`);
+      assert(frameAncestors && frameAncestors.length === 1 && frameAncestors[0] === "'none'", `Content-Security-Policy directive "frame-ancestors" must be "'none'"`);
     }
 
     const hsts = globalHeaders.get("strict-transport-security");
-    if (!hsts || hsts.length === 0) {
-      errors.push('_headers "/*" rule is missing Strict-Transport-Security');
-    } else {
+    if (check(hsts && hsts.length > 0, '_headers "/*" rule is missing Strict-Transport-Security')) {
       const hstsParts = hsts[0].split(";").map(s => s.trim()).filter(Boolean);
       const maxAgePart = hstsParts.find(p => /^max-age=\d+$/i.test(p));
       const maxAge = maxAgePart ? Number(maxAgePart.split("=")[1]) : 0;
       const hasIncludeSubDomains = hstsParts.some(p => p.toLowerCase() === "includesubdomains");
-      assert(!(!maxAgePart || maxAge < 31536000), '_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
+      assert(maxAgePart && maxAge >= 31536000, '_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
       assert(hasIncludeSubDomains, '_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
     }
 
     const xfo = globalHeaders.get("x-frame-options");
-    if (!xfo || !xfo.includes("DENY")) errors.push('_headers "/*" rule must set "X-Frame-Options: DENY"');
+    assert(xfo && xfo.includes("DENY"), '_headers "/*" rule must set "X-Frame-Options: DENY"');
     const xcto = globalHeaders.get("x-content-type-options");
-    if (!xcto || !xcto.includes("nosniff")) errors.push('_headers "/*" rule must set "X-Content-Type-Options: nosniff"');
+    assert(xcto && xcto.includes("nosniff"), '_headers "/*" rule must set "X-Content-Type-Options: nosniff"');
     const rp = globalHeaders.get("referrer-policy");
-    assert(!(!rp || !rp.includes("strict-origin-when-cross-origin")), '_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
+    assert(rp && rp.includes("strict-origin-when-cross-origin"), '_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
     const pp = globalHeaders.get("permissions-policy");
-    if (!pp || pp.length === 0) {
-      errors.push('_headers "/*" rule is missing Permissions-Policy');
-    } else {
+    if (check(pp && pp.length > 0, '_headers "/*" rule is missing Permissions-Policy')) {
       const tokens = new Set(pp[0].split(",").map(s => s.trim()).filter(Boolean));
       for (const requiredToken of REQUIRED_PERMISSIONS_TOKENS) {
-        if (!tokens.has(requiredToken)) errors.push(`Permissions-Policy must include "${requiredToken}"`);
+        assert(tokens.has(requiredToken), `Permissions-Policy must include "${requiredToken}"`);
       }
     }
   }
 
   for (const [route, expectedCacheControl] of REQUIRED_CACHE_CONTROL_RULES) {
     const routeHeaders = routes.get(route);
-    if (!routeHeaders) {
-      errors.push(`_headers is missing route rule "${route}"`);
-      continue;
-    }
+    if (!check(routeHeaders, `_headers is missing route rule "${route}"`)) continue;
     const cacheValues = routeHeaders.get("cache-control") || [];
     assert(cacheValues.includes(expectedCacheControl), `_headers route "${route}" must set "Cache-Control: ${expectedCacheControl}"`);
   }
@@ -1596,7 +1578,7 @@ function checkMinAssets(errors, assert, appJsFiles) {
 }
 
 export async function validateStaticAssets() {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
 
   const appJsFiles = walkFiles("assets/js").filter(p => p.endsWith(".js"));
   const workerJsFiles = existsSync(repoPath("worker")) ? walkFiles("worker").filter(p => p.endsWith(".js")) : [];
@@ -1745,7 +1727,7 @@ export async function validateStaticAssets() {
   ]);
   const cacheBust = checkCacheBust(errors, assert, sw, coreJs);
   const cacheBustSummary = typeof cacheBust === "string" ? cacheBust : cacheBust.summary;
-  checkSecurityHeaders(errors, appJsFiles);
+  checkSecurityHeaders({ errors, assert, check }, appJsFiles);
   const minSummary = checkMinAssets(errors, assert, appJsFiles);
 
   await syntaxPromise;
@@ -2798,141 +2780,139 @@ export async function validateSwCacheSafety() {
       const { OFFLINE_CHUNK_CONCURRENCY } = await import("../../assets/js/catalog-sync.js");
       assert(OFFLINE_CHUNK_CONCURRENCY === 10, `OFFLINE_CHUNK_CONCURRENCY must be 10 (got ${OFFLINE_CHUNK_CONCURRENCY})`);
 
-      const prevSourcesCatalog = state.sourcesCatalog;
-      const prevCitationsLoaded = state.citationsLoaded;
-      const prevCitationsById = state.citationsById;
-      const prevCatalogManifest = state.catalogManifest;
-      const prevDataLoaded = state.dataLoaded;
       const hadDetail58 = itemDetailCache.has(58);
       const prevDetail58 = itemDetailCache.get(58);
       const inMemFetched = [];
-      try {
-        itemDetailCache.set(58, {
-          id: 58,
-          title: "دعاء كميل",
-          verification_status: "verified",
-          citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }]
-        });
-        await withOfflinePackEnv(
-          {
-            data: [],
-            sourcesById: new Map(),
-            fetch: async url => {
-              const s = String(url);
-              inMemFetched.push(s);
-              if (s.includes("sources_catalog.json")) {
-                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }]);
-              }
-              return jsonResponse({});
+      await withPatched(state, {
+        sourcesCatalog: state.sourcesCatalog,
+        citationsLoaded: state.citationsLoaded,
+        citationsById: state.citationsById,
+        catalogManifest: state.catalogManifest,
+        dataLoaded: state.dataLoaded
+      }, async () => {
+        try {
+          itemDetailCache.set(58, {
+            id: 58,
+            title: "دعاء كميل",
+            verification_status: "verified",
+            citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }]
+          });
+          await withOfflinePackEnv(
+            {
+              data: [],
+              sourcesById: new Map(),
+              fetch: async url => {
+                const s = String(url);
+                inMemFetched.push(s);
+                if (s.includes("sources_catalog.json")) {
+                  return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }]);
+                }
+                return jsonResponse({});
+              },
+              coreHooks: { isManifestFileStale: () => false }
             },
-            coreHooks: { isManifestFileStale: () => false }
-          },
-          async () => {
-            state.sourcesCatalog = [];
-            state.citationsById = null;
-            state.citationsLoaded = false;
-            const res = await ensureProvCitations({ itemId: 58, refresh: false });
-            assert(
-              res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
-              `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
-            );
-            assert(
-              inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
-              `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
-            );
-            assert(
-              Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
-              "In-memory citation reuse must seed state.citationsById['58']"
-            );
-          }
-        );
-
-        // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
-        const manifestFiles = {};
-        for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
-        const chunkBucketsFetched = new Set();
-        let inFlightAll = 0;
-        let peakInFlightAll = 0;
-        await withOfflinePackEnv(
-          {
-            data: [],
-            sourcesById: new Map(),
-            fetch: async url => {
-              const s = String(url);
-              if (s.includes("catalog_manifest.json")) {
-                return jsonResponse({ version: 1, files: manifestFiles });
-              }
-              if (s.includes("sources_catalog.json")) {
-                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
-              }
-              const m = /details\/chunk_(\d+)\.json/.exec(s);
-              if (m) {
-                const b = Number(m[1]);
-                chunkBucketsFetched.add(b);
-                inFlightAll++;
-                if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
-                await new Promise(resolve => setTimeout(resolve, 1));
-                inFlightAll--;
-                return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
-              }
-              return jsonResponse({});
-            },
-            coreHooks: { isManifestFileStale: () => false }
-          },
-          async () => {
-            state.dataLoaded = false;
-            state.catalogManifest = null;
-            state.sourcesCatalog = [];
-            state.citationsById = null;
-            state.citationsLoaded = false;
-            const allRes = await ensureProvCitations({ all: true, refresh: false });
-            assert(
-              allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
-              `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
-            );
-            assert(
-              peakInFlightAll > 3 && peakInFlightAll <= 10,
-              `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
-            );
-          }
-        );
-
-        // downloadOfflineLibraryPack concurrency = 10
-        let inFlightPack = 0;
-        let peakInFlightPack = 0;
-        const packBuckets = Array.from({ length: 16 }, (_, i) => i);
-        await withOfflinePackEnv(
-          {
-            data: packBuckets.map(b => ({ id: b * 5 })),
-            sourcesById: sampleSources,
-            fetch: async url => {
-              const s = String(url);
-              if (s.includes("details/chunk_")) {
-                inFlightPack++;
-                if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
-                await new Promise(resolve => setTimeout(resolve, 2));
-                inFlightPack--;
-              }
-              return jsonResponse(samplePayloadFor(s));
+            async () => {
+              state.sourcesCatalog = [];
+              state.citationsById = null;
+              state.citationsLoaded = false;
+              const res = await ensureProvCitations({ itemId: 58, refresh: false });
+              assert(
+                res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
+                `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
+              );
+              assert(
+                inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
+                `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
+              );
+              assert(
+                Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
+                "In-memory citation reuse must seed state.citationsById['58']"
+              );
             }
-          },
-          async () => {
-            const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
-            assert(
-              packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
-              `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
-            );
-          }
-        );
-      } finally {
-        state.sourcesCatalog = prevSourcesCatalog;
-        state.citationsLoaded = prevCitationsLoaded;
-        state.citationsById = prevCitationsById;
-        state.catalogManifest = prevCatalogManifest;
-        state.dataLoaded = prevDataLoaded;
-        if (hadDetail58) itemDetailCache.set(58, prevDetail58);
-        else itemDetailCache.delete(58);
-      }
+          );
+
+          // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
+          const manifestFiles = {};
+          for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
+          const chunkBucketsFetched = new Set();
+          let inFlightAll = 0;
+          let peakInFlightAll = 0;
+          await withOfflinePackEnv(
+            {
+              data: [],
+              sourcesById: new Map(),
+              fetch: async url => {
+                const s = String(url);
+                if (s.includes("catalog_manifest.json")) {
+                  return jsonResponse({ version: 1, files: manifestFiles });
+                }
+                if (s.includes("sources_catalog.json")) {
+                  return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
+                }
+                const m = /details\/chunk_(\d+)\.json/.exec(s);
+                if (m) {
+                  const b = Number(m[1]);
+                  chunkBucketsFetched.add(b);
+                  inFlightAll++;
+                  if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
+                  await new Promise(resolve => setTimeout(resolve, 1));
+                  inFlightAll--;
+                  return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
+                }
+                return jsonResponse({});
+              },
+              coreHooks: { isManifestFileStale: () => false }
+            },
+            async () => {
+              state.dataLoaded = false;
+              state.catalogManifest = null;
+              state.sourcesCatalog = [];
+              state.citationsById = null;
+              state.citationsLoaded = false;
+              const allRes = await ensureProvCitations({ all: true, refresh: false });
+              assert(
+                allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
+                `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
+              );
+              assert(
+                peakInFlightAll > 3 && peakInFlightAll <= 10,
+                `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
+              );
+            }
+          );
+
+          // downloadOfflineLibraryPack concurrency = 10
+          let inFlightPack = 0;
+          let peakInFlightPack = 0;
+          const packBuckets = Array.from({ length: 16 }, (_, i) => i);
+          await withOfflinePackEnv(
+            {
+              data: packBuckets.map(b => ({ id: b * 5 })),
+              sourcesById: sampleSources,
+              fetch: async url => {
+                const s = String(url);
+                if (s.includes("details/chunk_")) {
+                  inFlightPack++;
+                  if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
+                  await new Promise(resolve => setTimeout(resolve, 2));
+                  inFlightPack--;
+                }
+                return jsonResponse(samplePayloadFor(s));
+              }
+            },
+            async () => {
+              const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
+              assert(
+                packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
+                `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
+              );
+            }
+          );
+        } finally {
+          if (hadDetail58) itemDetailCache.set(58, prevDetail58);
+          else itemDetailCache.delete(58);
+        }
+      });
     }
   }
 
@@ -3525,11 +3505,12 @@ function validateHydrationPerf(datasets) {
 
     const origRegExpTest = RegExp.prototype.test;
     let regexCallsOnHit = 0;
-    try {
-      RegExp.prototype.test = function (...args) {
+    withPatched(RegExp.prototype, {
+      test(...args) {
         regexCallsOnHit++;
         return origRegExpTest.apply(this, args);
-      };
+      }
+    }, () => {
       for (let i = 0; i < 5; i++) {
         const hitCls = classifyWorshipItem(memoSample);
         if (hitCls !== firstCls) {
@@ -3537,9 +3518,7 @@ function validateHydrationPerf(datasets) {
           break;
         }
       }
-    } finally {
-      RegExp.prototype.test = origRegExpTest;
-    }
+    });
     assert(regexCallsOnHit === 0, `classifyWorshipItem repeated calls executed ${regexCallsOnHit} RegExp.prototype.test calls (expected 0)`);
 
     const mutableItem = { id: -101, title: "عمل عام", main: "أعمال عامة", type: "دعاء" };
@@ -3757,17 +3736,11 @@ function validateTasbihTapPerf() {
     assert(mockStorage.getWriteCount(TASBIH_STATE_KEY) === 0, `Unchanged saveTasbihState() performed ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} redundant write(s)`);
     const origJsonParse = JSON.parse;
     let tasbihParseCalls = 0;
-    JSON.parse = (...args) => {
-      tasbihParseCalls += 1;
-      return origJsonParse(...args);
-    };
-    try {
+    withPatched(JSON, { parse: (...args) => { tasbihParseCalls += 1; return origJsonParse(...args); } }, () => {
       mockStorage.resetCounters();
       tapTasbih();
       flushPendingTasbihPersistence();
-    } finally {
-      JSON.parse = origJsonParse;
-    }
+    });
     assert(tasbihParseCalls === 0, `Single-tab Tasbih flush parsed storage JSON ${tasbihParseCalls} time(s) despite unchanged raw guard`);
     assert(mockStorage.getReadCount(TASBIH_STATE_KEY) <= 1, `Single-tab Tasbih flush read ${TASBIH_STATE_KEY} ${mockStorage.getReadCount(TASBIH_STATE_KEY)} times (expected <= 1)`);
 
@@ -3898,311 +3871,304 @@ async function validateLocationHubPerf() {
       setGlobal("setTimeout", timerScheduler.setTimeout);
       setGlobal("clearTimeout", timerScheduler.clearTimeout);
 
-      const origIsStale = coreHooks.isManifestFileStale;
-      const origRecordHash = coreHooks.recordManifestFileHash;
       const origNormArSearch = coreHooks.normArSearch;
       const origGetBaseTimes = coreHooks.getBaseTimes;
 
-      try {
-        // 2a. Guarded manifest hooks allow ensureCitiesLoaded() to succeed on settings.html
-        coreHooks.isManifestFileStale = undefined;
-        coreHooks.recordManifestFileHash = undefined;
-        state.cities = [];
-        state.citiesLoaded = false;
-        state.citiesPromise = null;
-        setGlobal("fetch", async () => ({
-          ok: true,
-          json: async () => [
-            { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad", aliases: ["Najaf"] },
-            { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", lat: 32.616, lng: 44.0249, tz: "Asia/Baghdad", aliases: ["Karbala"] }
-          ]
-        }));
-        const loadedCities = await ensureCitiesLoaded();
-        assert(Array.isArray(loadedCities) && loadedCities.length === 2 && loadedCities[0]._search, "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)");
-
-        // 2b. Memoized pre-indexed cities.json + unified debounced rAF search + pooled row reuse
-        state.cities = [];
-        state.citiesLoaded = false;
-        state.citiesPromise = null;
-        state.onlineGeocodingEnabled = true;
-        state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
-        state.coords = { lat: 32.0259, lng: 44.3462 };
-        const fallbackCitiesFixture = readJson("data/cities.json");
-        let fallbackFetchCount = 0;
-        let lastRemoteSignal = null;
-        let remoteFetchCount = 0;
-        setGlobal("fetch", async (url, init) => {
-          const u = String(url);
-          if (u.includes("cities.json")) {
-            fallbackFetchCount += 1;
-            return { ok: true, json: async () => fallbackCitiesFixture };
-          }
-          if (u.includes("nominatim.openstreetmap.org/search")) {
-            remoteFetchCount += 1;
-            lastRemoteSignal = init && init.signal ? init.signal : null;
-            return {
-              ok: true,
-              json: async () => ([
-                {
-                  place_id: "remote-1",
-                  lat: String(BAGHDAD_COORDS.lat),
-                  lon: String(BAGHDAD_COORDS.lng),
-                  display_name: "بغداد، العراق",
-                  address: { city: "بغداد", country: "العراق" }
-                }
-              ])
-            };
-          }
-          return { ok: false };
-        });
-
-        let normCalls = 0;
-        coreHooks.normArSearch = (...args) => {
-          normCalls += 1;
-          return origNormArSearch(...args);
-        };
-
-        openLocationModal(createMockElement("button"));
-        // Drain modal open/focus rAFs
-        flushRafs();
-        // Wait for cities.json load to settle
-        for (let i = 0; i < 8; i++) await Promise.resolve();
-        flushRafs();
-        assert(fallbackFetchCount === 1, `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`);
-
-        const searchInput = dynamicEls.get("locSearchInput");
-        const clearBtn = dynamicEls.get("locSearchClear");
-        const cityList = dynamicEls.get("locCityList");
-        const remoteList = dynamicEls.get("locRemoteList");
-        const remoteLoading = dynamicEls.get("locRemoteLoading");
-        const offlineNotice = dynamicEls.get("locOfflineNotice");
-        const resultsSection = dynamicEls.get("locSearchResultsSection");
-        assert(Boolean(searchInput && clearBtn && cityList && remoteList && remoteLoading && offlineNotice && resultsSection), "Location modal must render #locSearchInput, #locSearchClear, #locCityList, #locRemoteList, #locRemoteLoading, #locOfflineNotice, and #locSearchResultsSection");
-
-        // Instrument cityList.appendChild to verify single DocumentFragment insert & track innerHTML writes
-        let listAppendCalls = 0;
-        let lastAppendWasFragment = false;
-        const origAppendChild = cityList.appendChild.bind(cityList);
-        cityList.appendChild = child => {
-          listAppendCalls += 1;
-          lastAppendWasFragment = Boolean(child && (child.__isFragment || child.nodeType === 11));
-          return origAppendChild(child);
-        };
-        cityList.innerHTMLWrites = 0;
-        remoteList.innerHTMLWrites = 0;
-
-        // Rapid keystrokes produce ZERO synchronous mutations to local/remote result DOM while clearBtn.hidden updates immediately
-        searchInput.value = "ب";
-        searchInput.oninput();
-        assert(clearBtn.hidden === false, "clearBtn.hidden must update immediately on searchInput.oninput");
-        searchInput.value = "بغ";
-        searchInput.oninput();
-        assert(listAppendCalls === 0 && cityList.innerHTMLWrites === 0 && remoteList.innerHTMLWrites === 0 && remoteLoading.hidden === true && remoteList.hidden === true && offlineNotice.hidden === true && resultsSection.hidden === true && frameScheduler.getPendingCount() === 0, `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${frameScheduler.getPendingCount()})`);
-        const pendingLocalTimers = Array.from(timers.values()).filter(t => t.ms >= 60 && t.ms <= 80);
-        const pendingRemoteTimers = Array.from(timers.values()).filter(t => t.ms === 400);
-        assert(pendingLocalTimers.length === 1 && pendingRemoteTimers.length === 1, `Rapid typing must coalesce to 1 local debounce timer (60-80ms) and 1 remote debounce timer (400ms) (local=${pendingLocalTimers.length}, remote=${pendingRemoteTimers.length})`);
-
-        // Fire local debounce -> schedules 1 rAF -> commits in 1 DocumentFragment
-        normCalls = 0;
-        flushTimersUpTo(100);
-        assert(frameScheduler.getPendingCount() === 1 && listAppendCalls === 0, `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${frameScheduler.getPendingCount()}, appends=${listAppendCalls})`);
-        flushNextRaf();
-        assert(listAppendCalls === 1 && lastAppendWasFragment && cityList.innerHTMLWrites === 0, `appendCatalogCityItems must insert all items in 1 DocumentFragment call with 0 innerHTML writes (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
-        assert(cityList.children.length >= 1, `Expected matching cities for 'بغ', got ${cityList.children.length}`);
-        const initialRowLi = cityList.children[0];
-        const initialRowBtn = initialRowLi && initialRowLi.children[0];
-        assert(initialRowBtn && initialRowBtn.innerHTMLWrites === 0 && initialRowBtn.classList.contains("loc-item") && initialRowBtn.onclick === null, "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML or per-row btn.onclick");
-
-        // Broaden query to 'ال' to populate multiple rows, then refine 'بغ' -> 'بغد' to verify pooled row reuse & trimming
-        searchInput.value = "ال";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        flushNextRaf();
-        const broadCount = cityList.children.length;
-        assert(broadCount > 2, `Expected >2 cities for 'ال', got ${broadCount}`);
-        const pooledLi0 = cityList.children[0];
-        const pooledBtn0 = pooledLi0.children[0];
-
-        const appendsBeforeRefine = listAppendCalls;
-        searchInput.value = "بغ";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        flushNextRaf();
-        const countAfterBagh = cityList.children.length;
-        assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && listAppendCalls === appendsBeforeRefine && cityList.innerHTMLWrites === 0, `Narrowing query from 'ال' to 'بغ' must reuse existing <li>/<button> nodes in place without wiping innerHTML (appends=${listAppendCalls - appendsBeforeRefine}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
-
-        // Refine 'بغ' -> 'بغد' (same or fewer rows) reuses existing nodes and reuses pre-indexed catalog
-        normCalls = 0;
-        searchInput.value = "بغد";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        flushNextRaf();
-        assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && cityList.children.length <= countAfterBagh && cityList.innerHTMLWrites === 0, "Refining query from 'بغ' to 'بغد' must reuse pooled <li> and <button class='loc-item'> nodes without innerHTML writes");
-        assert(normCalls <= 3, `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (normCalls=${normCalls})`);
-
-        // Remote search fires ONLY when 400ms timer elapses; repeated lookup uses in-memory geocode cache without JSON.parse
-        assert(remoteFetchCount === 0 && remoteLoading.hidden === true, "Remote fetch and #locRemoteLoading must remain deferred until NOMINATIM_DEBOUNCE_MS fires");
-        flushTimersUpTo(400);
-        for (let i = 0; i < 6; i++) await Promise.resolve();
-        assert(remoteFetchCount === 1 && remoteList.hidden === false && remoteList.children.length === 1 && remoteLoading.hidden === true, `400ms timer must trigger remote search and render results (fetches=${remoteFetchCount}, hidden=${remoteList.hidden}, count=${remoteList.children.length})`);
-
-        // Repeated cached remote query must NOT call JSON.parse on localStorage or hit fetch again
-        const origJsonParse = JSON.parse;
-        let geocodeParseCalls = 0;
-        JSON.parse = (...args) => {
-          geocodeParseCalls += 1;
-          return origJsonParse(...args);
-        };
+      await withPatched(coreHooks, {
+        isManifestFileStale: undefined,
+        recordManifestFileHash: undefined,
+        normArSearch: origNormArSearch,
+        getBaseTimes: origGetBaseTimes
+      }, async () => {
         try {
-          searchInput.value = "بغد ";
+          // 2a. Guarded manifest hooks allow ensureCitiesLoaded() to succeed on settings.html
+          state.cities = [];
+          state.citiesLoaded = false;
+          state.citiesPromise = null;
+          setGlobal("fetch", async () => ({
+            ok: true,
+            json: async () => [
+              { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad", aliases: ["Najaf"] },
+              { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", lat: 32.616, lng: 44.0249, tz: "Asia/Baghdad", aliases: ["Karbala"] }
+            ]
+          }));
+          const loadedCities = await ensureCitiesLoaded();
+          assert(Array.isArray(loadedCities) && loadedCities.length === 2 && loadedCities[0]._search, "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)");
+
+          // 2b. Memoized pre-indexed cities.json + unified debounced rAF search + pooled row reuse
+          state.cities = [];
+          state.citiesLoaded = false;
+          state.citiesPromise = null;
+          state.onlineGeocodingEnabled = true;
+          state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
+          state.coords = { lat: 32.0259, lng: 44.3462 };
+          const fallbackCitiesFixture = readJson("data/cities.json");
+          let fallbackFetchCount = 0;
+          let lastRemoteSignal = null;
+          let remoteFetchCount = 0;
+          setGlobal("fetch", async (url, init) => {
+            const u = String(url);
+            if (u.includes("cities.json")) {
+              fallbackFetchCount += 1;
+              return { ok: true, json: async () => fallbackCitiesFixture };
+            }
+            if (u.includes("nominatim.openstreetmap.org/search")) {
+              remoteFetchCount += 1;
+              lastRemoteSignal = init && init.signal ? init.signal : null;
+              return {
+                ok: true,
+                json: async () => ([
+                  {
+                    place_id: "remote-1",
+                    lat: String(BAGHDAD_COORDS.lat),
+                    lon: String(BAGHDAD_COORDS.lng),
+                    display_name: "بغداد، العراق",
+                    address: { city: "بغداد", country: "العراق" }
+                  }
+                ])
+              };
+            }
+            return { ok: false };
+          });
+
+          let normCalls = 0;
+          coreHooks.normArSearch = (...args) => {
+            normCalls += 1;
+            return origNormArSearch(...args);
+          };
+
+          openLocationModal(createMockElement("button"));
+          // Drain modal open/focus rAFs
+          flushRafs();
+          // Wait for cities.json load to settle
+          for (let i = 0; i < 8; i++) await Promise.resolve();
+          flushRafs();
+          assert(fallbackFetchCount === 1, `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`);
+
+          const searchInput = dynamicEls.get("locSearchInput");
+          const clearBtn = dynamicEls.get("locSearchClear");
+          const cityList = dynamicEls.get("locCityList");
+          const remoteList = dynamicEls.get("locRemoteList");
+          const remoteLoading = dynamicEls.get("locRemoteLoading");
+          const offlineNotice = dynamicEls.get("locOfflineNotice");
+          const resultsSection = dynamicEls.get("locSearchResultsSection");
+          assert(Boolean(searchInput && clearBtn && cityList && remoteList && remoteLoading && offlineNotice && resultsSection), "Location modal must render #locSearchInput, #locSearchClear, #locCityList, #locRemoteList, #locRemoteLoading, #locOfflineNotice, and #locSearchResultsSection");
+
+          // Instrument cityList.appendChild to verify single DocumentFragment insert & track innerHTML writes
+          let listAppendCalls = 0;
+          let lastAppendWasFragment = false;
+          const origAppendChild = cityList.appendChild.bind(cityList);
+          cityList.appendChild = child => {
+            listAppendCalls += 1;
+            lastAppendWasFragment = Boolean(child && (child.__isFragment || child.nodeType === 11));
+            return origAppendChild(child);
+          };
+          cityList.innerHTMLWrites = 0;
+          remoteList.innerHTMLWrites = 0;
+
+          // Rapid keystrokes produce ZERO synchronous mutations to local/remote result DOM while clearBtn.hidden updates immediately
+          searchInput.value = "ب";
+          searchInput.oninput();
+          assert(clearBtn.hidden === false, "clearBtn.hidden must update immediately on searchInput.oninput");
+          searchInput.value = "بغ";
+          searchInput.oninput();
+          assert(listAppendCalls === 0 && cityList.innerHTMLWrites === 0 && remoteList.innerHTMLWrites === 0 && remoteLoading.hidden === true && remoteList.hidden === true && offlineNotice.hidden === true && resultsSection.hidden === true && frameScheduler.getPendingCount() === 0, `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${frameScheduler.getPendingCount()})`);
+          const pendingLocalTimers = Array.from(timers.values()).filter(t => t.ms >= 60 && t.ms <= 80);
+          const pendingRemoteTimers = Array.from(timers.values()).filter(t => t.ms === 400);
+          assert(pendingLocalTimers.length === 1 && pendingRemoteTimers.length === 1, `Rapid typing must coalesce to 1 local debounce timer (60-80ms) and 1 remote debounce timer (400ms) (local=${pendingLocalTimers.length}, remote=${pendingRemoteTimers.length})`);
+
+          // Fire local debounce -> schedules 1 rAF -> commits in 1 DocumentFragment
+          normCalls = 0;
+          flushTimersUpTo(100);
+          assert(frameScheduler.getPendingCount() === 1 && listAppendCalls === 0, `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${frameScheduler.getPendingCount()}, appends=${listAppendCalls})`);
+          flushNextRaf();
+          assert(listAppendCalls === 1 && lastAppendWasFragment && cityList.innerHTMLWrites === 0, `appendCatalogCityItems must insert all items in 1 DocumentFragment call with 0 innerHTML writes (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
+          assert(cityList.children.length >= 1, `Expected matching cities for 'بغ', got ${cityList.children.length}`);
+          const initialRowLi = cityList.children[0];
+          const initialRowBtn = initialRowLi && initialRowLi.children[0];
+          assert(initialRowBtn && initialRowBtn.innerHTMLWrites === 0 && initialRowBtn.classList.contains("loc-item") && initialRowBtn.onclick === null, "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML or per-row btn.onclick");
+
+          // Broaden query to 'ال' to populate multiple rows, then refine 'بغ' -> 'بغد' to verify pooled row reuse & trimming
+          searchInput.value = "ال";
           searchInput.oninput();
           flushTimersUpTo(100);
           flushNextRaf();
+          const broadCount = cityList.children.length;
+          assert(broadCount > 2, `Expected >2 cities for 'ال', got ${broadCount}`);
+          const pooledLi0 = cityList.children[0];
+          const pooledBtn0 = pooledLi0.children[0];
+
+          const appendsBeforeRefine = listAppendCalls;
+          searchInput.value = "بغ";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          flushNextRaf();
+          const countAfterBagh = cityList.children.length;
+          assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && listAppendCalls === appendsBeforeRefine && cityList.innerHTMLWrites === 0, `Narrowing query from 'ال' to 'بغ' must reuse existing <li>/<button> nodes in place without wiping innerHTML (appends=${listAppendCalls - appendsBeforeRefine}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
+
+          // Refine 'بغ' -> 'بغد' (same or fewer rows) reuses existing nodes and reuses pre-indexed catalog
+          normCalls = 0;
+          searchInput.value = "بغد";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          flushNextRaf();
+          assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && cityList.children.length <= countAfterBagh && cityList.innerHTMLWrites === 0, "Refining query from 'بغ' to 'بغد' must reuse pooled <li> and <button class='loc-item'> nodes without innerHTML writes");
+          assert(normCalls <= 3, `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (normCalls=${normCalls})`);
+
+          // Remote search fires ONLY when 400ms timer elapses; repeated lookup uses in-memory geocode cache without JSON.parse
+          assert(remoteFetchCount === 0 && remoteLoading.hidden === true, "Remote fetch and #locRemoteLoading must remain deferred until NOMINATIM_DEBOUNCE_MS fires");
           flushTimersUpTo(400);
+          for (let i = 0; i < 6; i++) await Promise.resolve();
+          assert(remoteFetchCount === 1 && remoteList.hidden === false && remoteList.children.length === 1 && remoteLoading.hidden === true, `400ms timer must trigger remote search and render results (fetches=${remoteFetchCount}, hidden=${remoteList.hidden}, count=${remoteList.children.length})`);
+
+          // Repeated cached remote query must NOT call JSON.parse on localStorage or hit fetch again
+          const origJsonParse = JSON.parse;
+          let geocodeParseCalls = 0;
+          await withPatched(JSON, { parse: (...args) => { geocodeParseCalls += 1; return origJsonParse(...args); } }, async () => {
+            searchInput.value = "بغد ";
+            searchInput.oninput();
+            flushTimersUpTo(100);
+            flushNextRaf();
+            flushTimersUpTo(400);
+            for (let i = 0; i < 4; i++) await Promise.resolve();
+          });
+          assert(remoteFetchCount === 1 && geocodeParseCalls === 0, `Cached remote geocode lookup must hit in-memory cache with 0 JSON.parse calls and 0 extra fetches (fetches=${remoteFetchCount}, parses=${geocodeParseCalls})`);
+
+          // Delegated click listener on #locCityList selects the clicked city
+          const clickedBtn = cityList.children[0].children[0];
+          const clickedCityId = clickedBtn.dataset.cityId;
+          assert(Boolean(clickedCityId), "Pooled city button must carry dataset.cityId");
+          cityList.dispatchEvent({ type: "click", target: clickedBtn });
+          assert(state.location && state.location.source === "catalog", "Delegated click listener on #locCityList must select the clicked catalog city");
+
+          // Re-open modal to test cancellation on clear and modal close (clear any toast snackbar timers first)
+          timers.clear();
+          openLocationModal(createMockElement("button"));
+          flushRafs();
+
+          // Clear button cancels pending local debounce timer + remote debounce timer
+          searchInput.value = "النجف";
+          searchInput.oninput();
+          const prevCanceledTimers = canceledTimerIds.length;
+          clearBtn.onclick();
+          assert(timers.size === 0 && frameScheduler.getPendingCount() === 0 && canceledTimerIds.length > prevCanceledTimers && cityList.hidden === true && resultsSection.hidden === true, "#locSearchClear must cancel pending debounce timers and clear results immediately");
+
+          // Clear button also cancels pending rAF after local debounce fires
+          searchInput.value = "النجف";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          assert(frameScheduler.getPendingCount() === 1, "Expected pending search rAF after local debounce");
+          const prevCanceledRafs = canceledRafIds.length;
+          clearBtn.onclick();
+          assert(frameScheduler.getPendingCount() === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true, "#locSearchClear must cancel pending search rAF and clear results immediately");
+
+          // Empty-query oninput clears immediately without scheduling debounce timers
+          searchInput.value = "كربلاء";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          flushNextRaf();
+          assert(cityList.hidden === false, "Expected visible city list before empty-query oninput");
+          searchInput.value = "";
+          searchInput.oninput();
+          assert(clearBtn.hidden === true && cityList.hidden === true && resultsSection.hidden === true && timers.size === 0 && frameScheduler.getPendingCount() === 0, "Empty-query oninput must clear results immediately with 0 pending timers/rAFs");
+
+          // Modal close (cancelPendingNominatimSearch) cancels pending rAF and aborts in-flight remote request
+          lastRemoteSignal = null;
+          setGlobal("fetch", async (url, init) => {
+            if (String(url).includes("nominatim.openstreetmap.org/search")) {
+              lastRemoteSignal = init && init.signal ? init.signal : null;
+              return new Promise((resolve, reject) => {
+                if (lastRemoteSignal) {
+                  lastRemoteSignal.addEventListener("abort", () => {
+                    const err = new Error("Aborted");
+                    err.name = "AbortError";
+                    reject(err);
+                  }, { once: true });
+                }
+              });
+            }
+            return { ok: false };
+          });
+          searchInput.value = "كربلاء المقدسة";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          // Trigger 400ms remote timer (starts fetch with AbortController) while rAF is still pending
+          flushTimersUpTo(400);
+          // Flush min-interval wait timer if scheduled
+          flushTimersUpTo(1000);
+          for (let i = 0; i < 6; i++) await Promise.resolve();
+          const prevCanceledBeforeClose = canceledRafIds.length;
+          state.locationDialogOpen = false;
+          byId.get("modalRoot").hidden = true;
+          lazyHooks.cancelPendingNominatimSearch();
           for (let i = 0; i < 4; i++) await Promise.resolve();
+          assert(frameScheduler.getPendingCount() === 0 && timers.size === 0 && canceledRafIds.length > prevCanceledBeforeClose && Boolean(lastRemoteSignal && lastRemoteSignal.aborted), "Modal close must cancel pending search rAF/timers and abort in-flight remote AbortController");
+
+          // 2c. Calculation settings modal: single-fire deduplicated preview + reused DOM rows
+          let baseTimesCalls = 0;
+          coreHooks.getBaseTimes = (...args) => {
+            baseTimesCalls += 1;
+            return origGetBaseTimes(...args);
+          };
+          state.calcSettings = cloneDefaultCalcSettings();
+          state.calcSettingsDraft = null;
+
+          openCalcSettingsModal(createMockElement("button"));
+          flushNextRaf();
+          const previewGrid = dynamicEls.get("calcPreviewGrid");
+          const formEl = dynamicEls.get("calcSettingsForm");
+          const methodEl = dynamicEls.get("calcMethodSelect");
+          const resetBtn = dynamicEls.get("calcResetBtn");
+          assert(Boolean(previewGrid && formEl && methodEl && resetBtn), "Calc modal must render preview grid, form, method select, and reset button");
+          assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children.length === 7, `openCalcSettingsModal must build 7 preview rows via DOM nodes with 0 innerHTML writes (writes=${previewGrid.innerHTMLWrites}, rows=${previewGrid.children.length})`);
+          const initialFajrRow = previewGrid.children[0];
+          const initialFajrTimeEl = initialFajrRow.children[1];
+          assert(initialFajrTimeEl && initialFajrTimeEl.id === "calcPreview_fajr" && Boolean(initialFajrTimeEl.textContent), "Preview row must preserve #calcPreview_fajr ID and formatted time textContent");
+
+          // Consecutive input + change events for the same edit must run getBaseTimes() only ONCE
+          baseTimesCalls = 0;
+          methodEl.value = "Tehran";
+          formEl.dispatchEvent({ type: "input" });
+          formEl.dispatchEvent({ type: "change" });
+          assert(baseTimesCalls === 1, `Consecutive input+change events for identical draft must call getBaseTimes once (got ${baseTimesCalls})`);
+          assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children[0] === initialFajrRow && previewGrid.children[0].children[1] === initialFajrTimeEl, "Updating preview must reuse existing .calc-preview-item and #calcPreview_<key> DOM nodes");
+
+          // Reset button must force-refresh preview
+          baseTimesCalls = 0;
+          resetBtn.onclick();
+          assert(baseTimesCalls === 1 && methodEl.value === "Jafari", `#calcResetBtn must reset to defaults and refresh preview once (calls=${baseTimesCalls}, method=${methodEl.value})`);
+
+          // 2d. Unresolved preview states (resolving shimmer -> unset placeholders -> live refresh on resolution)
+          previewGrid.children.length = 0;
+          state.coords = null;
+          state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
+          state.locationStatus = "resolving";
+          openCalcSettingsModal(createMockElement("button"));
+          flushNextRaf();
+          const unresolvedGrid = dynamicEls.get("calcPreviewGrid");
+          const unresolvedStatus = dynamicEls.get("calcPreviewStatus");
+          assert(Boolean(unresolvedGrid && unresolvedStatus) && unresolvedGrid.innerHTMLWrites === 0 && unresolvedGrid.children.length === 7, "Calc modal must render 7 preview rows and #calcPreviewStatus with 0 innerHTML writes while location resolves");
+          const unresolvedRows = unresolvedGrid.children.map(row => row.children[1]);
+          assert(unresolvedRows.every(el => el.getAttribute("data-sk") === "" && el.getAttribute("aria-hidden") === "true" && el.textContent === "\u00A0" && !el.classList.contains("is-placeholder")), "Resolving location state must render [data-sk] shimmer spans with aria-hidden='true' and non-breaking space");
+          assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "جارٍ تحديد الموقع لمعاينة الأوقات...", `Resolving state must show Arabic loading status in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
+
+          // Transition to unset/failed location while modal remains open
+          state.locationStatus = "unset";
+          coreHooks.syncLocationUI();
+          assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && el.classList.contains("is-placeholder") && el.textContent === "--:--"), "Unset location state must render '--:--' placeholders with .is-placeholder and clear [data-sk]/aria-hidden");
+          assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.", `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
+
+          // Live refresh when location resolves while modal stays open
+          state.coords = { lat: 32.0259, lng: 44.3462 };
+          state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
+          state.locationStatus = "ready";
+          coreHooks.syncLocationUI();
+          assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"), "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows");
+          assert(unresolvedStatus.hidden === true && unresolvedStatus.textContent === "", `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
         } finally {
-          JSON.parse = origJsonParse;
+          lazyHooks.cancelPendingNominatimSearch?.();
         }
-        assert(remoteFetchCount === 1 && geocodeParseCalls === 0, `Cached remote geocode lookup must hit in-memory cache with 0 JSON.parse calls and 0 extra fetches (fetches=${remoteFetchCount}, parses=${geocodeParseCalls})`);
-
-        // Delegated click listener on #locCityList selects the clicked city
-        const clickedBtn = cityList.children[0].children[0];
-        const clickedCityId = clickedBtn.dataset.cityId;
-        assert(Boolean(clickedCityId), "Pooled city button must carry dataset.cityId");
-        cityList.dispatchEvent({ type: "click", target: clickedBtn });
-        assert(state.location && state.location.source === "catalog", "Delegated click listener on #locCityList must select the clicked catalog city");
-
-        // Re-open modal to test cancellation on clear and modal close (clear any toast snackbar timers first)
-        timers.clear();
-        openLocationModal(createMockElement("button"));
-        flushRafs();
-
-        // Clear button cancels pending local debounce timer + remote debounce timer
-        searchInput.value = "النجف";
-        searchInput.oninput();
-        const prevCanceledTimers = canceledTimerIds.length;
-        clearBtn.onclick();
-        assert(timers.size === 0 && frameScheduler.getPendingCount() === 0 && canceledTimerIds.length > prevCanceledTimers && cityList.hidden === true && resultsSection.hidden === true, "#locSearchClear must cancel pending debounce timers and clear results immediately");
-
-        // Clear button also cancels pending rAF after local debounce fires
-        searchInput.value = "النجف";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        assert(frameScheduler.getPendingCount() === 1, "Expected pending search rAF after local debounce");
-        const prevCanceledRafs = canceledRafIds.length;
-        clearBtn.onclick();
-        assert(frameScheduler.getPendingCount() === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true, "#locSearchClear must cancel pending search rAF and clear results immediately");
-
-        // Empty-query oninput clears immediately without scheduling debounce timers
-        searchInput.value = "كربلاء";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        flushNextRaf();
-        assert(cityList.hidden === false, "Expected visible city list before empty-query oninput");
-        searchInput.value = "";
-        searchInput.oninput();
-        assert(clearBtn.hidden === true && cityList.hidden === true && resultsSection.hidden === true && timers.size === 0 && frameScheduler.getPendingCount() === 0, "Empty-query oninput must clear results immediately with 0 pending timers/rAFs");
-
-        // Modal close (cancelPendingNominatimSearch) cancels pending rAF and aborts in-flight remote request
-        lastRemoteSignal = null;
-        setGlobal("fetch", async (url, init) => {
-          if (String(url).includes("nominatim.openstreetmap.org/search")) {
-            lastRemoteSignal = init && init.signal ? init.signal : null;
-            return new Promise((resolve, reject) => {
-              if (lastRemoteSignal) {
-                lastRemoteSignal.addEventListener("abort", () => {
-                  const err = new Error("Aborted");
-                  err.name = "AbortError";
-                  reject(err);
-                }, { once: true });
-              }
-            });
-          }
-          return { ok: false };
-        });
-        searchInput.value = "كربلاء المقدسة";
-        searchInput.oninput();
-        flushTimersUpTo(100);
-        // Trigger 400ms remote timer (starts fetch with AbortController) while rAF is still pending
-        flushTimersUpTo(400);
-        // Flush min-interval wait timer if scheduled
-        flushTimersUpTo(1000);
-        for (let i = 0; i < 6; i++) await Promise.resolve();
-        const prevCanceledBeforeClose = canceledRafIds.length;
-        state.locationDialogOpen = false;
-        byId.get("modalRoot").hidden = true;
-        lazyHooks.cancelPendingNominatimSearch();
-        for (let i = 0; i < 4; i++) await Promise.resolve();
-        assert(frameScheduler.getPendingCount() === 0 && timers.size === 0 && canceledRafIds.length > prevCanceledBeforeClose && Boolean(lastRemoteSignal && lastRemoteSignal.aborted), "Modal close must cancel pending search rAF/timers and abort in-flight remote AbortController");
-
-        // 2c. Calculation settings modal: single-fire deduplicated preview + reused DOM rows
-        let baseTimesCalls = 0;
-        coreHooks.getBaseTimes = (...args) => {
-          baseTimesCalls += 1;
-          return origGetBaseTimes(...args);
-        };
-        state.calcSettings = cloneDefaultCalcSettings();
-        state.calcSettingsDraft = null;
-
-        openCalcSettingsModal(createMockElement("button"));
-        flushNextRaf();
-        const previewGrid = dynamicEls.get("calcPreviewGrid");
-        const formEl = dynamicEls.get("calcSettingsForm");
-        const methodEl = dynamicEls.get("calcMethodSelect");
-        const resetBtn = dynamicEls.get("calcResetBtn");
-        assert(Boolean(previewGrid && formEl && methodEl && resetBtn), "Calc modal must render preview grid, form, method select, and reset button");
-        assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children.length === 7, `openCalcSettingsModal must build 7 preview rows via DOM nodes with 0 innerHTML writes (writes=${previewGrid.innerHTMLWrites}, rows=${previewGrid.children.length})`);
-        const initialFajrRow = previewGrid.children[0];
-        const initialFajrTimeEl = initialFajrRow.children[1];
-        assert(initialFajrTimeEl && initialFajrTimeEl.id === "calcPreview_fajr" && Boolean(initialFajrTimeEl.textContent), "Preview row must preserve #calcPreview_fajr ID and formatted time textContent");
-
-        // Consecutive input + change events for the same edit must run getBaseTimes() only ONCE
-        baseTimesCalls = 0;
-        methodEl.value = "Tehran";
-        formEl.dispatchEvent({ type: "input" });
-        formEl.dispatchEvent({ type: "change" });
-        assert(baseTimesCalls === 1, `Consecutive input+change events for identical draft must call getBaseTimes once (got ${baseTimesCalls})`);
-        assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children[0] === initialFajrRow && previewGrid.children[0].children[1] === initialFajrTimeEl, "Updating preview must reuse existing .calc-preview-item and #calcPreview_<key> DOM nodes");
-
-        // Reset button must force-refresh preview
-        baseTimesCalls = 0;
-        resetBtn.onclick();
-        assert(baseTimesCalls === 1 && methodEl.value === "Jafari", `#calcResetBtn must reset to defaults and refresh preview once (calls=${baseTimesCalls}, method=${methodEl.value})`);
-
-        // 2d. Unresolved preview states (resolving shimmer -> unset placeholders -> live refresh on resolution)
-        previewGrid.children.length = 0;
-        state.coords = null;
-        state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
-        state.locationStatus = "resolving";
-        openCalcSettingsModal(createMockElement("button"));
-        flushNextRaf();
-        const unresolvedGrid = dynamicEls.get("calcPreviewGrid");
-        const unresolvedStatus = dynamicEls.get("calcPreviewStatus");
-        assert(Boolean(unresolvedGrid && unresolvedStatus) && unresolvedGrid.innerHTMLWrites === 0 && unresolvedGrid.children.length === 7, "Calc modal must render 7 preview rows and #calcPreviewStatus with 0 innerHTML writes while location resolves");
-        const unresolvedRows = unresolvedGrid.children.map(row => row.children[1]);
-        assert(unresolvedRows.every(el => el.getAttribute("data-sk") === "" && el.getAttribute("aria-hidden") === "true" && el.textContent === "\u00A0" && !el.classList.contains("is-placeholder")), "Resolving location state must render [data-sk] shimmer spans with aria-hidden='true' and non-breaking space");
-        assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "جارٍ تحديد الموقع لمعاينة الأوقات...", `Resolving state must show Arabic loading status in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
-
-        // Transition to unset/failed location while modal remains open
-        state.locationStatus = "unset";
-        coreHooks.syncLocationUI();
-        assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && el.classList.contains("is-placeholder") && el.textContent === "--:--"), "Unset location state must render '--:--' placeholders with .is-placeholder and clear [data-sk]/aria-hidden");
-        assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.", `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
-
-        // Live refresh when location resolves while modal stays open
-        state.coords = { lat: 32.0259, lng: 44.3462 };
-        state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
-        state.locationStatus = "ready";
-        coreHooks.syncLocationUI();
-        assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"), "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows");
-        assert(unresolvedStatus.hidden === true && unresolvedStatus.textContent === "", `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
-      } finally {
-        coreHooks.isManifestFileStale = origIsStale;
-        coreHooks.recordManifestFileHash = origRecordHash;
-        coreHooks.normArSearch = origNormArSearch;
-        coreHooks.getBaseTimes = origGetBaseTimes;
-        lazyHooks.cancelPendingNominatimSearch?.();
-      }
+      });
     }
   );
 

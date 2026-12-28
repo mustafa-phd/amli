@@ -102,6 +102,43 @@ export function createAssert() {
   return { errors, assert, check };
 }
 
+export function withPatched(target, patches, fn) {
+  const saved = [];
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    for (let i = saved.length - 1; i >= 0; i--) {
+      const [key, orig] = saved[i];
+      if (orig !== undefined) Object.defineProperty(target, key, orig);
+      else delete target[key];
+    }
+  };
+  try {
+    for (const [key, val] of Object.entries(patches)) {
+      const orig = Object.getOwnPropertyDescriptor(target, key);
+      saved.push([key, orig]);
+      if (orig && (!orig.writable || "get" in orig || "set" in orig)) {
+        Object.defineProperty(target, key, {
+          value: val,
+          configurable: true,
+          writable: true,
+          enumerable: orig.enumerable
+        });
+      } else {
+        target[key] = val;
+      }
+    }
+    const res = fn();
+    if (res && typeof res.then === "function") return res.finally(restore);
+    restore();
+    return res;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
 export function repoPath(...segments) {
   return join(REPO_ROOT, ...segments);
 }
