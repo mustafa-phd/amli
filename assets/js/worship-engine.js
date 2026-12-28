@@ -78,10 +78,10 @@ function resolveScheduleTimeContext({
     || (baseTimes && isValidDateObj(baseTimes.prevSunset) ? baseTimes.prevSunset : null);
   const { isAfterSunset, isBeforePrevSunset, isPreFajr } = resolveNocturnalPhaseFlags(ref, calendarDayPt, prevSunsetBoundary);
 
-  const dayPt = (isBeforePrevSunset && prevBaseTimes && prevBaseTimes.pt)
-    ? prevBaseTimes.pt
+  const prevPt = (prevBaseTimes && prevBaseTimes.pt) || null;
+  const dayPt = (isBeforePrevSunset && prevPt)
+    ? prevPt
     : calendarDayPt;
-  const eveningPt = dayPt;
 
   const prevSunset = isPreFajr ? prevSunsetBoundary : null;
 
@@ -101,9 +101,17 @@ function resolveScheduleTimeContext({
       || (prevBaseTimes && prevBaseTimes.sunnah)
       || null);
 
+  const isOngoingEveningBeforeLegalMidnight = Boolean(
+    isPreFajr &&
+    hasValidMidnight(ongoingNight) &&
+    ref < ongoingNight.middleOfTheNight &&
+    prevPt
+  );
+  const eveningPt = isOngoingEveningBeforeLegalMidnight ? prevPt : dayPt;
+
   const eveningSunnah = (isBeforePrevSunset && prevBaseTimes && prevBaseTimes.sunnah)
     ? prevBaseTimes.sunnah
-    : calendarDaySunnah;
+    : (isOngoingEveningBeforeLegalMidnight ? ongoingNight : calendarDaySunnah);
 
   const fallbackDayFajr = dayPt && isValidDateObj(dayPt.fajr) ? addMins(dayPt.fajr, 1440) : null;
   const nextFajr = isBeforePrevSunset
@@ -136,6 +144,7 @@ function resolveScheduleTimeContext({
     ongoingNight,
     ongoingSunnah: ongoingNight,
     prevSunnah: ongoingNight,
+    prevPt,
     prevSunset,
     nextFajr,
     schedulePt,
@@ -388,7 +397,8 @@ function buildCoreWorshipStations(opts = {}) {
 }
 
 function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
-  const { pt, asrStart, ishaStart, endOfNight } = ctx;
+  const { pt, eveningPt, asrStart, ishaStart, endOfNight } = ctx;
+  const effEveningPt = eveningPt || pt;
   const windows = resolveStationWindows({ ...ctx, sunsetLeadMins: 12 });
   if (isMatchedAsEve) return windows.rawNightSpan;
 
@@ -399,7 +409,7 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
     dhuhr: () => clampWindow(addMins(pt.dhuhr, 10), pt.sunset),
     asr: () => clampWindow(addMins(asrStart, 10), pt.sunset),
     sunset: () => windows.sunset,
-    maghrib: () => clampWindow(addMins(pt.maghrib, 10), endOfNight),
+    maghrib: () => clampWindow(addMins(effEveningPt.maghrib, 10), endOfNight),
     isha: () => clampWindow(addMins(ishaStart, 12), endOfNight),
     eve_deeds: () => windows.eveDeeds,
     layl: () => windows.layl,
@@ -1523,17 +1533,48 @@ function resolveOngoingSunnahForCtx(ctx) {
   return computeNightBoundaries(prevPt.sunset, ctx.pt.fajr);
 }
 
+function resolveOngoingNightPt(ctx) {
+  if (ctx.prevPt) return ctx.prevPt;
+  try {
+    return getBaseTimes(shiftCalendarDateLocal(ctx.now, -1))?.pt || null;
+  } catch {
+    return null;
+  }
+}
+
 function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
   const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!isAfterSunset && now < pt.fajr);
+  const useOngoingNight = Boolean(isPreFajr && isEve);
+  const effEveningPt = ctx.eveningPt || pt;
+  const resolveNocturnalAnchor = key => {
+    if (!useOngoingNight) return null;
+    const ongoingPt = resolveOngoingNightPt(ctx);
+    if (ongoingPt && isValidDateObj(ongoingPt[key])) return ongoingPt[key];
+    if (key === "sunset" && isValidDateObj(ctx.prevSunset)) return ctx.prevSunset;
+    if (pt && isValidDateObj(pt[key])) return addMins(pt[key], -1440);
+    if (isValidDateObj(ctx.prevSunset)) return ctx.prevSunset;
+    return null;
+  };
   switch (anchor) {
     case "asr": {
       const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
       return (astroAsr && !Number.isNaN(astroAsr.getTime())) ? astroAsr : asrStart;
     }
-    case "sunset": return (isEve && !isEnd && (ctx.eveSunset || ctx.eveningSunset)) ? (ctx.eveSunset || ctx.eveningSunset) : pt.sunset;
+    case "sunset": {
+      const ongoingSunset = resolveNocturnalAnchor("sunset");
+      if (ongoingSunset) return ongoingSunset;
+      return (isEve && !isEnd && (ctx.eveSunset || ctx.eveningSunset)) ? (ctx.eveSunset || ctx.eveningSunset) : pt.sunset;
+    }
+    case "maghrib": {
+      const ongoingMaghrib = resolveNocturnalAnchor("maghrib");
+      if (ongoingMaghrib) return ongoingMaghrib;
+      return (effEveningPt && isValidDateObj(effEveningPt.maghrib)) ? effEveningPt.maghrib : pt.maghrib;
+    }
     case "isha": {
-      const astroIsha = (ctx.eveningPt && ctx.eveningPt.isha) || pt.isha;
+      const ongoingIsha = resolveNocturnalAnchor("isha");
+      if (ongoingIsha) return ongoingIsha;
+      const astroIsha = (effEveningPt && effEveningPt.isha) || pt.isha;
       return (astroIsha && !Number.isNaN(astroIsha.getTime())) ? astroIsha : ishaStart;
     }
     case "midnight":
@@ -1549,34 +1590,46 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
   }
 }
 
-function resolvePrayerTriggerWindow(ew, ctx) {
-  const { pt, asrStart, ishaStart, endOfNight, now } = ctx;
+function resolvePrayerTriggerWindow(ew, ctx, isEveWindow = false) {
+  const { pt, asrStart, ishaStart, endOfNight, now, isAfterSunset } = ctx;
+  const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!isAfterSunset && now < pt.fajr);
+  const useOngoingNight = Boolean(isPreFajr && (isEveWindow || ew.end_anchor === "next_fajr"));
+  const ongoingNightPt = useOngoingNight ? resolveOngoingNightPt(ctx) : null;
+  const ongoingNightSunnah = useOngoingNight ? resolveOngoingSunnahForCtx(ctx) : null;
+  const effEveningPt = ongoingNightPt || ctx.eveningPt || pt;
+  const effEndOfNight = (ongoingNightSunnah && ongoingNightSunnah.middleOfTheNight) || endOfNight;
   const triggers = ew.prayer_triggers;
   const pos = ew.trigger_position || "after";
   const startOff = resolvePrayerTriggerStartOffset(ew);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
   const dhuhrEnd = ctx.dhuhrEnd || endBeforeNextPrayer(pt.sunset, pt.dhuhr);
-  const maghribEnd = ctx.maghribEnd || endBeforeNextPrayer(endOfNight, pt.maghrib);
+  const effMaghribStart = (effEveningPt && isValidDateObj(effEveningPt.maghrib))
+    ? effEveningPt.maghrib
+    : (useOngoingNight && isValidDateObj(pt.maghrib) ? addMins(pt.maghrib, -1440) : pt.maghrib);
+  const maghribEnd = (!useOngoingNight && ctx.maghribEnd)
+    || endBeforeNextPrayer(effEndOfNight, effMaghribStart);
   const hasDhuhrTrigger = triggers.includes("dhuhr");
   const hasMaghribTrigger = triggers.includes("maghrib");
   const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
-  const astroIsha = (ctx.eveningPt && ctx.eveningPt.isha) || pt.isha;
+  const astroIsha = (effEveningPt && isValidDateObj(effEveningPt.isha))
+    ? effEveningPt.isha
+    : (useOngoingNight && isValidDateObj(pt.isha) ? addMins(pt.isha, -1440) : pt.isha);
   const effectiveAsrStart = (hasDhuhrTrigger && astroAsr && !Number.isNaN(astroAsr.getTime()))
     ? astroAsr
     : asrStart;
-  const effectiveIshaStart = (hasMaghribTrigger && astroIsha && !Number.isNaN(astroIsha.getTime()))
+  const effectiveIshaStart = ((hasMaghribTrigger || useOngoingNight) && astroIsha && !Number.isNaN(astroIsha.getTime()))
     ? astroIsha
     : ishaStart;
   const prayerWindows = {
     fajr: { start: pt.fajr, end: pt.sunrise, endAnchor: "sunrise" },
     dhuhr: { start: pt.dhuhr, end: dhuhrEnd, endAnchor: "sunset" },
     asr: { start: effectiveAsrStart, end: pt.sunset, endAnchor: "sunset" },
-    maghrib: { start: pt.maghrib, end: maghribEnd, endAnchor: "midnight" },
-    isha: { start: effectiveIshaStart, end: endOfNight, endAnchor: "midnight" }
+    maghrib: { start: effMaghribStart, end: maghribEnd, endAnchor: "midnight" },
+    isha: { start: effectiveIshaStart, end: effEndOfNight, endAnchor: "midnight" }
   };
   const explicitEnd = (pos !== "before" && ew.end_anchor)
-    ? resolveAnchorTime(ew.end_anchor, ctx, true)
+    ? resolveAnchorTime(ew.end_anchor, ctx, true, useOngoingNight)
     : null;
   const hasValidExplicitEnd = Boolean(explicitEnd && !Number.isNaN(explicitEnd.getTime()));
 
@@ -1703,10 +1756,11 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
   const eveStart = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!ctx.isAfterSunset && now < pt.fajr);
   const solarPhase = ctx.solarPhase || ((ctx.isAfterSunset || isPreFajr) ? "night" : "day");
-  const resolveWindowSpec = (spec, { isEveWindow = false, isCandidate = true } = {}) => {
+  const isEveWindow = isMatchedAsEve || ew.is_eve === true;
+  const resolveWindowSpec = (spec, { isEveWindow: specIsEve = false, isCandidate = true } = {}) => {
     const isSaharWindow = spec.start_anchor === "last_third" && spec.end_anchor === "next_fajr";
     const isNightSpan = spec.start_anchor === "sunset" && spec.end_anchor === "next_fajr";
-    if (!isSaharWindow && (isNightSpan || (!isCandidate && isEveWindow))) {
+    if (!isSaharWindow && (isNightSpan || (!isCandidate && specIsEve))) {
       const applyOffsets = isCandidate || Boolean(spec.is_eve || spec.phase === "night" || isNightSpan);
       const sOff = applyOffsets ? intOrZero(spec.start_offset_mins) : 0;
       const eOff = applyOffsets ? intOrZero(spec.end_offset_mins) : 0;
@@ -1722,22 +1776,9 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
     if (spec.start_anchor === "sunset" && spec.end_anchor === "maghrib") {
       return resolveSunsetToMaghribSpec(ctx, sOff, eOff);
     }
-    if (isPreFajr && spec.end_anchor === "next_fajr") {
-      if (isCandidate && (spec.start_anchor === "maghrib" || spec.start_anchor === "isha")) {
-        const prevPt = getBaseTimes(shiftCalendarDateLocal(ctx.now, -1))?.pt || null;
-        const baseStart = (prevPt && prevPt[spec.start_anchor])
-          || (pt[spec.start_anchor] ? addMins(pt[spec.start_anchor], -1440) : null)
-          || ctx.prevSunset;
-        const s = addMins(baseStart, sOff);
-        return { start: s, end: clampWindowEnd(s, addMins(pt.fajr, eOff)) };
-      }
-      if (!isCandidate && (spec.start_anchor === "sunset" || spec.start_anchor === "maghrib")) {
-        const prevStart = addMins(spec.start_anchor === "sunset" ? eveStart : pt.maghrib, sOff);
-        return { start: prevStart, end: clampWindowEnd(prevStart, addMins(pt.fajr, eOff)) };
-      }
-    }
-    const s = addMins(resolveAnchorTime(spec.start_anchor, ctx, false, isEveWindow), sOff);
-    const e = addMins(resolveAnchorTime(spec.end_anchor, ctx, true, isEveWindow), eOff);
+    const useOngoingNight = Boolean(specIsEve || (isPreFajr && spec.end_anchor === "next_fajr"));
+    const s = addMins(resolveAnchorTime(spec.start_anchor, ctx, false, useOngoingNight), sOff);
+    const e = addMins(resolveAnchorTime(spec.end_anchor, ctx, true, useOngoingNight), eOff);
     return { start: s, end: clampWindowEnd(s, e) };
   };
 
@@ -1750,7 +1791,7 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
     return { window: { start: addMins(baseStart, startOff), end: addMins(baseEnd, endOff) }, fanOutCandidates: null };
   }
   if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
-    const resolved = resolvePrayerTriggerWindow(ew, ctx);
+    const resolved = resolvePrayerTriggerWindow(ew, ctx, isEveWindow);
     if (resolved && resolved.window) {
       return {
         window: resolved.window,
@@ -1773,7 +1814,7 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
     for (let i = 0; i < effectivePool.length; i++) {
       const w = effectivePool[i];
       if (!w || !w.start_anchor || !w.end_anchor) continue;
-      const specWin = resolveWindowSpec(w);
+      const specWin = resolveWindowSpec(w, { isEveWindow: isEveWindow || w.is_eve === true, isCandidate: true });
       if (!specWin || !specWin.start || Number.isNaN(specWin.start.getTime())) continue;
       candidates.push({
         ...specWin,
@@ -1788,7 +1829,6 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
       };
     }
   }
-  const isEveWindow = isMatchedAsEve || ew.is_eve === true;
   return { window: resolveWindowSpec(ew, { isEveWindow, isCandidate: false }), fanOutCandidates: null };
 }
 
@@ -2455,6 +2495,9 @@ function buildWorshipStations(now = new Date()) {
   }
 
   if (!reuseIndepWindows) {
+    const { currentMidnight, nextMidnight } = TzDate.getCivilMidnightBoundaries(now, getActiveTimeZone());
+    indepBoundaries.collect(currentMidnight, 0);
+    indepBoundaries.collect(nextMidnight, 0);
     if (dailyBase.hasOngoingMidnight) indepBoundaries.collect(dailyBase.ongoingMidnightDate, ALERT_CATCHUP_MS + 1);
     if (dailyBase.eveningMaghribDate) {
       indepBoundaries.collect(dailyBase.eveningMaghribDate, 1);

@@ -595,14 +595,16 @@ function migrateLegacyHijriOverride(now = new Date()) {
   safeSetStorageItem(HIJRI_OFFSET_KEY, String(migrated));
   return migrated;
 }
+let lastCivilWorshipDayKey = "";
 function loadHijriDate(now = new Date(), { deferRollover = false } = {}) {
   migrateLegacyHijriOverride(now);
   state.hijriOffset = readHijriOffset();
   state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+  lastCivilWorshipDayKey = getCivilWorshipDayKey(now);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   syncHijriDisplay();
-  if (activePageConfig && !deferRollover) scheduleNextSunsetRollover(now);
+  if (activePageConfig && !deferRollover) coreHooks.scheduleNextSunsetRollover?.(now);
 }
 function syncHijriDisplay() {
   const label = $("#hijriDateLabel"), btn = $("#hijriOffsetBtn"), dateText = formatHijriDateAr(state.hijri);
@@ -627,6 +629,7 @@ function applyHijriMonthsFromSchedule(payload) {
   const r = applyHijriMonthsTable(payload);
   if (r.changed && state.hijri) {
     applyHijriDateUpdatePreservingSelection(addHijriDays(computeAutoHijriDate(), state.hijriOffset));
+    lastCivilWorshipDayKey = getCivilWorshipDayKey();
     dayMatchCache.clear(); syncHijriDisplay(); lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   }
   return r.applied;
@@ -639,6 +642,7 @@ function setHijriOffset(offset) {
   state.hijriOffset = nextOffset;
   safeSetStorageItem(HIJRI_OFFSET_KEY, String(nextOffset)); safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY); notifyBackupDataChanged();
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
+  lastCivilWorshipDayKey = getCivilWorshipDayKey();
   state.viewHijri = { ...state.hijri }; state.selectedDay = { ...state.hijri }; state.trackerSelectedDateKey = null;
   flushWorshipHistorySave();
   if (delta !== 0) {
@@ -680,10 +684,16 @@ function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar
 function syncHijriRollover(now = new Date()) {
   if (!state.hijri) return false;
   const dayCtx = getIslamicDayContext(now), nextHijri = dayCtx.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
-  if (compareHijriDates(nextHijri, state.hijri) === 0) return false;
-  flushPendingTasbihPersistence(); applyHijriDateUpdatePreservingSelection(nextHijri);
+  const hijriChanged = compareHijriDates(nextHijri, state.hijri) !== 0;
+  const nextCivilKey = getCivilWorshipDayKey(now);
+  const civilChanged = Boolean(lastCivilWorshipDayKey && nextCivilKey && nextCivilKey !== lastCivilWorshipDayKey);
+  if (!hijriChanged && !civilChanged) { if (nextCivilKey) lastCivilWorshipDayKey = nextCivilKey; return false; }
+  flushPendingTasbihPersistence();
+  if (hijriChanged) applyHijriDateUpdatePreservingSelection(nextHijri);
+  if (nextCivilKey) lastCivilWorshipDayKey = nextCivilKey;
   invalidateWorshipCache(); dayMatchCache.clear(); lazyHooks.clearMonthlyTimetableCache?.();
-  syncHijriDisplay(); loadProgressStore();
+  if (hijriChanged) syncHijriDisplay();
+  loadProgressStore();
   syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
   lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
@@ -1291,11 +1301,17 @@ function scheduleNextSunsetRollover(now = new Date()) {
   clearSunsetRolloverTimer();
   if (typeof setTimeout !== "function") return null;
   if ((activePageConfig?.pageId || getCurrentPageId()) === "aml") return null;
-  if (typeof coreHooks.getNextSunsetBoundary !== "function") return null;
   const ref = isValidDateObj(now) ? now : new Date();
-  const nextSunset = coreHooks.getNextSunsetBoundary(ref, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone());
-  if (!isValidDateObj(nextSunset)) return null;
-  const delayMs = Math.max(1000, Math.min(nextSunset.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
+  const tz = getActiveTimeZone(), refMs = ref.getTime();
+  const nextSunset = typeof coreHooks.getNextSunsetBoundary === "function"
+    ? coreHooks.getNextSunsetBoundary(ref, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, tz)
+    : null;
+  const { nextMidnight } = TzDate.getCivilMidnightBoundaries(ref, tz);
+  let nextMs = Infinity;
+  if (isValidDateObj(nextSunset) && nextSunset.getTime() > refMs) nextMs = nextSunset.getTime();
+  if (isValidDateObj(nextMidnight) && nextMidnight.getTime() > refMs && nextMidnight.getTime() < nextMs) nextMs = nextMidnight.getTime();
+  if (!Number.isFinite(nextMs)) return null;
+  const delayMs = Math.max(1000, Math.min(nextMs - refMs + 1000, MAX_TIMEOUT_MS));
   sunsetRolloverTimerId = setTimeout(() => {
     sunsetRolloverTimerId = null;
     const rollNow = new Date();
@@ -1771,7 +1787,7 @@ Object.assign(coreHooks, {
   isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule,
-  emitAdhanBus,
+  emitAdhanBus, scheduleNextSunsetRollover,
   checkStationNotifications: _mkLazyAlertHook("checkStationNotifications", undefined, true),
   scheduleNextStationAlert: _mkLazyAlertHook("scheduleNextStationAlert", null, true),
   syncScheduleToServiceWorker: _mkLazyAlertHook("syncScheduleToServiceWorker", null),

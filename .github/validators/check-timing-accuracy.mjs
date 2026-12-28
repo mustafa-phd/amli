@@ -27,6 +27,7 @@ import {
 import {
   invalidateWorshipCache,
   syncHijriRollover,
+  scheduleNextSunsetRollover,
   setHijriOffset,
   triggerBackgroundAlertSync,
   dismissToast,
@@ -55,7 +56,7 @@ import {
 } from "../../assets/js/worship-history.js";
 import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
 import { getCanonicalShelf, precomputeSearchFields, getItemSearchFields, computeItemSearchFields } from "../../assets/js/search-helpers.js";
-import { CORE_STATION_GUIDES, TIMER_FILTER_DEFS } from "../../assets/js/pages/times-interactions.js";
+import { CORE_STATION_GUIDES, TIMER_FILTER_DEFS, openStationModal } from "../../assets/js/pages/times-interactions.js";
 import {
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
@@ -3745,6 +3746,43 @@ function validateDynamicStationAttachment(datasets) {
         const r = resolveDeedStationDirect(byId.get(id), ctxMag5, id === 150);
         assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxMag5.scheduleCtx.eveningPt.isha.getTime(), `end_anchor='isha' ID ${id}: expected astronomical Isha end`);
       }
+      {
+        // Pre-Fajr (01:00 Asia/Baghdad, after legal midnight): eve deeds (106, 150, 181) must resolve on ongoing night (prevPt),
+        // while daily recurring Maghrib/Isha deeds (6, 442, 552) remain on today's upcoming evening (eveningPt).
+        const tPreFajr0100 = new Date("2026-02-18T22:00:00Z"); // 01:00 Asia/Baghdad on 2026-02-19
+        const ctxPreFajr0100 = buildContextForTimestamp(tPreFajr0100);
+        const pfCtx = ctxPreFajr0100.scheduleCtx;
+        assert(pfCtx.isPreFajr && pfCtx.prevPt && pfCtx.prevPt.maghrib && pfCtx.prevPt.isha, "Pre-Fajr 01:00 context must expose isPreFajr and prevPt");
+        for (const id of [106, 150, 181]) {
+          for (const matchedAsEve of [true, false]) {
+            const r = resolveDeedStationDirect(byId.get(id), ctxPreFajr0100, matchedAsEve);
+            assert(
+              r.resolvedWindow &&
+              r.resolvedWindow.start.getTime() === pfCtx.prevPt.maghrib.getTime() &&
+              r.resolvedWindow.end.getTime() === pfCtx.prevPt.isha.getTime(),
+              `Pre-Fajr 01:00 eve ID ${id} (matchedAsEve=${matchedAsEve}): expected ongoing night prevPt maghrib->isha (got ${r.resolvedWindow?.start?.toISOString()}..${r.resolvedWindow?.end?.toISOString()})`
+            );
+          }
+        }
+        for (const id of [6, 442]) {
+          const r = resolveDeedStationDirect(byId.get(id), ctxPreFajr0100, false);
+          assert(
+            r.resolvedWindow &&
+            r.resolvedWindow.start > tPreFajr0100 &&
+            r.resolvedWindow.end.getTime() === pfCtx.eveningPt.isha.getTime(),
+            `Pre-Fajr 01:00 daily ID ${id}: expected today's upcoming eveningPt window`
+          );
+        }
+        {
+          const r552 = resolveDeedStationDirect(byId.get(552), ctxPreFajr0100, false);
+          assert(
+            r552.resolvedWindow &&
+            r552.resolvedWindow.start > tPreFajr0100 &&
+            TzDate.getCivilDateKey(r552.resolvedWindow.start, BAGHDAD_TZ) === "2026-02-19",
+            `Pre-Fajr 01:00 daily ID 552: expected upcoming 2026-02-19 window (got ${r552.resolvedWindow?.start?.toISOString()})`
+          );
+        }
+      }
       for (const id of [4, 439]) {
         const r = resolveDeedStationDirect(byId.get(id), ctxDhuhr5, false);
         assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxDhuhr5.scheduleCtx.dayPt.asr.getTime(), `end_anchor='asr' ID ${id}: expected astronomical Asr end`);
@@ -4660,21 +4698,21 @@ async function validateNormArMemoization(datasets) {
   };
 }
 
-function validateNightDeedsAndDayBoundaries(ds) {
+async function validateNightDeedsAndDayBoundaries(ds) {
   const { errors, assert } = createAssert();
   const { full, byId, buckets } = ds;
   const BEDTIME_UNTIMED_IDS = [444, 558, 559, 560, 561, 562, 672, 674, 675, 696];
   const DUAL_MORNING_GHUROOB_IDS = [9, 52, 447, 448, 554, 556, 557];
 
-  withFullCatalogWorshipEnv(
+  await withFullCatalogWorshipEnv(
     {
       data: full,
       dataById: byId,
       hijriDayBuckets: buckets,
       stateOverrides: { hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true },
-      stateKeys: ["hijri"]
+      stateKeys: ["hijri", "activeTab", "activeModal", "coords", "location"]
     },
-    () => {
+    async () => {
 
     // 1. Ordinary night (7 Safar 1448): bedtime/sleep duas stay in anytimeDeeds («أعمال ومناسبات اليوم»),
     //    NEVER in eve_deeds; empty eve_deeds is hidden by filterWorshipSchedule.
@@ -4775,6 +4813,158 @@ function validateNightDeedsAndDayBoundaries(ds) {
     }
     const eveCore0005 = getStationById(midnightSlice.core, "eve_deeds");
     assert(eveCore0005 && afterMidnight >= eveCore0005.time && afterMidnight <= eveCore0005.endTime, "Day-boundary: eve_deeds must stay active past 12:00 AM until Fajr");
+
+    // 5b. Post-sunset (19:00) and post-midnight (00:05) station modal dateKey unification
+    {
+      const { doc: modalDoc } = createMockDocument({
+        page: "times",
+        elements: ["dlgModal", "dlgTitle", "dlgBody", "dlgCompleteAllBtn", "dlgSourceBtn", "dlgSourcePopover", "dlgCloseBtn", "dlgFooter"]
+      });
+      const RealDate = globalThis.Date;
+      let frozenNowMs = rajabNight.getTime();
+      class FrozenDate extends RealDate {
+        constructor(...args) { super(...(args.length ? args : [frozenNowMs])); }
+        static now() { return frozenNowMs; }
+      }
+      await withMockEnv({ globals: { document: modalDoc, Date: FrozenDate } }, async () => {
+        state.hijri = computeAutoHijriDate(rajabNight);
+        const mag1900 = getStationById(rajabSlice.core, "maghrib");
+        await openStationModal(mag1900, { triggerEl: null });
+        assert(state.activeModal?.dateKey === "1448-07-18", `Modal dateKey at 19:00 maghrib must equal civil key 1448-07-18 (got ${state.activeModal?.dateKey})`);
+        await openStationModal(eveCore1900, { triggerEl: null });
+        assert(state.activeModal?.dateKey === "1448-07-18", `Modal dateKey at 19:00 eve_deeds must equal civil key 1448-07-18 (got ${state.activeModal?.dateKey})`);
+
+        frozenNowMs = afterMidnight.getTime();
+        state.hijri = computeAutoHijriDate(afterMidnight);
+        const subh0005 = getStationById(midnightSlice.core, "subh");
+        await openStationModal(subh0005, { triggerEl: null });
+        assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 00:05 subh must equal civil key 1448-07-19 (got ${state.activeModal?.dateKey})`);
+        await openStationModal(eveCore0005, { triggerEl: null });
+        assert(state.activeModal?.dateKey === "1448-07-19", `Modal dateKey at 00:05 eve_deeds must equal civil key 1448-07-19 (got ${state.activeModal?.dateKey})`);
+      });
+    }
+
+    // 6. Civil-midnight cache bounds, DST midnight boundaries, and unified rollover coordinator
+    {
+      const preMidnight = new Date("2026-12-28T20:55:00Z"); // 23:55 Asia/Baghdad
+      const postMidnight = new Date("2026-12-28T21:00:05Z"); // 00:00:05 Asia/Baghdad
+      const { currentMidnight, nextMidnight } = TzDate.getCivilMidnightBoundaries(preMidnight, BAGHDAD_TZ);
+      assert(currentMidnight.toISOString() === "2026-12-27T21:00:00.000Z", `Baghdad currentMidnight expected 2026-12-27T21:00:00.000Z (got ${currentMidnight.toISOString()})`);
+      assert(nextMidnight.toISOString() === "2026-12-28T21:00:00.000Z", `Baghdad nextMidnight expected 2026-12-28T21:00:00.000Z (got ${nextMidnight.toISOString()})`);
+
+      state.hijri = computeAutoHijriDate(preMidnight);
+      invalidateWorshipCache();
+      buildWorshipStations(preMidnight);
+      assert(
+        Number.isFinite(worshipCache.nextTransitionMs) && worshipCache.nextTransitionMs <= nextMidnight.getTime(),
+        `Pre-midnight worshipCache.nextTransitionMs must cap at 12:00 AM local (${nextMidnight.toISOString()}), got ${new Date(worshipCache.nextTransitionMs).toISOString()}`
+      );
+      assert(!isWorshipCacheValid(postMidnight), "worshipCache must be invalid at 00:00:05 local time");
+
+      // DST civil-midnight boundary safety across spring-forward, fall-back, and midnight-DST zones
+      for (const [tz, iso, expectedNextKey] of [
+        ["America/New_York", "2026-03-08T04:55:00Z", "2026-03-08"],
+        ["America/New_York", "2026-03-08T05:05:00Z", "2026-03-09"],
+        ["America/New_York", "2026-11-01T04:05:00Z", "2026-11-02"],
+        ["Europe/London", "2026-03-29T00:30:00Z", "2026-03-30"],
+        ["America/Havana", "2026-03-08T04:55:00Z", "2026-03-08"]
+      ]) {
+        const ref = new Date(iso);
+        const bounds = TzDate.getCivilMidnightBoundaries(ref, tz);
+        assert(
+          TzDate.isValidDateObj(bounds.nextMidnight) &&
+          bounds.nextMidnight.getTime() > ref.getTime() &&
+          TzDate.getCivilDateKey(bounds.nextMidnight, tz) === expectedNextKey,
+          `DST nextMidnight for ${tz} at ${iso} must be strictly future on ${expectedNextKey} (got ${bounds.nextMidnight?.toISOString()} / ${TzDate.getCivilDateKey(bounds.nextMidnight, tz)})`
+        );
+      }
+
+      // Unified rollover coordinator: schedules earlier of sunset/midnight and triggers Tracker & Home refresh at 12:00 AM
+      let scheduledDelay = null;
+      const fakeSetTimeout = (_fn, ms) => { scheduledDelay = ms; return 999; };
+      const fakeClearTimeout = () => {};
+      let trackerRenders = 0;
+      let timesRenders = 0;
+      withMockEnv(
+        {
+          globals: { setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout },
+          lazyHooks: { renderTrackerTab: () => { trackerRenders++; } },
+          coreHooks: { renderWorshipTimes: () => { timesRenders++; } }
+        },
+        () => {
+          state.activeTab = "tracker";
+          state.hijri = computeAutoHijriDate(preMidnight);
+          syncHijriRollover(preMidnight);
+          scheduleNextSunsetRollover(preMidnight);
+          assert(
+            scheduledDelay !== null && scheduledDelay <= 6 * 60000,
+            `scheduleNextSunsetRollover at 23:55 must target 12:00 AM (~5m), got ${scheduledDelay}ms`
+          );
+          const rolledTracker = syncHijriRollover(postMidnight);
+          assert(rolledTracker === true && trackerRenders === 1, `syncHijriRollover at 00:00:05 on Tracker must roll over and renderTrackerTab (rolled=${rolledTracker}, renders=${trackerRenders})`);
+
+          const nextPreMid = new Date("2026-12-29T20:55:00Z");
+          const nextPostMid = new Date("2026-12-29T21:00:05Z");
+          state.activeTab = "times";
+          state.hijri = computeAutoHijriDate(nextPreMid);
+          syncHijriRollover(nextPreMid);
+          const rolledHome = syncHijriRollover(nextPostMid);
+          assert(rolledHome === true && timesRenders === 1, `syncHijriRollover at 00:00:05 on Home must roll over and renderWorshipTimes (rolled=${rolledHome}, renders=${timesRenders})`);
+        }
+      );
+    }
+
+    // 7. Legal-midnight evening carryover after 12:00 AM (Madrid, Paris, Casablanca — June 21, 2026)
+    {
+      const summerCities = [
+        { name: "Madrid", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", beforeIso: "2026-06-20T22:15:00Z" },
+        { name: "Paris", coords: { lat: 48.8566, lng: 2.3522 }, tz: "Europe/Paris", beforeIso: "2026-06-20T22:25:00Z" },
+        { name: "Casablanca", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", beforeIso: "2026-06-20T23:10:00Z" }
+      ];
+      for (const city of summerCities) {
+        const tBefore = new Date(city.beforeIso);
+        state.coords = city.coords;
+        state.location = { cityAr: city.name, tz: city.tz, source: "manual" };
+        state.hijri = computeAutoHijriDate(tBefore);
+        invalidateWorshipCache();
+        buildWorshipStations(tBefore);
+        const beforeCore = worshipCache.coreStations || [];
+        const ishaBefore = getStationById(beforeCore, "isha");
+        const maghribBefore = getStationById(beforeCore, "maghrib");
+        const watiraBefore = getStationById(beforeCore, "watira");
+        assert(
+          maghribBefore && tBefore >= maghribBefore.time && tBefore <= maghribBefore.endTime &&
+          ishaBefore && tBefore >= ishaBefore.time && tBefore <= ishaBefore.endTime &&
+          watiraBefore && tBefore >= watiraBefore.time && tBefore <= watiraBefore.endTime,
+          `${city.name} pre-legal-midnight (${city.beforeIso}): maghrib, isha, and watira must stay active`
+        );
+        const legalMidnightMs = ishaBefore.endTime.getTime();
+        assert(
+          legalMidnightMs > tBefore.getTime() && watiraBefore.endTime.getTime() === legalMidnightMs,
+          `${city.name} pre-legal-midnight: isha & watira endTime must align to ongoing legal midnight`
+        );
+        for (const dayId of ["subh", "dhuhr", "asr", "ghuroob"]) {
+          const dst = getStationById(beforeCore, dayId);
+          assert(
+            dst && TzDate.getCivilDateKey(dst.time, city.tz) === "2026-06-21",
+            `${city.name} pre-legal-midnight: daytime station ${dayId} must already reflect 2026-06-21`
+          );
+        }
+
+        const tAfter = new Date(legalMidnightMs + 1);
+        assert(!isWorshipCacheValid(tAfter), `${city.name}: worshipCache must invalidate 1ms after legal midnight`);
+        buildWorshipStations(tAfter);
+        const afterCore = worshipCache.coreStations || [];
+        for (const eveId of ["maghrib", "isha", "watira"]) {
+          const est = getStationById(afterCore, eveId);
+          const beforeSt = getStationById(beforeCore, eveId);
+          assert(
+            est && est.time > tAfter && beforeSt && est.time.getTime() > beforeSt.time.getTime() + 18 * 3600000,
+            `${city.name} post-legal-midnight: ${eveId} must roll to June 21 upcoming evening`
+          );
+        }
+      }
+    }
   });
 
   return {
@@ -4795,7 +4985,7 @@ export async function validateScheduleOccasions(datasets) {
     await validateFastingTaxonomy(ds),
     validateDynamicStationAttachment(ds),
     await validateNormArMemoization(ds),
-    validateNightDeedsAndDayBoundaries(ds)
+    await validateNightDeedsAndDayBoundaries(ds)
   ];
   const errors = parts.flatMap(p => p.errors || []);
   return {

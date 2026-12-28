@@ -1157,7 +1157,7 @@ export async function openStationModal(st, { dateObj = null, triggerEl = null } 
     ensureDeedSharedCss()
   ]);
   resetSharedModalState();
-  const dateKey = dateObj ? getHijriDateKey(dateObj) : (st?.id === "eve_deeds" ? (getHijriDateKey(state.hijri) || getCivilWorshipDayKey()) : getCivilWorshipDayKey());
+  const dateKey = (dateObj ? getHijriDateKey(dateObj) : "") || getCivilWorshipDayKey();
   const includeWudu = shouldIncludeWuduForStation(st);
   const guide = getStationGuide(st);
   const steps = Array.isArray(guide?.steps) && guide.steps.length
