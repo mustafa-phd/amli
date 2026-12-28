@@ -96,7 +96,7 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=04b7e914";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=ffe525e9";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=b62e6a51";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
@@ -766,15 +766,38 @@ function syncLocationUI() {
 
 function syncLocationTimezoneEffects(options = {}) {
   const { syncUI = false, deferWorshipReflow = false } = options || {};
-  coreHooks.invalidateWorshipCache(); coreHooks.loadHijriDate(); coreHooks.dayMatchCache?.clear?.();
-  lazyHooks.clearMonthlyTimetableCache?.(); loadProgressStore();
+  const isBrowser = typeof process === "undefined";
+  const hasPrayerCards = state.activeTab === "times" || state.activeTab === "tracker" || Boolean(state.activeModal?.isMonthlyTimetable);
+  coreHooks.invalidateWorshipCache();
+  coreHooks.dayMatchCache?.clear?.();
+  lazyHooks.clearMonthlyTimetableCache?.();
+  loadProgressStore();
   if (syncUI) coreHooks.syncLocationUI();
+
+  const finishDeferredTabsAndSync = () => {
+    coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
+    if (isBrowser) schedulePostPaintIdleWork(() => scheduleNextSunsetRollover(), 1500, 80);
+    if (state.renderedTabs.tracker) renderTrackerTab({ scope: "location" }); else state.dirtyTabs.tracker = true;
+    if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
+    if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
+    coreHooks.triggerBackgroundAlertSync?.({ force: true });
+    activePageConfig?.onLocationUpdated?.();
+  };
+
+  if (isBrowser && !hasPrayerCards) {
+    schedulePostPaintIdleWork(finishDeferredTabsAndSync, 1500, 32);
+    return;
+  }
+
+  coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
+  if (isBrowser) schedulePostPaintIdleWork(() => scheduleNextSunsetRollover(), 1500, 80);
   deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
   if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
-  state.renderedTabs.tracker ? renderTrackerTab() : (state.dirtyTabs.tracker = true);
+  state.renderedTabs.tracker ? renderTrackerTab({ scope: "location" }) : (state.dirtyTabs.tracker = true);
   if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
   if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
-  coreHooks.triggerBackgroundAlertSync?.({ force: true });
+  if (isBrowser) schedulePostPaintIdleWork(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }), 1500, 80);
+  else coreHooks.triggerBackgroundAlertSync?.({ force: true });
   activePageConfig?.onLocationUpdated?.();
 }
 
@@ -1661,6 +1684,7 @@ function bindModalWarmup(el, kind) {
     if (done || (typeof navigator !== "undefined" && navigator.connection?.saveData)) return;
     done = true;
     el.removeEventListener("pointerdown", run);
+    el.removeEventListener("pointerenter", run);
     el.removeEventListener("focusin", run);
     if (typeof kind === "function") {
       kind();
@@ -1672,6 +1696,7 @@ function bindModalWarmup(el, kind) {
     if (key) _loadLazy(key).catch(_noop);
   };
   el.addEventListener("pointerdown", run, { passive: true, once: true });
+  el.addEventListener("pointerenter", run, { passive: true, once: true });
   el.addEventListener("focusin", run, { passive: true, once: true });
 }
 function openLocationModal(triggerEl, options = {}) {

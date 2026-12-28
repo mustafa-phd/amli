@@ -369,6 +369,7 @@
 .imsakiyah-scroll-shell[data-overflow-end="true"]::after{content:"";position:absolute;top:1px;bottom:1px;inset-inline-end:1px;width:28px;pointer-events:none;border-radius:0 0 0 15px;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--c-sc-lowest) 92%,transparent));z-index:4}
 .imsakiyah-table-wrap{width:100%;max-height:min(48dvh,360px);overflow:auto;overscroll-behavior:contain;contain:layout style paint;border-radius:var(--shape-lg);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));background:var(--c-sc-lowest)}
 .imsakiyah-table{display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0;font:500 0.875rem/1.4 var(--f);text-align:center;font-variant-numeric:tabular-nums}
+.imsakiyah-table[data-cols-locked="true"]{table-layout:fixed}
 .imsakiyah-table tbody{contain:layout style}
 .imsakiyah-table thead th{position:sticky;top:0;z-index:3;padding:12px 10px;background:var(--c-sc);color:var(--c-on-surface);font-weight:700;text-align:center;vertical-align:middle;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));white-space:nowrap}
 .imsakiyah-table thead th:first-child{position:sticky;top:0;inset-inline-start:0;z-index:4;padding-inline:10px}
@@ -499,6 +500,7 @@ html[data-contrast="high"] :where(.dlg-head,.imsakiyah-table thead th){box-shado
   .imsakiyah-legend-swatch:is(.is-obligatory,.is-recommended){background:var(--pr-fast-bg)!important;border-color:var(--pr-fast-bar)!important;box-shadow:inset -4px 0 0 var(--pr-fast-bar)!important}
   .imsakiyah-table-wrap{max-height:none!important;overflow:visible!important;contain:none!important;border:1px solid #000!important;border-radius:0!important}
   .imsakiyah-table{--pr-th-fs:10.5pt;--pr-th-pad:3px 3px;--pr-mid-px:6px;--pr-mid-w:6.2em;--pr-time-fs:11.5pt;--pr-day-fs:10pt;--pr-greg-fs:8.5pt;--pr-badge-fs:7.5pt;--pr-td-pad:1.5px 3px;display:table!important;table-layout:auto!important;min-width:0!important;width:100%!important;font-size:11pt!important;line-height:1.1!important;direction:rtl!important;text-align:center!important}
+  .imsakiyah-table col{width:auto!important}
   .imsakiyah-table[data-cols="9"]{--pr-th-fs:9.5pt;--pr-th-pad:3px 2px;--pr-mid-px:5px;--pr-mid-w:5.8em;--pr-time-fs:10.25pt;--pr-day-fs:9.25pt;--pr-greg-fs:8pt;--pr-badge-fs:7pt;--pr-td-pad:1.5px 2px}
   .imsakiyah-table thead{display:table-header-group!important;position:static!important}
   .imsakiyah-table tbody{display:table-row-group!important;contain:none!important}

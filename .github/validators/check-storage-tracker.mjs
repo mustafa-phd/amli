@@ -3347,6 +3347,7 @@ async function runAsyncTzSyncChecks(assert) {
         const shouldGeo = pageId === "tracker";
         let onLocationUpdatedCalls = 0, fajrTimerArmed = false, rolloverTimerArmed = false;
         let clearMonthlyCalls = 0, capturedIpGeoTask = null;
+        const deferredIdleTimers = [];
 
         await withIpGeoEnv(
           {
@@ -3357,8 +3358,11 @@ async function runAsyncTzSyncChecks(assert) {
               Date: FixedPostMaghribDate,
               process: undefined,
               setTimeout: fn => {
-                if (typeof fn === "function" && fn.toString().includes("syncHijriRollover")) rolloverTimerArmed = true;
-                return 1;
+                if (typeof fn === "function") {
+                  if (fn.toString().includes("syncHijriRollover")) rolloverTimerArmed = true;
+                  else deferredIdleTimers.push(fn);
+                }
+                return deferredIdleTimers.length + 1;
               },
               clearTimeout: () => {}
             },
@@ -3411,6 +3415,7 @@ async function runAsyncTzSyncChecks(assert) {
 
             if (capturedIpGeoTask) await capturedIpGeoTask;
             await flushMicrotasks(12);
+            while (deferredIdleTimers.length) deferredIdleTimers.shift()();
             const ipFetchCalls = getIpFetchCalls();
 
             if (shouldGeo) {
@@ -3535,6 +3540,118 @@ async function runAsyncTzSyncChecks(assert) {
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");
     assert(typeof scheduleNextSunsetRollover === "function", "scheduleNextSunsetRollover must be exported from core-app.js");
+
+    // 6c. Regression: browser syncLocationTimezoneEffects defers rollover & non-times Hijri work, and scopes tracker refresh to location
+    {
+      const savedActiveTab = state.activeTab;
+      const savedRenderedTracker = state.renderedTabs.tracker;
+      const savedDirtyTracker = state.dirtyTabs.tracker;
+      const savedActiveModal = state.activeModal;
+      const savedHijriOffset = state.hijriOffset;
+      try {
+        const loadHijriCalls = [];
+        const trackerCalls = [];
+        let alertSyncCalls = 0;
+        let syncUiCalls = 0;
+        const idleQueue = [];
+        const fakeTimers = createFakeTimerScheduler();
+        withMockEnv(
+          {
+            globals: {
+              process: undefined,
+              window: {
+                requestIdleCallback: fn => { idleQueue.push(fn); return idleQueue.length; },
+                cancelIdleCallback: () => {}
+              },
+              requestAnimationFrame: fn => { fn(0); return 1; },
+              cancelAnimationFrame: () => {},
+              setTimeout: fakeTimers.setTimeout,
+              clearTimeout: fakeTimers.clearTimeout
+            },
+            coreHooks: {
+              loadHijriDate: (now, opts) => { loadHijriCalls.push(opts || {}); },
+              syncLocationUI: () => { syncUiCalls += 1; },
+              renderWorshipTimes: () => {},
+              triggerBackgroundAlertSync: () => { alertSyncCalls += 1; },
+              invalidateWorshipCache: () => {}
+            },
+            lazyHooks: {
+              renderTrackerTab: opts => { trackerCalls.push(opts || null); }
+            }
+          },
+          () => {
+            // On /tracker: loadHijriDate receives { deferRollover: true }, tracker receives { scope: "location" }, alertSync is deferred
+            state.activeTab = "tracker";
+            state.activeModal = null;
+            state.renderedTabs.tracker = true;
+            coreHooks.syncLocationTimezoneEffects({ syncUI: true });
+            assert(loadHijriCalls.length === 1 && loadHijriCalls[0].deferRollover === true, `Browser syncLocationTimezoneEffects on /tracker must pass { deferRollover: true } to loadHijriDate (got ${JSON.stringify(loadHijriCalls)})`);
+            assert(trackerCalls.length === 1 && trackerCalls[0]?.scope === "location", `syncLocationTimezoneEffects must scope tracker refresh to { scope: "location" } (got ${JSON.stringify(trackerCalls)})`);
+            assert(alertSyncCalls === 0, `Browser syncLocationTimezoneEffects on /tracker must defer triggerBackgroundAlertSync (got ${alertSyncCalls} sync calls)`);
+            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 20 });
+            assert(alertSyncCalls === 1, `Deferred alert sync must run on idle flush (got ${alertSyncCalls})`);
+
+            // On /settings: syncLocationUI runs synchronously, loadHijriDate is deferred off the hot path
+            loadHijriCalls.length = 0;
+            syncUiCalls = 0;
+            alertSyncCalls = 0;
+            state.activeTab = "settings";
+            state.renderedTabs.tracker = false;
+            coreHooks.syncLocationTimezoneEffects({ syncUI: true });
+            assert(syncUiCalls === 1, `syncLocationTimezoneEffects on /settings must run syncLocationUI synchronously (got ${syncUiCalls})`);
+            assert(loadHijriCalls.length === 0, `Browser syncLocationTimezoneEffects on /settings must defer loadHijriDate off the hot path (got ${loadHijriCalls.length})`);
+            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 20 });
+            assert(loadHijriCalls.length === 1 && loadHijriCalls[0].deferRollover === true, `Deferred /settings loadHijriDate must run on idle flush with deferRollover:true (got ${JSON.stringify(loadHijriCalls)})`);
+            assert(alertSyncCalls === 1, `Deferred /settings alert sync must run on idle flush (got ${alertSyncCalls})`);
+          }
+        );
+
+        // Location-scoped renderTrackerTab skips renderTrackerQada & renderTasbihUI, skips history when todayKey+hijriOffset unchanged, re-renders history when todayKey changes
+        const { doc: mockDoc, byId: trackerById } = createMockDocument({ presets: ["tracker"], elements: ["trackerHistoryGrid", "trackerQadaTotalVal"] });
+        const historyGrid = trackerById.get("trackerHistoryGrid");
+        const qadaTotalEl = trackerById.get("trackerQadaTotalVal");
+        qadaTotalEl.textContent = "KEEP_QADA";
+        let tasbihCalls = 0;
+        withMockEnv(
+          {
+            globals: { document: mockDoc },
+            lazyHooks: { renderTasbihUI: () => { tasbihCalls += 1; } }
+          },
+          () => {
+            state.hijriOffset = 0;
+            const todayKey = getHijriDateKey(resolveCivilHijriDate(new Date()));
+            historyGrid.dataset.renderedTodayKey = todayKey;
+            historyGrid.dataset.renderedHijriOffset = "0";
+            historyGrid.innerHTML = "UNCHANGED_HISTORY";
+            lazyHooks.renderTrackerTab({ scope: "location" });
+            assert(qadaTotalEl.textContent === "KEEP_QADA", "Location-scoped renderTrackerTab must skip renderTrackerQada");
+            assert(tasbihCalls === 0, `Location-scoped renderTrackerTab must skip renderTasbihUI (got ${tasbihCalls})`);
+            assert(historyGrid.innerHTML === "UNCHANGED_HISTORY", "Location-scoped renderTrackerTab must skip renderTrackerHistory when todayKey and hijriOffset are unchanged");
+
+            // Changing renderedTodayKey simulates crossing a sunset boundary -> history must re-render
+            historyGrid.dataset.renderedTodayKey = "1400-01-01";
+            lazyHooks.renderTrackerTab({ scope: "location" });
+            assert(historyGrid.innerHTML !== "UNCHANGED_HISTORY" && historyGrid.dataset.renderedTodayKey === todayKey, "Location-scoped renderTrackerTab must re-render renderTrackerHistory when todayKey changes");
+            assert(qadaTotalEl.textContent === "KEEP_QADA" && tasbihCalls === 0, "Location-scoped renderTrackerTab must still skip Qada and Tasbih when history re-renders");
+          }
+        );
+
+        runSourceChecks(assert, [
+          {
+            file: "assets/js/pages/tracker.js",
+            mustMatch: [
+              [/onLocationUpdated\(\)\s*\{[\s\S]*?schedulePostPaintIdleWork\(\(\)\s*=>\s*scheduleNextFajrRefresh\(\)/, "tracker.js onLocationUpdated must defer scheduleNextFajrRefresh via schedulePostPaintIdleWork"]
+            ]
+          }
+        ]);
+      } finally {
+        state.activeTab = savedActiveTab;
+        state.renderedTabs.tracker = savedRenderedTracker;
+        state.dirtyTabs.tracker = savedDirtyTracker;
+        state.activeModal = savedActiveModal;
+        state.hijriOffset = savedHijriOffset;
+      }
+    }
 
 
     // 7. Browser cold-boot regression tests (in-process via cache-busted ESM imports)

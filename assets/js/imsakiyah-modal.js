@@ -35,7 +35,6 @@ const IMSAKIYAH_PRECOMPUTE_SETTLE_MS = 400;
 const IMSAKIYAH_VISIBLE_SLICE = 8;
 const IMSAKIYAH_ROW_CHUNK_SIZE = 8;
 const IMSAKIYAH_FRAME_BUDGET_MS = 6;
-const IMSAKIYAH_ROW_EST_HEIGHT = 44;
 
 const IMSAKIYAH_TIME_COLUMNS = Object.freeze({
   maghrib: Object.freeze({ key: "maghrib", label: "المغرب", textKey: "maghribText", dateKey: "maghrib", colClass: "imsakiyah-col-time" }),
@@ -560,21 +559,76 @@ function clearTbodyChildren(tbody) {
   }
 }
 
-function buildVisibleFirstRowOrder(total, scrollTop) {
-  const indices = new Array(total);
-  const start = total > IMSAKIYAH_VISIBLE_SLICE
-    ? Math.max(0, Math.min(total - IMSAKIYAH_VISIBLE_SLICE, Math.floor((scrollTop || 0) / IMSAKIYAH_ROW_EST_HEIGHT)))
-    : 0;
-  let pos = 0;
-  for (let i = start; i < total; i++) indices[pos++] = i;
-  for (let i = 0; i < start; i++) indices[pos++] = i;
-  return indices;
+function getImsakiyahFontScaleKey() {
+  if (typeof document === "undefined" || !document.documentElement) return "";
+  const inlineScale = document.documentElement.style?.getPropertyValue?.("--ui-font-scale") || "";
+  if (inlineScale) return inlineScale.trim();
+  return String(state.readerPrefs?.fontSize || "");
+}
+
+function unlockImsakiyahColumnWidths(tableEl) {
+  if (!tableEl) return;
+  if (tableEl.dataset) delete tableEl.dataset.colsLocked;
+  if (tableEl.style) tableEl.style.width = "";
+  tableEl._imsakiyahColBaseKey = "";
+  tableEl._imsakiyahColWrapW = -1;
+  const cols = tableEl.querySelectorAll?.("colgroup col");
+  if (cols) {
+    for (let i = 0; i < cols.length; i++) {
+      if (cols[i].style) cols[i].style.width = "";
+    }
+  }
+}
+
+function lockImsakiyahColumnWidths(tableEl, tableWrap = null, wrapInlineW = -1) {
+  if (!tableEl || typeof tableEl.querySelectorAll !== "function") return false;
+  const colsSig = tableEl.getAttribute?.("data-cols-sig") || "";
+  const fontScaleKey = getImsakiyahFontScaleKey();
+  const baseLockKey = `${colsSig}|${fontScaleKey}`;
+  if (tableEl.dataset?.colsLocked === "true" && tableEl._imsakiyahColBaseKey === baseLockKey) {
+    if (wrapInlineW <= 0 || tableEl._imsakiyahColWrapW === Math.round(wrapInlineW)) {
+      return true;
+    }
+  }
+  const tbody = tableEl.querySelector?.("tbody");
+  if (!tbody || !tbody.children || tbody.children.length === 0) return false;
+  const wrapW = wrapInlineW > 0
+    ? Math.round(wrapInlineW)
+    : (tableWrap && Number.isFinite(tableWrap.clientWidth) ? Math.round(tableWrap.clientWidth) : 0);
+  const cols = tableEl.querySelectorAll("colgroup col");
+  const ths = tableEl.querySelectorAll("thead th");
+  if (!cols.length || cols.length !== ths.length) return false;
+  if (typeof ths[0].getBoundingClientRect !== "function") return false;
+
+  if (tableEl.dataset) delete tableEl.dataset.colsLocked;
+  if (tableEl.style) tableEl.style.width = "";
+  for (let i = 0; i < cols.length; i++) {
+    if (cols[i].style) cols[i].style.width = "";
+  }
+
+  const widths = new Array(ths.length);
+  let totalW = 0;
+  for (let i = 0; i < ths.length; i++) {
+    const w = Math.ceil(ths[i].getBoundingClientRect().width || 0);
+    if (w <= 0) return false;
+    widths[i] = w;
+    totalW += w;
+  }
+
+  for (let i = 0; i < cols.length; i++) {
+    if (cols[i].style) cols[i].style.width = `${widths[i]}px`;
+  }
+  if (tableEl.style) {
+    tableEl.style.width = wrapW > 0 && totalW <= wrapW ? "100%" : `${totalW}px`;
+  }
+  if (tableEl.dataset) tableEl.dataset.colsLocked = "true";
+  tableEl._imsakiyahColBaseKey = baseLockKey;
+  tableEl._imsakiyahColWrapW = wrapW;
+  return true;
 }
 
 function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), {
-  patchInPlace = false,
   deferFirstFrame = false,
-  tableWrap = null,
   onComplete = null
 } = {}) {
   const modalState = state.activeModal;
@@ -587,17 +641,9 @@ function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveIms
   }
 
   const total = rows.length;
-  if (patchInPlace) {
-    while (tbody.children.length > total) {
-      tbody.lastElementChild.remove();
-    }
-  } else {
-    clearTbodyChildren(tbody);
-  }
+  clearTbodyChildren(tbody);
 
-  const indices = patchInPlace
-    ? buildVisibleFirstRowOrder(total, tableWrap ? tableWrap.scrollTop : 0)
-    : Array.from({ length: total }, (_, i) => i);
+  const indices = Array.from({ length: total }, (_, i) => i);
   let nextCursor = 0;
   let done = false;
 
@@ -613,16 +659,7 @@ function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveIms
     if (typeof onComplete === "function") onComplete();
   };
 
-  const renderItem = idx => {
-    if (patchInPlace) {
-      const tr = tbody.children[idx];
-      if (tr && tr._imsakiyahSlots) {
-        syncMonthlyTimetableRow(tr, rows[idx], timeCols);
-        return null;
-      }
-    }
-    return buildMonthlyTimetableRowEl(rows[idx], timeCols);
-  };
+  const renderItem = idx => buildMonthlyTimetableRowEl(rows[idx], timeCols);
 
   const flushAllSync = () => {
     if (done) return;
@@ -658,7 +695,7 @@ function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveIms
 }
 
 function appendMonthlyTimetableRows(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
-  renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols, { ...opts, patchInPlace: false });
+  renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols, opts);
 }
 
 function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
@@ -669,7 +706,38 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     existingRows[0]?._imsakiyahSlots &&
     existingRows[0]._imsakiyahSlots.timeCells?.length === timeCols.length
   );
-  renderMonthlyTimetableRowsInFrames(existingTbody, rows, timeCols, { ...opts, patchInPlace: canPatchInPlace });
+  if (!canPatchInPlace) {
+    renderMonthlyTimetableRowsInFrames(existingTbody, rows, timeCols, opts);
+    return;
+  }
+  const modalState = state.activeModal;
+  cancelImsakiyahRowBatch(modalState);
+  if (typeof existingTbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
+    existingTbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
+    if (typeof opts.onComplete === "function") opts.onComplete();
+    return;
+  }
+  const total = rows.length;
+  while (existingTbody.children.length > total) {
+    existingTbody.lastElementChild.remove();
+  }
+  const existingLen = existingTbody.children.length;
+  for (let i = 0; i < Math.min(total, existingLen); i++) {
+    const tr = existingTbody.children[i];
+    if (tr && tr._imsakiyahSlots) {
+      syncMonthlyTimetableRow(tr, rows[i], timeCols);
+    } else {
+      existingTbody.replaceChild(buildMonthlyTimetableRowEl(rows[i], timeCols), tr);
+    }
+  }
+  if (total > existingLen) {
+    const frag = document.createDocumentFragment();
+    for (let i = existingLen; i < total; i++) {
+      frag.appendChild(buildMonthlyTimetableRowEl(rows[i], timeCols));
+    }
+    existingTbody.appendChild(frag);
+  }
+  if (typeof opts.onComplete === "function") opts.onComplete();
 }
 
 function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText, monthTitleText = "") {
@@ -731,6 +799,7 @@ function bindMonthlyTimetableHandlers(dlgBody) {
     };
     const ro = new ResizeObserver(entries => {
       let changed = false;
+      let wrapChanged = false;
       for (const entry of entries || []) {
         const inlineW = readEntryInlineSize(entry);
         if (inlineW < 0) continue;
@@ -742,9 +811,13 @@ function bindMonthlyTimetableHandlers(dlgBody) {
         } else if (inlineW !== wrapInlineW) {
           wrapInlineW = inlineW;
           changed = true;
+          wrapChanged = true;
         }
       }
       if (!changed) return;
+      if (wrapChanged && wrapInlineW > 0 && tableMeasureEl) {
+        lockImsakiyahColumnWidths(tableMeasureEl, tableWrap, wrapInlineW);
+      }
       if (tableMeasureEl && (wrapInlineW <= 0 || headInlineW <= 0)) return;
       scheduleImsakiyahScrollCue();
     });
@@ -904,6 +977,7 @@ function renderMonthlyTimetableBody(options = {}) {
       syncAttr(refs.tableEl, "data-cols", String(totalCols));
       if (refs.tableEl.getAttribute("data-cols-sig") !== colsSig) {
         refs.tableEl.setAttribute("data-cols-sig", colsSig);
+        unlockImsakiyahColumnWidths(refs.tableEl);
         const colgroup = refs.tableEl.querySelector?.("colgroup");
         if (colgroup) colgroup.innerHTML = buildMonthlyTimetableColgroupInnerHtml(timeCols);
         const thead = refs.tableEl.querySelector?.("thead");
@@ -912,8 +986,10 @@ function renderMonthlyTimetableBody(options = {}) {
     }
     patchMonthlyTimetableRows(existingTbody, tableData.rows, timeCols, {
       deferFirstFrame: Boolean(options.deferRows),
-      tableWrap: refs.tableWrapEl,
-      onComplete: precomputeAdjacentMonths
+      onComplete: () => {
+        lockImsakiyahColumnWidths(refs.tableEl, refs.tableWrapEl);
+        precomputeAdjacentMonths();
+      }
     });
     if (!state.activeModal._imsakiyahRo) {
       state.activeModal._scheduleImsakiyahScrollCue?.();
@@ -965,12 +1041,15 @@ function renderMonthlyTimetableBody(options = {}) {
     </div>
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
+      const tableEl = $("#imsakiyahTable", dlgBody);
       const tableWrap = $("#imsakiyahTableWrap", dlgBody);
       if (tbody) {
         appendMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
           deferFirstFrame: Boolean(options.deferRows),
-          tableWrap,
-          onComplete: precomputeAdjacentMonths
+          onComplete: () => {
+            lockImsakiyahColumnWidths(tableEl, tableWrap);
+            precomputeAdjacentMonths();
+          }
         });
       } else {
         precomputeAdjacentMonths();

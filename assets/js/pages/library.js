@@ -130,7 +130,10 @@ let librarySearchEventsBound = false;
 let activePickerState = null;
 const librarySearchFieldCache = new WeakMap();
 const schedulePickerSearchRender = debounce(() => renderCollectionDeedPickerList({ announce: true, frameChunked: true }), 100);
-const scheduleIdleLibrarySearchResume = debounce(() => runIdleLibrarySearchPrecomputation.resume(), 400);
+const scheduleIdleLibrarySearchResume = debounce(() => {
+  if (activePickerState) activePickerState.isTyping = false;
+  runIdleLibrarySearchPrecomputation.resume();
+}, 400);
 
 function getLibrarySearchQuery() {
   return librarySearchQuery;
@@ -224,17 +227,33 @@ const runIdleLibrarySearchPrecomputation = createChunkedIdlePrecomputer(
   },
   {
     scheduleFn: schedulePostPaintIdleWork,
-    maxSliceMs: 5,
-    microBatchSize: 3,
-    minTimeRemainingMs: 6
+    maxSliceMs: 12,
+    microBatchSize: 6,
+    minTimeRemainingMs: 4
   }
 );
 
-function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
+function scheduleIdleLibrarySearchPrecomputation(items = getPickerCatalogItems()) {
   if (!Array.isArray(items) || !items.length) return;
   if (items === lastIdleLibrarySearchData) return;
   lastIdleLibrarySearchData = items;
   runIdleLibrarySearchPrecomputation(items);
+}
+
+function warmPickerSearchCache() {
+  if (state.dataLoaded) {
+    scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
+    runIdleLibrarySearchPrecomputation.resume();
+    return;
+  }
+  loadCatalogInBackground({ index: true, schedule: false, buckets: false })
+    .then(() => {
+      scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
+      if (!activePickerState || !activePickerState.isTyping) {
+        runIdleLibrarySearchPrecomputation.resume();
+      }
+    })
+    .catch(() => {});
 }
 
 function getPickerCatalogItems() {
@@ -401,10 +420,22 @@ function renderPickerRowCheckState(btn, isSaved, title, colName) {
   }
 }
 
+const PICKER_COLD_FILTER_SLICE_MS = 12;
+const PICKER_COLD_FILTER_BATCH = 8;
+
 function cancelActivePickerFrameBatch() {
   if (activePickerState && typeof activePickerState.cancelFrameBatch === "function") {
     activePickerState.cancelFrameBatch();
     activePickerState.cancelFrameBatch = null;
+  }
+}
+
+function cancelActivePickerFilterBatch() {
+  if (!activePickerState) return;
+  activePickerState.queryToken = (activePickerState.queryToken || 0) + 1;
+  if (typeof activePickerState.cancelFilterBatch === "function") {
+    activePickerState.cancelFilterBatch();
+    activePickerState.cancelFilterBatch = null;
   }
 }
 
@@ -464,6 +495,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
   if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
 
   if (!state.dataLoaded) {
+    cancelActivePickerFilterBatch();
     cancelActivePickerFrameBatch();
     renderDataPending(listEl);
     if (footerEl) footerEl.hidden = true;
@@ -524,54 +556,95 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     }
   }
 
-  const filtered = filterPickerCatalogItems(activePickerState.query);
+  cancelActivePickerFilterBatch();
   cancelActivePickerFrameBatch();
-  listEl.innerHTML = "";
-  const trimmedPickerQuery = activePickerState.query.trim();
-  activePickerState.renderedCatalogSource = state.data;
-  if (!filtered.length) {
-    activePickerState.filtered = [];
-    activePickerState.filteredQuery = activePickerState.query;
-    activePickerState.renderedCount = 0;
-    listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
-    if (footerEl) footerEl.hidden = true;
-    if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
-    if (announce) announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
+  const pickerStateRef = activePickerState;
+  const token = ++pickerStateRef.queryToken;
+  const trimmedPickerQuery = pickerStateRef.query.trim();
+  const items = getPickerCatalogItems();
+  const querySpec = getSearchQuerySpec(pickerStateRef.query);
+
+  const mountFilteredResults = filtered => {
+    if (activePickerState !== pickerStateRef || pickerStateRef.queryToken !== token) return;
+    listEl.innerHTML = "";
+    pickerStateRef.renderedCatalogSource = state.data;
+    if (!filtered.length) {
+      pickerStateRef.filtered = [];
+      pickerStateRef.filteredQuery = pickerStateRef.query;
+      pickerStateRef.renderedCount = 0;
+      listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
+      if (footerEl) footerEl.hidden = true;
+      if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+      if (announce) announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
+      return;
+    }
+
+    const shown = filtered.slice(0, limit);
+    pickerStateRef.filtered = filtered;
+    pickerStateRef.filteredQuery = pickerStateRef.query;
+    syncPickerFooter(shown.length, filtered.length);
+    if (frameChunked && shown.length > 8 && listEl.isConnected !== false) {
+      pickerStateRef.renderedCount = 0;
+      pickerStateRef.cancelFrameBatch = appendNodesInFrames(listEl, shown, {
+        initialCount: 8,
+        chunkSize: 8,
+        renderNode: buildPickerRow,
+        onChunk(mounted) {
+          if (activePickerState === pickerStateRef) pickerStateRef.renderedCount += mounted.length;
+        },
+        onComplete() {
+          if (activePickerState === pickerStateRef) {
+            pickerStateRef.cancelFrameBatch = null;
+            pickerStateRef.renderedCount = shown.length;
+          }
+          if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+        }
+      });
+    } else {
+      const frag = document.createDocumentFragment();
+      shown.forEach(it => frag.appendChild(buildPickerRow(it)));
+      listEl.appendChild(frag);
+      pickerStateRef.renderedCount = shown.length;
+      if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+    }
+    if (announce) {
+      announceStatus(formatLibraryMatchAnnouncement(shown.length, filtered.length, trimmedPickerQuery, "قائمة الأعمال", true));
+    }
+  };
+
+  const isSyncFilter = !querySpec || typeof window === "undefined" || !items.some(it => !librarySearchFieldCache.has(it));
+  if (isSyncFilter) {
+    mountFilteredResults(querySpec ? filterLibraryItems(items, pickerStateRef.query) : items);
     return;
   }
 
-  const shown = filtered.slice(0, limit);
-  const pickerStateRef = activePickerState;
-  pickerStateRef.filtered = filtered;
-  pickerStateRef.filteredQuery = pickerStateRef.query;
-  syncPickerFooter(shown.length, filtered.length);
-  if (frameChunked && shown.length > 8 && listEl.isConnected !== false) {
-    pickerStateRef.renderedCount = 0;
-    pickerStateRef.cancelFrameBatch = appendNodesInFrames(listEl, shown, {
-      initialCount: 8,
-      chunkSize: 8,
-      renderNode: buildPickerRow,
-      onChunk(mounted) {
-        if (activePickerState === pickerStateRef) pickerStateRef.renderedCount += mounted.length;
-      },
-      onComplete() {
-        if (activePickerState === pickerStateRef) {
-          pickerStateRef.cancelFrameBatch = null;
-          pickerStateRef.renderedCount = shown.length;
-        }
-        if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+  const matched = [];
+  let idx = 0;
+  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const stepFilter = () => {
+    if (activePickerState !== pickerStateRef || pickerStateRef.queryToken !== token) return;
+    const startMs = getNow();
+    while (idx < items.length) {
+      const batchEnd = Math.min(items.length, idx + PICKER_COLD_FILTER_BATCH);
+      for (; idx < batchEnd; idx++) {
+        const it = items[idx];
+        if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
       }
-    });
-  } else {
-    const frag = document.createDocumentFragment();
-    shown.forEach(it => frag.appendChild(buildPickerRow(it)));
-    listEl.appendChild(frag);
-    pickerStateRef.renderedCount = shown.length;
-    if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
-  }
-  if (announce) {
-    announceStatus(formatLibraryMatchAnnouncement(shown.length, filtered.length, trimmedPickerQuery, "قائمة الأعمال", true));
-  }
+      if ((getNow() - startMs) >= PICKER_COLD_FILTER_SLICE_MS) break;
+    }
+    if (idx < items.length) {
+      const tid = setTimeout(() => {
+        pickerStateRef.cancelFilterBatch = null;
+        stepFilter();
+      }, 0);
+      pickerStateRef.cancelFilterBatch = () => clearTimeout(tid);
+      return;
+    }
+    pickerStateRef.cancelFilterBatch = null;
+    const sorted = sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
+    mountFilteredResults(sorted);
+  };
+  stepFilter();
 }
 
 function refreshOpenDeedPicker() {
@@ -632,6 +705,7 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
   const resetPickerQuery = (nextQuery, { cancelScheduledRender = false } = {}) => {
     runIdleLibrarySearchPrecomputation.pause();
     scheduleIdleLibrarySearchResume.cancel();
+    cancelActivePickerFilterBatch();
     cancelActivePickerFrameBatch();
     if (cancelScheduledRender) schedulePickerSearchRender.cancel();
     activePickerState.query = nextQuery;
@@ -640,11 +714,14 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
   if (searchInput) {
     searchInput.onfocus = () => {
       if (!activePickerState || !state.dataLoaded) return;
-      scheduleIdleLibrarySearchPrecomputation(state.data);
+      scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
       runIdleLibrarySearchPrecomputation.resume();
     };
     searchInput.oninput = e => {
       if (!activePickerState) return;
+      activePickerState.isTyping = true;
+      runIdleLibrarySearchPrecomputation.pause();
+      scheduleIdleLibrarySearchResume.cancel();
       resetPickerQuery(e && e.target ? String(e.target.value || "") : "");
       if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
       if (typeof window !== "undefined") schedulePickerSearchRender();
@@ -688,7 +765,10 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     query: cleanInitial,
     limit: DEED_PICKER_PAGE_SIZE,
     pendingColdCatalog: !state.dataLoaded,
-    renderedCatalogSource: null
+    renderedCatalogSource: null,
+    queryToken: 0,
+    cancelFilterBatch: null,
+    isTyping: false
   };
 
   dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
@@ -703,11 +783,12 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   const flushPickerOnClose = () => {
     cancelRaf(pickerInitialRafId);
     pickerInitialRafId = null;
+    cancelActivePickerFilterBatch();
     cancelActivePickerFrameBatch();
     schedulePickerSearchRender.cancel();
     scheduleIdleLibrarySearchResume.cancel();
     activePickerState = null;
-    if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(state.data);
+    if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
     runIdleLibrarySearchPrecomputation.resume();
     if (state.dirtyTabs && state.dirtyTabs.library) {
       state.dirtyTabs.library = false;
@@ -715,19 +796,19 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     }
   };
 
-  runIdleLibrarySearchPrecomputation.pause();
-  scheduleIdleLibrarySearchResume.cancel();
-  if (!state.dataLoaded) {
+  if (state.dataLoaded) {
+    scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
+    runIdleLibrarySearchPrecomputation.resume();
+  } else {
     loadCatalogInBackground({ index: true, schedule: false, buckets: false })
       .then(() => {
         pickerState.pendingColdCatalog = false;
+        scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
         if (activePickerState === pickerState) {
           if (pickerState.renderedCatalogSource !== state.data) renderCollectionDeedPickerList({ frameChunked: true });
-          if (pickerState.query.trim() || (typeof document !== "undefined" && document.activeElement === searchInput)) {
-            scheduleIdleLibrarySearchPrecomputation(state.data);
-          }
+          if (!pickerState.isTyping) runIdleLibrarySearchPrecomputation.resume();
         } else {
-          scheduleIdleLibrarySearchPrecomputation(state.data);
+          runIdleLibrarySearchPrecomputation.resume();
         }
       })
       .catch(() => {
@@ -1245,6 +1326,7 @@ function renderLibraryTab(options = {}) {
     quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
     quickAddBtn.hidden = false;
     bindModalWarmup(quickAddBtn, "picker");
+    bindModalWarmup(quickAddBtn, warmPickerSearchCache);
   }
 
   let pendingCollectionBarSync = false;
