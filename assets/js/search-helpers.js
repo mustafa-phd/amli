@@ -133,39 +133,30 @@ function finalizeArSearch(normText) {
   return out.replace(/\s+/g, " ").trim();
 }
 
-const normalizedShelfCache = new Map();
 const mainSearchCache = new Map();
-const temporalSearchCache = new Map();
-const normalizedTagCache = new Map();
 
-function getNormalizedShelf(shelf) {
-  let cached = normalizedShelfCache.get(shelf);
-  if (cached === undefined) {
-    cached = normArSearch(shelf);
-    normalizedShelfCache.set(shelf, cached);
-  }
-  return cached;
+function createMemoizedNormalizer(compute, makeKey = v => v) {
+  const cache = new Map();
+  return (...args) => {
+    const key = makeKey(...args);
+    let cached = cache.get(key);
+    if (cached === undefined) {
+      cached = compute(...args);
+      cache.set(key, cached);
+    }
+    return cached;
+  };
 }
 
-function getNormalizedTemporal(temporalLabel, rawTemporal) {
-  const key = `${temporalLabel}\0${rawTemporal}`;
-  let cached = temporalSearchCache.get(key);
-  if (cached === undefined) {
-    cached = normArSearch(`${temporalLabel} ${rawTemporal}`);
-    temporalSearchCache.set(key, cached);
-  }
-  return cached;
-}
-
-function getNormalizedTag(tag) {
-  const key = typeof tag === "string" ? tag : String(tag ?? "");
-  let cached = normalizedTagCache.get(key);
-  if (cached === undefined) {
-    cached = normArSearch(key);
-    normalizedTagCache.set(key, cached);
-  }
-  return cached;
-}
+const getNormalizedShelf = createMemoizedNormalizer(shelf => normArSearch(shelf));
+const getNormalizedTemporal = createMemoizedNormalizer(
+  (temporalLabel, rawTemporal) => normArSearch(`${temporalLabel} ${rawTemporal}`),
+  (temporalLabel, rawTemporal) => `${temporalLabel}\0${rawTemporal}`
+);
+const getNormalizedTag = createMemoizedNormalizer(
+  tag => normArSearch(typeof tag === "string" ? tag : String(tag ?? "")),
+  tag => (typeof tag === "string" ? tag : String(tag ?? ""))
+);
 
 function getItemTemporalCategory(it) {
   const rawRec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
@@ -507,11 +498,17 @@ const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "فداء", "وحده", "وعيد", "لعنه"
 ]);
 
+function isProtectedAlLexeme(term) {
+  return PROTECTED_DEF_AL_LEXEMES.has(term) || PROTECTED_PROCLITIC_LEXEMES.has(term) || ROOT_HAMZA_AL_LEXEMES.has(term);
+}
+
+function stripDefiniteAl(term) {
+  return term && term.startsWith("ال") && term.length > 2 ? term.slice(2) : null;
+}
+
 function normalizeArQueryProclitic(term) {
   if (!term || term.includes(" ") || term.length < 4) return term;
-  if (PROTECTED_DEF_AL_LEXEMES.has(term) || PROTECTED_PROCLITIC_LEXEMES.has(term) || ROOT_HAMZA_AL_LEXEMES.has(term)) {
-    return term;
-  }
+  if (isProtectedAlLexeme(term)) return term;
   if (term.startsWith("لل")) return `ال${term.slice(2)}`;
   const first = term[0];
   if (!PROCLITIC_CHARS.has(first)) return term;
@@ -547,16 +544,10 @@ function lookupSynonymDirectOrDefToggle(term) {
     return { key: term, syns: SEARCH_QUERY_SYNONYMS[term] };
   }
   if (!term.includes(" ")) {
-    if (term.startsWith("ال") && term.length > 2) {
-      const bare = term.slice(2);
-      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, bare)) {
-        return { key: bare, syns: SEARCH_QUERY_SYNONYMS[bare] };
-      }
-    } else {
-      const def = `ال${term}`;
-      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, def)) {
-        return { key: def, syns: SEARCH_QUERY_SYNONYMS[def] };
-      }
+    const bare = stripDefiniteAl(term);
+    const alt = bare !== null ? bare : `ال${term}`;
+    if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, alt)) {
+      return { key: alt, syns: SEARCH_QUERY_SYNONYMS[alt] };
     }
   }
   return null;
@@ -568,13 +559,7 @@ function getTokenSynonymCandidates(tok) {
     if (v && !cands.includes(v)) cands.push(v);
   };
   push(normalizeArQueryProclitic(tok));
-  if (
-    tok.length >= 3 &&
-    PROCLITIC_CHARS.has(tok[0]) &&
-    !PROTECTED_DEF_AL_LEXEMES.has(tok) &&
-    !PROTECTED_PROCLITIC_LEXEMES.has(tok) &&
-    !ROOT_HAMZA_AL_LEXEMES.has(tok)
-  ) {
+  if (tok.length >= 3 && PROCLITIC_CHARS.has(tok[0]) && !isProtectedAlLexeme(tok)) {
     if (tok.length === 3 || tok.startsWith("لل")) {
       push(tok.slice(1));
     } else if ((tok[0] === "و" || tok[0] === "ف") && tok.startsWith("لل", 1) && tok.length >= 5) {
@@ -584,11 +569,9 @@ function getTokenSynonymCandidates(tok) {
   const baseLen = cands.length;
   for (let i = 0; i < baseLen; i++) {
     const c = cands[i];
-    if (c.startsWith("ال") && c.length > 2) {
-      push(c.slice(2));
-    } else if (c.length >= 2) {
-      push(`ال${c}`);
-    }
+    const bare = stripDefiniteAl(c);
+    if (bare !== null) push(bare);
+    else if (c.length >= 2) push(`ال${c}`);
   }
   return cands;
 }
@@ -636,11 +619,7 @@ function escapeSearchRegex(str) {
 }
 
 function buildArWordTokenPattern(rawToken) {
-  const isProtectedRaw =
-    PROTECTED_DEF_AL_LEXEMES.has(rawToken) ||
-    PROTECTED_PROCLITIC_LEXEMES.has(rawToken) ||
-    ROOT_HAMZA_AL_LEXEMES.has(rawToken);
-  const isDoubleLam = !isProtectedRaw && (
+  const isDoubleLam = !isProtectedAlLexeme(rawToken) && (
     (rawToken.startsWith("لل") && rawToken.length >= 4) ||
     ((rawToken[0] === "و" || rawToken[0] === "ف") && rawToken.startsWith("لل", 1) && rawToken.length >= 5)
   );
@@ -675,8 +654,8 @@ function buildArWordTokenPattern(rawToken) {
       stem: normalizedTerm
     };
   }
-  const isRootHamzaAl = ROOT_HAMZA_AL_LEXEMES.has(normalizedTerm);
-  const hasDefPrefix = !isRootHamzaAl && normalizedTerm.startsWith("ال") && normalizedTerm.length > 2;
+  const bareDef = ROOT_HAMZA_AL_LEXEMES.has(normalizedTerm) ? null : stripDefiniteAl(normalizedTerm);
+  const hasDefPrefix = bareDef !== null;
   const canStripDefinite =
     hasDefPrefix &&
     normalizedTerm.length >= 5 &&
@@ -685,7 +664,7 @@ function buildArWordTokenPattern(rawToken) {
     hasDefPrefix &&
     normalizedTerm.length === 4 &&
     !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
-  const stem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
+  const stem = hasDefPrefix ? bareDef : normalizedTerm;
   const bareLamAlt = stem.startsWith("ل") ? "|ل" : "";
   const pattern = canStripDefinite
     ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped.slice(2)}`
@@ -757,9 +736,8 @@ const OTHER_IMAM_ALI_FOLLOWERS = new Set(["رضا", "هادي", "نقي", "سج�
 
 function isOtherImamAliFollower(nextTok) {
   if (!nextTok) return false;
-  let nextNorm = normalizeArQueryProclitic(nextTok);
-  if (nextNorm.startsWith("ال") && nextNorm.length > 2) nextNorm = nextNorm.slice(2);
-  return OTHER_IMAM_ALI_FOLLOWERS.has(nextNorm);
+  const nextNorm = normalizeArQueryProclitic(nextTok);
+  return OTHER_IMAM_ALI_FOLLOWERS.has(stripDefiniteAl(nextNorm) ?? nextNorm);
 }
 
 function isImamAliFollowedByOtherImam(tokens, spanStart, spanLen) {
@@ -777,9 +755,7 @@ const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
 
 function isGenericDevotionalFormWord(tok) {
   const norm = normalizeArQueryProclitic(tok);
-  if (GENERIC_DEVOTIONAL_FORM_WORDS.has(norm)) return true;
-  if (norm.startsWith("ال") && norm.length > 2 && GENERIC_DEVOTIONAL_FORM_WORDS.has(norm.slice(2))) return true;
-  return false;
+  return GENERIC_DEVOTIONAL_FORM_WORDS.has(norm) || GENERIC_DEVOTIONAL_FORM_WORDS.has(stripDefiniteAl(norm));
 }
 
 function isNonLiteralSynonymKey(canonicalKey) {
@@ -812,7 +788,7 @@ function isLeadingPurposeOrContextToken(tok, tokenCount, leadTok = "") {
   if (tok.startsWith("ليل") || tok.startsWith("لليل")) return false;
   if (tok.startsWith("لل") && tok.length >= 4) return true;
   if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
-  if (tokenCount === 2 && (leadTok === "دعاء" || leadTok === "الدعاء") && tok.startsWith("ال") && tok.length > 2 && PROTECTION_AILMENT_IDAFA_TOPICS.has(tok.slice(2))) return true;
+  if (tokenCount === 2 && (leadTok === "دعاء" || leadTok === "الدعاء") && PROTECTION_AILMENT_IDAFA_TOPICS.has(stripDefiniteAl(tok))) return true;
   return false;
 }
 
@@ -822,6 +798,17 @@ function tokenizeRawArabicQuery(rawQuery) {
   return finalizeArSearch(stripped).split(" ").filter(Boolean);
 }
 
+function deriveQuerySpecFlags(queryNorm, tokens) {
+  const safeTokens = Array.isArray(tokens) ? tokens : [];
+  const firstTok = safeTokens.length >= 2 ? safeTokens[0] : "";
+  return {
+    useSpecificGlobal: shouldUseSpecificGlobalHaystack({ tokens: safeTokens }),
+    hasProcliticSorcery: Boolean(queryNorm && /(?:^|\s)للسحر(?=$|\s)/.test(queryNorm)),
+    firstTok,
+    hasLeadingType: Boolean(firstTok && isLeadingDevotionalTypeToken(firstTok))
+  };
+}
+
 function buildExpandedQueryGroups(rawQuery) {
   const rawStr = typeof rawQuery === "string" ? rawQuery : "";
   const q = normArSearch(rawStr);
@@ -829,10 +816,7 @@ function buildExpandedQueryGroups(rawQuery) {
   const tokens = q.split(" ").filter(Boolean);
   if (!tokens.length) return null;
   const rawTokens = tokenizeRawArabicQuery(rawStr);
-  const useSpecificGlobal = shouldUseSpecificGlobalHaystack({ tokens });
-  const hasProcliticSorcery = Boolean(q && /(?:^|\s)للسحر(?=$|\s)/.test(q));
-  const firstTok = tokens.length >= 2 ? tokens[0] : "";
-  const hasLeadingType = Boolean(firstTok && isLeadingDevotionalTypeToken(firstTok));
+  const specFlags = deriveQuerySpecFlags(q, tokens);
 
   const phraseMatch = lookupSearchSynonyms(q);
   if (phraseMatch && Array.isArray(phraseMatch.syns) && phraseMatch.syns.length) {
@@ -851,7 +835,7 @@ function buildExpandedQueryGroups(rawQuery) {
       phraseStrings.push(q);
       phraseAlts.push(tokens);
     }
-    return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null, useSpecificGlobal, hasProcliticSorcery, firstTok, hasLeadingType };
+    return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null, ...specFlags };
   }
 
   const isStopwordAt = idx => {
@@ -914,11 +898,7 @@ function buildExpandedQueryGroups(rawQuery) {
     }
     i++;
   }
-  return { queryNorm: q, tokens, isSoftLeadingForm, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null, useSpecificGlobal, hasProcliticSorcery, firstTok, hasLeadingType };
-}
-
-function getSearchQuerySpec(query) {
-  return buildExpandedQueryGroups(query);
+  return { queryNorm: q, tokens, isSoftLeadingForm, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null, ...specFlags };
 }
 
 function matchesTokenGroupAlt(text, alt) {
@@ -965,9 +945,7 @@ const LEADING_DEVOTIONAL_TYPES = new Set([
 function isLeadingDevotionalTypeToken(tok) {
   if (!tok) return false;
   const norm = normalizeArQueryProclitic(tok);
-  if (LEADING_DEVOTIONAL_TYPES.has(norm)) return true;
-  if (norm.startsWith("ال") && norm.length > 2 && LEADING_DEVOTIONAL_TYPES.has(norm.slice(2))) return true;
-  return false;
+  return LEADING_DEVOTIONAL_TYPES.has(norm) || LEADING_DEVOTIONAL_TYPES.has(stripDefiniteAl(norm));
 }
 
 function shouldUseSpecificGlobalHaystack(querySpec) {
@@ -1034,19 +1012,18 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
     ? querySpec.queryNorm
     : (Array.isArray(querySpec.tokens) ? querySpec.tokens.join(" ") : "");
   if (queryNorm && titleNorm === queryNorm) return 4;
-  const hasProcliticSorcery = typeof querySpec.hasProcliticSorcery === "boolean"
-    ? querySpec.hasProcliticSorcery
-    : Boolean(queryNorm && /(?:^|\s)للسحر(?=$|\s)/.test(queryNorm));
+  const fallbackFlags = (
+    typeof querySpec.hasProcliticSorcery === "boolean" &&
+    typeof querySpec.firstTok === "string" &&
+    typeof querySpec.hasLeadingType === "boolean"
+  ) ? null : deriveQuerySpecFlags(queryNorm, querySpec.tokens);
+  const hasProcliticSorcery = typeof querySpec.hasProcliticSorcery === "boolean" ? querySpec.hasProcliticSorcery : fallbackFlags.hasProcliticSorcery;
+  const firstTok = typeof querySpec.firstTok === "string" ? querySpec.firstTok : fallbackFlags.firstTok;
+  const hasLeadingType = typeof querySpec.hasLeadingType === "boolean" ? querySpec.hasLeadingType : fallbackFlags.hasLeadingType;
   const isSaharDawnTitle = hasProcliticSorcery && /(?:^|\s)السحر(?=$|\s)/.test(titleNorm) && !/(?:ابطال|دفع)\s+السحر/.test(titleNorm);
   const titleWithoutWeekday = titleNorm.replace(ARABIC_WEEKDAY_PREFIX_RE, "");
   const hasWeekdayPrefix = titleWithoutWeekday !== titleNorm;
   const matchesPrefixWithWeekday = phrase => matchesArPrefix(titleNorm, phrase) || (hasWeekdayPrefix && matchesArPrefix(titleWithoutWeekday, phrase));
-  const firstTok = typeof querySpec.firstTok === "string"
-    ? querySpec.firstTok
-    : (Array.isArray(querySpec.tokens) && querySpec.tokens.length >= 2 ? querySpec.tokens[0] : "");
-  const hasLeadingType = typeof querySpec.hasLeadingType === "boolean"
-    ? querySpec.hasLeadingType
-    : isLeadingDevotionalTypeToken(firstTok);
   const titleStartsWithLeadType = hasLeadingType && matchesArPrefix(titleNorm, firstTok);
   const literalRank = isSaharDawnTitle ? 0.5 : titleMatchRank(titleNorm, querySpec.tokens);
   const expandedRank = isSaharDawnTitle ? 0.5 : titleMatchRankExpanded(titleNorm, querySpec);
@@ -1329,7 +1306,7 @@ export {
   SEARCH_QUERY_SYNONYMS,
   isExpandedQuerySpec,
   buildExpandedQueryGroups,
-  getSearchQuerySpec,
+  buildExpandedQueryGroups as getSearchQuerySpec,
   matchesExpandedQuery,
   shouldUseSpecificGlobalHaystack,
   matchesItemSearchQuery,

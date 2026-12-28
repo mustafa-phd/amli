@@ -1,5 +1,5 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter, getSharedAudioContext } from "./state.js";
 import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
 const TASBIH_PRESET_CATALOG = [
@@ -332,15 +332,14 @@ function normalizeTasbihState(raw) {
 
 const TASBIH_STATE_SAVE_DEBOUNCE_MS = 1200;
 const TASBIH_MERGEABLE_FIELDS = ["haptic", "sound", "fullAreaTap", "customTarget", "customLabel", "customPresets"];
-let tasbihStateSaveTimerId = null;
-let tasbihStateDirty = false;
 let tasbihStateHydrated = false;
-let lastWrittenTasbihStateRaw = null;
 const tasbihLocalDirtyFields = new Set();
-
-function clearTasbihSaveTimer() {
-  tasbihStateSaveTimerId = clearTimer(tasbihStateSaveTimerId);
-}
+const tasbihWriter = createDebouncedStorageWriter({
+  key: TASBIH_STATE_KEY,
+  delayMs: TASBIH_STATE_SAVE_DEBOUNCE_MS,
+  onFlush: () => writeTasbihStateNow(),
+  notifyBackup: true
+});
 
 function parseTasbihStateRaw(raw) {
   if (raw == null || raw === "") return null;
@@ -373,7 +372,7 @@ function writeTasbihStateNow() {
       needsFullProgressNorm = true;
     }
     const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY, { fresh: true });
-    if (currentRaw !== lastWrittenTasbihStateRaw) {
+    if (currentRaw !== tasbihWriter.getLastWrittenRaw()) {
       const latest = parseTasbihStateRaw(currentRaw);
       if (latest) {
         for (const field of TASBIH_MERGEABLE_FIELDS) {
@@ -385,7 +384,7 @@ function writeTasbihStateNow() {
           state.tasbih.presetProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
         }
       }
-      lastWrittenTasbihStateRaw = currentRaw;
+      tasbihWriter.setLastWrittenRaw(currentRaw);
       needsFullProgressNorm = true;
     }
     tasbihLocalDirtyFields.clear();
@@ -416,51 +415,37 @@ function writeTasbihStateNow() {
     );
   }
   try {
-    const serialized = JSON.stringify(state.tasbih);
-    if (serialized === lastWrittenTasbihStateRaw) return;
-    if (safeSetStorageItem(TASBIH_STATE_KEY, serialized)) {
-      lastWrittenTasbihStateRaw = serialized;
-      notifyBackupDataChanged();
-    }
+    tasbihWriter.writeRaw(JSON.stringify(state.tasbih));
   } catch {}
 }
 
 function saveTasbihState() {
-  clearTasbihSaveTimer();
-  tasbihStateDirty = false;
+  tasbihWriter.clear();
+  tasbihWriter.setDirty(false);
   writeTasbihStateNow();
 }
 
 function scheduleTasbihStateSave() {
-  tasbihStateDirty = true;
-  clearTasbihSaveTimer();
-  tasbihStateSaveTimerId = setTimeout(() => {
-    tasbihStateSaveTimerId = null;
-    flushTasbihStateSave();
-  }, TASBIH_STATE_SAVE_DEBOUNCE_MS);
+  tasbihWriter.schedule();
 }
 
 function flushTasbihStateSave() {
-  clearTasbihSaveTimer();
-  if (!tasbihStateDirty) return false;
-  tasbihStateDirty = false;
-  writeTasbihStateNow();
-  return true;
+  return tasbihWriter.flush();
 }
 
 function loadTasbihState() {
   tasbihStateHydrated = true;
   const raw = safeGetStorageItem(TASBIH_STATE_KEY);
-  lastWrittenTasbihStateRaw = raw;
+  tasbihWriter.setLastWrittenRaw(raw);
   state.tasbih = parseTasbihStateRaw(raw) || createDefaultTasbihState();
-  if (!tasbihStateDirty) tasbihLocalDirtyFields.clear();
+  if (!tasbihWriter.isDirty()) tasbihLocalDirtyFields.clear();
 }
 
 function ensureTasbihStateLoaded() {
-  if (tasbihStateHydrated || tasbihStateDirty) return state.tasbih;
+  if (tasbihStateHydrated || tasbihWriter.isDirty()) return state.tasbih;
   tasbihStateHydrated = true;
   const raw = safeGetStorageItem(TASBIH_STATE_KEY);
-  lastWrittenTasbihStateRaw = raw;
+  tasbihWriter.setLastWrittenRaw(raw);
   const saved = parseTasbihStateRaw(raw);
   if (saved) state.tasbih = saved;
   return state.tasbih;
@@ -476,23 +461,8 @@ function vibrateTasbih(kind) {
   } catch {}
 }
 
-let tasbihAudioCtx = null;
-
 function getOrCreateTasbihAudioContext() {
-  if (typeof window === "undefined") return null;
-  const AudioCtx = window.AudioContext;
-  if (typeof AudioCtx !== "function") return null;
-  try {
-    if (!tasbihAudioCtx) {
-      tasbihAudioCtx = new AudioCtx();
-    }
-    if (tasbihAudioCtx.state === "suspended" && typeof tasbihAudioCtx.resume === "function") {
-      tasbihAudioCtx.resume().catch(() => {});
-    }
-    return tasbihAudioCtx;
-  } catch {
-    return null;
-  }
+  return getSharedAudioContext({ resume: true });
 }
 
 function playTasbihSound(kind = "tap") {
@@ -537,12 +507,12 @@ function playTasbihSound(kind = "tap") {
 }
 
 function updateTasbihPref(field, enabled, afterUpdate = null) {
-  if (!tasbihStateDirty) {
+  if (!tasbihWriter.isDirty()) {
     const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY, { fresh: true });
-    if (currentRaw !== lastWrittenTasbihStateRaw) {
+    if (currentRaw !== tasbihWriter.getLastWrittenRaw()) {
       const latest = parseTasbihStateRaw(currentRaw);
       if (latest) state.tasbih = latest;
-      lastWrittenTasbihStateRaw = currentRaw;
+      tasbihWriter.setLastWrittenRaw(currentRaw);
     }
   }
   const nextVal = Boolean(enabled);

@@ -629,14 +629,18 @@ export function syncChromeHeights() {
   return { appBarH, stickyClockH, bottomNavH };
 }
 
+function isNarrowBottomNavViewport() {
+  return typeof window !== "undefined" && (typeof window.matchMedia === "function"
+    ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
+    : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH);
+}
+
 function syncChromeHeightsFromCache() {
   if (typeof document === "undefined" || !document.documentElement) return;
   const root = document.documentElement;
   const defaults = getCssDefaultChromeHeights();
   const stickyClockBar = document.getElementById("stickyClockBar");
-  const isNarrow = typeof window !== "undefined" && (typeof window.matchMedia === "function"
-    ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
-    : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH);
+  const isNarrow = isNarrowBottomNavViewport();
   const appBarH = chromeSyncState.lastAppBarH != null ? chromeSyncState.lastAppBarH : defaults.appBarH;
   let stickyClockH = 0;
   if (stickyClockBar && stickyClockBar.classList.contains("is-visible")) {
@@ -694,9 +698,7 @@ function initChromeHeightSync() {
     chromeSyncState.resizeObserver = new ResizeObserver(entries => {
       if (!root) return;
       const defaults = getCssDefaultChromeHeights();
-      const isNarrow = typeof window.matchMedia === "function"
-        ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
-        : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+      const isNarrow = isNarrowBottomNavViewport();
       const pending = chromeSyncState.pendingResize || (chromeSyncState.pendingResize = {});
       for (let i = 0; i < entries.length; i++) {
         const entry = entries[i];
@@ -1075,24 +1077,18 @@ export function reconcileNodesInFrames(container, specs, options = {}) {
       if (!batchDone && typeof onCancel === "function") onCancel();
     };
     if (cancelTarget) cancelTarget[cancelProp] = cancelCurrentBatch;
+    const frameOptions = {
+      chunkSize,
+      frameBudgetMs,
+      renderNode: materialize,
+      onComplete: handleComplete
+    };
     if (container.children.length === 0) {
-      stopFrames = appendNodesInFrames(container, list, {
-        initialCount,
-        chunkSize,
-        frameBudgetMs,
-        renderNode: materialize,
-        onComplete: handleComplete
-      });
+      stopFrames = appendNodesInFrames(container, list, { initialCount, ...frameOptions });
     } else {
       const initialNodes = list.slice(0, initialCount).map(materialize);
       if (typeof reconcile === "function") reconcile(container, initialNodes);
-      stopFrames = appendNodesInFrames(container, list.slice(initialCount), {
-        initialCount: 0,
-        chunkSize,
-        frameBudgetMs,
-        renderNode: materialize,
-        onComplete: handleComplete
-      });
+      stopFrames = appendNodesInFrames(container, list.slice(initialCount), { initialCount: 0, ...frameOptions });
     }
     if (batchDone) clearHandle();
     return;

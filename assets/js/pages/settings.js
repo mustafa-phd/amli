@@ -460,45 +460,34 @@ function renderOfflineLibraryCard() {
     progBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
   }
   if (badge) badge.hidden = !isReady;
-  const nextBtnHidden = isReady;
-  const nextBtnDisabled = isDownloading;
-  const nextCancelHidden = !isDownloading;
-  const nextReverifyHidden = isDownloading || !pack.probed || cachedCount === 0;
-  const nextClearHidden = isDownloading || cachedCount === 0;
-
-  // Reveal/enable newly active controls first so focus relocation can land on them.
-  if (btn) {
-    if (!nextBtnHidden) btn.hidden = false;
-    if (!nextBtnDisabled) btn.disabled = false;
-  }
-  if (cancelBtn && !nextCancelHidden) cancelBtn.hidden = false;
-  if (reverifyBtn && !nextReverifyHidden) reverifyBtn.hidden = false;
-  if (clearBtn && !nextClearHidden) clearBtn.hidden = false;
-
-  const fallbackTargets = [
-    ...(btn && !nextBtnHidden && !nextBtnDisabled ? [btn] : []),
-    ...(cancelBtn && !nextCancelHidden ? [cancelBtn] : []),
-    ...(reverifyBtn && !nextReverifyHidden ? [reverifyBtn] : []),
-    ...(clearBtn && !nextClearHidden ? [clearBtn] : []),
-    card
+  const controls = [
+    { el: btn, hidden: isReady, disabled: isDownloading },
+    { el: cancelBtn, hidden: !isDownloading, disabled: false },
+    { el: reverifyBtn, hidden: isDownloading || !pack.probed || cachedCount === 0, disabled: false },
+    { el: clearBtn, hidden: isDownloading || cachedCount === 0, disabled: false }
   ];
 
-  if (btn && (nextBtnHidden || nextBtnDisabled)) {
-    relocateFocusBeforeStateChange(btn, fallbackTargets);
-    btn.hidden = nextBtnHidden;
-    btn.disabled = nextBtnDisabled;
+  // Reveal/enable newly active controls first so focus relocation can land on them.
+  const fallbackTargets = [];
+  for (const c of controls) {
+    if (!c.el) continue;
+    if (!c.hidden) c.el.hidden = false;
+    if (!c.disabled && c.el === btn) c.el.disabled = false;
+    if (!c.hidden && !c.disabled) fallbackTargets.push(c.el);
   }
-  if (cancelBtn && nextCancelHidden) {
-    relocateFocusBeforeStateChange(cancelBtn, fallbackTargets);
-    cancelBtn.hidden = true;
-  }
-  if (reverifyBtn && nextReverifyHidden) {
-    relocateFocusBeforeStateChange(reverifyBtn, fallbackTargets);
-    reverifyBtn.hidden = true;
-  }
-  if (clearBtn && nextClearHidden) {
-    relocateFocusBeforeStateChange(clearBtn, fallbackTargets);
-    clearBtn.hidden = true;
+  fallbackTargets.push(card);
+
+  for (const c of controls) {
+    if (!c.el || (!c.hidden && !c.disabled)) continue;
+    if (c.el === btn) {
+      relocateFocusBeforeStateChange(btn, fallbackTargets);
+      btn.disabled = c.disabled;
+    } else if (c.el === cancelBtn) {
+      relocateFocusBeforeStateChange(cancelBtn, fallbackTargets);
+    } else {
+      relocateFocusBeforeStateChange(c.el, fallbackTargets);
+    }
+    c.el.hidden = c.hidden;
   }
   if (btnLabel) {
     if (isDownloading) {
@@ -796,17 +785,21 @@ Object.assign(coreHooks, {
   syncSettingsQadaControls
 });
 
+function syncSettingsControls() {
+  syncSettingsReturnLinks();
+  syncTypographyControlsUI();
+  syncSettingsCalcSummary();
+  syncSettingsTasbihControls();
+  syncSettingsQadaControls();
+  syncNotifBtn();
+}
+
 bootPage({
   pageId: "settings",
   parallelIpGeo: true,
   catalogNeeds: { index: false, schedule: false, buckets: false },
   onRender() {
-    syncSettingsReturnLinks();
-    syncTypographyControlsUI();
-    syncSettingsCalcSummary();
-    syncSettingsTasbihControls();
-    syncSettingsQadaControls();
-    syncNotifBtn();
+    syncSettingsControls();
     renderOfflineLibraryCard();
     if (!state.offlinePack.downloading) {
       scheduleOfflinePackProbe();
@@ -816,13 +809,6 @@ bootPage({
     handleSettingsAlertsHash();
   },
   onVisible({ persisted } = {}) {
-    if (persisted) {
-      syncSettingsReturnLinks();
-      syncTypographyControlsUI();
-      syncSettingsCalcSummary();
-      syncSettingsTasbihControls();
-      syncSettingsQadaControls();
-      syncNotifBtn();
-    }
+    if (persisted) syncSettingsControls();
   }
 });

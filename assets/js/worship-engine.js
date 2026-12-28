@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes } from "./tz-calc.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset } from "./tz-calc.js";
 import { ALERT_CATCHUP_MS } from "./alert-prefs.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits } from "./state.js";
 import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "./alert-rules.js";
@@ -8,7 +8,6 @@ import AstroEngine, {
   getSunsetBoundaries,
   invalidateSunsetBoundaryCache
 } from "./astro-engine.js";
-import { lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset } from "./tz-calc.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,

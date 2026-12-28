@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset } from "./tz-calc.js";
-import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, buildWebPushStateRecord, reconcileRotatedWebPushState } from "./alert-prefs.js";
+import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, getStoredWebPushState, saveStoredWebPushState, buildWebPushStateRecord, reconcileRotatedWebPushState } from "./alert-prefs.js";
 import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, isExcusedPauseActiveCached } from "./state.js";
 import { HIJRI_OCCASION_TITLE, formatNotificationTitle, isClockStandaloneTimedDeed, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
 import {
@@ -515,7 +515,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     if (occAlerts.length) result.push(...occAlerts);
   }
   // عند تساوي الوقت تتقدم الصلوات المفروضة على بقية التنبيهات (مثل الإفطار عند المغرب)
-  result.sort((a, b) => (a.time.getTime() - b.time.getTime()) || (getAlertStationPriorityRank(b) - getAlertStationPriorityRank(a)));
+  result.sort((a, b) => (a.time.getTime() - b.time.getTime()) || (getStationCorePriorityTier(b) - getStationCorePriorityTier(a)));
   alertStationsCache.key = cacheKey;
   alertStationsCache.stationsRef = stations;
   alertStationsCache.specialsRef = specials;
@@ -1149,10 +1149,6 @@ function getStationCorePriorityTier(station, { includeObligatoryIftar = false } 
   return 0;
 }
 
-function getAlertStationPriorityRank(station) {
-  return getStationCorePriorityTier(station);
-}
-
 function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {}) {
   let best = null;
   let bestSoundRank = -1;
@@ -1167,7 +1163,7 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
       fastingType: st.fastingType || ""
     });
     const soundRank = getAlertSoundPriorityRank(mode);
-    const stationRank = getAlertStationPriorityRank(st);
+    const stationRank = getStationCorePriorityTier(st);
     if (
       !best ||
       soundRank > bestSoundRank ||
@@ -1654,16 +1650,6 @@ function uint8ArraysEqual(a, b) {
   return true;
 }
 
-function saveStoredWebPushState(next) {
-  if (!next) {
-    try {
-      if (typeof localStorage !== "undefined") localStorage.removeItem(PUSH_STATE_STORAGE_KEY);
-    } catch {}
-    return;
-  }
-  writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, next);
-}
-
 function syncPushContextToServiceWorker(context) {
   if (!context || typeof context !== "object") return;
   let serialized = null;
@@ -1680,7 +1666,7 @@ function clearPushContextInServiceWorker() {
   postMessageToServiceWorker({ type: "CLEAR_PUSH_CONTEXT" });
 }
 
-function buildPushSyncSignature(
+function buildPushSyncSignatureFromInputs({
   coords,
   timezone,
   calcSettings,
@@ -1690,7 +1676,7 @@ function buildPushSyncSignature(
   fastRecommended = Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended),
   showAsrFadila = Boolean(state.showAsrFadila),
   showIshaOpt = Boolean(state.showIshaOpt)
-) {
+} = {}) {
   const lat = Number(coords?.lat);
   const lng = Number(coords?.lng);
   const qLat = Number.isFinite(lat) ? (Math.round(lat * 10) / 10).toFixed(1) : "";
@@ -1700,6 +1686,30 @@ function buildPushSyncSignature(
   const hOffset = normalizeHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
   return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+}
+
+function buildPushSyncSignature(
+  coords,
+  timezone,
+  calcSettings,
+  prefs,
+  hijriOffset,
+  excusedMuted,
+  fastRecommended,
+  showAsrFadila,
+  showIshaOpt
+) {
+  return buildPushSyncSignatureFromInputs({
+    coords,
+    timezone,
+    calcSettings,
+    prefs,
+    hijriOffset,
+    excusedMuted,
+    fastRecommended,
+    showAsrFadila,
+    showIshaOpt
+  });
 }
 
 function readLivePushSyncInputs(prefs = getEffectiveAlertPrefs()) {
@@ -1721,18 +1731,7 @@ function readLivePushSyncInputs(prefs = getEffectiveAlertPrefs()) {
 
 function buildLivePushSyncSignature(prefs = getEffectiveAlertPrefs()) {
   const inputs = readLivePushSyncInputs(prefs);
-  if (!inputs) return "";
-  return buildPushSyncSignature(
-    inputs.coords,
-    inputs.timezone,
-    inputs.calcSettings,
-    inputs.prefs,
-    inputs.hijriOffset,
-    inputs.excusedMuted,
-    inputs.fastRecommended,
-    inputs.showAsrFadila,
-    inputs.showIshaOpt
-  );
+  return inputs ? buildPushSyncSignatureFromInputs(inputs) : "";
 }
 
 function buildPushSwContext(scheduleCtx, { vapidPublicKey = "", bucketId = "", bucketProof = "", topics = [], endpoint = "", fcmToken = "", sig = "", updatedAt = 0 }) {
@@ -1894,8 +1893,9 @@ async function runSinglePushSyncPass({
   }
 
   const { coords, timezone, calcSettings, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt, cityLabel } = liveInputs;
-  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt);
+  const sig = buildPushSyncSignatureFromInputs(liveInputs);
   const stored = getStoredWebPushState();
+  const storedBucket = { bucketId: stored?.bucketId || "", bucketProof: stored?.bucketProof || "" };
   const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
   const isOutdatedSigSchema = Boolean(
     stored?.fcmToken && (typeof stored.sig !== "string" || !stored.sig.startsWith(PUSH_SYNC_SIG_PREFIX))
@@ -1951,11 +1951,14 @@ async function runSinglePushSyncPass({
   let subscriptionJson = null;
   let rotated = Boolean(_forceRotate || missingBrowserSub || endpointChanged);
   let resolvedVapidKey = stored?.vapidPublicKey || "";
+  const getResolvedEndpoint = () => subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
   const persistWebPushState = fields => {
     const record = buildWebPushStateRecord({
       vapidPublicKey: resolvedVapidKey,
+      endpoint: getResolvedEndpoint(),
       sig: "",
       updatedAt: 0,
+      ...storedBucket,
       ...fields
     });
     saveStoredWebPushState(record);
@@ -2035,15 +2038,8 @@ async function runSinglePushSyncPass({
     if (!res || !res.ok) {
       const errData = res ? await res.json().catch(() => null) : null;
       if (errData && Array.isArray(errData.appliedTopics)) {
-        const partialEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
         const partialToken = (typeof errData.fcmToken === "string" && errData.fcmToken) || (useFreshRegistration ? "" : (stored?.fcmToken || ""));
-        persistWebPushState({
-          fcmToken: partialToken,
-          bucketId: stored?.bucketId || "",
-          bucketProof: stored?.bucketProof || "",
-          topics: errData.appliedTopics,
-          endpoint: partialEndpoint
-        });
+        persistWebPushState({ fcmToken: partialToken, topics: errData.appliedTopics });
       }
       return pushSyncFailure("api-error", { active: Boolean(stored?.fcmToken) });
     }
@@ -2054,35 +2050,25 @@ async function runSinglePushSyncPass({
     }
 
     const livePrefs = getEffectiveAlertPrefs();
-    const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
 
     if (data.syncComplete === false) {
       const appliedTopics = filterNonEmptyStrings(data.appliedTopics);
       const pendingRemoveTopics = filterNonEmptyStrings(data.pendingRemoveTopics);
       const pendingBestEffortRemoveTopics = filterNonEmptyStrings(data.pendingBestEffortRemoveTopics);
-      const preservedBucketId = stored?.bucketId || "";
-      const preservedBucketProof = stored?.bucketProof || "";
 
       const aborted = await abortIfPushSyncDisabled(fetchImpl, startEpoch, livePrefs, {
         fcmToken: data.fcmToken,
         topics: Array.from(new Set([...appliedTopics, ...pendingRemoveTopics])),
-        bucketId: preservedBucketId,
-        bucketProof: preservedBucketProof
+        ...storedBucket
       });
       if (aborted) return aborted;
 
-      persistWebPushState({
-        fcmToken: data.fcmToken,
-        bucketId: preservedBucketId,
-        bucketProof: preservedBucketProof,
-        topics: appliedTopics,
-        endpoint: resolvedEndpoint
-      });
+      persistWebPushState({ fcmToken: data.fcmToken, topics: appliedTopics });
       const preservedPrevToken = effectivePreviousFcmToken
         || (stored?.fcmToken && stored.fcmToken !== data.fcmToken ? stored.fcmToken : "");
       return pushSyncFailure("sync-incomplete", {
         active: appliedTopics.length > 0,
-        bucketId: preservedBucketId,
+        bucketId: storedBucket.bucketId,
         topics: appliedTopics,
         __needsFollowUp: true,
         __continuationRemoveTopics: pendingRemoveTopics,
@@ -2099,7 +2085,7 @@ async function runSinglePushSyncPass({
       fcmToken: data.fcmToken,
       topics: liveTopics,
       bucketId: liveBucketId,
-      bucketProof: resolvedBucketProof || stored?.bucketProof || ""
+      bucketProof: resolvedBucketProof || storedBucket.bucketProof
     });
     if (aborted) return aborted;
 
@@ -2112,7 +2098,6 @@ async function runSinglePushSyncPass({
       bucketProof: resolvedBucketProof,
       topics: liveTopics,
       sig: sigChanged ? "" : sig,
-      endpoint: resolvedEndpoint,
       updatedAt: Date.now()
     });
     syncStateToSw(nextState);
@@ -2127,6 +2112,14 @@ async function runSinglePushSyncPass({
   } catch {
     return pushSyncFailure("network-error", { active: Boolean(stored?.fcmToken) });
   }
+}
+
+function stripContinuationMeta(obj) {
+  if (!obj || typeof obj !== "object") return;
+  delete obj.__needsFollowUp;
+  delete obj.__continuationRemoveTopics;
+  delete obj.__continuationBestEffortRemoveTopics;
+  delete obj.__continuationPreviousFcmToken;
 }
 
 async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch } = {}) {
@@ -2158,10 +2151,7 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
         const continuationPreviousFcmToken = typeof res.__continuationPreviousFcmToken === "string"
           ? res.__continuationPreviousFcmToken
           : "";
-        delete res.__needsFollowUp;
-        delete res.__continuationRemoveTopics;
-        delete res.__continuationBestEffortRemoveTopics;
-        delete res.__continuationPreviousFcmToken;
+        stripContinuationMeta(res);
         nextReq = {
           force: Boolean(queued?.force),
           fetchImpl: queued?.fetchImpl || nextReq.fetchImpl,
@@ -2178,10 +2168,7 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
       }
       break;
     }
-    if (lastResult && "__needsFollowUp" in lastResult) delete lastResult.__needsFollowUp;
-    if (lastResult && "__continuationRemoveTopics" in lastResult) delete lastResult.__continuationRemoveTopics;
-    if (lastResult && "__continuationBestEffortRemoveTopics" in lastResult) delete lastResult.__continuationBestEffortRemoveTopics;
-    if (lastResult && "__continuationPreviousFcmToken" in lastResult) delete lastResult.__continuationPreviousFcmToken;
+    stripContinuationMeta(lastResult);
     return lastResult;
   })();
 

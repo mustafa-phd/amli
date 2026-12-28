@@ -195,22 +195,10 @@ function getBackupModeDesc(isStandaloneQada) {
   return isStandaloneQada ? BACKUP_MODE_DESCRIPTORS.qada : BACKUP_MODE_DESCRIPTORS.full;
 }
 
-function getBackupFilenameForMode(mode, now = new Date()) {
-  return formatBackupFilename(BACKUP_MODE_DESCRIPTORS[mode].filePrefix, now);
-}
-
-function buildBackupEnvelopeForMode(mode, now = new Date()) {
-  return BACKUP_MODE_DESCRIPTORS[mode].buildEnvelope(normalizeBackupDate(now));
-}
-
-function formatShareTextForMode(mode, code) {
-  return `${BACKUP_MODE_DESCRIPTORS[mode].shareHeader}\n\n${code}`;
-}
-
-const getBackupFilename = (now = new Date()) => getBackupFilenameForMode("full", now);
-const getQadaBackupFilename = (now = new Date()) => getBackupFilenameForMode("qada", now);
-const buildBackupEnvelope = (now = new Date()) => buildBackupEnvelopeForMode("full", now);
-const buildStandaloneQadaEnvelope = (now = new Date()) => buildBackupEnvelopeForMode("qada", now);
+const getBackupFilename = (now = new Date()) => formatBackupFilename(BACKUP_MODE_DESCRIPTORS.full.filePrefix, now);
+const getQadaBackupFilename = (now = new Date()) => formatBackupFilename(BACKUP_MODE_DESCRIPTORS.qada.filePrefix, now);
+const buildBackupEnvelope = (now = new Date()) => BACKUP_MODE_DESCRIPTORS.full.buildEnvelope(normalizeBackupDate(now));
+const buildStandaloneQadaEnvelope = (now = new Date()) => BACKUP_MODE_DESCRIPTORS.qada.buildEnvelope(normalizeBackupDate(now));
 
 function bytesToBase64Url(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -437,8 +425,8 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
   };
 }
 
-const formatBackupShareText = code => formatShareTextForMode("full", code);
-const formatQadaBackupShareText = code => formatShareTextForMode("qada", code);
+const formatBackupShareText = code => `${BACKUP_MODE_DESCRIPTORS.full.shareHeader}\n\n${code}`;
+const formatQadaBackupShareText = code => `${BACKUP_MODE_DESCRIPTORS.qada.shareHeader}\n\n${code}`;
 
 function extractPortableBackupCode(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -715,45 +703,41 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   };
 }
 
-function mergeProgressStores(existing, incoming) {
+function mergeSafeRecordMaps(sources, keyFilter, mergeValue) {
   const out = Object.create(null);
-  const addStore = src => {
-    if (!isPlainRecord(src)) return;
-    for (const dateKey of Object.keys(src)) {
-      if (!isValidBackupDateKey(dateKey)) continue;
-      const dayMap = src[dateKey];
-      if (!isPlainRecord(dayMap)) continue;
-      for (const itemId of Object.keys(dayMap)) {
-        if (!isSafeObjectKey(itemId)) continue;
-        const rec = dayMap[itemId];
-        if (!isPlainRecord(rec)) continue;
-        if (!out[dateKey]) out[dateKey] = Object.create(null);
-        const prev = out[dateKey][itemId];
-        const nextSteps = normalizeProgressSteps(rec.steps);
-        out[dateKey][itemId] = prev
-          ? { done: Boolean(prev.done || rec.done), steps: normalizeProgressSteps([...prev.steps, ...nextSteps]) }
-          : { done: Boolean(rec.done), steps: nextSteps };
-      }
+  for (const src of sources) {
+    if (!isPlainRecord(src)) continue;
+    for (const key of Object.keys(src)) {
+      if (!keyFilter(key)) continue;
+      mergeValue(out, key, src[key]);
     }
-  };
-  addStore(existing);
-  addStore(incoming);
+  }
+  return out;
+}
+
+function mergeProgressStores(existing, incoming) {
+  const out = mergeSafeRecordMaps([existing, incoming], isValidBackupDateKey, (acc, dateKey, dayMap) => {
+    if (!isPlainRecord(dayMap)) return;
+    for (const itemId of Object.keys(dayMap)) {
+      if (!isSafeObjectKey(itemId)) continue;
+      const rec = dayMap[itemId];
+      if (!isPlainRecord(rec)) continue;
+      if (!acc[dateKey]) acc[dateKey] = Object.create(null);
+      const prev = acc[dateKey][itemId];
+      const nextSteps = normalizeProgressSteps(rec.steps);
+      acc[dateKey][itemId] = prev
+        ? { done: Boolean(prev.done || rec.done), steps: normalizeProgressSteps([...prev.steps, ...nextSteps]) }
+        : { done: Boolean(rec.done), steps: nextSteps };
+    }
+  });
   return pruneProgressStore(out);
 }
 
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
-  const out = Object.create(null);
-  const allKeys = new Set([
-    ...(isPlainRecord(existing) ? Object.keys(existing) : []),
-    ...(isPlainRecord(incoming) ? Object.keys(incoming) : [])
-  ]);
-  for (const dateKey of allKeys) {
-    if (!isValidBackupDateKey(dateKey)) continue;
-    const prevVal = existing && typeof existing === "object" && Object.hasOwn(existing, dateKey) ? existing[dateKey] : undefined;
-    const nextVal = incoming && typeof incoming === "object" && Object.hasOwn(incoming, dateKey) ? incoming[dateKey] : undefined;
-    const merged = coreHooks.mergeWorshipDayEntries(prevVal, nextVal);
-    if (merged) out[dateKey] = merged;
-  }
+  const out = mergeSafeRecordMaps([existing, incoming], isValidBackupDateKey, (acc, dateKey, val) => {
+    const merged = coreHooks.mergeWorshipDayEntries(acc[dateKey], val);
+    if (merged) acc[dateKey] = merged;
+  });
   return pruneWorshipHistory(toPlainObject(out), now);
 }
 
@@ -786,23 +770,13 @@ function mergeCollectionsLists(existing, incoming) {
 }
 
 function mergeReadingProgressMaps(existing, incoming) {
-  const out = Object.create(null);
-  const addMap = src => {
-    if (!isPlainRecord(src)) return;
-    for (const key of Object.keys(src)) {
-      if (!isSafeObjectKey(key)) continue;
-      const rec = src[key];
-      if (!isPlainRecord(rec)) continue;
-      const prev = out[key];
-      const recTs = Number(rec.updatedAt) || 0;
-      const prevTs = prev ? (Number(prev.updatedAt) || 0) : -1;
-      if (!prev || recTs >= prevTs) {
-        out[key] = rec;
-      }
-    }
-  };
-  addMap(existing);
-  addMap(incoming);
+  const out = mergeSafeRecordMaps([existing, incoming], isSafeObjectKey, (acc, key, rec) => {
+    if (!isPlainRecord(rec)) return;
+    const prev = acc[key];
+    const recTs = Number(rec.updatedAt) || 0;
+    const prevTs = prev ? (Number(prev.updatedAt) || 0) : -1;
+    if (!prev || recTs >= prevTs) acc[key] = rec;
+  });
   return pruneReadingProgressMap(toPlainObject(out));
 }
 
@@ -1098,7 +1072,7 @@ async function downloadBackupBlob(envelope, now = new Date(), options = {}) {
 
 async function downloadBackupForMode(mode, now = new Date()) {
   const desc = BACKUP_MODE_DESCRIPTORS[mode];
-  return downloadBackupBlob(buildBackupEnvelopeForMode(mode, now), now, { standaloneQada: desc.standaloneQada });
+  return downloadBackupBlob(desc.buildEnvelope(normalizeBackupDate(now)), now, { standaloneQada: desc.standaloneQada });
 }
 
 async function shareBackupText(envelope, options = {}) {
@@ -1124,7 +1098,7 @@ async function shareBackupText(envelope, options = {}) {
 
 async function shareBackupForMode(mode, now = new Date()) {
   const desc = BACKUP_MODE_DESCRIPTORS[mode];
-  return shareBackupText(buildBackupEnvelopeForMode(mode, now), { standaloneQada: desc.standaloneQada });
+  return shareBackupText(desc.buildEnvelope(normalizeBackupDate(now)), { standaloneQada: desc.standaloneQada });
 }
 
 async function shareQadaBackupText(now = new Date()) { return shareBackupForMode("qada", now); }

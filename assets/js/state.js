@@ -1201,6 +1201,119 @@ function computeToggleCompleteAllProgress(prev, totalSteps) {
   return { done: true, steps, value: { done: true, steps } };
 }
 
+function createDebouncedStorageWriter({
+  key,
+  delayMs = 1200,
+  onFlush,
+  resetTimerOnSchedule = true,
+  flushOnPageHide = false,
+  notifyBackup = false
+} = {}) {
+  let timerId = null;
+  let dirty = false;
+  let lastWrittenRaw = null;
+  const clear = () => { timerId = clearTimer(timerId); };
+  const writeRaw = (serialized, { skipStorageReadCheck = true } = {}) => {
+    if (serialized === lastWrittenRaw) return false;
+    if (!skipStorageReadCheck && safeGetStorageItem(key, { fresh: true }) === serialized) {
+      lastWrittenRaw = serialized;
+      return false;
+    }
+    if (safeSetStorageItem(key, serialized)) {
+      lastWrittenRaw = serialized;
+      if (notifyBackup) notifyBackupDataChanged();
+      return true;
+    }
+    return false;
+  };
+  const flush = (...args) => {
+    clear();
+    if (!dirty) return false;
+    dirty = false;
+    onFlush?.(...args);
+    return true;
+  };
+  const schedule = () => {
+    dirty = true;
+    if (typeof setTimeout !== "function") {
+      flush();
+      return;
+    }
+    if (resetTimerOnSchedule) clear();
+    else if (timerId !== null) return;
+    timerId = setTimeout(() => {
+      timerId = null;
+      flush();
+    }, delayMs);
+  };
+  if (flushOnPageHide && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => flush());
+  }
+  return {
+    schedule,
+    flush,
+    clear,
+    writeRaw,
+    isDirty: () => dirty,
+    setDirty: val => { dirty = Boolean(val); },
+    getLastWrittenRaw: () => lastWrittenRaw,
+    setLastWrittenRaw: raw => { lastWrittenRaw = raw; }
+  };
+}
+
+function createCachedCacheOpener(cacheName) {
+  let owner = null;
+  let promise = null;
+  const reset = () => { owner = null; promise = null; };
+  const hasApi = () => typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
+  const open = () => {
+    const api = typeof caches !== "undefined" ? caches : null;
+    if (!api || typeof api.open !== "function") {
+      reset();
+      return Promise.resolve(null);
+    }
+    if (owner !== api || !promise) {
+      owner = api;
+      try {
+        const pending = Promise.resolve(api.open(cacheName))
+          .then(cache => {
+            if (!cache && owner === api && promise === pending) reset();
+            return cache || null;
+          })
+          .catch(() => {
+            if (owner === api && promise === pending) reset();
+            return null;
+          });
+        promise = pending;
+      } catch {
+        reset();
+        return Promise.resolve(null);
+      }
+    }
+    return promise;
+  };
+  return { open, reset, hasApi };
+}
+
+function getSharedAudioContext({ resume = false } = {}) {
+  try {
+    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
+      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
+    if (typeof AudioCtx !== "function") return null;
+    let ctx = lazyHooks._sharedAudioCtx;
+    if (!ctx || ctx.state === "closed" || !(ctx instanceof AudioCtx)) {
+      ctx = new AudioCtx();
+      lazyHooks._sharedAudioCtx = ctx;
+    }
+    if (resume && ctx.state === "suspended" && typeof ctx.resume === "function") {
+      Promise.resolve(ctx.resume()).catch(() => {});
+    }
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
 export {
   HIJRI_CONFIG,
   HIJRI_MONTHS,
@@ -1339,5 +1452,8 @@ export {
   hasCustomCollectionsLight,
   toggleFavoriteCollectionItem,
   getItemReadingTextLengthLight,
-  getSavedReadingProgressLight
+  getSavedReadingProgressLight,
+  createDebouncedStorageWriter,
+  createCachedCacheOpener,
+  getSharedAudioContext
 };

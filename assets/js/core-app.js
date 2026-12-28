@@ -413,12 +413,21 @@ function getHijriOffset() {
   return Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
 }
 
+function resolveBaseTimesEntry(ref) {
+  if (typeof coreHooks.getCachedBaseTimes === "function") {
+    const c = coreHooks.getCachedBaseTimes(ref), base = c?.baseTimes || null;
+    return { base, pt: base?.pt || null, prevPt: c?.prevBaseTimes?.pt || null, nextPt: c?.nextBaseTimes?.pt || null };
+  }
+  if (typeof coreHooks.getBaseTimes === "function") {
+    const base = coreHooks.getBaseTimes(ref);
+    return { base, pt: base?.pt || base };
+  }
+  const base = getSharedSunsetBoundaries(ref);
+  return { base, pt: base ? (base.pt || { sunset: base.sunset, fajr: base.fajr }) : null };
+}
+
 function getSunsetRollover(now = new Date()) {
-  const ref = isValidDateObj(now) ? now : new Date(now);
-  const baseTimes = coreHooks.getCachedBaseTimes
-    ? coreHooks.getCachedBaseTimes(ref)?.baseTimes
-    : (coreHooks.getBaseTimes ? coreHooks.getBaseTimes(ref) : getSharedSunsetBoundaries(ref));
-  const boundary = pickValidSunset(baseTimes);
+  const ref = isValidDateObj(now) ? now : new Date(now), baseTimes = resolveBaseTimesEntry(ref).base, boundary = pickValidSunset(baseTimes);
   if (boundary && ref >= boundary) return 1;
   const prevBoundary = baseTimes && isValidDateObj(baseTimes.prevSunset) ? baseTimes.prevSunset : null;
   return prevBoundary && ref < prevBoundary ? -1 : 0;
@@ -426,27 +435,12 @@ function getSunsetRollover(now = new Date()) {
 
 function getIslamicDayContext(now = new Date(), timesOverride = null) {
   const ref = now instanceof Date ? now : new Date(now);
-  let pt = timesOverride?.pt || null;
-  let prevPt = timesOverride?.prevPt || null;
-  let nextPt = timesOverride?.nextPt || null;
-
+  let pt = timesOverride?.pt || null, prevPt = timesOverride?.prevPt || null, nextPt = timesOverride?.nextPt || null;
   if (!pt) {
-    let base = null;
-    if (typeof coreHooks.getCachedBaseTimes === "function") {
-      const cached = coreHooks.getCachedBaseTimes(ref);
-      base = cached?.baseTimes || null;
-      pt = base?.pt || null;
-      if (!prevPt && cached?.prevBaseTimes) prevPt = cached.prevBaseTimes.pt;
-      if (!nextPt && cached?.nextBaseTimes) nextPt = cached.nextBaseTimes.pt;
-    } else if (typeof coreHooks.getBaseTimes === "function") {
-      base = coreHooks.getBaseTimes(ref);
-      pt = base?.pt || base;
-    } else {
-      base = getSharedSunsetBoundaries(ref);
-      if (base) pt = base.pt || { sunset: base.sunset, fajr: base.fajr };
-    }
-    if (!prevPt && base?.prevSunset) prevPt = { sunset: base.prevSunset };
-    if (!nextPt && base?.nextFajr) nextPt = { fajr: base.nextFajr };
+    const r = resolveBaseTimesEntry(ref);
+    pt = r.pt;
+    prevPt ||= r.prevPt || (r.base?.prevSunset ? { sunset: r.base.prevSunset } : null);
+    nextPt ||= r.nextPt || (r.base?.nextFajr ? { fajr: r.base.nextFajr } : null);
   }
 
   const activeTz = getActiveTimeZone();
@@ -672,29 +666,35 @@ function setHijriOffset(offset) {
       saveWorshipHistory(undefined, { forcePrune: true });
     }
     try {
-      const parsedQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true, fresh: true }), normQada = coreHooks.normalizeQadaLedger;
-      const src = typeof normQada === "function" ? (parsedQada ? normQada(parsedQada) : (state.qadaLedger ? normQada(state.qadaLedger) : null)) : (parsedQada || state.qadaLedger || null);
+      const rawQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true, fresh: true }) || state.qadaLedger, normQada = coreHooks.normalizeQadaLedger;
+      const src = rawQada ? (typeof normQada === "function" ? normQada(rawQada) : rawQada) : null;
       if (src && (src.lastReconciledDate || src.reconciledDates?.length > 0)) {
         const shifted = coreHooks.shiftQadaLedgerDates ? coreHooks.shiftQadaLedgerDates(src, delta) : src;
         state.qadaLedger = shifted; writeLocalStorageJson(QADA_LEDGER_KEY, shifted);
       }
     } catch {}
   } else loadWorshipHistory();
+  refreshAfterHijriChange({ syncDisplay: true, renderWorship: true, alertBeforeTabs: true, alertSyncOpts: { force: true } });
+  toast(nextOffset === 0 ? "تمت إعادة التاريخ الهجري إلى الوضع الافتراضي" : `تم تعديل التاريخ الهجري (${isolateLtr(formatHijriOffsetTag(nextOffset))})`);
+}
+
+function refreshAfterHijriChange({ syncDisplay, loadProgress, renderWorship, includeTimes = false, allowUndefinedCalendar = false, alertBeforeTabs, alertSyncOpts } = {}) {
   invalidateWorshipCache(); dayMatchCache.clear(); lazyHooks.clearMonthlyTimetableCache?.();
-  syncHijriDisplay(); renderWorshipTimes(); triggerBackgroundAlertSync({ force: true });
-  syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
+  if (syncDisplay) syncHijriDisplay();
+  if (loadProgress) loadProgressStore();
+  if (renderWorship) renderWorshipTimes();
+  if (alertBeforeTabs && alertSyncOpts) triggerBackgroundAlertSync(alertSyncOpts);
+  syncTabsAfterHijriChange({ includeTimes, allowUndefinedCalendar });
   lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
-  toast(nextOffset === 0 ? "تمت إعادة التاريخ الهجري إلى الوضع الافتراضي" : `تم تعديل التاريخ الهجري (${isolateLtr(formatHijriOffsetTag(nextOffset))})`);
+  if (!alertBeforeTabs && alertSyncOpts) triggerBackgroundAlertSync(alertSyncOpts);
 }
 
 function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar = false } = {}) {
   if (!state.dirtyTabs || typeof state.dirtyTabs !== "object") state.dirtyTabs = {};
   if (!state.renderedTabs || typeof state.renderedTabs !== "object") state.renderedTabs = {};
-  const activeTab = state.activeTab;
-  const syncTab = (tab, renderFn, isActive = activeTab === tab) => {
-    if (isActive) { renderFn?.(); state.renderedTabs[tab] = true; state.dirtyTabs[tab] = false; }
-    else state.dirtyTabs[tab] = true;
+  const activeTab = state.activeTab, syncTab = (tab, fn, active = activeTab === tab) => {
+    if (active) { fn?.(); state.renderedTabs[tab] = true; state.dirtyTabs[tab] = false; } else state.dirtyTabs[tab] = true;
   };
   syncTab("calendar", null, activeTab === "calendar" || (allowUndefinedCalendar && activeTab === undefined));
   syncTab("tracker", renderTrackerTab);
@@ -705,20 +705,13 @@ function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar
 function syncHijriRollover(now = new Date()) {
   if (!state.hijri) return false;
   const dayCtx = getIslamicDayContext(now), nextHijri = dayCtx.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
-  const hijriChanged = compareHijriDates(nextHijri, state.hijri) !== 0;
-  const nextCivilKey = getCivilWorshipDayKey(now);
+  const hijriChanged = compareHijriDates(nextHijri, state.hijri) !== 0, nextCivilKey = getCivilWorshipDayKey(now);
   const civilChanged = Boolean(lastCivilWorshipDayKey && nextCivilKey && nextCivilKey !== lastCivilWorshipDayKey);
   if (!hijriChanged && !civilChanged) { if (nextCivilKey) lastCivilWorshipDayKey = nextCivilKey; return false; }
   flushPendingTasbihPersistence();
   if (hijriChanged) applyHijriDateUpdatePreservingSelection(nextHijri);
   if (nextCivilKey) lastCivilWorshipDayKey = nextCivilKey;
-  invalidateWorshipCache(); dayMatchCache.clear(); lazyHooks.clearMonthlyTimetableCache?.();
-  if (hijriChanged) syncHijriDisplay();
-  loadProgressStore();
-  syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
-  lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
-  if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
-  if (state.activeTab !== "times") triggerBackgroundAlertSync({ now, force: true });
+  refreshAfterHijriChange({ syncDisplay: hijriChanged, loadProgress: true, includeTimes: true, allowUndefinedCalendar: true, alertSyncOpts: state.activeTab !== "times" ? { now, force: true } : null });
   return true;
 }
 
@@ -796,41 +789,27 @@ function syncLocationUI() {
 }
 
 function syncLocationTimezoneEffects(options = {}) {
-  const { syncUI = false, deferWorshipReflow = false } = options || {};
-  const isBrowser = typeof process === "undefined";
+  const { syncUI = false, deferWorshipReflow = false } = options || {}, isBrowser = typeof process === "undefined";
   const hasPrayerCards = state.activeTab === "times" || state.activeTab === "tracker" || Boolean(state.activeModal?.isMonthlyTimetable);
-  coreHooks.invalidateWorshipCache();
-  coreHooks.dayMatchCache?.clear?.();
-  lazyHooks.clearMonthlyTimetableCache?.();
-  loadProgressStore();
+  coreHooks.invalidateWorshipCache(); coreHooks.dayMatchCache?.clear?.(); lazyHooks.clearMonthlyTimetableCache?.(); loadProgressStore();
   if (syncUI) coreHooks.syncLocationUI();
-
-  const finishDeferredTabsAndSync = () => {
+  const runTabsAndSync = withPrayerCards => {
     coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
     if (isBrowser) schedulePostPaintIdleWork(() => scheduleNextSunsetRollover(), 1500, 80);
-    if (state.renderedTabs.tracker) renderTrackerTab({ scope: "location" }); else state.dirtyTabs.tracker = true;
-    if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
-    if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
-    coreHooks.triggerBackgroundAlertSync?.({ force: true });
-    if (state.activeTab !== "times") syncPageLiveState();
+    if (withPrayerCards) {
+      deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
+      if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
+    }
+    const syncTab = (k, fn, dirty) => { if (state.activeTab === k && state.renderedTabs[k]) { fn?.(); state.dirtyTabs[k] = dirty; } else state.dirtyTabs[k] = true; };
+    state.renderedTabs.tracker ? renderTrackerTab({ scope: "location" }) : (state.dirtyTabs.tracker = true);
+    syncTab("calendar", coreHooks.renderCalendarPage, !state.dataLoaded);
+    syncTab("library", coreHooks.renderLibraryTab, false);
+    const syncAlerts = () => { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); };
+    withPrayerCards && isBrowser ? schedulePostPaintIdleWork(syncAlerts, 1500, 80) : syncAlerts();
     activePageConfig?.onLocationUpdated?.();
   };
-
-  if (isBrowser && !hasPrayerCards) {
-    schedulePostPaintIdleWork(finishDeferredTabsAndSync, 1500, 32);
-    return;
-  }
-
-  coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
-  if (isBrowser) schedulePostPaintIdleWork(() => scheduleNextSunsetRollover(), 1500, 80);
-  deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
-  if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
-  state.renderedTabs.tracker ? renderTrackerTab({ scope: "location" }) : (state.dirtyTabs.tracker = true);
-  if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
-  if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
-  if (isBrowser) schedulePostPaintIdleWork(() => { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); }, 1500, 80);
-  else { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); }
-  activePageConfig?.onLocationUpdated?.();
+  if (isBrowser && !hasPrayerCards) { schedulePostPaintIdleWork(() => runTabsAndSync(false), 1500, 32); return; }
+  runTabsAndSync(true);
 }
 
 function migrateLegacyLocationIfNeeded() {

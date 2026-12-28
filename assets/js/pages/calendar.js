@@ -1,10 +1,8 @@
 // Page entry module: Global Search (calendar.html).
 import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport } from "../shell-dom.js";
-import { isDesktopViewport } from "../state.js";
-import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick } from "../ui-helpers.js";
-import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged } from "../state.js";
-import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown } from "../ui-helpers.js";
+import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged, isDesktopViewport } from "../state.js";
+import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -376,16 +374,22 @@ function sortActTypeBaseOrder(counts) {
     .map(([type]) => type);
 }
 
-function getSearchActTypesBase(items = state.data) {
+function countDiscoverableFacet(items, extractKey) {
   const counts = new Map();
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!isDiscoverableEntry(it)) continue;
-    const itemType = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
-    if (!itemType) continue;
-    counts.set(itemType, (counts.get(itemType) || 0) + 1);
+    const key = extractKey(it);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
   }
-  return sortActTypeBaseOrder(counts);
+  return counts;
+}
+
+function getSearchActTypesBase(items = state.data) {
+  return sortActTypeBaseOrder(
+    countDiscoverableFacet(items, it => (typeof it.type === "string" && it.type.trim() ? it.type.trim() : ""))
+  );
 }
 
 const actTypesCache = createFacetOrderCache(getSearchActTypesBase, sortActTypeBaseOrder);
@@ -428,16 +432,10 @@ function sortCategoryBaseOrder(counts) {
     .map(([label]) => label);
 }
 
-const categoriesCache = createFacetOrderCache(items => {
-  const counts = new Map();
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!isDiscoverableEntry(it)) continue;
-    const shelf = getCanonicalShelf(it);
-    counts.set(shelf, (counts.get(shelf) || 0) + 1);
-  }
-  return sortCategoryBaseOrder(counts);
-}, sortCategoryBaseOrder);
+const categoriesCache = createFacetOrderCache(
+  items => sortCategoryBaseOrder(countDiscoverableFacet(items, getCanonicalShelf)),
+  sortCategoryBaseOrder
+);
 
 function compareCanonicalShelfEntries(a, b) {
   const pa = CANONICAL_SHELF_ORDER.indexOf(a[0]);
