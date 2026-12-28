@@ -36,6 +36,7 @@ import {
   playAlertChime,
   playAdhanClip,
   stopAdhanPlayback,
+  showPrayerNotification,
   handleAdhanBannerPlayClick,
   getNotifPermission,
   setNotifPermissionCache,
@@ -1160,10 +1161,18 @@ async function validateAlertsAudio() {
       setGlobal("caches", swCaches.caches);
       setGlobal("fetch", async url => {
         swControlledFetchCalls++;
-        return makeMockMp3Response(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
+        const resp = makeMockMp3Response(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
+        swCaches.store.get("amli-audio-v2")?.set(String(url), resp);
+        return resp;
       });
       let swAudioPlayCalls = 0;
-      setMockAudio({ onPlay: () => { swAudioPlayCalls++; return Promise.resolve(); } });
+      setMockAudio({
+        onPlay: inst => {
+          swAudioPlayCalls++;
+          swCaches.store.get("amli-audio-v2")?.set(inst.src, makeMockMp3Response(inst.src, "sw-streamed-mp3"));
+          return Promise.resolve();
+        }
+      });
 
       const swOnlineRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
       for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -9978,15 +9987,15 @@ export async function validateWebPush() {
                 async ({ setGlobal }) => {
                   state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
 
-                  // Remote ADHAN_PLAYING shows banner on secondary tab without echoing STOP_ADHAN
+                  // Remote ADHAN_PLAYING shows banner on secondary tab without echoing STOP_ADHAN when remote lease is live
+                  writeAdhanLease({ label: "صلاة الظهر", stationName: "صلاة الظهر", tabId: "other-tab", playbackId: "remote-1" });
+                  assert(readAdhanLease()?.stationName === "صلاة الظهر", "writeAdhanLease/readAdhanLease must persist active lease");
                   handleRemoteAdhanPlaying({ label: "صلاة الظهر", stationName: "صلاة الظهر", playbackId: "remote-1" });
                   const banner = globalThis.document.getElementById("adhanBanner");
                   const stopBtn = globalThis.document.getElementById("adhanStopBtn");
                   assert(banner && !banner.hidden && stopBtn && !stopBtn.hidden, "handleRemoteAdhanPlaying must display #adhanBanner with stop button");
 
                   // Storage event clearing ADHAN_LEASE_KEY hides banner even when SW controller is null
-                  writeAdhanLease({ label: "صلاة الظهر", stationName: "صلاة الظهر", tabId: "other-tab", playbackId: "remote-1" });
-                  assert(readAdhanLease()?.stationName === "صلاة الظهر", "writeAdhanLease/readAdhanLease must persist active lease");
                   handleCrossTabStorageEvent({ key: ADHAN_LEASE_KEY, newValue: null });
                   assert(banner.hidden === true, "Clearing ADHAN_LEASE_KEY via storage event must stop local/remote Adhan banner");
 
@@ -10430,6 +10439,417 @@ export async function validateWebPush() {
                   coreHooks.syncLocationUI = origSyncLocUI;
                   state.activeTab = origTab;
                   state.coords = origCoords;
+                }
+
+                // R62 Batch 2 regressions: verified SW audio cache writes, permission-recovery caching, non-SW onclose,
+                // deferred SW_ACTIVATED reload, pagehide lease release, _onAdhanBus/handleRemoteAdhanPlaying guards,
+                // prefs.enabled === false audio gating, and coalesced notificationclose guard.
+                {
+                  // (1) sw.js /assets/audio/ non-Range awaits cache.put before returning, releases inflightAudioFetches on failure;
+                  //     Range keeps async scheduleCachePut; fetchAndCacheAdhanClip/playAdhanClip verify cache.match on SW-controlled pages.
+                  {
+                    const audioUrl = "https://amli.example/assets/audio/adhan-najaf.mp3";
+                    const makeAudioRes = (body = "mp3-bytes") => {
+                      const make = () => ({
+                        ok: true, status: 200, redirected: false, url: audioUrl,
+                        headers: new Headers({ "content-type": "audio/mpeg" }),
+                        async arrayBuffer() { return new TextEncoder().encode(body).buffer; },
+                        clone() { return make(); }
+                      });
+                      return make();
+                    };
+                    let putGate = createDeferred();
+                    let putFinished = false;
+                    let failPut = false;
+                    const audioStore = new Map();
+                    const audioCacheMock = {
+                      async match(k) { return audioStore.get(typeof k === "string" ? k : k?.url) || undefined; },
+                      async put(k, v) {
+                        const key = typeof k === "string" ? k : k?.url;
+                        await putGate.promise;
+                        if (failPut) throw new Error("QuotaExceededError");
+                        audioStore.set(key, v);
+                        putFinished = true;
+                      }
+                    };
+                    const swAudio = loadSwSandbox(SW_SOURCE, {
+                      origin: "https://amli.example",
+                      store: { caches: { async open() { return audioCacheMock; }, async keys() { return []; }, async delete() { return true; } } },
+                      fetchImpl: async () => makeAudioRes()
+                    });
+                    const fetchHandler = (swAudio.listeners.get("fetch") || [])[0];
+                    assert(typeof fetchHandler === "function", "sw.js must register fetch listener");
+                    const dispatchAudioFetch = (range = null) => {
+                      let resPromise = null;
+                      const waitPromises = [];
+                      fetchHandler({
+                        request: { method: "GET", url: audioUrl, headers: new Headers(range ? { range } : {}) },
+                        respondWith(p) { resPromise = p; },
+                        waitUntil(p) { waitPromises.push(p); }
+                      });
+                      return { resPromise, waitPromises };
+                    };
+
+                    // Non-Range must wait for cache.put before resolving
+                    let nonRangeSettled = false;
+                    const nr = dispatchAudioFetch(null);
+                    nr.resPromise.then(() => { nonRangeSettled = true; });
+                    await flushMicrotasks();
+                    assert(nonRangeSettled === false && putFinished === false, "Non-Range /assets/audio/ fetch must await cache.put before returning");
+                    putGate.resolve();
+                    await nr.resPromise;
+                    assert(putFinished === true && audioStore.has(audioUrl), "Non-Range /assets/audio/ fetch must populate amli-audio-v2 before returning");
+
+                    // QuotaExceededError on non-Range must still release inflightAudioFetches so next fetch retries cleanly
+                    audioStore.clear();
+                    failPut = true;
+                    putGate = createDeferred();
+                    putGate.resolve();
+                    const failRes = await dispatchAudioFetch(null).resPromise;
+                    assert(failRes && failRes.status === 200 && !audioStore.has(audioUrl), "Failed cache.put must return 200 without falsely populating cache");
+                    failPut = false;
+                    const retryRes = await dispatchAudioFetch(null).resPromise;
+                    assert(retryRes && retryRes.status === 200 && audioStore.has(audioUrl), "inflightAudioFetches must be released in finally after failed cache.put");
+
+                    // Range request must return immediately without awaiting slow scheduleCachePut
+                    audioStore.clear();
+                    putGate = createDeferred();
+                    const rg = dispatchAudioFetch("bytes=0-3");
+                    const rgRes = await rg.resPromise;
+                    assert(rgRes && rgRes.status === 206 && !audioStore.has(audioUrl), "Range /assets/audio/ fetch must return immediately via scheduleCachePut");
+                    putGate.resolve();
+                    await Promise.all(rg.waitPromises);
+                    assert(audioStore.has(audioUrl), "Range scheduleCachePut must finish caching asynchronously");
+
+                    // fetchAndCacheAdhanClip and playAdhanClip on SW-controlled page must return cached:false when amli-audio-v2 is empty
+                    await withAlertClientEnv(
+                      {
+                        page: "settings",
+                        href: "https://amli.local/settings",
+                        navigator: { serviceWorker: { controller: { state: "activated" } } },
+                        state: ["alertPrefs"]
+                      },
+                      async ({ setGlobal }) => {
+                        state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+                        const emptyCaches = createMockCaches({ stateful: true });
+                        emptyCaches.store.set("amli-audio-v2", new Map());
+                        setGlobal("caches", emptyCaches.caches);
+                        setGlobal("fetch", async url => ({
+                          ok: true, status: 200, url: String(url),
+                          body: { cancel: async () => {} },
+                          clone() { return this; }
+                        }));
+                        installMockAudio(setGlobal, { onPlay: () => Promise.resolve() }, { attachToWindow: true });
+
+                        const failedPrefetch = await cacheAdhanClip("adhan_najaf");
+                        assert(failedPrefetch === false, `SW-controlled cacheAdhanClip must return false when amli-audio-v2 lacks entry (got ${failedPrefetch})`);
+                        const unverifiedPlay = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
+                        assert(unverifiedPlay.played === true && unverifiedPlay.cached === false, `SW-controlled playAdhanClip must report cached:false when amli-audio-v2 lacks entry (got ${JSON.stringify(unverifiedPlay)})`);
+                        stopAdhanPlayback({ silent: true, broadcast: false });
+
+                        // Once SW populates amli-audio-v2, both report cached:true
+                        const najafUrl = "https://amli.local/assets/audio/adhan-najaf.mp3";
+                        emptyCaches.store.get("amli-audio-v2").set(najafUrl, { ok: true, status: 200, url: najafUrl });
+                        const verifiedPlay = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
+                        assert(verifiedPlay.played === true && verifiedPlay.cached === true, `SW-controlled playAdhanClip must report cached:true when amli-audio-v2 has entry (got ${JSON.stringify(verifiedPlay)})`);
+                        stopAdhanPlayback({ silent: true, broadcast: false });
+                      }
+                    );
+                  }
+
+                  // (2) Permission-recovery (permissions.query onchange and visibilitychange) caches configured Adhan clip
+                  {
+                    const permStatus = { state: "denied", onchange: null };
+                    let permCaches = createMockCaches({ stateful: true });
+                    let fetchedPermAudio = [];
+                    const visListeners = [];
+                    const permDoc = {
+                      hidden: true,
+                      readyState: "complete",
+                      documentElement: { hasAttribute: () => false, removeAttribute() {}, getAttribute: () => null, setAttribute() {}, dataset: {} },
+                      body: { dataset: { page: "times" }, appendChild() {} },
+                      querySelector: () => null,
+                      querySelectorAll: () => [],
+                      addEventListener(type, fn) { if (type === "visibilitychange") visListeners.push(fn); },
+                      removeEventListener() {}
+                    };
+                    const permWin = {
+                      location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" },
+                      addEventListener() {},
+                      removeEventListener() {},
+                      Notification: { permission: "denied" }
+                    };
+                    await withMockEnv(
+                      {
+                        storage: true,
+                        globals: {
+                          document: permDoc,
+                          window: permWin,
+                          Notification: permWin.Notification,
+                          caches: permCaches.caches,
+                          fetch: async url => {
+                            fetchedPermAudio.push(String(url));
+                            return { ok: true, status: 200, url: String(url), clone() { return this; } };
+                          },
+                          navigator: {
+                            serviceWorker: { controller: null },
+                            permissions: { query: async () => permStatus }
+                          }
+                        }
+                      },
+                      async () => {
+                        state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+                        // permissions.query onchange: denied -> granted
+                        getNotifPermission(true);
+                        await flushMicrotasks();
+                        assert(typeof permStatus.onchange === "function", "getNotifPermission must bind permissions.query onchange");
+                        permStatus.state = "granted";
+                        permWin.Notification.permission = "granted";
+                        permStatus.onchange();
+                        for (let i = 0; i < 8; i++) await flushMicrotasks();
+                        assert(
+                          fetchedPermAudio.some(u => u.includes("adhan-najaf.mp3")),
+                          `permissions.query onchange recovery must cache default adhan_najaf (fetched=${JSON.stringify(fetchedPermAudio)})`
+                        );
+
+                        // visibilitychange recovery: denied -> granted
+                        fetchedPermAudio = [];
+                        permCaches = createMockCaches({ stateful: true });
+                        globalThis.caches = permCaches.caches;
+                        permWin.Notification.permission = "denied";
+                        setNotifPermissionCache("denied");
+                        bootPage({ page: "times", onRender() {} });
+                        permWin.Notification.permission = "granted";
+                        permDoc.hidden = false;
+                        for (const fn of visListeners) fn();
+                        for (let i = 0; i < 8; i++) await flushMicrotasks();
+                        assert(
+                          fetchedPermAudio.some(u => u.includes("adhan-najaf.mp3")),
+                          `visibilitychange permission recovery must cache default adhan_najaf (fetched=${JSON.stringify(fetchedPermAudio)})`
+                        );
+                      }
+                    );
+                  }
+
+                  // (3) Non-SW Notification.onclose stops Adhan for non-deed Adhan alerts and is a no-op for deed/pre-alert/occasion/coalesced
+                  {
+                    const createdNotifs = [];
+                    class MockFallbackNotification {
+                      constructor(title, opts) { this.title = title; this.opts = opts; this.onclose = null; createdNotifs.push(this); }
+                    }
+                    MockFallbackNotification.permission = "granted";
+                    let stopCalls = 0;
+                    const origStopHook = lazyHooks.stopAdhanPlayback;
+                    await withMockEnv(
+                      {
+                        storage: true,
+                        globals: {
+                          Notification: MockFallbackNotification,
+                          window: { Notification: MockFallbackNotification, location: { href: "https://amli.local/" } },
+                          navigator: {}
+                        }
+                      },
+                      async () => {
+                        try {
+                          lazyHooks.stopAdhanPlayback = () => { stopCalls++; };
+                          setNotifPermissionCache("granted");
+                          showPrayerNotification("صلاة الظهر — إعمالي", { data: { stationId: "dhuhr", alertKind: "adhan" } });
+                          assert(typeof createdNotifs[0]?.onclose === "function", "Non-SW Adhan fallback Notification must attach onclose");
+                          createdNotifs[0].onclose();
+                          assert(stopCalls === 1, `Closing non-SW Adhan Notification must call stopAdhanPlayback (stopCalls=${stopCalls})`);
+
+                          for (const nonAdhanData of [
+                            { stationId: "deed_9", isDeedAlert: true, alertKind: "adhan" },
+                            { stationId: "dhuhr-pre-10", isPreAlert: true, alertKind: "adhan" },
+                            { stationId: "hijri_occ_1", isHijriOccasion: true, alertKind: "adhan" },
+                            { stationId: "dhuhr", coalesced: true, alertKind: "adhan" },
+                            { stationId: "shuruq", alertKind: "prayer" }
+                          ]) {
+                            const prevLen = createdNotifs.length;
+                            showPrayerNotification("تنبيه — إعمالي", { data: nonAdhanData });
+                            assert(
+                              createdNotifs.length === prevLen + 1 && createdNotifs[prevLen].onclose === null,
+                              `Non-SW non-Adhan/deed/coalesced Notification must NOT attach onclose (data=${JSON.stringify(nonAdhanData)})`
+                            );
+                          }
+                        } finally {
+                          lazyHooks.stopAdhanPlayback = origStopHook;
+                        }
+                      }
+                    );
+                  }
+
+                  // (4) Deferred SW_ACTIVATED reload during local Adhan playback + flush on onended and stopAdhanPlayback
+                  {
+                    const origCoreHooks = { ...coreHooks };
+                    let swMsgListener = null;
+                    let reloadCalls = 0;
+                    const sessMap = new Map();
+                    const mockSession = {
+                      getItem: k => (sessMap.has(k) ? sessMap.get(k) : null),
+                      setItem: (k, v) => { sessMap.set(k, String(v)); },
+                      removeItem: k => { sessMap.delete(k); }
+                    };
+                    const reloadDoc = createNotificationMockDocument({ page: "times" });
+                    let lastAdhanAudio = null;
+                    await withMockEnv(
+                      {
+                        dom: reloadDoc,
+                        storage: true,
+                        globals: {
+                          sessionStorage: mockSession,
+                          window: {
+                            location: {
+                              href: "https://amli.local/",
+                              pathname: "/",
+                              search: "",
+                              hash: "",
+                              origin: "https://amli.local",
+                              reload() { reloadCalls++; }
+                            },
+                            addEventListener() {},
+                            removeEventListener() {}
+                          },
+                          navigator: {
+                            serviceWorker: {
+                              controller: { state: "activated" },
+                              addEventListener(type, fn) { if (type === "message") swMsgListener = fn; }
+                            }
+                          }
+                        }
+                      },
+                      async ({ setGlobal }) => {
+                        try {
+                          await import("../../assets/js/core-app.js?r62swreload=1");
+                          assert(typeof swMsgListener === "function", "core-app.js must bind navigator.serviceWorker message listener");
+                          state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+                          installMockAudio(setGlobal, {
+                            onCreate: a => { lastAdhanAudio = a; },
+                            onPlay: () => Promise.resolve()
+                          }, { attachToWindow: true });
+
+                          // Start local Adhan playback, fire SW_ACTIVATED -> reload must be deferred
+                          await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
+                          assert(isAdhanPlaying() === true, "Local Adhan must be playing before SW_ACTIVATED");
+                          swMsgListener({ data: { type: "SW_ACTIVATED", version: "152" } });
+                          assert(reloadCalls === 0, `SW_ACTIVATED during local Adhan must defer reload (reloadCalls=${reloadCalls})`);
+
+                          // Finishing playback via onended must clear lease and flush deferred reload
+                          lastAdhanAudio.onended();
+                          assert(reloadCalls === 1 && readAdhanLease() === null, `onended must clear lease and flush deferred SW reload (reloadCalls=${reloadCalls})`);
+
+                          // Also verify flush on manual stopAdhanPlayback (fresh module instance for clean _swReload flag)
+                          reloadCalls = 0;
+                          sessMap.clear();
+                          swMsgListener = null;
+                          await import("../../assets/js/core-app.js?r62swreload=2");
+                          await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
+                          swMsgListener({ data: { type: "SW_ACTIVATED", version: "153" } });
+                          assert(reloadCalls === 0, "Second SW_ACTIVATED during local Adhan must also defer reload");
+                          stopAdhanPlayback({ silent: true, broadcast: false });
+                          assert(reloadCalls === 1, `stopAdhanPlayback must flush deferred SW reload (reloadCalls=${reloadCalls})`);
+                        } finally {
+                          stopAdhanPlayback({ silent: true, broadcast: false });
+                          Object.assign(coreHooks, origCoreHooks);
+                        }
+                      }
+                    );
+                  }
+
+                  // (5) pagehide clears ADHAN_LEASE_KEY only when owned by ADHAN_TAB_ID
+                  {
+                    const pagehideListeners = [];
+                    const phDoc = {
+                      hidden: false,
+                      readyState: "complete",
+                      documentElement: { hasAttribute: () => false, removeAttribute() {}, getAttribute: () => null, setAttribute() {}, dataset: {} },
+                      body: { dataset: { page: "times" }, appendChild() {} },
+                      querySelector: () => null,
+                      querySelectorAll: () => [],
+                      addEventListener() {},
+                      removeEventListener() {}
+                    };
+                    const phWin = {
+                      location: { href: "https://amli.local/", pathname: "/", search: "", hash: "", origin: "https://amli.local" },
+                      addEventListener(type, fn) { if (type === "pagehide") pagehideListeners.push(fn); },
+                      removeEventListener() {}
+                    };
+                    await withMockEnv({ storage: true, globals: { document: phDoc, window: phWin } }, async () => {
+                      bootPage({ page: "times", onRender() {} });
+                      assert(pagehideListeners.length > 0, "bootPage must bind window pagehide listener");
+                      // Owned by this tab -> cleared on pagehide
+                      writeAdhanLease({ tabId: coreHooks.adhanTabId, playbackId: "owned-1", label: "صلاة الفجر" });
+                      for (const fn of pagehideListeners) fn();
+                      assert(readAdhanLease() === null, "pagehide must clear ADHAN_LEASE_KEY when owned by ADHAN_TAB_ID");
+                      // Owned by another tab -> preserved on pagehide
+                      writeAdhanLease({ tabId: "remote-other-tab", playbackId: "remote-2", label: "صلاة الفجر" });
+                      for (const fn of pagehideListeners) fn();
+                      assert(readAdhanLease()?.tabId === "remote-other-tab", "pagehide must NOT clear ADHAN_LEASE_KEY owned by another tab");
+                      writeAdhanLease(null);
+                    });
+                  }
+
+                  // (6) handleRemoteAdhanPlaying & _onAdhanBus generation + live remote lease guard
+                  await withAlertClientEnv(
+                    {
+                      page: "library",
+                      href: "https://amli.local/library",
+                      navigator: { serviceWorker: createMockServiceWorker({ controller: null }) },
+                      state: ["alertPrefs"]
+                    },
+                    async () => {
+                      stopAdhanPlayback({ silent: true, broadcast: false });
+                      // No lease -> must NOT show banner
+                      writeAdhanLease(null);
+                      handleRemoteAdhanPlaying({ label: "صلاة الفجر", stationName: "صلاة الفجر", playbackId: "no-lease" });
+                      const banner = globalThis.document.getElementById("adhanBanner");
+                      assert(!banner || banner.hidden === true, "handleRemoteAdhanPlaying with no live lease must NOT mount #adhanBanner");
+
+                      // Own-tab lease -> must NOT treat as remote
+                      writeAdhanLease({ tabId: coreHooks.adhanTabId, playbackId: "self-1", label: "صلاة الفجر" });
+                      handleRemoteAdhanPlaying({ label: "صلاة الفجر", playbackId: "self-1" });
+                      assert(!banner || banner.hidden === true, "handleRemoteAdhanPlaying with own ADHAN_TAB_ID lease must NOT mount #adhanBanner");
+
+                      // Stale generation (simulating STOP_ADHAN arriving before lazy load resolved) -> must NOT show banner
+                      writeAdhanLease({ tabId: "remote-tab-x", playbackId: "rem-gen", label: "صلاة المغرب" });
+                      const staleGen = (lazyHooks._adhanGen || 0) - 1;
+                      handleRemoteAdhanPlaying({ label: "صلاة المغرب", playbackId: "rem-gen", generation: staleGen });
+                      assert(!banner || banner.hidden === true, "handleRemoteAdhanPlaying with stale generation must NOT mount #adhanBanner");
+
+                      // Mismatched playbackId -> must NOT show banner
+                      handleRemoteAdhanPlaying({ label: "صلاة المغرب", playbackId: "old-playback-id", generation: lazyHooks._adhanGen });
+                      assert(!banner || banner.hidden === true, "handleRemoteAdhanPlaying with mismatched playbackId must NOT mount #adhanBanner");
+                      writeAdhanLease(null);
+                    }
+                  );
+
+                  // (7) prefs.enabled === false gates resolveStationSoundMode and handlePlayAdhanTrigger
+                  {
+                    const disabledPrefs = normalizeAlertPrefs({ enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_hijaz" } });
+                    assert(resolveStationSoundMode("fajr", disabledPrefs) === "off", "resolveStationSoundMode must return 'off' when prefs.enabled === false");
+                    assert(resolveStationSoundMode("shuruq", disabledPrefs) === "off", "resolveStationSoundMode must return 'off' for non-adhan station when prefs.enabled === false");
+                    const origPrefs = state.alertPrefs;
+                    try {
+                      state.alertPrefs = disabledPrefs;
+                      const trigRes = await handlePlayAdhanTrigger("fajr", "صلاة الفجر", { fromUserGesture: true });
+                      assert(trigRes.played === false && trigRes.reason === "muted", `handlePlayAdhanTrigger must return muted when prefs.enabled === false (got ${JSON.stringify(trigRes)})`);
+                    } finally {
+                      state.alertPrefs = origPrefs;
+                    }
+                  }
+
+                  // (8) sw.js notificationclose with data.coalesced === true must NOT call broadcastStopAdhan()
+                  {
+                    const coalActions = [];
+                    const coalSw = loadSwSandbox(SW_SOURCE, {
+                      origin: "https://amli.example",
+                      clients: [createMockSwClient("https://amli.example/", coalActions, { navPrefix: "nav:" })]
+                    });
+                    await coalSw.dispatchEvent("notificationclose", {
+                      notification: { data: { stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan", coalesced: true } }
+                    });
+                    assert(coalActions.length === 0, `notificationclose with data.coalesced===true must NOT broadcast STOP_ADHAN (actions=${JSON.stringify(coalActions)})`);
+                  }
                 }
               }
             }

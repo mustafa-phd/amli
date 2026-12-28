@@ -584,6 +584,7 @@ function isAdhanClipMode(mode) {
 
 function resolveStationSoundMode(stationId, prefs, opts = {}) {
   const effective = normalizeAlertPrefs(prefs);
+  if (effective.enabled === false) return "off";
   const kind = resolveAlertKind(stationId, opts);
   if (kind === "adhan") {
     const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";

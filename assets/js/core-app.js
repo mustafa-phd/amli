@@ -133,14 +133,21 @@ function runWithOverlaysCss(fn) {
 
 const SW_REGISTER_FALLBACK_MS = 4000;
 const _hadSwCtrl = typeof navigator !== "undefined" && Boolean(navigator.serviceWorker?.controller);
-let _swUpAt = 0, _swReload = false;
+let _swUpAt = 0, _swReload = false, _pendingSwVer = "";
 function reloadForSwVersion(v) {
   if (!_hadSwCtrl || _swReload || !v || !window?.location?.reload) return;
   try {
     if (sessionStorage.getItem("amli_sw_rv") === v || sessionStorage.getItem("amli_sw_warm") === `amli-v${v}`) return;
+    if (lazyHooks.isAdhanPlaying?.()) { _pendingSwVer = v; return; }
     sessionStorage.setItem("amli_sw_rv", v);
   } catch { return; }
-  _swReload = true; window.location.reload();
+  _pendingSwVer = ""; _swReload = true; window.location.reload();
+}
+function flushPendingSwReload() {
+  if (_pendingSwVer && !lazyHooks.isAdhanPlaying?.()) {
+    const v = _pendingSwVer; _pendingSwVer = "";
+    reloadForSwVersion(v);
+  }
 }
 const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && Boolean(sessionStorage.getItem("amli_sw_warm")); } catch { return false; } };
 function isConstrainedConnection() {
@@ -209,6 +216,13 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
 let _npRef = null, _npVal = "";
 const _getNotifCtor = () => (typeof window !== "undefined" && "Notification" in window ? window.Notification : (typeof Notification !== "undefined" ? Notification : null));
+function _onNotifPermChanged() {
+  syncNotifBtn();
+  if (_npVal !== "granted") return;
+  triggerBackgroundAlertSync({ force: true });
+  const sm = getEffectiveAlertPrefs().soundMode;
+  if (typeof sm === "string" && sm.startsWith("adhan_")) cacheAdhanClip(sm).catch(_noop);
+}
 function getNotifPermission(force = false) {
   const N = _getNotifCtor();
   if (!N) { _npRef = null; return (_npVal = ""); }
@@ -222,7 +236,7 @@ function getNotifPermission(force = false) {
           if (_npRef !== N) return;
           const prev = _npVal;
           _npVal = (s.state === "prompt" ? "default" : s.state) || N.permission || "";
-          if (_npVal !== prev) { syncNotifBtn(); if (_npVal === "granted") triggerBackgroundAlertSync({ force: true }); }
+          if (_npVal !== prev) _onNotifPermChanged();
         };
       }).catch(() => {});
     }
@@ -269,6 +283,7 @@ if (typeof document !== "undefined") {
     if (!HEADER_POPOVERS.some(p => e.target?.closest?.(p.wrap))) closeHeaderPopovers();
   });
 }
+const _ADHAN_ST_RE = /^(?:subh|fajr|dhuhr|asr|maghrib|isha)$/;
 function showPrayerNotification(title, opts) {
   if (getNotifPermission() !== "granted") return false;
   let fb = opts;
@@ -276,12 +291,15 @@ function showPrayerNotification(title, opts) {
     const { actions: _a, vibrate: _v, renotify: _r, ...rest } = opts;
     fb = rest;
   }
+  const d = opts?.data;
+  const isAdhan = Boolean(d && !d.isDeedAlert && !d.isPreAlert && !d.isHijriOccasion && !d.coalesced && (d.alertKind === "adhan" || _ADHAN_ST_RE.test(d.stationId || "") || (d.stationId === "imsak" && d.fastingType === "obligatory")));
+  const showFb = () => { const n = new Notification(title, fb); if (isAdhan && n) n.onclose = () => stopAdhanPlayback(); return n; };
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
-    navigator.serviceWorker.getRegistration().then(r => (r?.active && typeof r.showNotification === "function" ? r.showNotification(title, opts) : new Notification(title, fb)))
-      .catch(() => { try { new Notification(title, fb); } catch {} });
+    navigator.serviceWorker.getRegistration().then(r => (r?.active && typeof r.showNotification === "function" ? r.showNotification(title, opts) : showFb()))
+      .catch(() => { try { showFb(); } catch {} });
     return true;
   }
-  try { new Notification(title, fb); return true; } catch { return false; }
+  try { showFb(); return true; } catch { return false; }
 }
 const syncAlertPrefsUI = () => lazyHooks.syncAlertPrefsUI?.();
 function syncNotifBtnVisibility(btn, isHidden) {
@@ -320,8 +338,11 @@ const ADHAN_TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).sl
 let _adhanBus = null;
 function _onAdhanBus(m) {
   if (!m || m.tabId === ADHAN_TAB_ID) return;
-  if (m.type === "ADHAN_PLAYING") lazyHooks.handleRemoteAdhanPlaying ? lazyHooks.handleRemoteAdhanPlaying(m) : _loadLazy("adhan-audio").then(x => x.handleRemoteAdhanPlaying(m)).catch(() => {});
-  else if (m.type === "STOP_ADHAN") stopAdhanPlayback({ broadcast: false });
+  if (m.type === "ADHAN_PLAYING") {
+    const g = _bumpAdhanGen(), msg = { ...m, generation: g };
+    if (lazyHooks.handleRemoteAdhanPlaying) lazyHooks.handleRemoteAdhanPlaying(msg);
+    else _loadLazy("adhan-audio").then(x => { if (lazyHooks._adhanGen === g) x.handleRemoteAdhanPlaying(msg); }).catch(_noop);
+  } else if (m.type === "STOP_ADHAN") stopAdhanPlayback({ broadcast: false });
 }
 function _getAdhanBus() {
   if (_adhanBus !== null) return _adhanBus;
@@ -1475,7 +1496,7 @@ function bootPage(pageConfig = {}) {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         const hadNp = _npRef !== null, prevNp = _npVal;
-        if (getNotifPermission(true) !== prevNp && hadNp) { syncNotifBtn(); if (_npVal === "granted") triggerBackgroundAlertSync({ force: true }); }
+        if (getNotifPermission(true) !== prevNp && hadNp) _onNotifPermChanged();
         reconcileStorageChangesOnVisible({ immediate: true });
         if (page !== "aml") { syncHijriRollover(); scheduleNextSunsetRollover(); }
         syncPageLiveState();
@@ -1488,7 +1509,7 @@ function bootPage(pageConfig = {}) {
       }
     });
     if (hasWinEvents) {
-      window.addEventListener("pagehide", () => { clearSecAlert(); flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
+      window.addEventListener("pagehide", () => { if (readAdhanLease()?.tabId === ADHAN_TAB_ID) writeAdhanLease(null); clearSecAlert(); flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
         if (persisted) { reconcileStorageChangesOnVisible({ immediate: true }); syncPageLiveState(); }
@@ -1790,7 +1811,7 @@ Object.assign(coreHooks, {
   isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule,
-  emitAdhanBus, scheduleNextSunsetRollover,
+  emitAdhanBus, adhanTabId: ADHAN_TAB_ID, flushPendingSwReload, scheduleNextSunsetRollover,
   checkStationNotifications: _mkLazyAlertHook("checkStationNotifications", undefined, true),
   scheduleNextStationAlert: _mkLazyAlertHook("scheduleNextStationAlert", null, true),
   syncScheduleToServiceWorker: _mkLazyAlertHook("syncScheduleToServiceWorker", null),

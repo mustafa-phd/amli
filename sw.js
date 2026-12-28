@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v151';
+const CACHE_NAME = 'amli-v152';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -186,16 +186,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '0da90a0c44da577c',
+  './assets/js/adhan-audio.min.js': 'f85ee61cc713ee90',
   './assets/js/alert-prefs.min.js': '963366efab7f033f',
-  './assets/js/alert-rules.min.js': '1cafe4d207157141',
+  './assets/js/alert-rules.min.js': '1ff21c5e65dc0786',
   './assets/js/alert-sync.min.js': '4b5d9ff900433715',
   './assets/js/astro-engine.min.js': '3e20f4e94d4ccdfe',
   './assets/js/backup.min.js': '3a72a69b1b0a8736',
   './assets/js/catalog-store.min.js': 'e1f65a0d890f11ca',
   './assets/js/catalog-sync.min.js': '6054b472c1b8a910',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '6914d23a0c7ae679',
+  './assets/js/core-app.min.js': '5538f439b664e742',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
   './assets/js/imsakiyah-modal.min.js': '570ad74f0974b90b',
   './assets/js/location-hub.min.js': '347880fbf847575e',
@@ -729,6 +729,7 @@ self.addEventListener('fetch', e => {
         finishInflight();
       };
 
+      let deferredRelease = false;
       try {
         const hasRangeOrIfRange = Boolean(rangeHeader || e.request.headers?.get?.('if-range'));
         let res;
@@ -747,17 +748,22 @@ self.addEventListener('fetch', e => {
         if (res && res.ok && res.status === 200) {
           const clean = await sanitizeResponse(res);
           if (!clean.redirected) {
-            scheduleCachePut(cache, reqUrl, clean, releaseInflight);
-            return buildAudioRangeResponse(clean, rangeHeader);
+            if (rangeHeader) {
+              deferredRelease = true;
+              scheduleCachePut(cache, reqUrl, clean, releaseInflight);
+            } else {
+              try {
+                await cache.put(reqUrl, clean.clone());
+              } catch {}
+            }
           }
-          releaseInflight();
           return buildAudioRangeResponse(clean, rangeHeader);
         }
-        releaseInflight();
         return res;
       } catch {
-        releaseInflight();
         return offlineResponse();
+      } finally {
+        if (!deferredRelease) releaseInflight();
       }
     })());
     return;
@@ -2082,7 +2088,7 @@ function broadcastStopAdhan() {
 
 self.addEventListener('notificationclose', e => {
   const data = e?.notification?.data || {};
-  if (data.isDeedAlert) return;
+  if (data.isDeedAlert || data.coalesced) return;
   if (!unpackNotificationAlertMeta(data).isAdhanStation) return;
   if (typeof e.waitUntil === 'function') e.waitUntil(broadcastStopAdhan());
   else broadcastStopAdhan();
