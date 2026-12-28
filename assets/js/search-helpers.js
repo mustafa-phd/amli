@@ -1,5 +1,5 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
-import { coreHooks, CANONICAL_SHELF_ORDER, normAr, getOrComputeItemNormField } from "./state.js";
+import { coreHooks, CANONICAL_SHELF_ORDER, normAr, getOrComputeItemNormField, normalizeUiDigits } from "./state.js";
 
 const CANONICAL_SHELF_SET = new Set(CANONICAL_SHELF_ORDER);
 const HAWAIJ_MAINS = new Set([
@@ -112,21 +112,9 @@ function normArSearch(s) {
   return finalizeArSearch(normAr(raw));
 }
 
-function hasArabicIndicDigits(str) {
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i);
-    if (code >= 0x0660 && code <= 0x0669) return true;
-  }
-  return false;
-}
-
 function finalizeArSearch(normText) {
   if (!normText) return "";
-  let out = normText;
-  if (hasArabicIndicDigits(out)) {
-    out = out.replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
-  }
-  out = out.replace(/[؟،؛:.!()«»\-/]/g, " ").toLowerCase();
+  let out = normalizeUiDigits(normText).replace(/[؟،؛:.!()«»\-/]/g, " ").toLowerCase();
   if (out.includes("ابن")) {
     out = out.replace(/(^|\s)ابن(?=\s|$)/g, "$1بن");
   }

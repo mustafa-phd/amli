@@ -1034,6 +1034,12 @@ function isAbortErr(err, signal) {
   return Boolean(signal?.aborted || err?.name === "AbortError");
 }
 
+const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeObjectKey(key) {
+  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
+}
+
 // --- Lightweight Collection & Reading-Progress Primitives (keeps collections-prefs.js lazy on aml.html) ---
 const STATE_ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -1296,6 +1302,8 @@ export {
   setSvgIcon,
   announceStatus,
   isPlainRecord,
+  isSafeObjectKey,
+  STATE_ARABIC_LETTER_RE,
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,

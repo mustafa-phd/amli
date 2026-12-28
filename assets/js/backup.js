@@ -1,6 +1,6 @@
 // Lazy ES module: backup
 
-import { normalizeCalcSettings } from "./tz-calc.js";
+import { normalizeCalcSettings, isValidHijriDateKey, isLegacyGregorianDateKey } from "./tz-calc.js";
 import { normalizeAlertPrefs, loadAlertPrefs } from "./alert-prefs.js";
 import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, TIMER_FILTER_KEYS, normalizeTimerFilters, loadTimerFilters, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, buildLocationPayload, buildUnifiedLocationSettingsRecord, normalizePositiveIntIds, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
 import { QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./qada-schema.js";
@@ -30,14 +30,14 @@ import {
 } from "./tasbih-state.js";
 
 const {
-  isValidHijriDateKey,
   pruneWorshipHistory,
   normalizeCollectionsStore,
   pruneReadingProgressMap
-} = bindHooks(
-  ["pruneWorshipHistory", "normalizeCollectionsStore", "pruneReadingProgressMap"],
-  ["isValidHijriDateKey"]
-);
+} = bindHooks([
+  "pruneWorshipHistory",
+  "normalizeCollectionsStore",
+  "pruneReadingProgressMap"
+]);
 
 /* Portable Backup & Restore Engine */
 const BACKUP_SCHEMA_VERSION = 1;
@@ -544,22 +544,7 @@ function normalizeLocationSettingsBackupValue(raw) {
 }
 
 function isValidBackupDateKey(dateKey) {
-  if (!isSafeObjectKey(dateKey)) return false;
-  if (typeof coreHooks.isValidHijriDateKey === "function" && isValidHijriDateKey(dateKey)) {
-    return true;
-  }
-  if (typeof coreHooks.isLegacyGregorianDateKey === "function" && coreHooks.isLegacyGregorianDateKey(dateKey)) {
-    return true;
-  }
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
-  if (!m) return false;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
-  if (year >= 1300 && year < 1900) return day <= 30;
-  if (year >= 1900) return day <= 31;
-  return false;
+  return isSafeObjectKey(dateKey) && (isValidHijriDateKey(dateKey) || isLegacyGregorianDateKey(dateKey));
 }
 
 function normalizeProgressSteps(steps) {

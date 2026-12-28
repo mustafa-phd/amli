@@ -1,5 +1,5 @@
 import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked } from "./shell-dom.js";
-import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, $, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeSetStorageItem, safeRemoveStorageItem, notifyBackupDataChanged } from "./state.js";
+import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, $, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeSetStorageItem, safeRemoveStorageItem, notifyBackupDataChanged, getFastingDayRuling, isSafeObjectKey } from "./state.js";
 
 const GREGORIAN_MONTHS_AR = Object.freeze([
   "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
@@ -102,15 +102,8 @@ function isOfflineNow() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-const RAMADAN_DATE_KEY_RE = /^\d{4}-(\d{2})-\d{2}$/;
-
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
-  if (!dateKeyOrObj) return false;
-  if (typeof dateKeyOrObj === "string") {
-    const m = RAMADAN_DATE_KEY_RE.exec(dateKeyOrObj.trim());
-    return Boolean(m && Number(m[1]) === 9);
-  }
-  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
+  return getFastingDayRuling(dateKeyOrObj) === "obligatory";
 }
 
 function saveExcusedPauseActive(active) {
@@ -185,12 +178,6 @@ function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveIt
     if (!item || !item.label) return "";
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
   }).join("") + `</div>`;
-}
-
-const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isSafeObjectKey(key) {
-  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
 }
 
 function toPlainObject(map) {

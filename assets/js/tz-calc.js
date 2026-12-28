@@ -4,6 +4,7 @@ import {
   HIJRI_CONFIG,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
+  isPlainRecord,
   normalizeUiDigits
 } from "./state.js";
 
@@ -423,10 +424,8 @@ export function cloneDefaultCalcSettings() {
 export function parseCalcNumber(raw) {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
   if (typeof raw !== "string") return NaN;
-  const cleaned = raw
+  const cleaned = normalizeUiDigits(raw)
     .trim()
-    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[−–—]/g, "-")
     .replace(/[٫،,]/g, ".");
   if (!cleaned) return NaN;
@@ -717,6 +716,104 @@ function addHijriDays(h, delta) {
   return { year, month, day };
 }
 
+const ISO_DATE_KEY_PARTS_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function applyHijriMonthsTable(payload) {
+  if (!isPlainRecord(payload)) return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
+  let count = 0, changed = false;
+  const assignLen = (y, m, len) => {
+    if ((len !== 29 && len !== 30) || !isValidHijriYM(y, m)) return;
+    const key = `${y}-${m}`;
+    if (HIJRI_CONFIG.monthLengths[key] !== len) changed = true;
+    HIJRI_CONFIG.monthLengths[key] = len; count++;
+  };
+  if (isPlainRecord(payload.years)) {
+    for (const [yk, arr] of Object.entries(payload.years)) {
+      if (!/^\d{3,4}$/.test(yk) || !Array.isArray(arr) || arr.length !== 12 || !arr.every(v => v === 29 || v === 30)) continue;
+      const y = Number.parseInt(yk, 10);
+      for (let i = 0; i < 12; i++) assignLen(y, i + 1, arr[i]);
+    }
+  }
+  if (isPlainRecord(payload.monthLengths)) {
+    for (const [k, len] of Object.entries(payload.monthLengths)) {
+      const m = /^(\d{3,4})-(1[0-2]|[1-9])$/.exec(k);
+      if (m) assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
+    }
+  }
+  if (typeof payload.anchorGregorian === "string" && ISO_DATE_KEY_PARTS_RE.test(payload.anchorGregorian)) {
+    if (HIJRI_CONFIG.anchorGregorian !== payload.anchorGregorian) changed = true;
+    HIJRI_CONFIG.anchorGregorian = payload.anchorGregorian;
+  }
+  if (isValidHijriObj(payload.anchorHijri)) {
+    const { year, month, day } = payload.anchorHijri, a = HIJRI_CONFIG.anchorHijri;
+    if (a.year !== year || a.month !== month || a.day !== day) changed = true;
+    HIJRI_CONFIG.anchorHijri = { year, month, day };
+  }
+  if (count > 0) {
+    HIJRI_CONFIG.tableVersion = Number.isInteger(payload.version) && payload.version > 0 ? payload.version : 1;
+    HIJRI_CONFIG.tableSource = "external";
+  }
+  if (changed) hijriCivilDateCache.clear();
+  return { applied: count > 0, count, changed, version: HIJRI_CONFIG.tableVersion || 0 };
+}
+
+function utcDayToLocalDate(utcDay) {
+  const d = new Date(utcDay * DAY_MS);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function compareHijriDates(a, b) {
+  if (a.year !== b.year) return a.year - b.year;
+  if (a.month !== b.month) return a.month - b.month;
+  return a.day - b.day;
+}
+
+function diffHijriDays(from, to) {
+  const cmp = compareHijriDates(from, to);
+  if (cmp === 0) return 0;
+  const sign = cmp < 0 ? 1 : -1, start = cmp < 0 ? from : to, end = cmp < 0 ? to : from;
+  if (start.year === end.year && start.month === end.month) return sign * (end.day - start.day);
+  let days = monthLen(start.year, start.month) - start.day, y = start.year, m = start.month + 1;
+  if (m > 12) { m = 1; y++; }
+  while (y < end.year || (y === end.year && m < end.month)) { days += monthLen(y, m); if (++m > 12) { m = 1; y++; } }
+  return sign * (days + end.day);
+}
+
+function getHijriDateKey(h) {
+  return h && h.year && h.month && h.day ? TzDate.formatCivilDateKey(h.year, h.month, h.day) : "";
+}
+
+function parseIsoDateKeyParts(dateKey) {
+  const m = ISO_DATE_KEY_PARTS_RE.exec(String(dateKey || ""));
+  return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null;
+}
+
+function parseHijriDateKey(dateKey) {
+  const p = parseIsoDateKeyParts(dateKey);
+  return p && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 30 ? p : null;
+}
+
+function isLegacyGregorianDateKey(dateKey) {
+  const p = parseIsoDateKeyParts(dateKey);
+  return Boolean(p && p.year >= 1900 && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 31);
+}
+
+function isValidHijriDateKey(dateKey) {
+  const h = parseHijriDateKey(dateKey);
+  return Boolean(h && h.year >= 1300 && h.year < 1900 && h.day >= 1 && h.day <= monthLen(h.year, h.month));
+}
+
+function addHijriDateKeyDays(hijriOrKey, delta) {
+  const h = typeof hijriOrKey === "string" ? parseHijriDateKey(hijriOrKey) : hijriOrKey;
+  return h ? getHijriDateKey(addHijriDays(h, delta)) : "";
+}
+
+function gregorianToAnchorHijri(gy, gm, gd) {
+  const a = parseIsoDateKeyParts(HIJRI_CONFIG.anchorGregorian);
+  if (!a || !HIJRI_CONFIG.anchorHijri) return null;
+  return addHijriDays(HIJRI_CONFIG.anchorHijri, Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(a.year, a.month - 1, a.day)) / DAY_MS));
+}
+
 function resolveHijriCivilDate(gy, gm, gd) {
   if (!Number.isInteger(gy) || !Number.isInteger(gm) || !Number.isInteger(gd)) return null;
   const cacheKey = `${gy}-${gm < 10 ? "0" : ""}${gm}-${gd < 10 ? "0" : ""}${gd}`;
@@ -724,18 +821,7 @@ function resolveHijriCivilDate(gy, gm, gd) {
     const hit = hijriCivilDateCache.get(cacheKey);
     return hit ? { year: hit.year, month: hit.month, day: hit.day } : null;
   }
-  let res = HIJRI_INTL.fromGregorian(gy, gm, gd);
-  if (!res) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(HIJRI_CONFIG.anchorGregorian || ""));
-    const anchor = HIJRI_CONFIG.anchorHijri;
-    if (m && anchor) {
-      const ay = Number(m[1]);
-      const am = Number(m[2]);
-      const ad = Number(m[3]);
-      const delta = Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(ay, am - 1, ad)) / DAY_MS);
-      res = addHijriDays(anchor, delta);
-    }
-  }
+  const res = HIJRI_INTL.fromGregorian(gy, gm, gd) || gregorianToAnchorHijri(gy, gm, gd);
   if (hijriCivilDateCache.size >= HIJRI_CIVIL_CACHE_MAX) {
     hijriCivilDateCache.clear();
   }
@@ -748,6 +834,15 @@ function resolveShiftedHijriCivilDate(gy, gm, gd, hijriOffset = 0) {
   if (!base) return null;
   const offset = normalizeHijriOffset(hijriOffset);
   return offset ? addHijriDays(base, offset) : base;
+}
+
+function gregorianKeyToHijriKey(gregKey, offset = 0) {
+  const p = parseIsoDateKeyParts(gregKey);
+  if (!p || p.year < 1900 || p.month < 1 || p.month > 12 || p.day < 1 || p.day > 31) return "";
+  const base = resolveHijriCivilDate(p.year, p.month, p.day);
+  if (!base) return "";
+  const eff = Number.isInteger(offset) ? offset : 0;
+  return getHijriDateKey(eff ? addHijriDays(base, eff) : base);
 }
 
 function computeShuruqStart(dayPt) {
@@ -1006,8 +1101,20 @@ export {
   monthLen,
   normalizeHijriOffset,
   addHijriDays,
+  applyHijriMonthsTable,
+  utcDayToLocalDate,
+  compareHijriDates,
+  diffHijriDays,
+  getHijriDateKey,
+  parseIsoDateKeyParts,
+  parseHijriDateKey,
+  isLegacyGregorianDateKey,
+  isValidHijriDateKey,
+  addHijriDateKeyDays,
+  gregorianToAnchorHijri,
   resolveHijriCivilDate,
   resolveShiftedHijriCivilDate,
+  gregorianKeyToHijriKey,
   computeShuruqStart,
   resolveCombinedPrayerStarts,
   computeNafilahStartTimes,

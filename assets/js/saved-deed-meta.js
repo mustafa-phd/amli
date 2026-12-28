@@ -1,12 +1,7 @@
 // Domain module: Saved deed metadata cache for bookmarks & collections.
-import { BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener } from "./state.js";
+import { BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, isPlainRecord, isSafeObjectKey, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener } from "./state.js";
 
 const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
-const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isSafeMetaKey(key) {
-  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
-}
 
 let _savedDeedMetaRaw = null;
 let _savedDeedMetaParsed = null;
@@ -102,7 +97,7 @@ function readSavedDeedMetaCache() {
     const parsed = JSON.parse(raw);
     if (isPlainRecord(parsed)) {
       for (const [key, val] of Object.entries(parsed)) {
-        if (!isSafeMetaKey(key)) continue;
+        if (!isSafeObjectKey(key)) continue;
         const picked = pickSavedDeedMeta(val);
         if (picked && String(picked.id) === String(key)) {
           out[String(picked.id)] = picked;
@@ -120,7 +115,7 @@ function writeSavedDeedMetaCache(mapObj) {
     const keys = Object.keys(mapObj).sort((a, b) => Number(a) - Number(b));
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
-      if (!isSafeMetaKey(k)) continue;
+      if (!isSafeObjectKey(k)) continue;
       const picked = pickSavedDeedMeta(mapObj[k]);
       if (picked) clean[String(picked.id)] = picked;
     }
