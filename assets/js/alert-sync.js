@@ -295,6 +295,18 @@ function buildScheduleContextSignature(now, { timezone = getActiveTimeZone(), pr
   return `${dayKey}|${timezone}|${coordsSig}|${calcSig}|${displaySig}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}`;
 }
 
+function resolveHijriDayNightContext(refDate, tz, { dayHijri = null, nextNightHijri = null, dayMonthLen = null, nightMonthLen = null } = {}) {
+  const hijriOffset = getHijriOffset();
+  const resolvedDay = dayHijri || computeShiftedHijriDate(refDate, 0, tz, hijriOffset);
+  const resolvedNextNight = nextNightHijri || computeShiftedHijriDate(refDate, 1, tz, hijriOffset);
+  return {
+    dayHijri: resolvedDay,
+    nextNightHijri: resolvedNextNight,
+    dayMonthLen: Number.isInteger(dayMonthLen) ? dayMonthLen : (resolvedDay ? monthLen(resolvedDay.year, resolvedDay.month) : 30),
+    nightMonthLen: Number.isInteger(nightMonthLen) ? nightMonthLen : (resolvedNextNight ? monthLen(resolvedNextNight.year, resolvedNextNight.month) : 30)
+  };
+}
+
 function collectAlertStationsFromList(
   stations,
   specials,
@@ -309,10 +321,9 @@ function collectAlertStationsFromList(
   };
   const byId = new Map();
   let resolvedBaseTimes = baseTimes;
-  let resolvedDayHijri = dayHijri;
-  let resolvedNextNightHijri = nextNightHijri;
-  let resolvedDayMLen = dayMonthLen;
-  let resolvedNightMLen = nightMonthLen;
+  let resolvedHijriCtx = (dayHijri && nextNightHijri && Number.isInteger(dayMonthLen) && Number.isInteger(nightMonthLen))
+    ? { dayHijri, nextNightHijri, dayMonthLen, nightMonthLen }
+    : null;
   for (const st of stations || []) {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) continue;
     if (st.isDeedAlert) {
@@ -342,22 +353,13 @@ function collectAlertStationsFromList(
           const refDate = TzDate.isValidDateObj(resolvedBaseTimes.pt.dhuhr) ? resolvedBaseTimes.pt.dhuhr : st.time;
           const dow = Number.isInteger(civilDow) ? civilDow : TzDate.getCivilDate(refDate, tz).dow;
           const nightDow = (dow + 1) % 7;
-          const hijriOffset = getHijriOffset();
-          if (!resolvedDayHijri) resolvedDayHijri = computeShiftedHijriDate(refDate, 0, tz, hijriOffset);
-          if (!resolvedNextNightHijri) resolvedNextNightHijri = computeShiftedHijriDate(refDate, 1, tz, hijriOffset);
-          if (!Number.isInteger(resolvedDayMLen)) {
-            resolvedDayMLen = resolvedDayHijri ? monthLen(resolvedDayHijri.year, resolvedDayHijri.month) : 30;
-          }
-          if (!Number.isInteger(resolvedNightMLen)) {
-            resolvedNightMLen = resolvedNextNightHijri ? monthLen(resolvedNextNightHijri.year, resolvedNextNightHijri.month) : 30;
+          if (!resolvedHijriCtx) {
+            resolvedHijriCtx = resolveHijriDayNightContext(refDate, tz, { dayHijri, nextNightHijri, dayMonthLen, nightMonthLen });
           }
           const { matchDay, matchNight } = resolveTimedDeedPhaseMatch(ew, {
-            dayHijri: resolvedDayHijri,
-            nextNightHijri: resolvedNextNightHijri,
+            ...resolvedHijriCtx,
             civilDow: dow,
-            nightDow,
-            dayMonthLen: resolvedDayMLen,
-            nightMonthLen: resolvedNightMLen
+            nightDow
           });
           if (!matchDay && !matchNight) continue;
           const fireTimes = resolveTimedDeedFireTimesForItem(rawItem, resolvedBaseTimes.pt, resolvedBaseTimes.sunnah, {
@@ -493,18 +495,11 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     return alertStationsCache.result;
   }
 
-  const hijriOffset = getHijriOffset();
-  const dayHijri = computeShiftedHijriDate(now, 0, tz, hijriOffset);
-  const nextNightHijri = computeShiftedHijriDate(now, 1, tz, hijriOffset);
-  const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
-  const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+  const hijriCtx = resolveHijriDayNightContext(now, tz);
 
   const result = collectAlertStationsFromList(stations, specials, prefs, {
     isStationExcused: st => isAlertStationExcusedMuted(st, now),
-    dayHijri,
-    nextNightHijri,
-    dayMonthLen,
-    nightMonthLen
+    ...hijriCtx
   });
   let validUntilMs = Infinity;
   if (prefs.hijriOccasions === true) {
@@ -553,8 +548,8 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
   if (!prefs || prefs.enabled === false) return [];
   const dayBase = getBaseTimes(targetDate, undefined, tz);
   if (!dayBase?.pt || !dayBase.sunnah) return [];
-  const hijriOffset = getHijriOffset();
-  const targetNightHijri = computeShiftedHijriDate(targetDate, 1, tz, hijriOffset);
+  const hijriCtx = resolveHijriDayNightContext(targetDate, tz);
+  const { dayHijri: fastHijri, nextNightHijri: targetNightHijri, dayMonthLen } = hijriCtx;
   const dayCore = WorshipSchedule.buildCoreWorshipStations({
     dayPt: dayBase.pt,
     eveningPt: dayBase.pt,
@@ -570,33 +565,24 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
     showIshaOpt: Boolean(state.showIshaOpt),
     isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
-  const fastHijri = computeShiftedHijriDate(targetDate, 0, tz, hijriOffset);
   const civilDow = TzDate.getCivilDate(targetDate, tz).dow;
   if (fastHijri) {
-    dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, monthLen(fastHijri.year, fastHijri.month)));
+    dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, dayMonthLen));
   }
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
-  const dayMLen = fastHijri ? monthLen(fastHijri.year, fastHijri.month) : 30;
-  const nightMLen = targetNightHijri ? monthLen(targetNightHijri.year, targetNightHijri.month) : 30;
   const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
     excusedMuted,
     baseTimes: dayBase,
     civilDow,
-    dayHijri: fastHijri,
-    nextNightHijri: targetNightHijri,
-    dayMonthLen: dayMLen,
-    nightMonthLen: nightMLen,
+    ...hijriCtx,
     isStationExcused: typeof isStationExcused === "function"
       ? isStationExcused
       : (st => isAlertStationExcusedMuted(st, targetDate))
   });
   appendClockTimedDeedsForDay(collected, {
     baseTimes: dayBase,
-    dayHijri: fastHijri,
-    nextNightHijri: targetNightHijri,
+    ...hijriCtx,
     civilDow,
-    dayMonthLen: dayMLen,
-    nightMonthLen: nightMLen,
     prefs
   });
   if (prefs.hijriOccasions === true) {
@@ -1483,20 +1469,11 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
 }
 
 function computeNextCivilMidnightMs(now, nowMs, timezone) {
-  const curKey = TzDate.getCivilDateKey(now, timezone);
   const tomorrowCivil = TzDate.shiftCivilDate(now, 1, timezone);
-  const tomorrowNoon = TzDate.civilDateToZonedNoon(tomorrowCivil, timezone);
-  if (!TzDate.isValidDateObj(tomorrowNoon)) return nowMs + 60 * 1000;
-  const approxMs = tomorrowNoon.getTime() - 12 * HOUR_MS;
-  for (const offset of [0, -HOUR_MS, HOUR_MS]) {
-    const candidate = approxMs + offset;
-    if (
-      candidate > nowMs &&
-      TzDate.getCivilDateKey(new Date(candidate - 1), timezone) === curKey &&
-      TzDate.getCivilDateKey(new Date(candidate), timezone) !== curKey
-    ) {
-      return candidate;
-    }
+  const midnight = TzDate.civilDateToZonedMidnight(tomorrowCivil, timezone);
+  if (TzDate.isValidDateObj(midnight)) {
+    const ms = midnight.getTime();
+    if (ms > nowMs) return ms;
   }
   return nowMs + 60 * 1000;
 }
@@ -1892,22 +1869,29 @@ async function runSinglePushSyncPass({
   _continuationRemoveTopics = [],
   _continuationBestEffortRemoveTopics = []
 } = {}) {
-  if (!isWebPushSupported()) {
-    return { ok: false, configured: false, active: false, reason: "unsupported" };
-  }
+  const filterNonEmptyStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === "string" && t) : []);
+  const pushSyncFailure = (reason, { configured = true, active = false, ...extra } = {}) => ({
+    ok: false,
+    configured,
+    active,
+    reason,
+    ...extra
+  });
+
+  if (!isWebPushSupported()) return pushSyncFailure("unsupported", { configured: false });
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    const stored = getStoredWebPushState();
-    return { ok: false, configured: Boolean(stored?.fcmToken), active: Boolean(stored?.fcmToken), reason: "offline" };
+    const hasToken = Boolean(getStoredWebPushState()?.fcmToken);
+    return pushSyncFailure("offline", { configured: hasToken, active: hasToken });
   }
 
   const prefs = getEffectiveAlertPrefs();
   if (prefs.enabled === false || getNotifPermission(force) !== "granted") {
-    return { ok: false, configured: Boolean(sessionConfigResult?.configured), active: false, reason: "disabled" };
+    return pushSyncFailure("disabled", { configured: Boolean(sessionConfigResult?.configured) });
   }
 
   const liveInputs = readLivePushSyncInputs(prefs);
   if (!liveInputs) {
-    return { ok: false, configured: Boolean(sessionConfigResult?.configured), active: false, reason: "no-coords" };
+    return pushSyncFailure("no-coords", { configured: Boolean(sessionConfigResult?.configured) });
   }
 
   const { coords, timezone, calcSettings, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt, cityLabel } = liveInputs;
@@ -1950,18 +1934,10 @@ async function runSinglePushSyncPass({
     showAsrFadila,
     showIshaOpt
   };
+  const syncStateToSw = stateFields => syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, stateFields));
 
   if (!force && !isStaleSync && !isOutdatedSigSchema && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
-    syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, {
-      vapidPublicKey: stored.vapidPublicKey || "",
-      bucketId: stored.bucketId,
-      bucketProof: stored.bucketProof,
-      topics: stored.topics,
-      endpoint: stored.endpoint,
-      fcmToken: stored.fcmToken,
-      sig,
-      updatedAt: stored.updatedAt
-    }));
+    syncStateToSw(stored);
     return {
       ok: true,
       configured: true,
@@ -1976,11 +1952,21 @@ async function runSinglePushSyncPass({
   let subscriptionJson = null;
   let rotated = Boolean(_forceRotate || missingBrowserSub || endpointChanged);
   let resolvedVapidKey = stored?.vapidPublicKey || "";
+  const persistWebPushState = fields => {
+    const record = buildWebPushStateRecord({
+      vapidPublicKey: resolvedVapidKey,
+      sig: "",
+      updatedAt: 0,
+      ...fields
+    });
+    saveStoredWebPushState(record);
+    return record;
+  };
 
   if (!stored?.fcmToken || force || (!_isContinuation && (isStaleSync || isOutdatedSigSchema)) || needsSubRecovery) {
     const config = await (prefetchedConfigPromise || fetchPushConfig({ force, fetchImpl }));
     if (!config.configured || !config.vapidPublicKey) {
-      return { ok: false, configured: false, active: false, reason: "unconfigured" };
+      return pushSyncFailure("unconfigured", { configured: false });
     }
     resolvedVapidKey = config.vapidPublicKey;
     const vapidRotated = Boolean(force && stored?.vapidPublicKey && stored.vapidPublicKey !== resolvedVapidKey);
@@ -1994,13 +1980,13 @@ async function runSinglePushSyncPass({
       subscriptionJson = subRes.subscription;
       rotated = rotated || subRes.rotated || vapidRotated;
     } catch {
-      return { ok: false, configured: true, active: false, reason: "subscribe-failed" };
+      return pushSyncFailure("subscribe-failed");
     }
     if (!subscriptionJson && (!stored?.fcmToken || rotated)) {
-      return { ok: false, configured: true, active: false, reason: "no-subscription" };
+      return pushSyncFailure("no-subscription");
     }
     if (syncEpoch !== startEpoch || getEffectiveAlertPrefs().enabled === false) {
-      return { ok: false, configured: true, active: false, reason: "disabled" };
+      return pushSyncFailure("disabled");
     }
   }
 
@@ -2013,12 +1999,8 @@ async function runSinglePushSyncPass({
     !useFreshRegistration && !_isContinuation && isStaleSync && !force && !isOutdatedSigSchema && !needsSubRecovery
   );
   const shouldSweepStaleTopics = Boolean(!useFreshRegistration && shouldForceTopicSync && !isRoutineWeeklyRefresh);
-  const continuationRemoves = Array.isArray(_continuationRemoveTopics)
-    ? _continuationRemoveTopics.filter(t => typeof t === "string" && t)
-    : [];
-  const continuationBestEffortRemoves = Array.isArray(_continuationBestEffortRemoveTopics)
-    ? _continuationBestEffortRemoveTopics.filter(t => typeof t === "string" && t)
-    : [];
+  const continuationRemoves = filterNonEmptyStrings(_continuationRemoveTopics);
+  const continuationBestEffortRemoves = filterNonEmptyStrings(_continuationBestEffortRemoveTopics);
   const previousTopicsToSend = useFreshRegistration
     ? []
     : Array.from(new Set([...(stored?.topics || []), ...continuationRemoves]));
@@ -2039,55 +2021,42 @@ async function runSinglePushSyncPass({
         ...scheduleCtx
       })
     });
-    if (res?.status === 503) {
-      return { ok: false, configured: false, active: false, reason: "unconfigured" };
-    }
+    if (res?.status === 503) return pushSyncFailure("unconfigured", { configured: false });
     if (res?.status === 410) {
       if (_retryOn410) {
         saveStoredWebPushState(stored ? { ...stored, fcmToken: "", endpoint: "", sig: "" } : null);
         return runSinglePushSyncPass({ force: true, fetchImpl, _retryOn410: false, _forceRotate: true });
       }
-      return { ok: false, configured: true, active: false, reason: "token-invalid" };
+      return pushSyncFailure("token-invalid");
     }
     if (!res || !res.ok) {
       const errData = res ? await res.json().catch(() => null) : null;
       if (errData && Array.isArray(errData.appliedTopics)) {
         const partialEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
         const partialToken = (typeof errData.fcmToken === "string" && errData.fcmToken) || (useFreshRegistration ? "" : (stored?.fcmToken || ""));
-        saveStoredWebPushState(buildWebPushStateRecord({
+        persistWebPushState({
           fcmToken: partialToken,
           bucketId: stored?.bucketId || "",
           bucketProof: stored?.bucketProof || "",
           topics: errData.appliedTopics,
-          sig: "",
-          endpoint: partialEndpoint,
-          vapidPublicKey: resolvedVapidKey,
-          updatedAt: 0
-        }));
+          endpoint: partialEndpoint
+        });
       }
-      return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "api-error" };
+      return pushSyncFailure("api-error", { active: Boolean(stored?.fcmToken) });
     }
     const data = await res.json();
-    if (data?.configured === false) {
-      return { ok: false, configured: false, active: false, reason: "unconfigured" };
-    }
+    if (data?.configured === false) return pushSyncFailure("unconfigured", { configured: false });
     if (!data?.ok || !data.fcmToken) {
-      return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "invalid-response" };
+      return pushSyncFailure("invalid-response", { active: Boolean(stored?.fcmToken) });
     }
 
     const livePrefs = getEffectiveAlertPrefs();
     const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
 
     if (data.syncComplete === false) {
-      const appliedTopics = Array.isArray(data.appliedTopics)
-        ? data.appliedTopics.filter(t => typeof t === "string" && t)
-        : [];
-      const pendingRemoveTopics = Array.isArray(data.pendingRemoveTopics)
-        ? data.pendingRemoveTopics.filter(t => typeof t === "string" && t)
-        : [];
-      const pendingBestEffortRemoveTopics = Array.isArray(data.pendingBestEffortRemoveTopics)
-        ? data.pendingBestEffortRemoveTopics.filter(t => typeof t === "string" && t)
-        : [];
+      const appliedTopics = filterNonEmptyStrings(data.appliedTopics);
+      const pendingRemoveTopics = filterNonEmptyStrings(data.pendingRemoveTopics);
+      const pendingBestEffortRemoveTopics = filterNonEmptyStrings(data.pendingBestEffortRemoveTopics);
       const preservedBucketId = stored?.bucketId || "";
       const preservedBucketProof = stored?.bucketProof || "";
 
@@ -2099,27 +2068,21 @@ async function runSinglePushSyncPass({
       });
       if (aborted) return aborted;
 
-      saveStoredWebPushState(buildWebPushStateRecord({
+      persistWebPushState({
         fcmToken: data.fcmToken,
         bucketId: preservedBucketId,
         bucketProof: preservedBucketProof,
         topics: appliedTopics,
-        sig: "",
-        endpoint: resolvedEndpoint,
-        vapidPublicKey: resolvedVapidKey,
-        updatedAt: 0
-      }));
-      return {
-        ok: false,
-        configured: true,
+        endpoint: resolvedEndpoint
+      });
+      return pushSyncFailure("sync-incomplete", {
         active: appliedTopics.length > 0,
         bucketId: preservedBucketId,
         topics: appliedTopics,
-        reason: "sync-incomplete",
         __needsFollowUp: true,
         __continuationRemoveTopics: pendingRemoveTopics,
         __continuationBestEffortRemoveTopics: pendingBestEffortRemoveTopics
-      };
+      });
     }
 
     const liveTopics = Array.isArray(data.topics) ? data.topics : [];
@@ -2137,27 +2100,16 @@ async function runSinglePushSyncPass({
     const liveSig = buildLivePushSyncSignature(livePrefs);
     const sigChanged = liveSig !== sig;
 
-    const nextState = buildWebPushStateRecord({
+    const nextState = persistWebPushState({
       fcmToken: data.fcmToken,
       bucketId: liveBucketId,
       bucketProof: resolvedBucketProof,
       topics: liveTopics,
       sig: sigChanged ? "" : sig,
       endpoint: resolvedEndpoint,
-      vapidPublicKey: resolvedVapidKey,
       updatedAt: Date.now()
     });
-    saveStoredWebPushState(nextState);
-    syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, {
-      vapidPublicKey: resolvedVapidKey,
-      bucketId: nextState.bucketId,
-      bucketProof: resolvedBucketProof,
-      topics: nextState.topics,
-      endpoint: resolvedEndpoint,
-      fcmToken: nextState.fcmToken,
-      sig: nextState.sig,
-      updatedAt: nextState.updatedAt
-    }));
+    syncStateToSw(nextState);
     return {
       ok: true,
       configured: true,
@@ -2167,7 +2119,7 @@ async function runSinglePushSyncPass({
       ...(sigChanged ? { __needsFollowUp: true } : {})
     };
   } catch {
-    return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "network-error" };
+    return pushSyncFailure("network-error", { active: Boolean(stored?.fcmToken) });
   }
 }
 

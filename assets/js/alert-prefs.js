@@ -236,11 +236,15 @@ function resolveAdhanClipUrl(clipId) {
   }
 }
 
+function resetCacheHandle() {
+  adhanCacheHandleSource = null;
+  adhanCachePromise = null;
+}
+
 function openAdhanAudioCache() {
   const cachesApi = typeof caches !== "undefined" ? caches : null;
   if (!cachesApi || typeof cachesApi.open !== "function") {
-    adhanCacheHandleSource = null;
-    adhanCachePromise = null;
+    resetCacheHandle();
     return Promise.resolve(null);
   }
   if (adhanCacheHandleSource !== cachesApi || !adhanCachePromise) {
@@ -249,22 +253,19 @@ function openAdhanAudioCache() {
       const pending = Promise.resolve(cachesApi.open(ADHAN_AUDIO_CACHE))
         .then(cache => {
           if (!cache && adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            adhanCacheHandleSource = null;
-            adhanCachePromise = null;
+            resetCacheHandle();
           }
           return cache || null;
         })
         .catch(() => {
           if (adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            adhanCacheHandleSource = null;
-            adhanCachePromise = null;
+            resetCacheHandle();
           }
           return null;
         });
       adhanCachePromise = pending;
     } catch {
-      adhanCacheHandleSource = null;
-      adhanCachePromise = null;
+      resetCacheHandle();
       return Promise.resolve(null);
     }
   }
@@ -287,16 +288,7 @@ const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  return {
-    fcmToken: typeof raw.fcmToken === "string" ? raw.fcmToken : "",
-    bucketId: typeof raw.bucketId === "string" ? raw.bucketId : "",
-    bucketProof: typeof raw.bucketProof === "string" ? raw.bucketProof : "",
-    topics: Array.isArray(raw.topics) ? raw.topics.filter(t => typeof t === "string" && t) : [],
-    sig: typeof raw.sig === "string" ? raw.sig : "",
-    endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "",
-    vapidPublicKey: typeof raw.vapidPublicKey === "string" ? raw.vapidPublicKey : "",
-    updatedAt: Number(raw.updatedAt) || 0
-  };
+  return buildWebPushStateRecord(raw, { includeEmptyOptional: true });
 }
 
 function buildWebPushStateRecord({
@@ -308,15 +300,18 @@ function buildWebPushStateRecord({
   endpoint = "",
   vapidPublicKey = "",
   updatedAt = 0
-} = {}) {
+} = {}, { includeEmptyOptional = false } = {}) {
+  const cleanProof = typeof bucketProof === "string" ? bucketProof : "";
+  const cleanEndpoint = typeof endpoint === "string" ? endpoint : "";
+  const cleanVapid = typeof vapidPublicKey === "string" ? vapidPublicKey : "";
   return {
     fcmToken: typeof fcmToken === "string" ? fcmToken : "",
     bucketId: typeof bucketId === "string" ? bucketId : "",
-    ...(typeof bucketProof === "string" && bucketProof ? { bucketProof } : {}),
+    ...(includeEmptyOptional || cleanProof ? { bucketProof: cleanProof } : {}),
     topics: Array.isArray(topics) ? topics.filter(t => typeof t === "string" && t) : [],
     sig: typeof sig === "string" ? sig : "",
-    ...(typeof endpoint === "string" && endpoint ? { endpoint } : {}),
-    ...(typeof vapidPublicKey === "string" && vapidPublicKey ? { vapidPublicKey } : {}),
+    ...(includeEmptyOptional || cleanEndpoint ? { endpoint: cleanEndpoint } : {}),
+    ...(includeEmptyOptional || cleanVapid ? { vapidPublicKey: cleanVapid } : {}),
     updatedAt: Number(updatedAt) || 0
   };
 }
