@@ -1050,7 +1050,7 @@ function rehydrateAppStateAfterImport() {
   coreHooks.loadProgressStore();
   coreHooks.loadWorshipHistory();
   loadTasbihState();
-  runSafe(scheduleNextSunsetRollover);
+  runSafe(() => (typeof coreHooks.scheduleNextSunsetRollover === "function" ? coreHooks.scheduleNextSunsetRollover() : scheduleNextSunsetRollover()));
 
   REHYDRATE_CORE_UI_HOOKS.forEach(fn => runSafe(() => coreHooks[fn]?.()));
   runSafe(syncAlertPrefsUI);

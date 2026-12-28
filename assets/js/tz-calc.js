@@ -299,6 +299,30 @@ function civilDateToZonedMidnight(civilOrDate, timeZone = "") {
   return civilDateToZonedHour(civilOrDate, 0, timeZone);
 }
 
+function getCivilMidnightBoundaries(date = new Date(), timeZone = "") {
+  const ref = toSafeDate(date);
+  const refMs = ref.getTime();
+  const tz = normalizeTimeZone(timeZone);
+  const civil = getCivilDate(ref, tz);
+  const currentMidnight = civilDateToZonedMidnight(civil, tz);
+  const nextCivil = shiftCivilDate(civil, 1, tz);
+  const nextCivilKey = nextCivil.key;
+  let nextMidnight = civilDateToZonedMidnight(nextCivil, tz);
+  if (isValidDateObj(nextMidnight) && (nextMidnight.getTime() <= refMs || getCivilDateKey(nextMidnight, tz) !== nextCivilKey)) {
+    for (let h = 1; h <= 3; h++) {
+      const cand = new Date(nextMidnight.getTime() + h * 3600000);
+      if (cand.getTime() > refMs && getCivilDateKey(cand, tz) === nextCivilKey) {
+        nextMidnight = cand;
+        break;
+      }
+    }
+  }
+  if (!isValidDateObj(nextMidnight) || nextMidnight.getTime() <= refMs) {
+    nextMidnight = civilDateToZonedMidnight(shiftCivilDate(civil, 2, tz), tz);
+  }
+  return { currentMidnight, nextMidnight };
+}
+
 function shiftCalendarDate(date = new Date(), deltaDays = 0, timeZone = "") {
   const shifted = shiftCivilDate(date, deltaDays, timeZone);
   return civilDateToZonedNoon(shifted, timeZone);
@@ -365,6 +389,7 @@ const TzDate = {
   civilDateToUtcNoon,
   civilDateToZonedNoon,
   civilDateToZonedMidnight,
+  getCivilMidnightBoundaries,
   shiftCalendarDate,
   getZonedClockParts,
   formatArabicClockTime

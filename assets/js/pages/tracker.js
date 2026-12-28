@@ -1362,9 +1362,12 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
   }
 }
 
+let lastRenderedTrackerCivilDayKey = "";
+
 function renderTrackerTab(options = {}) {
   const now = new Date();
   const locationOnly = options?.scope === "location";
+  if (!locationOnly) lastRenderedTrackerCivilDayKey = getCivilWorshipDayKey(now);
   bindTrackerDateNavHandlers();
   renderTrackerChecklist(now);
   if (locationOnly) {
@@ -2353,8 +2356,14 @@ bootPage({
   onVisible() {
     const persisted = Boolean(arguments[0]?.persisted);
     const now = new Date();
-    if (persisted) {
-      loadQadaLedger();
+    const currentCivilKey = getCivilWorshipDayKey(now);
+    const civilAdvanced = Boolean(
+      lastRenderedTrackerCivilDayKey &&
+      currentCivilKey &&
+      currentCivilKey !== lastRenderedTrackerCivilDayKey
+    );
+    if (persisted || civilAdvanced) {
+      if (persisted) loadQadaLedger();
       renderTrackerTab();
     } else {
       refreshTrackerPrayerTimesIfStale(now);

@@ -407,7 +407,7 @@ function mountHeroClock(heroWrap) {
     if (entry.item.rawItem) {
       openTimesDeed(entry.item.rawItem, { triggerEl });
     } else {
-      openStationModal(entry.item, { dateObj: state.hijri, triggerEl, previewMode: false });
+      openStationModal(entry.item, { triggerEl });
     }
   };
 
@@ -787,7 +787,7 @@ function bindWorshipCardClick(wrap, card) {
     const meta = wrap._meta;
     if (!meta?.st) return;
     if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
-    else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
+    else openStationModal(meta.st, { triggerEl: card });
   };
   bindModalWarmup(card, warmTimesInteractions);
 }
@@ -1823,12 +1823,14 @@ function renderWorshipSections(now, stations) {
       (!expectUntimedVisible && !untimedWrap.hidden)
     )
   );
+  const stationNextBoundaryMs = computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih).nextBoundaryMs;
+  const cacheNextTransitionMs = Number.isFinite(worshipCache.nextTransitionMs) ? worshipCache.nextTransitionMs : Infinity;
   worshipRenderState.sectionsFastGuard = {
     container, stationsRef: stations, worshipKey: worshipCache.key, worshipRevision: worshipCache.revision,
     timerFilters: state.timerFilters, hijriRef: state.hijri, hijriOffset: state.hijriOffset, coordsRef: state.coords,
     filterSig, dateKey, dataLoaded: dataLoadedFlag, coreRef: rawCoreStations, standaloneRef: rawStandaloneTimed,
     groupedRef: rawGroupedMafatih, anytimeRef: rawAnytimeDeeds, lastNowMs: nowMs,
-    nextBoundaryMs: computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih).nextBoundaryMs
+    nextBoundaryMs: Math.min(stationNextBoundaryMs, cacheNextTransitionMs)
   };
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
     if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
