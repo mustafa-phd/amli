@@ -151,6 +151,7 @@ const worshipBootState = {
 let deferredSecondaryPassTimerId = null;
 let deferredBaseWarmTimerId = null;
 let deferredCatalogWarmTimerId = null;
+let coldPaintRafId = null;
 let coldPaintTimerId = null;
 let coldPaintToken = 0;
 let coldPaintPending = false;
@@ -164,6 +165,7 @@ function cancelDeferredSecondaryPass() {
 function cancelPendingColdPaintSlice() {
   coldPaintToken += 1;
   coldPaintPending = false;
+  coldPaintRafId = cancelRaf(coldPaintRafId);
   coldPaintTimerId = clearTimer(coldPaintTimerId);
 }
 function cancelPendingColdBootWork() {
@@ -178,12 +180,16 @@ function scheduleColdPaintSlice(fn) {
   const run = () => {
     if (token !== coldPaintToken) return;
     coldPaintPending = false;
+    coldPaintRafId = null;
     coldPaintTimerId = null;
     fn();
   };
-  if (typeof globalThis !== "undefined" && globalThis.scheduler && typeof globalThis.scheduler.yield === "function") {
-    globalThis.scheduler.yield().then(run, () => {
-      if (token === coldPaintToken) coldPaintTimerId = setTimeout(run, 0);
+  const isVisible = typeof document !== "undefined" && document.visibilityState === "visible";
+  if (isVisible && typeof requestAnimationFrame === "function") {
+    coldPaintRafId = requestAnimationFrame(() => {
+      coldPaintRafId = null;
+      if (token !== coldPaintToken) return;
+      coldPaintTimerId = setTimeout(run, 0);
     });
     return;
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v147';
+const CACHE_NAME = 'amli-v148';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -89,7 +89,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=d1af446e',
-    './assets/js/pages/times.min.js?v=c76bff9f',
+    './assets/js/pages/times.min.js?v=afe287d3',
     './assets/js/astro-engine.min.js',
     './assets/js/alert-prefs.min.js',
     './assets/js/alert-rules.min.js',
@@ -205,8 +205,8 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/calendar.min.js': '6702c3827f438d4c',
   './assets/js/pages/library.min.js': 'd586af5a3caef025',
   './assets/js/pages/settings.min.js': '4bf9318735311e5d',
-  './assets/js/pages/times-interactions.min.js': '8b0046e3c04423a3',
-  './assets/js/pages/times.min.js': 'c76bff9ff4fb7fb4',
+  './assets/js/pages/times-interactions.min.js': '33d651e3d113e425',
+  './assets/js/pages/times.min.js': 'afe287d3765e4e9f',
   './assets/js/pages/tracker.min.js': 'a122b9044028acd4',
   './assets/js/provenance-popover.min.js': '3b53618117fa86ea',
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
@@ -227,7 +227,7 @@ const PRECACHE_HASHES = Object.freeze({
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': 'ae9853e738186532',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '55a1d998461a0b64',
+  './index.html': '5f4d42014f74b239',
   './library.html': 'e4142681e3ee2796',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '961d16e25dd3fc82',
@@ -653,8 +653,8 @@ self.addEventListener('activate', e => {
           return caches.delete(k);
         })
     );
-    if (typeof self.registration?.navigationPreload?.disable === 'function') {
-      try { await self.registration.navigationPreload.disable(); } catch {}
+    if (typeof self.registration?.navigationPreload?.enable === 'function') {
+      try { await self.registration.navigationPreload.enable(); } catch {}
     }
     await self.clients.claim();
     if (CACHE_VERSION) {
@@ -909,7 +909,11 @@ self.addEventListener('fetch', e => {
       .then(sanitizeOrOffline)
       .catch(offlineResponse);
 
-    const navResponsePromise = fetch(e.request, { cache: 'no-cache' })
+    const preloadPromise = e.preloadResponse
+      ? Promise.resolve(e.preloadResponse).catch(() => undefined)
+      : Promise.resolve(undefined);
+    const navResponsePromise = preloadPromise
+      .then(preloaded => preloaded || fetch(e.request, { cache: 'no-cache' }))
       .then(res => Promise.resolve(cleanIfRedirected(res)).then(clean => {
         if (clean && clean.ok && clean.status === 200 && !clean.redirected) {
           scheduleNavCache(clean);
