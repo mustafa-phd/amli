@@ -3,7 +3,7 @@
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
 import { showTopLayerPopover, hideTopLayerPopover } from "./shell-dom.js";
-import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease } from "./state.js";
+import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, getSharedAudioContext } from "./state.js";
 import { PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
 const TONAL_NOTES = [
@@ -52,7 +52,6 @@ function revokeBlobUrl(url) {
   }
 }
 
-let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
 let activePlaybackId = "";
@@ -79,22 +78,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 }
 
 function getOrCreateAlertAudioContext() {
-  try {
-    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
-      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
-    if (!AudioCtx) return null;
-    const shared = lazyHooks._sharedAudioCtx;
-    if (shared && shared.state !== "closed" && (shared instanceof AudioCtx)) {
-      alertAudioCtx = shared;
-    }
-    if (!alertAudioCtx || alertAudioCtx.state === "closed" || !(alertAudioCtx instanceof AudioCtx)) {
-      alertAudioCtx = new AudioCtx();
-    }
-    lazyHooks._sharedAudioCtx = alertAudioCtx;
-    return alertAudioCtx;
-  } catch {
-    return null;
-  }
+  return getSharedAudioContext();
 }
 
 function unlockAlertAudio() {
@@ -216,45 +200,40 @@ function schedulePruneUnusedAdhanCache(keepSet, cache) {
   }
 }
 
-function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
+function cacheAdhanClip(clipId) {
   const resolved = resolveAdhanClipUrl(clipId);
-  if (!resolved) return Promise.resolve({ cached: false, response: null });
+  if (!resolved) return Promise.resolve(false);
   const existingInflight = inflightAdhanCacheFetches.get(clipId);
   if (existingInflight) return existingInflight;
 
   const work = (async () => {
     try {
-      const cache = cacheHandle || await openAdhanAudioCache();
-      if (!cache) return { cached: false, response: null };
+      const cache = await openAdhanAudioCache();
+      if (!cache) return false;
       const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
       keepSet.add(clipId);
-      if (!opts.skipMatch) {
-        const existing = await cache.match(resolved);
-        if (existing) {
-          schedulePruneUnusedAdhanCache(keepSet, cache);
-          return { cached: true, response: existing };
-        }
+      if (await cache.match(resolved)) {
+        schedulePruneUnusedAdhanCache(keepSet, cache);
+        return true;
       }
-      if (typeof fetch !== "function") return { cached: false, response: null };
+      if (typeof fetch !== "function") return false;
       const res = await fetch(resolved);
-      if (!res || !res.ok || res.status !== 200) return { cached: false, response: null };
+      if (!res || !res.ok || res.status !== 200) return false;
       if (isSwControlledPage()) {
-        if (opts.cacheOnly) {
-          try {
-            if (res.body && typeof res.body.cancel === "function") {
-              await res.body.cancel().catch(() => {});
-            }
-          } catch {}
-        }
+        try {
+          if (res.body && typeof res.body.cancel === "function") {
+            await res.body.cancel().catch(() => {});
+          }
+        } catch {}
         const verified = Boolean(await cache.match(resolved).catch(() => null));
         if (verified) schedulePruneUnusedAdhanCache(keepSet, cache);
-        return { cached: verified, response: opts.cacheOnly ? null : res };
+        return verified;
       }
       await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
       schedulePruneUnusedAdhanCache(keepSet, cache);
-      return { cached: true, response: res };
+      return true;
     } catch {
-      return { cached: false, response: null };
+      return false;
     } finally {
       if (inflightAdhanCacheFetches.get(clipId) === work) {
         inflightAdhanCacheFetches.delete(clipId);
@@ -264,11 +243,6 @@ function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
 
   inflightAdhanCacheFetches.set(clipId, work);
   return work;
-}
-
-async function cacheAdhanClip(clipId) {
-  const { cached } = await fetchAndCacheAdhanClip(clipId, null, { cacheOnly: true });
-  return cached;
 }
 
 async function getCachedAdhanBlobUrl(clipId) {

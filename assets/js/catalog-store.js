@@ -1,5 +1,5 @@
 // Route-scoped ES module: lean catalog loader via SW CacheStorage/fetch, state hydration, and manifest hash checks.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, clearTimer, createLazyModuleLoader } from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader } from "./state.js";
 import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
@@ -123,33 +123,24 @@ function isManifestFileStale(filename) {
   return Boolean(localHash && localHash !== remoteHash);
 }
 
-let manifestHashesDirty = false;
-let manifestHashesFlushTimer = null;
+const manifestHashesWriter = createDebouncedStorageWriter({
+  key: MAFATIH_MANIFEST_HASHES_KEY,
+  delayMs: 150,
+  resetTimerOnSchedule: false,
+  flushOnPageHide: true,
+  onFlush: () => {
+    if (state.manifestHashes && typeof state.manifestHashes === "object") {
+      saveStoredManifestHashes(state.manifestHashes);
+    }
+  }
+});
 
 function flushManifestHashes() {
-  manifestHashesFlushTimer = clearTimer(manifestHashesFlushTimer);
-  if (!manifestHashesDirty) return;
-  manifestHashesDirty = false;
-  if (state.manifestHashes && typeof state.manifestHashes === "object") {
-    saveStoredManifestHashes(state.manifestHashes);
-  }
+  manifestHashesWriter.flush();
 }
 
 function scheduleManifestHashesFlush() {
-  manifestHashesDirty = true;
-  if (typeof setTimeout !== "function") {
-    flushManifestHashes();
-    return;
-  }
-  if (manifestHashesFlushTimer !== null) return;
-  manifestHashesFlushTimer = setTimeout(() => {
-    manifestHashesFlushTimer = null;
-    flushManifestHashes();
-  }, 150);
-}
-
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("pagehide", flushManifestHashes);
+  manifestHashesWriter.schedule();
 }
 
 function recordManifestFileHash(filename) {
@@ -434,17 +425,11 @@ Object.assign(coreHooks, {
 export {
   MAFATIH_MANIFEST_HASHES_KEY,
   resolveDeedByIdForUrl,
-  getManifestFileHash,
   readStoredManifestHashes,
-  saveStoredManifestHashes,
   isManifestFileStale,
   rehydrateManifestHashesFromStorage,
   loadCatalogManifest,
   loadCatalogIndex,
   loadCalendarSchedule,
-  extractCalendarBundle,
-  normalizeIndexMeta,
-  normalizeScheduleMeta,
-  createCatalogBundle,
   loadCatalogInBackground
 };

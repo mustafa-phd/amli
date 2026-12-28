@@ -1,11 +1,12 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import * as StateMod from "../state.js";
 import * as ShellDomMod from "../shell-dom.js";
-import { ALERT_CATCHUP_MS, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions, normalizeAlertPrefs } from "../alert-prefs.js";
-import { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } from "../shell-dom.js";
-import { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isViewportMinWidth, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
-import {
+import { ALERT_CATCHUP_MS, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions, normalizeAlertPrefs } from "../alert-prefs.js";
+
+const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } = ShellDomMod;
+const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } = StateMod;
+const {
   bootPage,
   fmtTimeWithSeconds,
   fmtCountdown,
@@ -33,7 +34,7 @@ import {
   hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
   scheduleAfterFrameIdleWork
-} from "../core-app.js";
+} = CoreAppMod;
 
 import "../catalog-store.js";
 import WorshipSchedule, {
@@ -1232,9 +1233,7 @@ function consumeDailyDeedsFocusTriggers() {
 }
 
 function isTwoColumnLayout() {
-  return typeof StateMod?.isDesktopViewport === "function"
-    ? StateMod.isDesktopViewport()
-    : isViewportMinWidth(1024);
+  return isDesktopViewport();
 }
 
 function cancelAnytimeShelfBatch(refs, { resetSig = false } = {}) {
@@ -2585,7 +2584,7 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
   el.checked = state[stateKey];
   el.onchange = e => {
     state[stateKey] = e.target.checked;
-    StateMod.safeSetStorageItem(storageKey, state[stateKey] ? "1" : "0");
+    safeSetStorageItem(storageKey, state[stateKey] ? "1" : "0");
     notifyBackupDataChanged();
     syncWorshipToggleSummary();
     if (state.activeModal?.isMonthlyTimetable) {

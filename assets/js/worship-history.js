@@ -1,6 +1,6 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
 import { addHijriDays, addHijriDateKeyDays, getHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, gregorianKeyToHijriKey } from "./tz-calc.js";
-import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, notifyBackupDataChanged, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearTimer, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress } from "./state.js";
+import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress, createDebouncedStorageWriter } from "./state.js";
 import { normalizeQadaLedger } from "./qada-schema.js";
 import { bindHooks, saveExcusedPauseActive, isSafeObjectKey } from "./ui-helpers.js";
 
@@ -361,13 +361,16 @@ function pruneWorshipHistory(history, now) {
 }
 
 const WORSHIP_HISTORY_SAVE_DEBOUNCE_MS = 1200;
-let worshipHistorySaveTimerId = null;
-let worshipHistoryDirty = false;
 let worshipHistoryPendingNow = undefined;
 let lastWorshipHistoryPruneDayKey = "";
-let lastWrittenWorshipHistoryRaw = null;
 let worshipHistoryRevision = 0;
 let worshipHistoryStreakRevision = 0;
+const worshipHistoryWriter = createDebouncedStorageWriter({
+  key: WORSHIP_HISTORY_KEY,
+  delayMs: WORSHIP_HISTORY_SAVE_DEBOUNCE_MS,
+  onFlush: () => flushWorshipHistorySave(),
+  notifyBackup: true
+});
 const pendingWorshipDhikrDeltas = new Map();
 const pendingWorshipExcusedOverrides = new Map();
 const pendingWorshipStationOverrides = new Map();
@@ -429,10 +432,6 @@ function syncObjectInPlace(target, source) {
     }
   }
   return target;
-}
-
-function clearWorshipHistorySaveTimer() {
-  worshipHistorySaveTimerId = clearTimer(worshipHistorySaveTimerId);
 }
 
 function applyPendingWorshipDhikrDeltas(targetHistory, { consume = false } = {}) {
@@ -520,22 +519,13 @@ function applyPendingWorshipHistoryMutations(targetHistory, { consume = false } 
 
 function writeWorshipHistoryNow({ skipStorageReadCheck = false } = {}) {
   try {
-    const serialized = JSON.stringify(state.worshipHistory);
-    if (serialized === lastWrittenWorshipHistoryRaw) return;
-    if (!skipStorageReadCheck && safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true }) === serialized) {
-      lastWrittenWorshipHistoryRaw = serialized;
-      return;
-    }
-    if (safeSetStorageItem(WORSHIP_HISTORY_KEY, serialized)) {
-      lastWrittenWorshipHistoryRaw = serialized;
-      notifyBackupDataChanged();
-    }
+    worshipHistoryWriter.writeRaw(JSON.stringify(state.worshipHistory), { skipStorageReadCheck });
   } catch {}
 }
 
 function saveWorshipHistory(now, { forcePrune = false, skipStorageReadCheck = false } = {}) {
-  clearWorshipHistorySaveTimer();
-  worshipHistoryDirty = false;
+  worshipHistoryWriter.clear();
+  worshipHistoryWriter.setDirty(false);
   worshipHistoryPendingNow = undefined;
   clearPendingWorshipHistoryMutations();
   ensureWorshipHistoryObject();
@@ -550,31 +540,26 @@ function saveWorshipHistory(now, { forcePrune = false, skipStorageReadCheck = fa
 }
 
 function scheduleWorshipHistorySave(now) {
-  worshipHistoryDirty = true;
   worshipHistoryPendingNow = now;
-  clearWorshipHistorySaveTimer();
-  worshipHistorySaveTimerId = setTimeout(() => {
-    worshipHistorySaveTimerId = null;
-    flushWorshipHistorySave();
-  }, WORSHIP_HISTORY_SAVE_DEBOUNCE_MS);
+  worshipHistoryWriter.schedule();
 }
 
 function flushWorshipHistorySave(now) {
-  clearWorshipHistorySaveTimer();
+  worshipHistoryWriter.clear();
   const hasPending = hasPendingWorshipHistoryMutations();
-  if (!worshipHistoryDirty && !hasPending) return false;
+  if (!worshipHistoryWriter.isDirty() && !hasPending) return false;
   const targetNow = now !== undefined ? now : worshipHistoryPendingNow;
-  worshipHistoryDirty = false;
+  worshipHistoryWriter.setDirty(false);
   worshipHistoryPendingNow = undefined;
   let verifiedStorage = false;
   if (hasPending) {
     const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true });
     verifiedStorage = true;
-    if (currentRaw !== lastWrittenWorshipHistoryRaw) {
+    if (currentRaw !== worshipHistoryWriter.getLastWrittenRaw()) {
       const latest = parseWorshipHistoryRaw(currentRaw);
       applyPendingWorshipHistoryMutations(latest, { consume: true });
       syncObjectInPlace(ensureWorshipHistoryObject(), latest);
-      lastWrittenWorshipHistoryRaw = currentRaw;
+      worshipHistoryWriter.setLastWrittenRaw(currentRaw);
       bumpWorshipHistoryRevision();
       bumpWorshipHistoryStreakRevision();
     } else {
@@ -667,11 +652,11 @@ function loadWorshipHistory(now) {
   }
   if (loadedDayKey) lastWorshipHistoryPruneDayKey = loadedDayKey;
   if (initialRaw !== null && !rawInvalid && !dirty && keysToRemove.length === 0 && !excusedMutated) {
-    lastWrittenWorshipHistoryRaw = initialRaw;
+    worshipHistoryWriter.setLastWrittenRaw(initialRaw);
   } else {
     const nextRaw = JSON.stringify(state.worshipHistory);
     if (initialRaw === nextRaw) {
-      lastWrittenWorshipHistoryRaw = initialRaw;
+      worshipHistoryWriter.setLastWrittenRaw(initialRaw);
     } else if (initialRaw !== null || keysToRemove.length > 0 || Object.keys(state.worshipHistory).length > 0) {
       saveWorshipHistory(now);
     }
@@ -736,7 +721,7 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
   pendingWorshipDhikrDeltas.set(dateKey, pending);
 
   if (sessionDelta !== 0 || flush) {
-    worshipHistoryDirty = true;
+    worshipHistoryWriter.setDirty(true);
     flushWorshipHistorySave(now);
     return hist[dateKey] || createEmptyWorshipDay();
   }
@@ -905,11 +890,11 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
 }
 
 function resetWorshipHistory() {
-  clearWorshipHistorySaveTimer();
-  worshipHistoryDirty = false;
+  worshipHistoryWriter.clear();
+  worshipHistoryWriter.setDirty(false);
   worshipHistoryPendingNow = undefined;
   lastWorshipHistoryPruneDayKey = "";
-  lastWrittenWorshipHistoryRaw = null;
+  worshipHistoryWriter.setLastWrittenRaw(null);
   clearPendingWorshipHistoryMutations();
   state.worshipHistory = {};
   bumpWorshipHistoryRevision();
@@ -933,18 +918,18 @@ function rehydrateWorshipHistoryInPlace() {
     typeof prevExcusedPauseActive === "boolean" &&
     nextExcusedPauseActive !== prevExcusedPauseActive
   );
-  const storageCleared = currentRaw === null && lastWrittenWorshipHistoryRaw !== null;
-  lastWrittenWorshipHistoryRaw = currentRaw;
+  const storageCleared = currentRaw === null && worshipHistoryWriter.getLastWrittenRaw() !== null;
+  worshipHistoryWriter.setLastWrittenRaw(currentRaw);
   if (storageCleared) {
     clearPendingWorshipHistoryMutations();
-    clearWorshipHistorySaveTimer();
-    worshipHistoryDirty = false;
+    worshipHistoryWriter.clear();
+    worshipHistoryWriter.setDirty(false);
     worshipHistoryPendingNow = undefined;
   } else if (excusedPauseChangedRemotely) {
     pendingWorshipExcusedOverrides.clear();
     if (!hasPendingWorshipHistoryMutations()) {
-      clearWorshipHistorySaveTimer();
-      worshipHistoryDirty = false;
+      worshipHistoryWriter.clear();
+      worshipHistoryWriter.setDirty(false);
       worshipHistoryPendingNow = undefined;
     }
   }

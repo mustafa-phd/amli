@@ -1,5 +1,5 @@
 // Lazy ES module: IndexedDB detail fallback, URL fallback lookup, on-demand manifest staleness checks, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAbortErr } from "./state.js";
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAbortErr, createCachedCacheOpener } from "./state.js";
 import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
 import {
   readStoredManifestHashes,
@@ -8,32 +8,10 @@ import {
 } from "./catalog-store.js";
 
 const OFFLINE_CHUNK_CONCURRENCY = 10;
-let detailCachePromise = null;
-let detailCacheOwner = null;
-
-function hasDetailCachesApi() {
-  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
-}
-
-function getDetailCacheHandle() {
-  if (!hasDetailCachesApi()) return Promise.resolve(null);
-  if (detailCacheOwner !== caches) {
-    detailCacheOwner = caches;
-    detailCachePromise = null;
-  }
-  if (!detailCachePromise) {
-    detailCachePromise = caches.open(DETAIL_CACHE_NAME).catch(() => {
-      if (detailCacheOwner === caches) detailCachePromise = null;
-      return null;
-    });
-  }
-  return detailCachePromise;
-}
-
-function resetDetailCacheHandle() {
-  detailCachePromise = null;
-  detailCacheOwner = null;
-}
+const detailCacheOpener = createCachedCacheOpener(DETAIL_CACHE_NAME);
+const hasDetailCachesApi = detailCacheOpener.hasApi;
+const getDetailCacheHandle = detailCacheOpener.open;
+const resetDetailCacheHandle = detailCacheOpener.reset;
 
 async function matchInDetailCache(relUrl) {
   if (!hasDetailCachesApi()) return null;

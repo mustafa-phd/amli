@@ -1,11 +1,9 @@
 // Page entry module: Worship Tracker & Qada Ledger (tracker.html).
 
-import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeCalcSettingsKey } from "../tz-calc.js";
-import { AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
+import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeCalcSettingsKey, addHijriDays } from "../tz-calc.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { addHijriDays } from "../tz-calc.js";
-import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr } from "../state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
 import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
 import {

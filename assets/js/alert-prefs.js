@@ -9,10 +9,12 @@ import {
   ISHA_OPT_TOGGLE_KEY,
   isPlainRecord,
   safeGetStorageItem,
+  safeRemoveStorageItem,
   readLocalStorageJson,
   writeLocalStorageJson,
   notifyBackupDataChanged,
-  loadTimerFilters
+  loadTimerFilters,
+  createCachedCacheOpener
 } from "./state.js";
 
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
@@ -220,8 +222,7 @@ const ADHAN_CLIPS = Object.freeze({
 });
 
 
-let adhanCacheHandleSource = null;
-let adhanCachePromise = null;
+const adhanAudioCacheOpener = createCachedCacheOpener(ADHAN_AUDIO_CACHE);
 
 function resolveAdhanClipUrl(clipId) {
   const clip = ADHAN_CLIPS[clipId] || null;
@@ -236,40 +237,8 @@ function resolveAdhanClipUrl(clipId) {
   }
 }
 
-function resetCacheHandle() {
-  adhanCacheHandleSource = null;
-  adhanCachePromise = null;
-}
-
 function openAdhanAudioCache() {
-  const cachesApi = typeof caches !== "undefined" ? caches : null;
-  if (!cachesApi || typeof cachesApi.open !== "function") {
-    resetCacheHandle();
-    return Promise.resolve(null);
-  }
-  if (adhanCacheHandleSource !== cachesApi || !adhanCachePromise) {
-    adhanCacheHandleSource = cachesApi;
-    try {
-      const pending = Promise.resolve(cachesApi.open(ADHAN_AUDIO_CACHE))
-        .then(cache => {
-          if (!cache && adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            resetCacheHandle();
-          }
-          return cache || null;
-        })
-        .catch(() => {
-          if (adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
-            resetCacheHandle();
-          }
-          return null;
-        });
-      adhanCachePromise = pending;
-    } catch {
-      resetCacheHandle();
-      return Promise.resolve(null);
-    }
-  }
-  return adhanCachePromise;
+  return adhanAudioCacheOpener.open();
 }
 
 async function isAdhanClipCached(clipId) {
@@ -289,6 +258,14 @@ function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   return buildWebPushStateRecord(raw, { includeEmptyOptional: true });
+}
+
+function saveStoredWebPushState(next) {
+  if (!next) {
+    safeRemoveStorageItem(PUSH_STATE_STORAGE_KEY);
+    return;
+  }
+  writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, next);
 }
 
 function buildWebPushStateRecord({
@@ -364,6 +341,7 @@ export {
   isAdhanClipCached,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,
+  saveStoredWebPushState,
   buildWebPushStateRecord,
   reconcileRotatedWebPushState
 };

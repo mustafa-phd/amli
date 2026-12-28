@@ -1120,7 +1120,6 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
 }
 
 export {
-  isValidHijriYM,
   isValidHijriObj,
   HIJRI_INTL,
   monthLen,
@@ -1131,12 +1130,10 @@ export {
   compareHijriDates,
   diffHijriDays,
   getHijriDateKey,
-  parseIsoDateKeyParts,
   parseHijriDateKey,
   isLegacyGregorianDateKey,
   isValidHijriDateKey,
   addHijriDateKeyDays,
-  gregorianToAnchorHijri,
   resolveHijriCivilDate,
   resolveShiftedHijriCivilDate,
   gregorianKeyToHijriKey,

@@ -1,5 +1,5 @@
 import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked } from "./shell-dom.js";
-import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, $, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeSetStorageItem, safeRemoveStorageItem, notifyBackupDataChanged, getFastingDayRuling, isSafeObjectKey } from "./state.js";
+import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, $, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeSetStorageItem, safeRemoveStorageItem, notifyBackupDataChanged, isSafeObjectKey } from "./state.js";
 
 const GREGORIAN_MONTHS_AR = Object.freeze([
   "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
@@ -100,10 +100,6 @@ function runSafe(fn) {
 
 function isOfflineNow() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
-}
-
-function isObligatoryFastingHijriDate(dateKeyOrObj) {
-  return getFastingDayRuling(dateKeyOrObj) === "obligatory";
 }
 
 function saveExcusedPauseActive(active) {
@@ -1001,7 +997,6 @@ export {
   setAttrIfChanged,
   runSafe,
   isOfflineNow,
-  isObligatoryFastingHijriDate,
   isExcusedPauseActiveCached,
   saveExcusedPauseActive,
   RECENT_SEARCHES_KEY,
