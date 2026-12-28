@@ -4,7 +4,7 @@
 import {
   existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
+import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks, withPatched,
   createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
@@ -269,11 +269,13 @@ export async function validateUxCore(datasets) {
 
   const timesCssLines = timesCss.split(/\r?\n/);
   const badgeLine = timesCssLines.find(l => l.startsWith(".w-time-badge{")) || "";
-  assert(badgeLine.includes("background:transparent") && badgeLine.includes("border:none") && badgeLine.includes("box-shadow:none") && badgeLine.includes("font-variant-numeric:tabular-nums"), ".w-time-badge must have transparent background, no border, no box-shadow, and tabular-nums");
   const activeBadgeLine = timesCssLines.find(l => l.startsWith(".w-card-wrap.active-now .w-time-badge{")) || "";
-  assert(activeBadgeLine.includes("background:transparent") && activeBadgeLine.includes("border:none"), ".w-card-wrap.active-now .w-time-badge must have transparent background and no border");
   const endedBadgeLine = timesCssLines.find(l => l.startsWith(".w-card-wrap.ended-fixed .w-time-badge{")) || "";
-  assert(endedBadgeLine.includes("background:transparent") && endedBadgeLine.includes("border:none"), ".w-card-wrap.ended-fixed .w-time-badge must have transparent background and no border");
+  runSourceChecks(assert, { badgeLine, activeBadgeLine, endedBadgeLine }, [
+    { file: "badgeLine", mustInclude: ["background:transparent", "border:none", "box-shadow:none", "font-variant-numeric:tabular-nums"].map(t => [t, ".w-time-badge must have transparent background, no border, no box-shadow, and tabular-nums"]) },
+    { file: "activeBadgeLine", mustInclude: ["background:transparent", "border:none"].map(t => [t, ".w-card-wrap.active-now .w-time-badge must have transparent background and no border"]) },
+    { file: "endedBadgeLine", mustInclude: ["background:transparent", "border:none"].map(t => [t, ".w-card-wrap.ended-fixed .w-time-badge must have transparent background and no border"]) }
+  ]);
 
   const overlaysCssLines = overlaysCss.split(/\r?\n/);
   const obRowLine = overlaysCssLines.find(l => l.startsWith(".imsakiyah-table tbody tr.is-fasting-obligatory{")) || "";
@@ -329,10 +331,24 @@ export async function validateUxCore(datasets) {
   ]);
 
   const popoverLine = readText("assets/js/shell-dom.js").split(/\r?\n/).find(l => l.includes("const NOTIF_POPOVER_HTML")) || "";
-  assert(popoverLine.includes('id="notifPopover"') && !popoverLine.includes('id="notifEnableBtn"') && !popoverLine.includes("تفعيل الإشعار") && popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">') && popoverLine.includes("<span>إدارة الإشعارات</span>") && popoverLine.includes('id="notifDisableBtn"') && popoverLine.includes("<span>تعطيل الإشعار</span>"), "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row");
-
   const locMetaBlock = locationHubJs.match(/<div class="loc-current-meta">[\s\S]*?<\/div>/)?.[0] || "";
-  assert(locMetaBlock.includes('id="locCurrentBadge"') && locMetaBlock.includes('id="locCurrentCoords"') && locMetaBlock.includes("formatApproxCoords(loc.lat, loc.lng)"), "location-hub.js must render approximate coordinates (#locCurrentCoords via formatApproxCoords) beside #locCurrentBadge inside .loc-current-meta");
+  const schedProgSrc = amlJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+  runSourceChecks(assert, { popoverLine, locMetaBlock, schedProgSrc }, [
+    {
+      file: "popoverLine",
+      mustInclude: ['id="notifPopover"', '<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">', "<span>إدارة الإشعارات</span>", 'id="notifDisableBtn"', "<span>تعطيل الإشعار</span>"].map(t => [t, "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row"]),
+      mustExclude: ['id="notifEnableBtn"', "تفعيل الإشعار"].map(t => [t, "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row"])
+    },
+    {
+      file: "locMetaBlock",
+      mustInclude: ['id="locCurrentBadge"', 'id="locCurrentCoords"', "formatApproxCoords(loc.lat, loc.lng)"].map(t => [t, "location-hub.js must render approximate coordinates (#locCurrentCoords via formatApproxCoords) beside #locCurrentBadge inside .loc-current-meta"])
+    },
+    {
+      file: "schedProgSrc",
+      mustMatch: [[/requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/, "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback"]],
+      mustNotMatch: [[/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/, "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback"]]
+    }
+  ]);
 
   const descIdx = amlJs.indexOf("${descHtml}");
   const timingIdx = amlJs.indexOf("${timingHtml}");
@@ -340,17 +356,81 @@ export async function validateUxCore(datasets) {
   const sourcesIdx = amlJs.indexOf("${sourcesAccordionHtml}");
   assert(descIdx !== -1 && timingIdx !== -1 && textIdx !== -1 && sourcesIdx !== -1 && descIdx < timingIdx && timingIdx < textIdx && textIdx < sourcesIdx, "reader.js #readerBody order must be: description -> timing metadata (with complete button) -> text -> bottom Sources accordion");
 
-  const schedProgMatch = amlJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(schedProgMatch) && !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) && /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]), "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback");
-
   // Print layout & Tracker 4-cell grid & Search dropdown layering
   const basePrint = baseCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
   assert(Boolean(basePrint), "assets/css/base.css must define a shared @media print block");
-  for (const sel of ["#appBar", "#bottomNav", "#tasbihFab", ".snack", ".adhan-banner", "#tasbihModalRoot", "dialog::backdrop", ".dlg-actions"]) {
-    assert(basePrint.includes(sel), `assets/css/base.css @media print must hide ${sel}`);
-  }
-  assert(/html,body\{[^}]*background:#fff!important[^}]*color:#000!important[^}]*padding:0!important/.test(basePrint), "assets/css/base.css @media print must reset html/body to white background, black text, and zero padding");
-  assert(basePrint.includes('html[data-theme="dark"]') && basePrint.includes("main.wrap") && basePrint.includes(".shell-sidebar") && basePrint.includes("break-inside:avoid"), "assets/css/base.css @media print must reset dark theme tokens, collapse main.wrap/.shell-sidebar, and set break-inside:avoid on cards");
+  const timesPrint = timesCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
+  assert(Boolean(timesPrint), "assets/css/times.css must keep @media print at the end of the file");
+  const overlaysPrint = overlaysCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
+  assert(Boolean(overlaysPrint), "assets/css/overlays.css must keep @media print at the end of the file");
+  const printColorAdjustRule = overlaysPrint.split(/\r?\n/).find(l => l.includes("print-color-adjust:exact")) || "";
+  const amlPrint = amlCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
+  assert(Boolean(amlPrint), "assets/css/aml.css must define a @media print block");
+  const getActsSrc = calendarJs.match(/function\s+getSearchActTypes[\s\S]*?\n\}/)?.[0] || "";
+  const syncActsSrc = calendarJs.match(/function\s+syncSearchActTypesSelection[\s\S]*?\n\}/)?.[0] || "";
+  const searchWrapMediaSrc = calendarCss.match(/@media\s*\(max-width:\s*480px\)\s*,\s*\(min-width:\s*1024px\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
+  const timetableBtnHtml = sources.indexHtml.match(/<button\b[^>]*id="monthlyTimetableBtn"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
+  runSourceChecks(assert, { basePrint, timesPrint, overlaysPrint, printColorAdjustRule, amlPrint, getActsSrc, syncActsSrc, searchWrapMediaSrc, timetableBtnHtml }, [
+    {
+      file: "basePrint",
+      mustInclude: [
+        ...["#appBar", "#bottomNav", "#tasbihFab", ".snack", ".adhan-banner", "#tasbihModalRoot", "dialog::backdrop", ".dlg-actions"].map(sel => [sel, `assets/css/base.css @media print must hide ${sel}`]),
+        ...['html[data-theme="dark"]', "main.wrap", ".shell-sidebar", "break-inside:avoid"].map(t => [t, "assets/css/base.css @media print must reset dark theme tokens, collapse main.wrap/.shell-sidebar, and set break-inside:avoid on cards"])
+      ],
+      mustMatch: [[/html,body\{[^}]*background:#fff!important[^}]*color:#000!important[^}]*padding:0!important/, "assets/css/base.css @media print must reset html/body to white background, black text, and zero padding"]]
+    },
+    {
+      file: "timesPrint",
+      mustMatch: [[/#stickyClockBar\b/, "assets/css/times.css @media print must hide #stickyClockBar without hiding main.wrap unconditionally"]],
+      mustNotMatch: [[/#stickyClockBar\s*,\s*main\.wrap/, "assets/css/times.css @media print must hide #stickyClockBar without hiding main.wrap unconditionally"]]
+    },
+    {
+      file: "overlaysPrint",
+      mustInclude: [
+        ["body:has(#modalRoot.modal-root--timetable:not([hidden])) main.wrap{display:none!important}", "assets/css/overlays.css @media print must scope main.wrap hiding to body:has(#modalRoot.modal-root--timetable:not([hidden]))"],
+        ...["print-color-adjust:exact", "-webkit-print-color-adjust:exact", "position:static!important"].map(t => [t, "assets/css/overlays.css @media print must declare print-color-adjust:exact and reset sticky positions to static"])
+      ]
+    },
+    {
+      file: "printColorAdjustRule",
+      mustInclude: [".imsakiyah-legend-swatch:is(.is-obligatory,.is-recommended)", ".imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended,.is-today)"].map(token => [token, `assets/css/overlays.css @media print must apply print-color-adjust:exact to ${token}`])
+    },
+    {
+      file: "amlPrint",
+      mustInclude: [
+        ...["#readerBackBtn", ".reader-toolbar", "#readerProgressPct", "#readerProgressBar", "#readerResumeChip", "#readerScrollTopBtn", "#readerTasbihFab", ".reader-complete-btn", ".reader-sheet-root"].map(sel => [sel, `assets/css/aml.css @media print must hide ${sel}`]),
+        ...['data-reader-surface="sepia"', 'data-theme="dark"', "background:#fff!important", "color:#000!important"].map(t => [t, "assets/css/aml.css @media print must force #fff background and #000 ink across all themes/surfaces"])
+      ],
+      mustMatch: [
+        [/\.reader-header\{[^}]*position:static!important/, "assets/css/aml.css @media print must keep .reader-header static and set .arabic-seg content-visibility:visible"],
+        [/\.arabic-seg\{[^}]*content-visibility:visible!important/, "assets/css/aml.css @media print must keep .reader-header static and set .arabic-seg content-visibility:visible"]
+      ]
+    },
+    {
+      file: "getActsSrc",
+      mustInclude: [["it.type", "calendar.js getSearchActTypes must group by original item.type"]],
+      mustExclude: ["TIME_TAG_DEFS", "getItemTimeTag"].map(t => [t, "calendar.js getSearchActTypes must group by original item.type"])
+    },
+    {
+      file: "syncActsSrc",
+      mustExclude: [['one: "عمل واحد"', "calendar.js syncSearchActTypesSelection must format #searchActsTotal using deed type count ('نوع')"]],
+      mustMatch: [/typesList\.length\s*-\s*1/, /one:\s*"نوع واحد"/].map(re => [re, "calendar.js syncSearchActTypesSelection must format #searchActsTotal using deed type count ('نوع')"])
+    },
+    {
+      file: "searchWrapMediaSrc",
+      mustMatch: [
+        /\.gs-search-row\{[^}]*flex-wrap:\s*wrap/,
+        /\.gs-sbar\{[^}]*flex:\s*1\s+1\s+216px/,
+        /\.search-cats-dropdown\{[^}]*position:\s*static[^}]*flex:\s*0\s+1\s+auto/,
+        /\.search-cats-trigger\{[^}]*max-width:\s*100%/,
+        /\.search-cats-menu\{[^}]*width:\s*min\(320px,\s*100%\)/
+      ].map(re => [re, "calendar.css @media (max-width:480px), (min-width:1024px) must wrap .gs-search-row and anchor .search-cats-menu within 100%"])
+    },
+    {
+      file: "timetableBtnHtml",
+      mustInclude: ['aria-label="إمساكية"', 'title="إمساكية"', '<span class="icon-btn-label">إمساكية</span>'].map(t => [t, "index.html #monthlyTimetableBtn must have aria-label/title='إمساكية' and .icon-btn-label"])
+    }
+  ]);
   {
     const darkBlock = baseCss.match(/html\[data-theme="dark"\]\{([^}]*)\}/)?.[1] || "";
     const darkHcBlock = baseCss.match(/html\[data-theme="dark"\]\[data-contrast="high"\]\{([^}]*)\}/)?.[1] || "";
@@ -389,51 +469,32 @@ export async function validateUxCore(datasets) {
     }
   }
 
-  const timesPrint = timesCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
-  assert(Boolean(timesPrint), "assets/css/times.css must keep @media print at the end of the file");
-  assert(!/#stickyClockBar\s*,\s*main\.wrap/.test(timesPrint) && /#stickyClockBar\b/.test(timesPrint), "assets/css/times.css @media print must hide #stickyClockBar without hiding main.wrap unconditionally");
-
-  const overlaysPrint = overlaysCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
-  assert(Boolean(overlaysPrint), "assets/css/overlays.css must keep @media print at the end of the file");
-  assert(overlaysPrint.includes("body:has(#modalRoot.modal-root--timetable:not([hidden])) main.wrap{display:none!important}"), "assets/css/overlays.css @media print must scope main.wrap hiding to body:has(#modalRoot.modal-root--timetable:not([hidden]))");
-  assert(overlaysPrint.includes("print-color-adjust:exact") && overlaysPrint.includes("-webkit-print-color-adjust:exact") && overlaysPrint.includes("position:static!important"), "assets/css/overlays.css @media print must declare print-color-adjust:exact and reset sticky positions to static");
-  const printColorAdjustRule = overlaysPrint.split(/\r?\n/).find(l => l.includes("print-color-adjust:exact")) || "";
-  for (const token of [".imsakiyah-legend-swatch:is(.is-obligatory,.is-recommended)", ".imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended,.is-today)"]) {
-    assert(printColorAdjustRule.includes(token), `assets/css/overlays.css @media print must apply print-color-adjust:exact to ${token}`);
-  }
-
-  const amlPrint = amlCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
-  assert(Boolean(amlPrint), "assets/css/aml.css must define a @media print block");
-  for (const sel of ["#readerBackBtn", ".reader-toolbar", "#readerProgressPct", "#readerProgressBar", "#readerResumeChip", "#readerScrollTopBtn", "#readerTasbihFab", ".reader-complete-btn", ".reader-sheet-root"]) {
-    assert(amlPrint.includes(sel), `assets/css/aml.css @media print must hide ${sel}`);
-  }
-  assert(/\.reader-header\{[^}]*position:static!important/.test(amlPrint) && /\.arabic-seg\{[^}]*content-visibility:visible!important/.test(amlPrint), "assets/css/aml.css @media print must keep .reader-header static and set .arabic-seg content-visibility:visible");
-  assert(amlPrint.includes('data-reader-surface="sepia"') && amlPrint.includes('data-theme="dark"') && amlPrint.includes("background:#fff!important") && amlPrint.includes("color:#000!important"), "assets/css/aml.css @media print must force #fff background and #000 ink across all themes/surfaces");
-
   const historyMatch = trackerHtml.match(/<section[^>]*id="trackerHistoryCard"[\s\S]*?<\/section>/);
   assert(Boolean(historyMatch), "tracker.html must contain #trackerHistoryCard");
   if (historyMatch) {
     const historyHtml = historyMatch[0];
-    assert(historyHtml.includes('class="tracker-summary-grid"') && !historyHtml.includes('class="tracker-stats-row"') && !historyHtml.includes('class="tracker-daily-boxes"'), "tracker.html #trackerHistoryCard must use single .tracker-summary-grid");
+    const fastingCellHtml = historyHtml.match(/<button[^>]*id="trackerFastingBox"[\s\S]*?<\/button>/)?.[0] || "";
     assert((historyHtml.match(/class="tracker-summary-cell\b/g) || []).length === 4, "tracker.html #trackerHistoryCard must contain exactly 4 .tracker-summary-cell items");
-    for (const id of ["trackerCurrentStreakVal", "trackerLongestStreakVal", "trackerFastingBox", "trackerFastingCountVal", "trackerTodayDhikrVal"]) {
-      assert(historyHtml.includes(`id="${id}"`), `tracker.html #trackerSummaryGrid must preserve #${id}`);
-    }
-    const fastingCellMatch = historyHtml.match(/<button[^>]*id="trackerFastingBox"[\s\S]*?<\/button>/);
-    assert(Boolean(fastingCellMatch) && fastingCellMatch[0].includes('id="trackerFastingCountVal"') && fastingCellMatch[0].includes('<span class="tracker-stat-lbl">صيام</span>') && !fastingCellMatch[0].includes("tracker-outlined-title") && !fastingCellMatch[0].includes("tracker-outlined-sub") && !fastingCellMatch[0].includes("trackerFastingActions"), "tracker.html #trackerFastingBox must use uniform single-number + صيام label layout");
+    runSourceChecks(assert, { historyHtml, fastingCellHtml }, [
+      {
+        file: "historyHtml",
+        mustInclude: [
+          ['class="tracker-summary-grid"', "tracker.html #trackerHistoryCard must use single .tracker-summary-grid"],
+          ...["trackerCurrentStreakVal", "trackerLongestStreakVal", "trackerFastingBox", "trackerFastingCountVal", "trackerTodayDhikrVal"].map(id => [`id="${id}"`, `tracker.html #trackerSummaryGrid must preserve #${id}`])
+        ],
+        mustExclude: ['class="tracker-stats-row"', 'class="tracker-daily-boxes"'].map(t => [t, "tracker.html #trackerHistoryCard must use single .tracker-summary-grid"])
+      },
+      {
+        file: "fastingCellHtml",
+        mustInclude: ['id="trackerFastingCountVal"', '<span class="tracker-stat-lbl">صيام</span>'].map(t => [t, "tracker.html #trackerFastingBox must use uniform single-number + صيام label layout"]),
+        mustExclude: ["tracker-outlined-title", "tracker-outlined-sub", "trackerFastingActions"].map(t => [t, "tracker.html #trackerFastingBox must use uniform single-number + صيام label layout"])
+      }
+    ]);
   }
 
   const parseZ = (css, sel) => Number(css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{[^}]*z-index:\\s*(-?\\d+)`))?.[1]);
   const [searchCatsZ, appBarZ, bottomNavZ, tasbihFabZ, modalRootZ] = [parseZ(calendarCss, ".search-cats-menu"), parseZ(baseCss, ".app-bar"), parseZ(baseCss, ".bottom-nav"), parseZ(baseCss, ".tasbih-fab"), parseZ(overlaysCss, ".modal-root")];
   assert([searchCatsZ, appBarZ, bottomNavZ, tasbihFabZ, modalRootZ].every(Number.isFinite) && searchCatsZ > appBarZ && searchCatsZ > bottomNavZ && searchCatsZ > tasbihFabZ && searchCatsZ < modalRootZ, `.search-cats-menu z-index (${searchCatsZ}) must layer above app-bar/bottom-nav/tasbih-fab and below modal-root (${modalRootZ})`);
-  const getActsSrc = calendarJs.match(/function\s+getSearchActTypes[\s\S]*?\n\}/)?.[0] || "";
-  const syncActsSrc = calendarJs.match(/function\s+syncSearchActTypesSelection[\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(getActsSrc) && getActsSrc.includes("it.type") && !getActsSrc.includes("TIME_TAG_DEFS") && !getActsSrc.includes("getItemTimeTag"), "calendar.js getSearchActTypes must group by original item.type");
-  assert(Boolean(syncActsSrc) && !syncActsSrc.includes('one: "عمل واحد"') && /typesList\.length\s*-\s*1/.test(syncActsSrc) && /one:\s*"نوع واحد"/.test(syncActsSrc), "calendar.js syncSearchActTypesSelection must format #searchActsTotal using deed type count ('نوع')");
-  const searchWrapMediaSrc = calendarCss.match(/@media\s*\(max-width:\s*480px\)\s*,\s*\(min-width:\s*1024px\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
-  assert(Boolean(searchWrapMediaSrc) && /\.gs-search-row\{[^}]*flex-wrap:\s*wrap/.test(searchWrapMediaSrc) && /\.gs-sbar\{[^}]*flex:\s*1\s+1\s+216px/.test(searchWrapMediaSrc) && /\.search-cats-dropdown\{[^}]*position:\s*static[^}]*flex:\s*0\s+1\s+auto/.test(searchWrapMediaSrc) && /\.search-cats-trigger\{[^}]*max-width:\s*100%/.test(searchWrapMediaSrc) && /\.search-cats-menu\{[^}]*width:\s*min\(320px,\s*100%\)/.test(searchWrapMediaSrc), "calendar.css @media (max-width:480px), (min-width:1024px) must wrap .gs-search-row and anchor .search-cats-menu within 100%");
-  const timetableBtnHtml = sources.indexHtml.match(/<button\b[^>]*id="monthlyTimetableBtn"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
-  assert(Boolean(timetableBtnHtml) && timetableBtnHtml.includes('aria-label="إمساكية"') && timetableBtnHtml.includes('title="إمساكية"') && timetableBtnHtml.includes('<span class="icon-btn-label">إمساكية</span>'), "index.html #monthlyTimetableBtn must have aria-label/title='إمساكية' and .icon-btn-label");
 
   // =========================================================================
   // 2. Pure Function & Unit Assertions (Arabic Formatting, Filters, Gregorian, Reader URL, Sepia Boot)
@@ -1478,28 +1539,26 @@ export async function validateUxCore(datasets) {
         return () => (desc ? Object.defineProperty(elObj, "textContent", desc) : (delete elObj.textContent, elObj.textContent = val));
       };
       const restores = [[fpCompleteMsg, "completeMsg"], [fpDhikrLabel, "dhikrLabel"], [fpCountSub, "countSub"]].map(([el, k]) => spyTextContent(el, k));
-      fpPresetSelect.setAttribute = (...args) => { fpCounts.presetSelect += 1; return origPresetSetAttr(...args); };
-      fpRingFill.setAttribute = (name, value) => { if (name === "stroke-dashoffset") fpCounts.ringFill += 1; return origRingSetAttr(name, value); };
-      try {
-        selectTasbihPreset("zahra", { forceReset: true });
-        fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
-        for (let i = 0; i < 25; i++) tapTasbih();
-        assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path zahra burst must reach count 25");
-        assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, `25 rapid zahra intra-stage taps must not rewrite static surface nodes (got ${JSON.stringify(fpCounts)})`);
-        assert(fpCounts.ringFill === 25, `25 targeted zahra taps must update ringFill 25 times, got ${fpCounts.ringFill}`);
-        undoTasbih();
-        assert(tasbihById.get("tasbihCountMain").textContent === "24" && fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, "Intra-stage undoTasbih must use counter fast path without static node writes");
+      withMockEnv({ cleanup: () => { for (const restore of restores) restore(); } }, () =>
+        withPatched(fpPresetSelect, { setAttribute: (...args) => { fpCounts.presetSelect += 1; return origPresetSetAttr(...args); } }, () =>
+          withPatched(fpRingFill, { setAttribute: (name, value) => { if (name === "stroke-dashoffset") fpCounts.ringFill += 1; return origRingSetAttr(name, value); } }, () => {
+            selectTasbihPreset("zahra", { forceReset: true });
+            fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
+            for (let i = 0; i < 25; i++) tapTasbih();
+            assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path zahra burst must reach count 25");
+            assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, `25 rapid zahra intra-stage taps must not rewrite static surface nodes (got ${JSON.stringify(fpCounts)})`);
+            assert(fpCounts.ringFill === 25, `25 targeted zahra taps must update ringFill 25 times, got ${fpCounts.ringFill}`);
+            undoTasbih();
+            assert(tasbihById.get("tasbihCountMain").textContent === "24" && fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, "Intra-stage undoTasbih must use counter fast path without static node writes");
 
-        selectTasbihPreset("custom", { forceReset: true });
-        fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
-        for (let i = 0; i < 25; i++) tapTasbih();
-        assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path free-mode burst must reach count 25");
-        assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0 && fpCounts.ringFill === 0, `25 rapid free-mode taps must perform 0 redundant writes including ringFill (got ${JSON.stringify(fpCounts)})`);
-      } finally {
-        fpPresetSelect.setAttribute = origPresetSetAttr;
-        fpRingFill.setAttribute = origRingSetAttr;
-        for (const restore of restores) restore();
-      }
+            selectTasbihPreset("custom", { forceReset: true });
+            fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
+            for (let i = 0; i < 25; i++) tapTasbih();
+            assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path free-mode burst must reach count 25");
+            assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0 && fpCounts.ringFill === 0, `25 rapid free-mode taps must perform 0 redundant writes including ringFill (got ${JSON.stringify(fpCounts)})`);
+          })
+        )
+      );
       closeTasbihModal();
 
       const calcNorm = normalizeCalcSettings({ adjustments: { fajr: 95, maghrib: -85, nightPrayer: 25 } });
@@ -1913,12 +1972,23 @@ export function validateA11y() {
   const adhanBannerRule = baseCss.match(/\.adhan-banner\{([^}]*)\}/)?.[1] || "";
   const adhanBannerInfoRule = baseCss.match(/\.adhan-banner-info\{([^}]*)\}/)?.[1] || "";
   const adhanBannerBtnRule = baseCss.match(/\.adhan-banner-btn\{([^}]*)\}/)?.[1] || "";
-  assert(adhanBannerRule.includes("flex-wrap:wrap"), "assets/css/base.css .adhan-banner must enable flex-wrap:wrap for 320px viewports");
-  assert(adhanBannerInfoRule.includes("flex:1 1 ") && !adhanBannerInfoRule.includes("flex:1 1 auto"), "assets/css/base.css .adhan-banner-info must specify a flexible width basis for readable wrapped text");
-  assert(Boolean(adhanBannerBtnRule) && !/min-height\s*:/.test(adhanBannerBtnRule), "assets/css/base.css .adhan-banner-btn must inherit 44px min-height from .btn without shrinking");
-  assert(!overlaysCss.includes(".adhan-banner"), "assets/css/overlays.css must not duplicate .adhan-banner rules moved to base.css");
   const qiblaBearingRayRule = overlaysCss.match(/\.qibla-bearing-ray\{([^}]*)\}/)?.[1] || "";
-  assert(qiblaBearingRayRule.includes("stroke:var(--c-primary)") && !qiblaBearingRayRule.includes("color-mix("), "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]");
+  assert(Boolean(adhanBannerBtnRule), "assets/css/base.css .adhan-banner-btn must inherit 44px min-height from .btn without shrinking");
+  runSourceChecks(assert, { adhanBannerRule, adhanBannerInfoRule, adhanBannerBtnRule, overlaysCss, qiblaBearingRayRule }, [
+    { file: "adhanBannerRule", mustInclude: [["flex-wrap:wrap", "assets/css/base.css .adhan-banner must enable flex-wrap:wrap for 320px viewports"]] },
+    {
+      file: "adhanBannerInfoRule",
+      mustInclude: [["flex:1 1 ", "assets/css/base.css .adhan-banner-info must specify a flexible width basis for readable wrapped text"]],
+      mustExclude: [["flex:1 1 auto", "assets/css/base.css .adhan-banner-info must specify a flexible width basis for readable wrapped text"]]
+    },
+    { file: "adhanBannerBtnRule", mustNotMatch: [[/min-height\s*:/, "assets/css/base.css .adhan-banner-btn must inherit 44px min-height from .btn without shrinking"]] },
+    { file: "overlaysCss", mustExclude: [[".adhan-banner", "assets/css/overlays.css must not duplicate .adhan-banner rules moved to base.css"]] },
+    {
+      file: "qiblaBearingRayRule",
+      mustInclude: [["stroke:var(--c-primary)", "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]"]],
+      mustExclude: [["color-mix(", "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]"]]
+    }
+  ]);
 
   assertForcedColorsTokens("assets/css/times.css", timesCss, [
     ".state-pill{border:1px solid var(--fc-track-border)}",
@@ -1945,15 +2015,40 @@ export function validateA11y() {
   assert(bigClockAria !== miniClockAria, "index.html #bigClockCard and #miniClockBtn must use distinct shimmer aria-label values");
 
   const unresolvedBlockSrc = (timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/)?.[0] || "").match(/if\s*\(!hasResolvedLocation\(\)\)\s*\{([\s\S]*?)\n\s*return;\n\s*\}/)?.[1] || "";
-  assert(Boolean(unresolvedBlockSrc) && unresolvedBlockSrc.includes('$("#dailyUntimedWrap")') && /if\s*\(state\.locationStatus\s*===\s*"resolving"\)[\s\S]*?untimedWrap\.hidden\s*=\s*false/.test(unresolvedBlockSrc) && /\}\s*else\s*\{[\s\S]*?untimedWrap\.hidden\s*=\s*true[\s\S]*?renderWorshipLocationEmpty\(container\)/.test(unresolvedBlockSrc) && !unresolvedBlockSrc.includes("untimedWrap.innerHTML"), "assets/js/pages/times.js renderWorshipTimes() must unhide #dailyUntimedWrap when resolving and hide it without clearing innerHTML in the unresolved else branch");
   const renderLocEmptySrc = timesInteractionsJs.match(/export function renderWorshipLocationEmpty\([\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(renderLocEmptySrc) && renderLocEmptySrc.includes('$("#dailyUntimedWrap")') && renderLocEmptySrc.includes("untimedWrap.hidden = true") && !renderLocEmptySrc.includes("untimedWrap.innerHTML"), "assets/js/pages/times-interactions.js renderWorshipLocationEmpty() must hide #dailyUntimedWrap without clearing its static shell innerHTML");
   const buildFootSrc = timesJs.match(/function buildCardFootHtml\([\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(buildFootSrc) && ['stMode === "ended"', '<span class="state-pill">منتهٍ</span>', 'stMode === "active" && sectionMode !== "active"', '<span class="state-pill state-pill--active">نشط الآن</span>', 'stMode === "upcoming" && sectionMode !== "upcoming"', '<span class="state-pill state-pill--upcoming">قادم</span>'].every(s => buildFootSrc.includes(s)), "assets/js/pages/times.js buildCardFootHtml must emit ended, active, and upcoming .state-pill markup");
   const syncShelfFnSrc = sharedShellJs.match(/export function syncShelfDeedButtonsCompletion\([\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(syncShelfFnSrc) && syncShelfFnSrc.includes("syncDeedCompletionStatus(btn, dDone)") && !syncShelfFnSrc.includes('setAttribute("aria-label"'), "assets/js/shared-shell.js syncShelfDeedButtonsCompletion must delegate to syncDeedCompletionStatus without setting aria-label");
   const syncDrawerFnSrc = timesJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(syncDrawerFnSrc) && syncDrawerFnSrc.includes('removeAttribute("aria-label")') && syncDrawerFnSrc.includes("refs.drawerSrEl.textContent") && !syncDrawerFnSrc.includes('setAttribute("aria-label"') && !syncDrawerFnSrc.includes("من ${attachedDeeds.length} مكتمل"), "assets/js/pages/times.js syncDrawerToggleSummary must update refs.drawerSrEl.textContent without aria-label overrides");
+  runSourceChecks(assert, { unresolvedBlockSrc, renderLocEmptySrc, buildFootSrc, syncShelfFnSrc, syncDrawerFnSrc }, [
+    {
+      file: "unresolvedBlockSrc",
+      mustInclude: [['$("#dailyUntimedWrap")', "assets/js/pages/times.js renderWorshipTimes() must unhide #dailyUntimedWrap when resolving and hide it without clearing innerHTML in the unresolved else branch"]],
+      mustExclude: [["untimedWrap.innerHTML", "assets/js/pages/times.js renderWorshipTimes() must unhide #dailyUntimedWrap when resolving and hide it without clearing innerHTML in the unresolved else branch"]],
+      mustMatch: [
+        /if\s*\(state\.locationStatus\s*===\s*"resolving"\)[\s\S]*?untimedWrap\.hidden\s*=\s*false/,
+        /\}\s*else\s*\{[\s\S]*?untimedWrap\.hidden\s*=\s*true[\s\S]*?renderWorshipLocationEmpty\(container\)/
+      ].map(re => [re, "assets/js/pages/times.js renderWorshipTimes() must unhide #dailyUntimedWrap when resolving and hide it without clearing innerHTML in the unresolved else branch"])
+    },
+    {
+      file: "renderLocEmptySrc",
+      mustInclude: ['$("#dailyUntimedWrap")', "untimedWrap.hidden = true"].map(t => [t, "assets/js/pages/times-interactions.js renderWorshipLocationEmpty() must hide #dailyUntimedWrap without clearing its static shell innerHTML"]),
+      mustExclude: [["untimedWrap.innerHTML", "assets/js/pages/times-interactions.js renderWorshipLocationEmpty() must hide #dailyUntimedWrap without clearing its static shell innerHTML"]]
+    },
+    {
+      file: "buildFootSrc",
+      mustInclude: ['stMode === "ended"', '<span class="state-pill">منتهٍ</span>', 'stMode === "active" && sectionMode !== "active"', '<span class="state-pill state-pill--active">نشط الآن</span>', 'stMode === "upcoming" && sectionMode !== "upcoming"', '<span class="state-pill state-pill--upcoming">قادم</span>'].map(t => [t, "assets/js/pages/times.js buildCardFootHtml must emit ended, active, and upcoming .state-pill markup"])
+    },
+    {
+      file: "syncShelfFnSrc",
+      mustInclude: [["syncDeedCompletionStatus(btn, dDone)", "assets/js/shared-shell.js syncShelfDeedButtonsCompletion must delegate to syncDeedCompletionStatus without setting aria-label"]],
+      mustExclude: [['setAttribute("aria-label"', "assets/js/shared-shell.js syncShelfDeedButtonsCompletion must delegate to syncDeedCompletionStatus without setting aria-label"]]
+    },
+    {
+      file: "syncDrawerFnSrc",
+      mustInclude: ['removeAttribute("aria-label")', "refs.drawerSrEl.textContent"].map(t => [t, "assets/js/pages/times.js syncDrawerToggleSummary must update refs.drawerSrEl.textContent without aria-label overrides"]),
+      mustExclude: ['setAttribute("aria-label"', "من ${attachedDeeds.length} مكتمل"].map(t => [t, "assets/js/pages/times.js syncDrawerToggleSummary must update refs.drawerSrEl.textContent without aria-label overrides"])
+    }
+  ]);
 
   const uiHelpersJs = readText("assets/js/ui-helpers.js");
   const floatingIdsMatch = uiHelpersJs.match(/const FLOATING_OBSTACLE_IDS\s*=\s*\[([^\]]+)\]/);
@@ -2853,8 +2948,13 @@ async function validateCalendarUx() {
   const desktopMediaIdx = calendarCss.indexOf("@media (min-width:1024px)");
   assert(desktopMediaIdx !== -1, "assets/css/calendar.css must have @media (min-width:1024px) block");
   const desktopCss = desktopMediaIdx !== -1 ? calendarCss.slice(desktopMediaIdx) : "";
-  assert(/\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/.test(desktopCss), "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible");
-  assert(/\.gs-card\{[^}]*min-height:\s*(?:9[2-9]|1\d\d)px/.test(desktopCss), "calendar.css desktop (>=1024px) .gs-card must be taller/roomier (>=92px) to balance column height with the sidebar");
+  runSourceChecks(assert, { desktopCss }, [{
+    file: "desktopCss",
+    mustMatch: [
+      [/\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/, "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible"],
+      [/\.gs-card\{[^}]*min-height:\s*(?:9[2-9]|1\d\d)px/, "calendar.css desktop (>=1024px) .gs-card must be taller/roomier (>=92px) to balance column height with the sidebar"]
+    ]
+  }]);
   const desktopPageSizeMatch = calendarJs.match(/const\s+GLOBAL_SEARCH_DESKTOP_PAGE_SIZE\s*=\s*(\d+)/);
   assert(Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 32, "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال");
 
@@ -3406,58 +3506,36 @@ async function validateLibrarySearchPicker() {
 
     // 2f-cold. Cold-cache time-sliced picker filtering yields between slices and cancels stale runs on new input
     {
-      const savedData = state.data;
-      const coldItems = savedData.map(it => ({ ...it }));
-      state.data = coldItems;
-      const timerQueue = [];
-      let nextTid = 1;
       let fakeNow = 0;
-      const origPerf = globalThis.performance;
-      const origSetTimeout = globalThis.setTimeout;
-      const origClearTimeout = globalThis.clearTimeout;
-      setGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
-      setGlobal("performance", { now: () => { fakeNow += 7; return fakeNow; } });
-      setGlobal("setTimeout", (fn, ms) => {
-        const id = nextTid++;
-        timerQueue.push({ id, fn, ms, cancelled: false });
-        return id;
-      });
-      setGlobal("clearTimeout", id => {
-        const item = timerQueue.find(t => t.id === id);
-        if (item) item.cancelled = true;
-      });
-      try {
+      withMockEnv({
+        state: { data: state.data.map(it => ({ ...it })) },
+        timers: true,
+        globals: {
+          window: { addEventListener: () => {}, removeEventListener: () => {} },
+          performance: { now: () => { fakeNow += 7; return fakeNow; } }
+        }
+      }, ({ timers }) => {
         pickerSearch.value = "دعاء";
         pickerSearch.oninput({ target: pickerSearch });
         // Run the 100ms debounce timer -> starts first 12ms cold filter slice and schedules next slice
-        const debounceTask = timerQueue.find(t => !t.cancelled && t.ms === 100);
-        assert(Boolean(debounceTask), "Browser picker oninput must schedule debounced search render");
-        debounceTask.cancelled = true;
-        debounceTask.fn();
-        const sliceTask = timerQueue.find(t => !t.cancelled && t.ms === 0);
-        assert(Boolean(sliceTask), "Cold-cache picker search must yield via time-sliced continuation when slice budget is reached");
+        const debounceEntry = Array.from(timers.timers.entries()).find(([, t]) => t.ms === 100);
+        assert(Boolean(debounceEntry), "Browser picker oninput must schedule debounced search render");
+        timers.timers.delete(debounceEntry[0]);
+        debounceEntry[1].fn();
+        const sliceEntry = Array.from(timers.timers.entries()).find(([, t]) => t.ms === 0);
+        assert(Boolean(sliceEntry), "Cold-cache picker search must yield via time-sliced continuation when slice budget is reached");
 
         // Typing a second query mid-slice cancels the stale slice timer cleanly
         pickerSearch.value = "زياره عاشوراء";
         pickerSearch.oninput({ target: pickerSearch });
-        assert(sliceTask.cancelled === true, "New picker query mid-slice must cancel stale cold-filter slice timer");
+        assert(timers.canceledIds.includes(sliceEntry[0]), "New picker query mid-slice must cancel stale cold-filter slice timer");
 
         // Flush remaining timers -> renders only the latest query ('زياره عاشوراء' -> 1 match)
         let guard = 0;
-        while (timerQueue.some(t => !t.cancelled) && guard++ < 50) {
-          const next = timerQueue.find(t => !t.cancelled);
-          next.cancelled = true;
-          next.fn();
-        }
+        while (timers.timers.size > 0 && guard++ < 50) timers.flushAll();
         frames.flush();
         assert(pickerList.children.length === 1, `Expected latest query after mid-slice cancellation to render 1 match, got ${pickerList.children.length}`);
-      } finally {
-        state.data = savedData;
-        setGlobal("window", undefined);
-        setGlobal("performance", origPerf);
-        setGlobal("setTimeout", origSetTimeout);
-        setGlobal("clearTimeout", origClearTimeout);
-      }
+      });
     }
 
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library
@@ -4239,12 +4317,9 @@ async function validateHomeDeedSearch(datasets) {
           };
           const origCreateFrag = mockDoc.createDocumentFragment.bind(mockDoc);
           let drawerFragCount = 0;
-          mockDoc.createDocumentFragment = () => { drawerFragCount++; return origCreateFrag(); };
-          try {
+          withPatched(mockDoc, { createDocumentFragment: () => { drawerFragCount++; return origCreateFrag(); } }, () => {
             populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, largeDrawerCtx);
-          } finally {
-            mockDoc.createDocumentFragment = origCreateFrag;
-          }
+          });
           const mountedRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
           assert(
             drawerFragCount === 1 && chunkFrames.getPendingCount() === 0 && !largeDrawerList._cancelBatch && mountedRowCount === largeDrawerDeeds.length,

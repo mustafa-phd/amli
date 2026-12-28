@@ -2838,135 +2838,130 @@ export async function validateSwCacheSafety() {
       const hadDetail58 = itemDetailCache.has(58);
       const prevDetail58 = itemDetailCache.get(58);
       const inMemFetched = [];
-      await withPatched(state, {
-        sourcesCatalog: state.sourcesCatalog,
-        citationsLoaded: state.citationsLoaded,
-        citationsById: state.citationsById,
-        catalogManifest: state.catalogManifest,
-        dataLoaded: state.dataLoaded
-      }, async () => {
-        try {
-          itemDetailCache.set(58, {
-            id: 58,
-            title: "دعاء كميل",
-            verification_status: "verified",
-            citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }]
-          });
-          await withOfflinePackEnv(
-            {
-              data: [],
-              sourcesById: new Map(),
-              fetch: async url => {
-                const s = String(url);
-                inMemFetched.push(s);
-                if (s.includes("sources_catalog.json")) {
-                  return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }]);
-                }
-                return jsonResponse({});
-              },
-              coreHooks: { isManifestFileStale: () => false }
-            },
-            async () => {
-              state.sourcesCatalog = [];
-              state.citationsById = null;
-              state.citationsLoaded = false;
-              const res = await ensureProvCitations({ itemId: 58, refresh: false });
-              assert(
-                res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
-                `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
-              );
-              assert(
-                inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
-                `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
-              );
-              assert(
-                Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
-                "In-memory citation reuse must seed state.citationsById['58']"
-              );
-            }
-          );
-
-          // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
-          const manifestFiles = {};
-          for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
-          const chunkBucketsFetched = new Set();
-          let inFlightAll = 0;
-          let peakInFlightAll = 0;
-          await withOfflinePackEnv(
-            {
-              data: [],
-              sourcesById: new Map(),
-              fetch: async url => {
-                const s = String(url);
-                if (s.includes("catalog_manifest.json")) {
-                  return jsonResponse({ version: 1, files: manifestFiles });
-                }
-                if (s.includes("sources_catalog.json")) {
-                  return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
-                }
-                const m = /details\/chunk_(\d+)\.json/.exec(s);
-                if (m) {
-                  const b = Number(m[1]);
-                  chunkBucketsFetched.add(b);
-                  inFlightAll++;
-                  if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
-                  await new Promise(resolve => setTimeout(resolve, 1));
-                  inFlightAll--;
-                  return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
-                }
-                return jsonResponse({});
-              },
-              coreHooks: { isManifestFileStale: () => false }
-            },
-            async () => {
-              state.dataLoaded = false;
-              state.catalogManifest = null;
-              state.sourcesCatalog = [];
-              state.citationsById = null;
-              state.citationsLoaded = false;
-              const allRes = await ensureProvCitations({ all: true, refresh: false });
-              assert(
-                allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
-                `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
-              );
-              assert(
-                peakInFlightAll > 3 && peakInFlightAll <= 10,
-                `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
-              );
-            }
-          );
-
-          // downloadOfflineLibraryPack concurrency = 10
-          let inFlightPack = 0;
-          let peakInFlightPack = 0;
-          const packBuckets = Array.from({ length: 16 }, (_, i) => i);
-          await withOfflinePackEnv(
-            {
-              data: packBuckets.map(b => ({ id: b * 5 })),
-              sourcesById: sampleSources,
-              fetch: async url => {
-                const s = String(url);
-                if (s.includes("details/chunk_")) {
-                  inFlightPack++;
-                  if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
-                  await new Promise(resolve => setTimeout(resolve, 2));
-                  inFlightPack--;
-                }
-                return jsonResponse(samplePayloadFor(s));
-              }
-            },
-            async () => {
-              const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
-              assert(
-                packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
-                `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
-              );
-            }
-          );
-        } finally {
+      await withMockEnv({
+        state: ["sourcesCatalog", "citationsLoaded", "citationsById", "catalogManifest", "dataLoaded"],
+        cleanup: () => {
           if (hadDetail58) itemDetailCache.set(58, prevDetail58);
           else itemDetailCache.delete(58);
         }
+      }, async () => {
+        itemDetailCache.set(58, {
+          id: 58,
+          title: "دعاء كميل",
+          verification_status: "verified",
+          citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }]
+        });
+        await withOfflinePackEnv(
+          {
+            data: [],
+            sourcesById: new Map(),
+            fetch: async url => {
+              const s = String(url);
+              inMemFetched.push(s);
+              if (s.includes("sources_catalog.json")) {
+                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي" }]);
+              }
+              return jsonResponse({});
+            },
+            coreHooks: { isManifestFileStale: () => false }
+          },
+          async () => {
+            state.sourcesCatalog = [];
+            state.citationsById = null;
+            state.citationsLoaded = false;
+            const res = await ensureProvCitations({ itemId: 58, refresh: false });
+            assert(
+              res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
+              `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
+            );
+            assert(
+              inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
+              `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
+            );
+            assert(
+              Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
+              "In-memory citation reuse must seed state.citationsById['58']"
+            );
+          }
+        );
+
+        // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
+        const manifestFiles = {};
+        for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
+        const chunkBucketsFetched = new Set();
+        let inFlightAll = 0;
+        let peakInFlightAll = 0;
+        await withOfflinePackEnv(
+          {
+            data: [],
+            sourcesById: new Map(),
+            fetch: async url => {
+              const s = String(url);
+              if (s.includes("catalog_manifest.json")) {
+                return jsonResponse({ version: 1, files: manifestFiles });
+              }
+              if (s.includes("sources_catalog.json")) {
+                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
+              }
+              const m = /details\/chunk_(\d+)\.json/.exec(s);
+              if (m) {
+                const b = Number(m[1]);
+                chunkBucketsFetched.add(b);
+                inFlightAll++;
+                if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
+                await new Promise(resolve => setTimeout(resolve, 1));
+                inFlightAll--;
+                return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
+              }
+              return jsonResponse({});
+            },
+            coreHooks: { isManifestFileStale: () => false }
+          },
+          async () => {
+            state.dataLoaded = false;
+            state.catalogManifest = null;
+            state.sourcesCatalog = [];
+            state.citationsById = null;
+            state.citationsLoaded = false;
+            const allRes = await ensureProvCitations({ all: true, refresh: false });
+            assert(
+              allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
+              `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
+            );
+            assert(
+              peakInFlightAll > 3 && peakInFlightAll <= 10,
+              `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
+            );
+          }
+        );
+
+        // downloadOfflineLibraryPack concurrency = 10
+        let inFlightPack = 0;
+        let peakInFlightPack = 0;
+        const packBuckets = Array.from({ length: 16 }, (_, i) => i);
+        await withOfflinePackEnv(
+          {
+            data: packBuckets.map(b => ({ id: b * 5 })),
+            sourcesById: sampleSources,
+            fetch: async url => {
+              const s = String(url);
+              if (s.includes("details/chunk_")) {
+                inFlightPack++;
+                if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
+                await new Promise(resolve => setTimeout(resolve, 2));
+                inFlightPack--;
+              }
+              return jsonResponse(samplePayloadFor(s));
+            }
+          },
+          async () => {
+            const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
+            assert(
+              packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
+              `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
+            );
+          }
+        );
       });
     }
   }
@@ -4242,10 +4237,21 @@ function validateReaderAutoScrollPerf() {
   const stateJs = readText("assets/js/state.js");
 
   // 1. Sub-block checks in reader.js and state.js (other static checks in PERF_SOURCE_CHECKS)
-  const stepAutoScrollMatch = readerJs.match(/function stepReaderAutoScroll\(ts\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(stepAutoScrollMatch) && stepAutoScrollMatch[0].includes('scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")') && !stepAutoScrollMatch[0].includes('$("#readerView")'), "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame");
+  const stepAutoScrollSrc = readerJs.match(/function stepReaderAutoScroll\(ts\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
   const appBarBlock = stateJs.match(/const appBar = \$\("#appBar"\);[\s\S]*?\n\}/)?.[0] || "";
-  assert(Boolean(appBarBlock) && /if \(appBar && typeof addEventListener === "function"\)/.test(appBarBlock) && appBarBlock.includes('addEventListener("scroll"') && !appBarBlock.includes('$("#appBar")?.classList'), "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent");
+  runSourceChecks(assert, { stepAutoScrollSrc, appBarBlock }, [
+    {
+      file: "stepAutoScrollSrc",
+      mustInclude: [['scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")', "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame"]],
+      mustExclude: [['$("#readerView")', "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame"]]
+    },
+    {
+      file: "appBarBlock",
+      mustInclude: [['addEventListener("scroll"', "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"]],
+      mustExclude: [['$("#appBar")?.classList', "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"]],
+      mustMatch: [[/if \(appBar && typeof addEventListener === "function"\)/, "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"]]
+    }
+  ]);
 
   // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, matchMedia swap guard, and listener-less mocks
   withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
@@ -4505,30 +4511,48 @@ async function validatePerfBudgets() {
   const swPrecacheHashes = parseSwManifest(swJs).precacheHashes || {};
 
   // 1. Sub-block & filesystem static assertions (other static checks in PERF_SOURCE_CHECKS)
-  const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
-  assert(hydrateFnMatch && !hydrateFnMatch[0].includes("ensureCitationsLoaded"), "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()");
+  const hydrateFnSrc = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert(Boolean(hydrateFnSrc), "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()");
   assert(!existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) && existsSync(resolve(REPO_ROOT, "data/cities.json")) && existsSync(resolve(REPO_ROOT, "assets/js/location-ip.js")) && existsSync(resolve(REPO_ROOT, "assets/js/pages/times-interactions.js")), "data/offline_fallback_cities.json must be removed and cities.json, location-ip.js, and times-interactions.js must exist");
   for (const modPath of ["assets/js/imsakiyah-modal.js", "assets/js/adhan-audio.js", "assets/js/catalog-sync.js", "assets/js/provenance-popover.js", "assets/js/catalog-store.js", "assets/js/worship-history.js", "assets/js/search-helpers.js"]) {
     assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted module ${modPath}`);
   }
   const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");
-  assert(calendarHtmlNoInline.includes('<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_index.json">') && !calendarHtmlNoInline.includes("calendar_schedule.json") && !calendarHtmlNoInline.includes("hijri_day_buckets.json"), "calendar.html must declare high-priority fetch preload for mafatih_index.json and exclude calendar_schedule.json/hijri_day_buckets.json");
   const adhanAudioDeps = computeTransitiveStaticGraph("assets/js/adhan-audio.js");
   assert(!adhanAudioDeps.has("assets/js/catalog-sync.js") && !adhanAudioDeps.has("assets/js/catalog-store.js"), `assets/js/adhan-audio.js must not statically import catalog-sync.js or catalog-store.js (got: ${Array.from(adhanAudioDeps).join(", ")})`);
   assert(extractRelativeStaticImports("assets/js/state.js").length === 0, "assets/js/state.js must remain a zero-import leaf module");
-  const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
-  assert(Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"), "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage");
+  const fetchColdSrc = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/)?.[0] || "";
+  assert(Boolean(fetchColdSrc), "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage");
   {
     const renderFnSrc = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/)?.[0] || "";
     const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.barrierActive)");
     assert(barrierGuardIdx > 0 && renderFnSrc.indexOf("buildWorshipStations(") > barrierGuardIdx && renderFnSrc.indexOf("updateHeroClock(") > barrierGuardIdx && renderFnSrc.indexOf("renderWorshipSections(") > barrierGuardIdx && renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") && renderFnSrc.includes("state.dirtyTabs.tracker = true;"), "times.js renderWorshipTimes must short-circuit when worshipBootState.barrierActive is true before buildWorshipStations/updateHeroClock/renderWorshipSections");
   }
   const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
-  assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'") && precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'") && precacheFn.includes("HTML_CLEAN_ROUTES"), "sw.js precacheAssets must use 'default'/'no-cache' (never 'reload') and HTML_CLEAN_ROUTES");
-  const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
-  const bootPageMatch = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/);
-  assert(Boolean(bootPageMatch) && /pageConfig\??\.parallelIpGeo\s*===\s*true/.test(bootPageMatch[0]) && !bootPageMatch[0].includes('p !== "aml"') && bootPageMatch[0].includes("IP_GEOLOCATION_ENDPOINT") && bootPageMatch[0].includes("autoDetectLocationByIpIfUnset") && bootPageMatch[0].includes("prefetchedResponsePromise"), "core-app.js bootPage() must use strict opt-in parallelIpGeo === true and start IP geolocation fetch in parallel before DOMContentLoaded");
+  const ensureOverlaysSrc = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+  assert(Boolean(ensureOverlaysSrc), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
+  const bootPageSrc = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/)?.[0] || "";
+  runSourceChecks(assert, { hydrateFnSrc, calendarHtmlNoInline, fetchColdSrc, precacheFn, ensureOverlaysSrc, bootPageSrc }, [
+    { file: "hydrateFnSrc", mustExclude: [["ensureCitationsLoaded", "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()"]] },
+    {
+      file: "calendarHtmlNoInline",
+      mustInclude: [['<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_index.json">', "calendar.html must declare high-priority fetch preload for mafatih_index.json and exclude calendar_schedule.json/hijri_day_buckets.json"]],
+      mustExclude: ["calendar_schedule.json", "hijri_day_buckets.json"].map(t => [t, "calendar.html must declare high-priority fetch preload for mafatih_index.json and exclude calendar_schedule.json/hijri_day_buckets.json"])
+    },
+    { file: "fetchColdSrc", mustExclude: [["forceRefresh: true", "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"]] },
+    {
+      file: "precacheFn",
+      mustInclude: ["cache: 'default'", "cache: 'no-cache'", "HTML_CLEAN_ROUTES"].map(t => [t, "sw.js precacheAssets must use 'default'/'no-cache' (never 'reload') and HTML_CLEAN_ROUTES"]),
+      mustExclude: [["cache: 'reload'", "sw.js precacheAssets must use 'default'/'no-cache' (never 'reload') and HTML_CLEAN_ROUTES"]]
+    },
+    { file: "ensureOverlaysSrc", mustExclude: ["typography-controls.css", "DEED_SHARED_CSS_HREF"].map(t => [t, "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets"]) },
+    {
+      file: "bootPageSrc",
+      mustInclude: ["IP_GEOLOCATION_ENDPOINT", "autoDetectLocationByIpIfUnset", "prefetchedResponsePromise"].map(t => [t, "core-app.js bootPage() must use strict opt-in parallelIpGeo === true and start IP geolocation fetch in parallel before DOMContentLoaded"]),
+      mustExclude: [['p !== "aml"', "core-app.js bootPage() must use strict opt-in parallelIpGeo === true and start IP geolocation fetch in parallel before DOMContentLoaded"]],
+      mustMatch: [[/pageConfig\??\.parallelIpGeo\s*===\s*true/, "core-app.js bootPage() must use strict opt-in parallelIpGeo === true and start IP geolocation fetch in parallel before DOMContentLoaded"]]
+    }
+  ]);
   const barrierMatch = timesJs.match(/const BOOT_IP_BARRIER_MS\s*=\s*(\d+);/);
   assert(Boolean(barrierMatch) && Number(barrierMatch[1]) <= 350, `times.js BOOT_IP_BARRIER_MS must be capped at 350ms (got ${barrierMatch ? barrierMatch[1] : "none"})`);
 
@@ -4835,7 +4859,10 @@ async function validatePerfBudgets() {
   const fontFaceMatches = baseCss.match(/@font-face\{[^}]+\}/g) || [];
   assert(fontFaceMatches.length === 1, `base.css must declare exactly 1 @font-face rule (got ${fontFaceMatches.length})`);
   const fontFaceRule = fontFaceMatches[0] || "";
-  assert(fontFaceRule.includes("../fonts/noto-kufi-arabic-core.woff2"), "base.css @font-face must reference ../fonts/noto-kufi-arabic-core.woff2");
+  runSourceChecks(assert, { fontFaceRule }, [{
+    file: "fontFaceRule",
+    mustInclude: [["../fonts/noto-kufi-arabic-core.woff2", "base.css @font-face must reference ../fonts/noto-kufi-arabic-core.woff2"]]
+  }]);
   const unicodeRanges = parseUnicodeRange(fontFaceRule.match(/unicode-range:([^;}\n]+)/)?.[1] || "");
   assert(unicodeRanges.length > 0, "base.css @font-face must declare unicode-range");
   const uncovered = new Set();

@@ -1134,22 +1134,19 @@ export const BAGHDAD_LOCATION = Object.freeze({
 });
 
 export function createMockServiceWorker(options = {}) {
-  const { reg, target, onPostMessage, controller, includeGetRegistration = Boolean(reg) } = options;
+  const { reg, target, onPostMessage, controller, includeGetRegistration = Boolean(reg), withListeners = false } = options;
   const worker = target ?? (typeof onPostMessage === "function" ? { postMessage: onPostMessage } : { postMessage() {} });
-  if (reg) {
-    const sw = {
-      controller: controller !== undefined ? controller : reg.active,
-      ready: Promise.resolve(reg)
-    };
-    if (includeGetRegistration) sw.getRegistration = () => Promise.resolve(reg);
-    return sw;
-  }
-  const sw = {
-    controller: controller !== undefined ? controller : worker,
-    ready: Promise.resolve({ active: worker })
-  };
-  if (includeGetRegistration) sw.getRegistration = () => Promise.resolve({ active: worker });
-  return sw;
+  const sw = reg
+    ? {
+        controller: controller !== undefined ? controller : reg.active,
+        ready: Promise.resolve(reg)
+      }
+    : {
+        controller: controller !== undefined ? controller : worker,
+        ready: Promise.resolve({ active: worker })
+      };
+  if (includeGetRegistration) sw.getRegistration = () => Promise.resolve(reg || { active: worker });
+  return withListeners ? createMockEventTarget(sw) : sw;
 }
 
 export function withFullCatalogWorshipEnv(options = {}, fn) {
@@ -1470,7 +1467,8 @@ export function installMockNotification({
   href = "https://amli.local/"
 } = {}) {
   const MockNotification = function MockNotification(...args) {
-    if (typeof onConstruct === "function") onConstruct(...args);
+    this.onclose = null;
+    if (typeof onConstruct === "function") onConstruct.apply(this, args);
   };
   MockNotification.permission = permission;
   if (typeof requestPermission === "function") {

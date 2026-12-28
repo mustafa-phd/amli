@@ -1533,9 +1533,19 @@ async function validateDevotionalTimingAccuracy(datasets) {
   // 13. Hero station filter passes worshipCache.groupedMafatih (Ramadan sahar visible, eve_deeds excluded, non-Ramadan empty sahar hidden)
   {
     const timesSrc = readText("assets/js/pages/times.js");
-    const heroFnMatch = timesSrc.match(/function updateHeroClock\([\s\S]*?\n\}/);
-    assert(Boolean(heroFnMatch) && heroFnMatch[0].includes("WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters)") && !heroFnMatch[0].includes("filterWorshipSchedule(stations, null,") && !heroFnMatch[0].includes("new Map()"), "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule");
-    assert(Boolean(heroFnMatch) && heroFnMatch[0].includes("s.isStandaloneTimed") && !heroFnMatch[0].includes("!s.isCore || s.rawItem"), "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem");
+    const heroFnSrc = timesSrc.match(/function updateHeroClock\([\s\S]*?\n\}/)?.[0] || "";
+    runSourceChecks(assert, { heroFnSrc }, [{
+      file: "heroFnSrc",
+      mustInclude: [
+        ["WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters)", "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"],
+        ["s.isStandaloneTimed", "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem"]
+      ],
+      mustExclude: [
+        ["filterWorshipSchedule(stations, null,", "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"],
+        ["new Map()", "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"],
+        ["!s.isCore || s.rawItem", "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem"]
+      ]
+    }]);
 
     withFullCatalogWorshipEnv(
       {
@@ -3380,7 +3390,10 @@ async function validateFastingTaxonomy(datasets) {
 
   // Regression: aml.js canonical_id resolution (#20 -> #35, missing target fallback, cycle guard)
   const amlJs = readText("assets/js/pages/aml.js");
-  assert(amlJs.includes("async function resolveCanonicalDeed(") && amlJs.includes("syncDeedUrlId(") && amlJs.includes("visited.has(canonicalId)"), "assets/js/pages/aml.js must define resolveCanonicalDeed with visited-ID cycle guard and syncDeedUrlId URL normalization");
+  runSourceChecks(assert, { amlJs }, [{
+    file: "amlJs",
+    mustInclude: ["async function resolveCanonicalDeed(", "syncDeedUrlId(", "visited.has(canonicalId)"].map(t => [t, "assets/js/pages/aml.js must define resolveCanonicalDeed with visited-ID cycle guard and syncDeedUrlId URL normalization"])
+  }]);
   const fnMatch = amlJs.match(/async function resolveCanonicalDeed\([\s\S]*?\n\}/);
   assert(Boolean(fnMatch), "Could not locate resolveCanonicalDeed in assets/js/pages/aml.js");
   if (fnMatch) {
@@ -4625,8 +4638,12 @@ async function validateNormArMemoization(datasets) {
   const weJs = readText("assets/js/worship-engine.js");
   const resolveParentBody = weJs.slice(weJs.indexOf("function resolveParentStationId"), weJs.indexOf("function getValidTimeMs"));
   const classifyBody = weJs.slice(weJs.indexOf("function classifyWorshipItem"), weJs.indexOf("function analyzeTimedSpecToggleDeps"));
-  assert(Boolean(resolveParentBody) && !resolveParentBody.includes("const mainNorm = getItemNormField"), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
-  assert(Boolean(classifyBody) && !classifyBody.includes("const mainNorm = getItemNormField"), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
+  assert(Boolean(resolveParentBody), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
+  assert(Boolean(classifyBody), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
+  runSourceChecks(assert, { resolveParentBody, classifyBody }, [
+    { file: "resolveParentBody", mustExclude: [["const mainNorm = getItemNormField", "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'"]] },
+    { file: "classifyBody", mustExclude: [["const mainNorm = getItemNormField", "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail"]] }
+  ]);
 
   // 5. Regression: refreshWorshipProgressUI shares getMemoizedFilteredSchedule so standalone timed deeds stay counted in renderDailySummary
   {
@@ -4635,14 +4652,26 @@ async function validateNormArMemoization(datasets) {
     const ctxStart = timesJs.indexOf("function getTimesInteractionsCtx()");
     const ctxEnd = timesJs.indexOf("function openStationModal(", ctxStart);
     const ctxBody = ctxStart >= 0 && ctxEnd > ctxStart ? timesJs.slice(ctxStart, ctxEnd) : "";
-    assert(ctxBody.includes("getMemoizedFilteredSchedule"), "getTimesInteractionsCtx must expose getMemoizedFilteredSchedule");
-    assert(!ctxBody.includes("getRawAnytimeDeeds"), "getTimesInteractionsCtx must remove unused getRawAnytimeDeeds");
-    assert(ctxBody.includes("getCoreStations"), "getTimesInteractionsCtx must keep getCoreStations for hero clock and alert rescheduling");
     const refreshStart = tiJs.indexOf("export function refreshWorshipProgressUI(");
     const refreshEnd = tiJs.indexOf("const stationMap = new Map(", refreshStart);
     const refreshBody = refreshStart >= 0 && refreshEnd > refreshStart ? tiJs.slice(refreshStart, refreshEnd) : "";
-    assert(refreshBody.includes("getMemoizedFilteredSchedule().filtered.coreStations"), "refreshWorshipProgressUI must read activeCoreStations from getMemoizedFilteredSchedule().filtered.coreStations");
-    assert(refreshBody.includes("worshipCache.standaloneTimedDeeds"), "refreshWorshipProgressUI fallback must combine worshipCache.standaloneTimedDeeds");
+    runSourceChecks(assert, { ctxBody, refreshBody }, [
+      {
+        file: "ctxBody",
+        mustInclude: [
+          ["getMemoizedFilteredSchedule", "getTimesInteractionsCtx must expose getMemoizedFilteredSchedule"],
+          ["getCoreStations", "getTimesInteractionsCtx must keep getCoreStations for hero clock and alert rescheduling"]
+        ],
+        mustExclude: [["getRawAnytimeDeeds", "getTimesInteractionsCtx must remove unused getRawAnytimeDeeds"]]
+      },
+      {
+        file: "refreshBody",
+        mustInclude: [
+          ["getMemoizedFilteredSchedule().filtered.coreStations", "refreshWorshipProgressUI must read activeCoreStations from getMemoizedFilteredSchedule().filtered.coreStations"],
+          ["worshipCache.standaloneTimedDeeds", "refreshWorshipProgressUI fallback must combine worshipCache.standaloneTimedDeeds"]
+        ]
+      }
+    ]);
 
     const { refreshWorshipProgressUI } = await import("../../assets/js/pages/times-interactions.js");
     const fridayDate = new Date("2026-12-25T09:00:00Z");

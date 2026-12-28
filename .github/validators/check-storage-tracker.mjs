@@ -1767,8 +1767,10 @@ export async function validateBackupUnified() {
       assert(stageInfo && stageInfo.preset && stageInfo.preset.id === "custom", `getTasbihStageInfo must fall back to "custom" for "${protoKey}"`);
       assert(buildTasbihLaunchButtonsHtml(protoKey) === "", `buildTasbihLaunchButtonsHtml must return "" for prototype stationId "${protoKey}"`);
     }
-    const adhanAudioSrc = readText("assets/js/adhan-audio.js");
-    assert(adhanAudioSrc.includes("Object.hasOwn(ADHAN_STATION_LABELS"), "assets/js/adhan-audio.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn");
+    runSourceChecks(assert, [{
+      file: "assets/js/adhan-audio.js",
+      mustInclude: [["Object.hasOwn(ADHAN_STATION_LABELS", "assets/js/adhan-audio.js must guard ADHAN_STATION_LABELS lookup with Object.hasOwn"]]
+    }]);
 
     // 9. v199 regression tests: strict .amli MIME & filenames, mandatory Qada in full backup, standalone Qada .amli export/import, descriptive Arabic share text, and linked file auto-sync
     const amliFilename = getBackupFilename(new Date("2026-12-16T12:00:00Z"));
@@ -2386,31 +2388,61 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
   );
 }
 
-async function runCrossTabSyncChecks(assert) {
-  const { doc, docEl, byId } = createMockDocument({
-    page: "tracker",
-    presets: ["snack", "hijri"],
-    elements: [
-      "themeMeta",
-      "settingsThemeToggle",
-      "settingsContrastToggle",
-      "tasbihFab",
-      ["tasbihModalRoot", "div", { hidden: true }],
-      "toggleShuruq",
-      "settingsLocationSummary"
-    ]
-  });
-  const ls = createMockStorage();
-  const frames = createFakeFrameScheduler();
-
-  withMockEnv(
+function withSyncEnv({
+  doc: existingDoc,
+  docOpts,
+  storage: existingStorage,
+  frames: useFrames = false,
+  timers: useTimers = false,
+  globals = {},
+  stateKeys,
+  state: stateOpt,
+  coreHooks: extraCoreHooks,
+  lazyHooks: extraLazyHooks,
+  cleanup,
+  ...rest
+} = {}, fn) {
+  const dom = existingDoc ? { doc: existingDoc } : (docOpts ? createMockDocument(docOpts) : null);
+  const ls = existingStorage === false ? null : (existingStorage || createMockStorage());
+  const frames = useFrames ? createFakeFrameScheduler() : null;
+  const timers = useTimers ? createFakeTimerScheduler() : null;
+  return withMockEnv(
     {
+      ...rest,
+      ...(stateKeys ? { stateKeys } : {}),
+      ...(stateOpt ? { state: stateOpt } : {}),
       globals: {
-        document: doc,
-        localStorage: ls,
-        requestAnimationFrame: frames.requestAnimationFrame,
-        cancelAnimationFrame: frames.cancelAnimationFrame
+        ...(dom ? { document: dom.doc } : {}),
+        ...(ls ? { localStorage: ls } : {}),
+        ...(frames ? { requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame } : {}),
+        ...(timers ? { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout } : {}),
+        ...globals
       },
+      ...(extraCoreHooks ? { coreHooks: extraCoreHooks } : {}),
+      ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {}),
+      ...(cleanup ? { cleanup } : {})
+    },
+    env => fn({ ...env, ...(dom || {}), ls, frames, timers })
+  );
+}
+
+async function runCrossTabSyncChecks(assert) {
+  withSyncEnv(
+    {
+      docOpts: {
+        page: "tracker",
+        presets: ["snack", "hijri"],
+        elements: [
+          "themeMeta",
+          "settingsThemeToggle",
+          "settingsContrastToggle",
+          "tasbihFab",
+          ["tasbihModalRoot", "div", { hidden: true }],
+          "toggleShuruq",
+          "settingsLocationSummary"
+        ]
+      },
+      frames: true,
       coreHooks: {
         renderWorshipTimes: () => {},
         renderLibraryTab: () => {},
@@ -2423,7 +2455,7 @@ async function runCrossTabSyncChecks(assert) {
         scheduleNextStationAlert: undefined
       }
     },
-    () => {
+    ({ doc, docEl, byId, ls, frames }) => {
     state.hijri = { year: 1448, month: 7, day: 1 };
     state.activeTab = "tracker";
     state.renderedTabs.tracker = true;
@@ -3225,8 +3257,6 @@ async function runAsyncTzSyncChecks(assert) {
       const origLoadHijri = coreHooks.loadHijriDate;
       const origDayMatchClear = coreHooks.dayMatchCache.clear.bind(coreHooks.dayMatchCache);
       const globals = {
-        localStorage: ls,
-        document: doc,
         setTimeout: (cb, delay) => {
           const src = typeof cb === "function" ? cb.toString() : "";
           if (trackRolloverByDelay ? delay >= 1000 : src.includes("syncHijriRollover")) {
@@ -3236,14 +3266,14 @@ async function runAsyncTzSyncChecks(assert) {
           if (!trackRolloverByDelay && delay <= 1500 && typeof cb === "function") Promise.resolve().then(cb);
           return 1;
         },
-        clearTimeout: () => {}
+        clearTimeout: () => {},
+        ...(gpsCoords ? { navigator: { onLine: true, geolocation: { getCurrentPosition(ok) { ok({ coords: { latitude: gpsCoords.lat, longitude: gpsCoords.lng } }); } } } } : {}),
+        ...(fetchFn ? { fetch: fetchFn } : {})
       };
-      if (gpsCoords) {
-        globals.navigator = { onLine: true, geolocation: { getCurrentPosition(ok) { ok({ coords: { latitude: gpsCoords.lat, longitude: gpsCoords.lng } }); } } };
-      }
-      if (fetchFn) globals.fetch = fetchFn;
-      return withMockEnv(
+      return withSyncEnv(
         {
+          doc,
+          storage: ls,
           globals,
           coreHooks: {
             invalidateWorshipCache: () => { m.invalidate += 1; },
@@ -3255,7 +3285,7 @@ async function runAsyncTzSyncChecks(assert) {
             syncLocationUI: () => {},
             ...extraCoreHooks
           },
-          ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {})
+          lazyHooks: extraLazyHooks
         },
         () => fn(m)
       );
@@ -3378,16 +3408,13 @@ async function runAsyncTzSyncChecks(assert) {
       const baghdadIpPayload = { latitude: BAGHDAD_COORDS.lat, longitude: BAGHDAD_COORDS.lng, city: "Baghdad", country: "Iraq", timezone: BAGHDAD_TZ };
 
       const withIpGeoEnv = ({ page, elements, stateKeys, globals = {}, coreHooks: extraCore = {}, lazyHooks: extraLazy }, fn) => {
-        const mockLs = createMockStorage();
-        const { doc, byId } = createMockDocument({ page, ...(elements ? { elements } : {}) });
         let ipFetchCalls = 0;
-        return withMockEnv(
+        return withSyncEnv(
           {
+            docOpts: { page, ...(elements ? { elements } : {}) },
             stateKeys,
             globals: {
               window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
-              localStorage: mockLs,
-              document: doc,
               navigator: { onLine: true },
               fetch: async url => {
                 if (String(url).includes("geojs.io")) {
@@ -3404,9 +3431,9 @@ async function runAsyncTzSyncChecks(assert) {
               triggerBackgroundAlertSync: () => {},
               ...extraCore
             },
-            ...(extraLazy ? { lazyHooks: extraLazy } : {})
+            lazyHooks: extraLazy
           },
-          () => fn({ ls: mockLs, doc, byId, getIpFetchCalls: () => ipFetchCalls })
+          ({ ls: mockLs, doc, byId }) => fn({ ls: mockLs, doc, byId, getIpFetchCalls: () => ipFetchCalls })
         );
       };
 
@@ -3612,21 +3639,18 @@ async function runAsyncTzSyncChecks(assert) {
     assert(typeof scheduleNextSunsetRollover === "function", "scheduleNextSunsetRollover must be exported from core-app.js");
 
     // 6c. Regression: browser syncLocationTimezoneEffects defers rollover & non-times Hijri work, and scopes tracker refresh to location
-    {
-      const savedActiveTab = state.activeTab;
-      const savedRenderedTracker = state.renderedTabs.tracker;
-      const savedDirtyTracker = state.dirtyTabs.tracker;
-      const savedActiveModal = state.activeModal;
-      const savedHijriOffset = state.hijriOffset;
-      try {
+    withMockEnv(
+      { state: ["activeTab", "renderedTabs", "dirtyTabs", "activeModal", "hijriOffset"] },
+      () => {
         const loadHijriCalls = [];
         const trackerCalls = [];
         let alertSyncCalls = 0;
         let syncUiCalls = 0;
         const idleQueue = [];
-        const fakeTimers = createFakeTimerScheduler();
-        withMockEnv(
+        withSyncEnv(
           {
+            storage: false,
+            timers: true,
             globals: {
               process: undefined,
               window: {
@@ -3634,9 +3658,7 @@ async function runAsyncTzSyncChecks(assert) {
                 cancelIdleCallback: () => {}
               },
               requestAnimationFrame: fn => { fn(0); return 1; },
-              cancelAnimationFrame: () => {},
-              setTimeout: fakeTimers.setTimeout,
-              clearTimeout: fakeTimers.clearTimeout
+              cancelAnimationFrame: () => {}
             },
             coreHooks: {
               loadHijriDate: (now, opts) => { loadHijriCalls.push(opts || {}); },
@@ -3677,17 +3699,17 @@ async function runAsyncTzSyncChecks(assert) {
         );
 
         // Location-scoped renderTrackerTab skips renderTrackerQada & renderTasbihUI, skips history when todayKey+hijriOffset unchanged, re-renders history when todayKey changes
-        const { doc: mockDoc, byId: trackerById } = createMockDocument({ presets: ["tracker"], elements: ["trackerHistoryGrid", "trackerQadaTotalVal"] });
-        const historyGrid = trackerById.get("trackerHistoryGrid");
-        const qadaTotalEl = trackerById.get("trackerQadaTotalVal");
-        qadaTotalEl.textContent = "KEEP_QADA";
         let tasbihCalls = 0;
-        withMockEnv(
+        withSyncEnv(
           {
-            globals: { document: mockDoc },
+            docOpts: { presets: ["tracker"], elements: ["trackerHistoryGrid", "trackerQadaTotalVal"] },
+            storage: false,
             lazyHooks: { renderTasbihUI: () => { tasbihCalls += 1; } }
           },
-          () => {
+          ({ byId: trackerById }) => {
+            const historyGrid = trackerById.get("trackerHistoryGrid");
+            const qadaTotalEl = trackerById.get("trackerQadaTotalVal");
+            qadaTotalEl.textContent = "KEEP_QADA";
             state.hijriOffset = 0;
             const todayKey = getHijriDateKey(resolveCivilHijriDate(new Date()));
             historyGrid.dataset.renderedTodayKey = todayKey;
@@ -3714,14 +3736,8 @@ async function runAsyncTzSyncChecks(assert) {
             ]
           }
         ]);
-      } finally {
-        state.activeTab = savedActiveTab;
-        state.renderedTabs.tracker = savedRenderedTracker;
-        state.dirtyTabs.tracker = savedDirtyTracker;
-        state.activeModal = savedActiveModal;
-        state.hijriOffset = savedHijriOffset;
       }
-    }
+    );
 
 
     // 7. Browser cold-boot regression tests (in-process via cache-busted ESM imports)
