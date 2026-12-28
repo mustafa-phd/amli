@@ -629,18 +629,30 @@ async function handlePushSubscribe(request, env, {
 
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
   const prevBucketProof = typeof body?.previousBucketProof === "string" ? body.previousBucketProof.trim() : "";
-  const hasVerifiedPrevBucket = prevBucketId !== bucketId && await isVerifiedBucketProof(
+  const explicitPreviousFcmToken = typeof body?.previousFcmToken === "string" && body.previousFcmToken.trim()
+    ? body.previousFcmToken.trim()
+    : "";
+  const proofToken = explicitPreviousFcmToken || incomingFcmToken;
+  const needsPrevProofCheck = Boolean(
+    prevBucketId &&
+    prevBucketProof &&
+    proofToken &&
+    (prevBucketId !== bucketId || proofToken !== fcmToken)
+  );
+  const hasVerifiedPrevProof = needsPrevProofCheck && await isVerifiedBucketProof(
     cfg.serviceAccount.privateKey,
     prevBucketId,
-    incomingFcmToken,
+    proofToken,
     prevBucketProof,
     cryptoImpl
   );
+  const hasVerifiedPrevBucket = hasVerifiedPrevProof && prevBucketId !== bucketId;
+  const hasVerifiedSameBucketRotation = hasVerifiedPrevProof && prevBucketId === bucketId && proofToken !== fcmToken;
   const subscriberHash = await hashSubscriberToken(cfg.serviceAccount.privateKey, fcmToken, cryptoImpl);
-  const prevSubscriberHash = hasVerifiedPrevBucket
-    ? (incomingFcmToken === fcmToken
+  const prevSubscriberHash = (hasVerifiedPrevBucket || hasVerifiedSameBucketRotation)
+    ? (proofToken === fcmToken
         ? subscriberHash
-        : await hashSubscriberToken(cfg.serviceAccount.privateKey, incomingFcmToken, cryptoImpl))
+        : await hashSubscriberToken(cfg.serviceAccount.privateKey, proofToken, cryptoImpl))
     : "";
   const hasWaitUntil = Boolean(ctx && typeof ctx.waitUntil === "function");
 
@@ -763,6 +775,8 @@ async function handlePushSubscribe(request, env, {
 
     if (hasVerifiedPrevBucket) {
       stmts.push(...buildReleaseBucketStatements(db, prevBucketId, prevSubscriberHash, nowSec));
+    } else if (hasVerifiedSameBucketRotation) {
+      stmts.push(buildDeleteBucketSubscriberStatement(db, bucketId, prevSubscriberHash));
     }
 
     if (needsPrecompute && topics.length > 0) {

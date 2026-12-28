@@ -1852,7 +1852,16 @@ async function replenishAndCleanupSchedules(env, {
 
     const decrementStaleSubscribersStmt = db.prepare(`
       UPDATE push_buckets
-      SET subscriber_count = MAX(0, subscriber_count - stale.stale_count),
+      SET subscriber_count = MAX(
+            0,
+            subscriber_count - stale.stale_count,
+            (
+              SELECT COUNT(*)
+              FROM push_bucket_subscribers
+              WHERE bucket_id = push_buckets.bucket_id
+                AND updated_at_utc >= ?
+            )
+          ),
           updated_at_utc = ?
       FROM (
         SELECT bucket_id, COUNT(*) AS stale_count
@@ -1861,7 +1870,7 @@ async function replenishAndCleanupSchedules(env, {
         GROUP BY +bucket_id
       ) AS stale
       WHERE push_buckets.bucket_id = stale.bucket_id
-    `).bind(nowSec, staleBucketCutoffSec);
+    `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec);
 
     const pruneStaleSubscribersStmt = db.prepare(
       `DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`

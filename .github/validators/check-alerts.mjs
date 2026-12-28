@@ -55,6 +55,9 @@ import {
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible,
   triggerBackgroundAlertSync,
+  getEffectiveAlertPrefs,
+  hasActiveAlertAudio,
+  shouldEagerLoadAlertSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
@@ -137,6 +140,7 @@ import {
   collectAlertStationsFromList,
   fetchPushConfig,
   hydrateFiredAlertsFromSwCache,
+  handleForegroundVisibilityChange,
   reconcileRotatedPushSubscription,
   rehydrateFiredAlertsFromStorage,
   resetForegroundHydrationState,
@@ -7965,7 +7969,7 @@ export async function validateWebPush() {
       const decPlanDb = createMockD1({
         schemaMode: "migrations",
         onQuery(sql, params) {
-          if (sql.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - stale.stale_count)")) {
+          if (sql.includes("UPDATE push_buckets SET subscriber_count = MAX( 0, subscriber_count - stale.stale_count,") || sql.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - stale.stale_count,")) {
             capturedDecSql = sql;
             capturedDecParams = params;
           }
@@ -7978,17 +7982,22 @@ export async function validateWebPush() {
         const staleTs = decNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
         const freshTs = decNowSec - 3600;
 
-        // Seed 3 buckets:
-        // - b_multi: subscriber_count=5, 2 stale + 1 fresh -> decrements to 3, updated_at_utc=decNowSec
-        // - b_clamp: subscriber_count=1, 3 stale -> clamps to 0 (never negative)
+        // Seed 4 buckets:
+        // - b_multi: subscriber_count=5, 2 stale + 1 fresh -> decrements to 3 (preserves legacy headroom), updated_at_utc=decNowSec
+        // - b_floor: subscriber_count=1, 1 stale + 1 fresh -> floored at 1 live row, updated_at_utc=decNowSec, selected by dueBucketsStmt
+        // - b_clamp: subscriber_count=1, 3 stale, 0 fresh -> clamps to 0 (never negative)
         // - b_fresh: subscriber_count=2, 2 fresh -> untouched (subscriber_count=2, updated_at_utc=freshTs)
         decPlanDb.insertBucket({ bucket_id: "b_multi", subscriber_count: 5, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
+        decPlanDb.insertBucket({ bucket_id: "b_floor", subscriber_count: 1, schedule_through_utc: "2026-12-26", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
         decPlanDb.insertBucket({ bucket_id: "b_clamp", subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
         decPlanDb.insertBucket({ bucket_id: "b_fresh", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: freshTs, updated_at_utc: freshTs, last_active_utc: decNowSec });
 
         decPlanDb.insertBucketSubscriber("b_multi", "h_m_stale_1", staleTs);
         decPlanDb.insertBucketSubscriber("b_multi", "h_m_stale_2", staleTs - 60);
         decPlanDb.insertBucketSubscriber("b_multi", "h_m_fresh_1", freshTs);
+
+        decPlanDb.insertBucketSubscriber("b_floor", "h_fl_stale_1", staleTs);
+        decPlanDb.insertBucketSubscriber("b_floor", "h_fl_fresh_1", freshTs);
 
         decPlanDb.insertBucketSubscriber("b_clamp", "h_c_stale_1", staleTs);
         decPlanDb.insertBucketSubscriber("b_clamp", "h_c_stale_2", staleTs - 60);
@@ -7997,26 +8006,31 @@ export async function validateWebPush() {
         decPlanDb.insertBucketSubscriber("b_fresh", "h_f_fresh_1", freshTs);
         decPlanDb.insertBucketSubscriber("b_fresh", "h_f_fresh_2", freshTs);
 
-        await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow });
+        const decReplRes = await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow });
 
         assert(
-          capturedDecSql.includes("GROUP BY +bucket_id") && capturedDecParams.length === 2,
-          `decrementStaleSubscribersStmt must use indexed UPDATE FROM with GROUP BY +bucket_id and 2 params (sql=${capturedDecSql}, params=${capturedDecParams.length})`
+          capturedDecSql.includes("GROUP BY +bucket_id") && capturedDecParams.length === 3,
+          `decrementStaleSubscribersStmt must use indexed UPDATE FROM with GROUP BY +bucket_id and 3 params (sql=${capturedDecSql}, params=${capturedDecParams.length})`
         );
 
         const bMultiAfter = decPlanDb.buckets.get("b_multi");
+        const bFloorAfter = decPlanDb.buckets.get("b_floor");
         const bClampAfter = decPlanDb.buckets.get("b_clamp");
         const bFreshAfter = decPlanDb.buckets.get("b_fresh");
         assert(
           bMultiAfter?.subscriber_count === 3 &&
           bMultiAfter?.updated_at_utc === decNowSec &&
           decPlanDb.bucketSubscribers.filter(r => r.bucket_id === "b_multi").length === 1 &&
+          bFloorAfter?.subscriber_count === 1 &&
+          bFloorAfter?.updated_at_utc === decNowSec &&
+          decPlanDb.bucketSubscribers.filter(r => r.bucket_id === "b_floor").length === 1 &&
+          decReplRes.replenishedBuckets >= 1 &&
           bClampAfter?.subscriber_count === 0 &&
           bClampAfter?.updated_at_utc === decNowSec &&
           decPlanDb.bucketSubscribers.filter(r => r.bucket_id === "b_clamp").length === 0 &&
           bFreshAfter?.subscriber_count === 2 &&
           bFreshAfter?.updated_at_utc === freshTs,
-          `decrementStaleSubscribersStmt must aggregate multi-stale rows, clamp at 0, and leave fresh buckets untouched (multi=${JSON.stringify(bMultiAfter)}, clamp=${JSON.stringify(bClampAfter)}, fresh=${JSON.stringify(bFreshAfter)})`
+          `decrementStaleSubscribersStmt must preserve legacy headroom, floor at live rows, clamp at 0, and leave fresh buckets untouched (multi=${JSON.stringify(bMultiAfter)}, floor=${JSON.stringify(bFloorAfter)}, clamp=${JSON.stringify(bClampAfter)}, fresh=${JSON.stringify(bFreshAfter)}, replenished=${decReplRes.replenishedBuckets})`
         );
 
         // Zero-stale run must leave all buckets' updated_at_utc untouched
@@ -10003,6 +10017,421 @@ export async function validateWebPush() {
                   assert(playBtn && playBtn.dataset.alertKind === "dua", `Suspended dua chime fallback must store dataset.alertKind='dua' on #adhanBannerPlayBtn (got ${playBtn?.dataset?.alertKind})`);
                 }
               );
+
+              // Regression 5 (Round 62): Same-bucket token rotation cleanup, cross-bucket fresh registration, 410/continuation previousFcmToken propagation, forged-proof rejection & Day-61 replenishment
+              {
+                const rotFix = await createWorkerD1Fixture({ useRawServiceAccount: true, initSchema: true });
+                resetFcmTokenCache();
+                let regCounter = 0;
+                let forceTokenInvalidOnce = false;
+                const baseAlertPrefs = normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, asr: false, isha: false, shuruq: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false });
+                const day0 = new Date("2027-01-01T02:00:00Z");
+                const day10 = new Date("2027-01-11T02:00:00Z");
+                const day55 = new Date("2027-02-25T02:00:00Z");
+                const day61 = new Date("2027-03-03T02:00:00Z");
+
+                await rotFix.withFcmFetch(
+                  {
+                    strictThis: false,
+                    accessToken: "ya29.rot62",
+                    onFcmReg: () => jsonResponse({ token: `tok-r62-${++regCounter}` }),
+                    onBatchAdd: () => {
+                      if (forceTokenInvalidOnce) {
+                        forceTokenInvalidOnce = false;
+                        return jsonResponse({ results: [{ error: "NOT_FOUND" }] });
+                      }
+                      return jsonResponse({ results: [{}] });
+                    },
+                    onBatchRemove: () => jsonResponse({ results: [{}] })
+                  },
+                  async () => {
+                    const postAt = (payload, now) => rotFix.postSubscribe(payload, { now });
+                    const baseReq = {
+                      subscription: rotFix.makeSub("r62-sub", { keys: { p256dh: "p", auth: "a" } }),
+                      coords: BAGHDAD_COORDS,
+                      timezone: BAGHDAD_TZ,
+                      calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                      alertPrefs: baseAlertPrefs
+                    };
+
+                    // Day 0: initial subscribe
+                    const r0 = await (await postAt(baseReq, day0)).json();
+                    const bId = r0.bucketId;
+                    assert(
+                      r0.ok && r0.fcmToken === "tok-r62-1" && r0.bucketProof &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 1 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 1,
+                      `Day 0 subscribe must create 1 subscriber row (res=${JSON.stringify(r0)})`
+                    );
+
+                    // Day 10a: same-bucket rotation via tokenInvalid auto-re-registration
+                    forceTokenInvalidOnce = true;
+                    const r10a = await (await postAt({
+                      ...baseReq,
+                      fcmToken: r0.fcmToken,
+                      previousBucketId: bId,
+                      previousBucketProof: r0.bucketProof,
+                      previousTopics: r0.topics,
+                      forceTopicSync: true
+                    }, day10)).json();
+                    assert(
+                      r10a.ok && r10a.fcmToken === "tok-r62-2" &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 1 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 1,
+                      `Day 10 tokenInvalid same-bucket rotation must prune prior subscriber_hash and keep subscriber_count=1 (rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length}, count=${rotFix.db.buckets.get(bId)?.subscriber_count})`
+                    );
+
+                    // Day 10b: same-bucket rotation via forceReregister:true
+                    const r10b = await (await postAt({
+                      ...baseReq,
+                      fcmToken: r10a.fcmToken,
+                      forceReregister: true,
+                      previousBucketId: bId,
+                      previousBucketProof: r10a.bucketProof
+                    }, day10)).json();
+                    assert(
+                      r10b.ok && r10b.fcmToken === "tok-r62-3" &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 1 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 1,
+                      `forceReregister same-bucket rotation must prune prior subscriber_hash and keep subscriber_count=1 (rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
+                    );
+
+                    // Day 10c: fresh registration (empty fcmToken + previousFcmToken) on same bucket
+                    const r10c = await (await postAt({
+                      ...baseReq,
+                      previousFcmToken: r10b.fcmToken,
+                      previousBucketId: bId,
+                      previousBucketProof: r10b.bucketProof
+                    }, day10)).json();
+                    assert(
+                      r10c.ok && r10c.fcmToken === "tok-r62-4" &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 1 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 1,
+                      `Fresh same-bucket registration with previousFcmToken must prune prior subscriber_hash (rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
+                    );
+
+                    // Forged previousFcmToken / previousBucketProof must NOT delete rows or decrement any bucket
+                    const forgedRes = await (await postAt({
+                      ...baseReq,
+                      previousFcmToken: "forged-token",
+                      previousBucketId: bId,
+                      previousBucketProof: "forged-proof"
+                    }, day10)).json();
+                    assert(
+                      forgedRes.ok &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 2,
+                      `Forged previousFcmToken/previousBucketProof must not delete existing subscriber row (rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
+                    );
+                    // Clean up the extra forged subscriber row before Day 55/61 check
+                    const forgedHash = await hashSubscriberToken(serviceAccountObj.private_key, forgedRes.fcmToken);
+                    rotFix.db.db.prepare("DELETE FROM push_bucket_subscribers WHERE bucket_id = ? AND subscriber_hash = ?").run(bId, forgedHash);
+
+                    // Day 55: routine refresh updates live subscriber row; also insert a legacy Day-0 orphaned row to test floor
+                    const r55 = await (await postAt({
+                      ...baseReq,
+                      fcmToken: r10c.fcmToken,
+                      previousBucketId: bId,
+                      previousBucketProof: r10c.bucketProof,
+                      previousTopics: r10c.topics
+                    }, day55)).json();
+                    assert(r55.ok && rotFix.db.buckets.get(bId)?.subscriber_count === 1, "Day 55 refresh must succeed");
+                    rotFix.db.insertBucketSubscriber(bId, "legacy_orphan_day0_hash", Math.floor(day0.getTime() / 1000));
+                    // Force schedule_through_utc to be due for replenishment on Day 61
+                    rotFix.db.db.prepare("UPDATE push_buckets SET schedule_through_utc = '2027-03-04' WHERE bucket_id = ?").run(bId);
+
+                    // Day 61: replenishAndCleanupSchedules must prune the Day-0 orphan, floor subscriber_count at 1, and replenish the bucket
+                    const r61 = await replenishAndCleanupSchedules({ DB: rotFix.db }, { now: day61 });
+                    assert(
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 1 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 1 &&
+                      r61.replenishedBuckets >= 1,
+                      `Day 61 replenish must floor subscriber_count at 1 live row and replenish bucket (count=${rotFix.db.buckets.get(bId)?.subscriber_count}, rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length}, replenished=${r61.replenishedBuckets})`
+                    );
+
+                    // Verified cross-bucket fresh registration with previousFcmToken releases old bucket and deletes its subscriber row
+                    const rCross = await (await postAt({
+                      ...baseReq,
+                      coords: { lat: 35.6892, lng: 51.3890 },
+                      timezone: "Asia/Tehran",
+                      previousFcmToken: r55.fcmToken,
+                      previousBucketId: bId,
+                      previousBucketProof: r55.bucketProof
+                    }, day61)).json();
+                    assert(
+                      rCross.ok && rCross.bucketId !== bId &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 0 &&
+                      rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 0 &&
+                      rotFix.db.buckets.get(rCross.bucketId)?.subscriber_count === 1,
+                      `Verified cross-bucket fresh registration must release old bucket and delete old subscriber_hash (oldCount=${rotFix.db.buckets.get(bId)?.subscriber_count}, oldRows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
+                    );
+                  }
+                );
+
+                // Client-side alert-sync.js: previousFcmToken propagation across HTTP 410 retry and syncComplete:false continuation
+                const clientRotReg = createMockPushReg({
+                  endpoint: "https://push.example/ep-new",
+                  vapidPublicKey: TEST_VAPID_KEY
+                });
+                await withPushWorshipEnv({ reg: clientRotReg, fetch: async () => jsonResponse({}) }, async () => {
+                  resetPushClientSessionCache();
+                  applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+                    withCityTimeZone: true, calcSettings: "default", alertPrefs: baseAlertPrefs
+                  });
+                  seedStoredPushState({
+                    fcmToken: "tok-client-old",
+                    bucketId: "b-client-1",
+                    bucketProof: "proof-client-old",
+                    topics: ["amli_b-client-1_subh"],
+                    sig: "v1|old",
+                    endpoint: "https://push.example/ep-old",
+                    vapidPublicKey: TEST_VAPID_KEY
+                  });
+                  const sentPayloads = [];
+                  let subCallIdx = 0;
+                  const mockFetch = async (url, init) => {
+                    if (String(url).includes("/api/push/config")) {
+                      return jsonResponse({ configured: true, vapidPublicKey: TEST_VAPID_KEY });
+                    }
+                    const parsed = JSON.parse(init.body);
+                    sentPayloads.push(parsed);
+                    subCallIdx++;
+                    if (subCallIdx === 1) return new Response("gone", { status: 410 });
+                    if (subCallIdx === 2) {
+                      return jsonResponse({ ok: true, syncComplete: false, fcmToken: "tok-client-new", appliedTopics: ["amli_b-client-1_subh"], pendingAddTopics: ["amli_b-client-1_dhuhr"], pendingRemoveTopics: [] });
+                    }
+                    return jsonResponse({ ok: true, syncComplete: true, fcmToken: "tok-client-new", bucketId: "b-client-1", bucketProof: "proof-client-new", topics: ["amli_b-client-1_subh", "amli_b-client-1_dhuhr"] });
+                  };
+                  const clientRes = await syncWebPushSubscription({ force: true, fetchImpl: mockFetch });
+                  assert(
+                    clientRes.ok === true &&
+                    sentPayloads.length === 3 &&
+                    sentPayloads[0].previousFcmToken === "tok-client-old" && sentPayloads[0].fcmToken === undefined &&
+                    sentPayloads[1].previousFcmToken === "tok-client-old" && sentPayloads[1].fcmToken === undefined &&
+                    sentPayloads[2].previousFcmToken === "tok-client-old" && sentPayloads[2].fcmToken === "tok-client-new",
+                    `Client must propagate previousFcmToken across fresh registration, 410 retry, and syncComplete:false continuation (res=${JSON.stringify(clientRes)}, payloads=${JSON.stringify(sentPayloads.map(p => ({ fcm: p.fcmToken, prev: p.previousFcmToken })))})`
+                  );
+                });
+              }
+
+              // Regression 6 (Round 62): Decouple cold hydration from tab hide, check FOREGROUND_PUSH_DEFER_MS before cold deed suppression, and exclude silentlyMarkedTags from MARK_PRAYER_FIRED
+              {
+                const swPosted = [];
+                const shownNotifs = [];
+                const swCacheData = { "2026-12-25-subh": true };
+                const mockSwCache = {
+                  match: async () => new Response(JSON.stringify(swCacheData), { headers: { "content-type": "application/json" } })
+                };
+                const mockDoc = createNotificationMockDocument({ page: "times", visibilityState: "visible", hidden: false });
+                await withMockEnv(
+                  {
+                    storage: true,
+                    globals: {
+                      document: mockDoc,
+                      caches: { open: async () => mockSwCache },
+                      navigator: {
+                        onLine: true,
+                        serviceWorker: createMockServiceWorker({
+                          controller: { postMessage: msg => swPosted.push(msg) }
+                        })
+                      }
+                    },
+                    notification: {
+                      permission: "granted",
+                      onConstruct: (title, opts) => shownNotifs.push({ title, opts })
+                    },
+                    cleanup: resetForegroundHydrationState
+                  },
+                  async ({ storage }) => {
+                    applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+                      withCityTimeZone: true, calcSettings: "default", alertPrefs: normalizeAlertPrefs({ enabled: true, dhuhr: true, extraStations: true, soundMode: "off" })
+                    });
+                    storage.setItem(PUSH_STATE_STORAGE_KEY, JSON.stringify({
+                      fcmToken: "tok-hid-1",
+                      bucketId: "b-hid-1",
+                      topics: ["amli_b-hid-1_deeds"],
+                      sig: "v1|hid",
+                      updatedAt: Date.now()
+                    }));
+                    state.firedToday = {};
+                    storage.removeItem(FIRED_ALERTS_KEY);
+                    invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+                    resetForegroundHydrationState();
+
+                    // Initial cold hydration completes
+                    const bootNow = new Date("2026-12-25T05:30:00+03:00");
+                    runForegroundAlertCycle(bootNow, []);
+                    await new Promise(r => realSetTimeout(r, 15));
+                    assert(state.firedToday["2026-12-25-subh"] === true, "Initial cold hydration must merge SW cache tags");
+
+                    // Hide tab: must NOT reset cold hydration state
+                    mockDoc.hidden = true;
+                    mockDoc.visibilityState = "hidden";
+                    handleForegroundVisibilityChange(new Date("2026-12-25T05:35:00+03:00"));
+
+                    const deedDueNow = new Date("2026-12-25T05:40:03+03:00"); // 3s elapsed (< 12s FOREGROUND_PUSH_DEFER_MS)
+                    const timedDeed = { id: "deed_9", deedId: 9, slotKey: "0540", name: "دعاء الصباح", time: new Date("2026-12-25T05:40:00+03:00"), alertKind: "dua", url: "/aml?id=9", isDeedAlert: true };
+                    swPosted.length = 0;
+                    shownNotifs.length = 0;
+                    checkStationNotifications(deedDueNow, [], [timedDeed]);
+                    await new Promise(r => realSetTimeout(r, 10));
+                    assert(
+                      !state.firedToday["2026-12-25-deed-9-0540"] &&
+                      shownNotifs.length === 0 &&
+                      swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED").length === 0,
+                      `Hidden-tab wakeup within FOREGROUND_PUSH_DEFER_MS must defer to Web Push without marking fired or posting MARK_PRAYER_FIRED (fired=${state.firedToday["2026-12-25-deed-9-0540"]}, posted=${JSON.stringify(swPosted)})`
+                    );
+
+                    // Returning to visible must still hydrate newly fired SW cache tags
+                    swCacheData["2026-12-25-deed-9-0540"] = true;
+                    mockDoc.hidden = false;
+                    mockDoc.visibilityState = "visible";
+                    handleForegroundVisibilityChange(deedDueNow);
+                    await new Promise(r => realSetTimeout(r, 15));
+                    assert(state.firedToday["2026-12-25-deed-9-0540"] === true, "Returning to visible tab must hydrate newly fired SW tags from CacheStorage");
+
+                    // Cold-boot reload within FOREGROUND_PUSH_DEFER_MS defers to active Web Push
+                    const deedWithin = { id: "deed_12", deedId: 12, slotKey: "0541", name: "دعاء العهد", time: new Date("2026-12-25T05:41:00+03:00"), alertKind: "dua", url: "/aml?id=12", isDeedAlert: true };
+                    swPosted.length = 0;
+                    shownNotifs.length = 0;
+                    checkStationNotifications(new Date("2026-12-25T05:41:04+03:00"), [], [deedWithin], { isColdHydration: true, _swCacheHydrated: true });
+                    await new Promise(r => realSetTimeout(r, 10));
+                    assert(
+                      !state.firedToday["2026-12-25-deed-12-0541"] &&
+                      swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED").length === 0,
+                      `Cold-boot reload within FOREGROUND_PUSH_DEFER_MS must defer to active Web Push without silently marking deed`
+                    );
+
+                    // Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS suppresses past deed locally ONLY (never in MARK_PRAYER_FIRED), while fired prayer IS sent in MARK_PRAYER_FIRED
+                    const deedBeyond = { id: "deed_13", deedId: 13, slotKey: "0542", name: "دعاء الفرج", time: new Date("2026-12-25T05:42:00+03:00"), alertKind: "dua", url: "/aml?id=13", isDeedAlert: true };
+                    const dhuhrLive = { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-12-25T05:42:00+03:00") };
+                    swPosted.length = 0;
+                    shownNotifs.length = 0;
+                    checkStationNotifications(new Date("2026-12-25T05:42:20+03:00"), [], [deedBeyond, dhuhrLive], { isColdHydration: true, _swCacheHydrated: true });
+                    await new Promise(r => realSetTimeout(r, 10));
+                    const markMsgs = swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED");
+                    const markedTags = markMsgs.flatMap(m => m.tags || []);
+                    assert(
+                      state.firedToday["2026-12-25-deed-13-0542"] === true &&
+                      shownNotifs.length === 1 &&
+                      shownNotifs[0].opts?.tag === "2026-12-25-dhuhr" &&
+                      markedTags.includes("2026-12-25-dhuhr") &&
+                      !markedTags.includes("2026-12-25-deed-13-0542"),
+                      `Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS must keep silent deed local and send ONLY firedTags in MARK_PRAYER_FIRED (markedTags=${JSON.stringify(markedTags)})`
+                    );
+                  }
+                );
+              }
+
+              // Regression 7 (Round 62): Align core-app getEffectiveAlertPrefs fallback to adhan_najaf & trigger secondary-page foreground alerts after location resolves
+              {
+                // 7a. Fallback alignment when coreHooks.normalizeAlertPrefs is absent
+                const origNormalize = coreHooks.normalizeAlertPrefs;
+                const origAlertPrefs = state.alertPrefs;
+                try {
+                  coreHooks.normalizeAlertPrefs = undefined;
+                  state.alertPrefs = null;
+                  const fbNull = getEffectiveAlertPrefs();
+                  assert(fbNull.enabled === true && fbNull.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNull) === true, `Null alertPrefs fallback must default soundMode to adhan_najaf (got ${JSON.stringify(fbNull)})`);
+
+                  state.alertPrefs = { enabled: true };
+                  const fbNoSound = getEffectiveAlertPrefs();
+                  assert(fbNoSound.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNoSound) === true, `AlertPrefs missing soundMode must default to adhan_najaf (got ${JSON.stringify(fbNoSound)})`);
+
+                  state.alertPrefs = { enabled: false };
+                  const fbDisabled = getEffectiveAlertPrefs();
+                  assert(fbDisabled.enabled === false && shouldEagerLoadAlertSync(fbDisabled) === false, `Explicit enabled:false must be preserved (got ${JSON.stringify(fbDisabled)})`);
+
+                  state.alertPrefs = { enabled: true, soundMode: "off" };
+                  const fbOff = getEffectiveAlertPrefs();
+                  assert(fbOff.soundMode === "off" && hasActiveAlertAudio(fbOff) === false, `Explicit soundMode:'off' must be preserved (got ${JSON.stringify(fbOff)})`);
+                } finally {
+                  coreHooks.normalizeAlertPrefs = origNormalize;
+                  state.alertPrefs = origAlertPrefs;
+                }
+
+                // 7b. Post-geolocation syncLocationTimezoneEffects triggers secondary-page foreground alerts without duplicating listeners or running on times
+                let fgCycleCalls = 0;
+                let bgSyncCalls = 0;
+                const origRunFg = coreHooks.runForegroundAlertCycleFromState;
+                const origBgSync = coreHooks.triggerBackgroundAlertSync;
+                const origLoadHijri = coreHooks.loadHijriDate;
+                const origRenderTimes = coreHooks.renderWorshipTimes;
+                const origInvalidate = coreHooks.invalidateWorshipCache;
+                const origSyncLocUI = coreHooks.syncLocationUI;
+                const origTab = state.activeTab;
+                const origCoords = state.coords;
+                try {
+                  coreHooks.runForegroundAlertCycleFromState = () => { fgCycleCalls++; return []; };
+                  coreHooks.triggerBackgroundAlertSync = () => { bgSyncCalls++; return null; };
+                  coreHooks.loadHijriDate = () => {};
+                  coreHooks.renderWorshipTimes = () => {};
+                  coreHooks.invalidateWorshipCache = () => {};
+                  coreHooks.syncLocationUI = () => {};
+
+                  await withMockEnv(
+                    {
+                      storage: true,
+                      notification: { permission: "granted" }
+                    },
+                    async () => {
+                      state.alertPrefs = null;
+                      for (const secPage of ["aml", "tracker", "calendar", "library", "settings"]) {
+                        state.activeTab = secPage;
+                        state.coords = BAGHDAD_COORDS;
+                        fgCycleCalls = 0;
+                        coreHooks.syncLocationTimezoneEffects();
+                        assert(fgCycleCalls === 1, `syncLocationTimezoneEffects on secondary page '${secPage}' must invoke foreground alert cycle (calls=${fgCycleCalls})`);
+                      }
+
+                      // On times page, must NOT invoke syncPageLiveState / runForegroundAlertCycleFromState redundantly
+                      state.activeTab = "times";
+                      fgCycleCalls = 0;
+                      coreHooks.syncLocationTimezoneEffects();
+                      assert(fgCycleCalls === 0, `syncLocationTimezoneEffects on 'times' must NOT invoke secondary-page syncPageLiveState (calls=${fgCycleCalls})`);
+                    }
+                  );
+
+                  // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation
+                  let pointerdownAdds = 0;
+                  const secDoc = {
+                    body: { dataset: { page: "aml" } },
+                    querySelector() { return null; },
+                    addEventListener(type) { if (type === "pointerdown") pointerdownAdds++; },
+                    removeEventListener() {}
+                  };
+                  const origTrackerRendered = state.renderedTabs.tracker;
+                  await withMockEnv(
+                    {
+                      storage: true,
+                      globals: { document: secDoc },
+                      notification: { permission: "default" }
+                    },
+                    async () => {
+                      state.renderedTabs.tracker = false;
+                      state.activeTab = "aml";
+                      state.alertPrefs = null;
+                      state.coords = BAGHDAD_COORDS;
+                      fgCycleCalls = 0;
+                      coreHooks.syncLocationTimezoneEffects();
+                      coreHooks.syncLocationTimezoneEffects();
+                      assert(
+                        pointerdownAdds === 1 && fgCycleCalls === 0,
+                        `Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`
+                      );
+                    }
+                  );
+                  state.renderedTabs.tracker = origTrackerRendered;
+                } finally {
+                  coreHooks.runForegroundAlertCycleFromState = origRunFg;
+                  coreHooks.triggerBackgroundAlertSync = origBgSync;
+                  coreHooks.loadHijriDate = origLoadHijri;
+                  coreHooks.renderWorshipTimes = origRenderTimes;
+                  coreHooks.invalidateWorshipCache = origInvalidate;
+                  coreHooks.syncLocationUI = origSyncLocUI;
+                  state.activeTab = origTab;
+                  state.coords = origCoords;
+                }
+              }
             }
           });
         }

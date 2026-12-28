@@ -16,7 +16,7 @@ function openGlobalSearchModal(triggerEl = null) {
   if (typeof window !== "undefined" && window.location) window.location.href = "/calendar";
 }
 const _ap = () => import("./alert-prefs.js");
-function getEffectiveAlertPrefs(o) { const r = o || state.alertPrefs; return coreHooks.normalizeAlertPrefs ? coreHooks.normalizeAlertPrefs(r) : (r && typeof r === "object" ? r : { enabled: true, soundMode: "off" }); }
+function getEffectiveAlertPrefs(o) { const r = o || state.alertPrefs; return coreHooks.normalizeAlertPrefs ? coreHooks.normalizeAlertPrefs(r) : (r && typeof r === "object" ? (r.soundMode ? r : { ...r, soundMode: "adhan_najaf" }) : { enabled: true, soundMode: "adhan_najaf" }); }
 function hasActiveAlertAudio(p) {
   return Boolean(p && typeof p === "object" && ((p.soundMode && p.soundMode !== "off") || (p.stationSoundModes && typeof p.stationSoundModes === "object" && Object.values(p.stationSoundModes).some(m => m && m !== "off"))));
 }
@@ -791,6 +791,7 @@ function syncLocationTimezoneEffects(options = {}) {
     if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
     if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
     coreHooks.triggerBackgroundAlertSync?.({ force: true });
+    if (state.activeTab !== "times") syncPageLiveState();
     activePageConfig?.onLocationUpdated?.();
   };
 
@@ -806,8 +807,8 @@ function syncLocationTimezoneEffects(options = {}) {
   state.renderedTabs.tracker ? renderTrackerTab({ scope: "location" }) : (state.dirtyTabs.tracker = true);
   if (state.activeTab === "calendar" && state.renderedTabs.calendar) { coreHooks.renderCalendarPage?.(); state.dirtyTabs.calendar = !state.dataLoaded; } else state.dirtyTabs.calendar = true;
   if (state.activeTab === "library" && state.renderedTabs.library) { coreHooks.renderLibraryTab?.(); state.dirtyTabs.library = false; } else state.dirtyTabs.library = true;
-  if (isBrowser) schedulePostPaintIdleWork(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }), 1500, 80);
-  else coreHooks.triggerBackgroundAlertSync?.({ force: true });
+  if (isBrowser) schedulePostPaintIdleWork(() => { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); }, 1500, 80);
+  else { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); }
   activePageConfig?.onLocationUpdated?.();
 }
 
@@ -1375,7 +1376,23 @@ function reconcileStorageChangesOnVisible(opts = null) {
   return changed;
 }
 
+let _csa = null, _csaDoc = null;
+const clearSecAlert = () => { if (_csa) { const c = _csa; _csa = _csaDoc = null; c(); } };
+function syncPageLiveState(page = activePageConfig?.pageId || state.activeTab || getCurrentPageId()) {
+  hydrateAdhanLease();
+  if (page === "times") { clearSecAlert(); return; }
+  const p = getEffectiveAlertPrefs();
+  if (shouldEagerLoadAlertSync(p)) { clearSecAlert(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
+  if (p.enabled !== false && hasActiveAlertAudio(p) && !hasUserActivated()) {
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_csa || _csaDoc !== document)) {
+      clearSecAlert(); _csaDoc = document;
+      _csa = onFirstUserInteraction(() => { clearSecAlert(); syncPageLiveState(); }, { quiet: true });
+    }
+  } else clearSecAlert();
+}
+
 function bootPage(pageConfig = {}) {
+  clearSecAlert();
   activePageConfig = pageConfig;
   _paintReady = false; _paintQ = [];
   const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
@@ -1434,24 +1451,10 @@ function bootPage(pageConfig = {}) {
         }).catch(() => {});
       }, 2000, 120);
     }
-    let csa = null, csaDoc = null;
-    const clearSecAlert = () => { if (csa) { const c = csa; csa = csaDoc = null; c(); } };
-    const syncPageLiveState = () => {
-      hydrateAdhanLease();
-      if (page === "times") return;
-      const p = getEffectiveAlertPrefs();
-      if (shouldEagerLoadAlertSync(p)) { clearSecAlert(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
-      if (p.enabled !== false && hasActiveAlertAudio(p) && !hasUserActivated()) {
-        if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!csa || csaDoc !== document)) {
-          clearSecAlert(); csaDoc = document;
-          csa = onFirstUserInteraction(() => { clearSecAlert(); syncPageLiveState(); }, { quiet: true });
-        }
-      } else clearSecAlert();
-    };
     const runPostBootDeferred = () => {
       captureObservedStorageSnapshot();
       if (page !== "aml") scheduleNextSunsetRollover();
-      syncPageLiveState();
+      syncPageLiveState(page);
     };
     if (isBrowserOrigin) schedulePostPaintIdleWork(runPostBootDeferred, 1500, 80);
     else runPostBootDeferred();
