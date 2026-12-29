@@ -38,7 +38,6 @@ import {
   buildHomeIndex,
   buildDetailChunks,
   compactExecutionWindow,
-  computeVerificationTier,
   projectCompactCitation,
   DEATH_TAG_SET,
   FEVER_TAG,
@@ -50,7 +49,7 @@ import {
   isDeathTopicEntry,
   isFeverTopicEntry
 } from "./build-catalog.mjs";
-import { CANONICAL_SHELF_ORDER } from "../../assets/js/state.js";
+import { CANONICAL_SHELF_ORDER, normAr } from "../../assets/js/state.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { getVerificationTier } from "../../assets/js/provenance-popover.js";
 import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
@@ -120,7 +119,8 @@ const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_not
 const VALID_REFERENCE_NOTE_TYPES = new Set([
   "فضائل وثواب وخواص",
   "سور وآيات ومرويات ومقدمات",
-  "آداب وأحكام"
+  "آداب وأحكام",
+  "صلاة"
 ]);
 const EXPECTED_RECLASSIFIED_REFERENCE_TYPES = new Map([
   [129, "فضائل وثواب وخواص"],
@@ -890,20 +890,13 @@ export function validateCitations(datasets) {
     if (!check(fullCits.length === byIdCits.length, `ID ${idStr}: citations count diverges (${fullCits.length} in mafatih_full.json vs ${byIdCits.length} in ${chunkPath})`)) continue;
 
     const isStructuralIntro = item.entry_kind === "structural_note";
-    const expectedTier = computeVerificationTier(
-      entry.verification_status,
-      byIdCits,
-      isStructuralIntro,
-      sourceById
-    );
-    const runtimeTier = getVerificationTier(
+    const expectedTier = getVerificationTier(
       entry.verification_status,
       byIdCits,
       isStructuralIntro,
       sourceById
     );
     assert(VALID_VERIFY_TIERS.has(item.verification_tier), `ID ${idStr}: invalid verification_tier ${JSON.stringify(item.verification_tier)}`);
-    assert(expectedTier === runtimeTier, `ID ${idStr}: build-to-runtime verification_tier mismatch (sync=${JSON.stringify(expectedTier)} vs core-app=${JSON.stringify(runtimeTier)})`);
     assert(item.verification_tier === expectedTier, `ID ${idStr}: verification_tier diverges (stored ${JSON.stringify(item.verification_tier)} vs expected ${JSON.stringify(expectedTier)})`);
 
     const isDaily = item.temporal === DAILY_TEMPORAL;
@@ -2741,6 +2734,7 @@ const ALLOWED_SHELVES_BY_TYPE = Object.freeze({
   "زيارات وإذن دخول ووداع": new Set(["الزيارات"]),
   "أحراز وعوذات": new Set(["الأحراز والعوذات"]),
   "صلوات ركعتية": new Set(["الصلوات المستحبة"]),
+  "صلاة": new Set(["تعلم", "الأدعية المأثورة", "أدعية الحوائج والفرج", "خواص السور والآيات", "الصلوات المستحبة", "أعمال ومناسك"]),
   "صلوات على المعصومين": new Set(["الصلوات على المعصومين"]),
   "مناجاة": new Set(["المناجاة"]),
   "استخارة وتفاؤل": new Set(["الاستخارة والتفاؤل"]),
@@ -2890,11 +2884,11 @@ export function validateShelfConsistency(datasets) {
     }
   }
 
-  // All 14 canonical shelves non-empty and 13 distinct types preserved for #searchActsTotal
+  // All 14 canonical shelves non-empty and 14 distinct types preserved for #searchActsTotal
   for (const shelf of CANONICAL_SHELF_ORDER) {
     assert((shelfCounts.get(shelf) || 0) > 0, `Canonical shelf ${JSON.stringify(shelf)} has 0 discoverable entries`);
   }
-  assert(distinctTypes.size === 13, `Expected 13 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
+  assert(distinctTypes.size === 14, `Expected 14 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
 
   // Semantic shelf purity & reclassified entry guards
   assert(khawasItems.length === 27, `Expected exactly 27 pure Surah/Ayah entries in خواص السور والآيات, got ${khawasItems.length}`);
@@ -2924,7 +2918,7 @@ export function validateShelfConsistency(datasets) {
     [282, "زيارات وإذن دخول ووداع", "الزيارات"],
     [135, "أعمال ومناسك", "أعمال ومناسك"],
     [250, "أعمال ومناسك", "أعمال ومناسك"],
-    [445, "أعمال ومناسك", "أعمال ومناسك"],
+    [445, "صلاة", "أعمال ومناسك"],
     [336, "أدعية", "آداب وأدعية الموت"]
   ];
   for (const [id, expType, expCat] of expectedReclassifiedEntries) {
@@ -3068,7 +3062,7 @@ export function validateShelfConsistency(datasets) {
     { ids: [269], mustInclude: ["الشفاء"], ctx: "التربة المقدسة" },
     { ids: [70, 226, 343, 478, 671], source: "allFull", entryKind: "reference_note" },
     { ids: [342, 422], source: "allFull", entryKind: "practice" },
-    { ids: [422], source: "allFull", type: "فضائل وثواب وخواص", category: "خواص السور والآيات", recurrence: "daily" },
+    { ids: [422], source: "allFull", type: "صلاة", category: "خواص السور والآيات", recurrence: "daily" },
     { ids: [211], source: "allFull", type: "أعمال ومناسك", category: "أعمال ومناسك" },
     { ids: [677], source: "allFull", category: "أدعية الحوائج والفرج", ctx: "excluded canonical #661 parity" },
     { ids: [236, 238, 311], mustExclude: ["المدينة المنورة"] },
@@ -3475,7 +3469,7 @@ export function validateShelfConsistency(datasets) {
     { q: "دعاء لليلة الجمعة", sorted: true, exactIds: [51] },
     { queries: ["للإمام علي", "بالإمام علي"], sorted: true, exactCount: 30, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
     { q: "دعاء للإمام علي", sorted: true, exactCount: 30, firstHasTag: "أمير المؤمنين", mustExclude: [635, 580, 589] },
-    { q: "دعاء في السجود", sorted: true, exactIds: [411, 342], firstId: 411 },
+    { q: "دعاء في السجود", sorted: true, mustInclude: [411, 577, 578], mustExclude: [342] },
     { q: "دعاء عن الرضا", sorted: true, minCount: 10, firstHasTag: "الإمام الرضا", mustInclude: [287, 567, 627] },
     { q: "فك السحر", sorted: true, exactIds: [543, 544], firstId: 543 },
     { q: "دعاء لفك السحر", sorted: true, exactIds: [544] },
@@ -3505,7 +3499,15 @@ export function validateShelfConsistency(datasets) {
     { q: "زيارة الإمام الحسن المجتبى", sorted: true, mustInclude: [44] },
     { q: "دعاء على الأعداء", sorted: true, mustInclude: [252, 500] },
     { q: "دعاء كميل لأمير المؤمنين", sorted: true, mustInclude: [51] },
-    { q: "دعاء الصباح لأمير المؤمنين", sorted: true, mustInclude: [50] }
+    { q: "دعاء الصباح لأمير المؤمنين", sorted: true, mustInclude: [50] },
+    // Stem-aware trailing hamza, negated clause stripping, morphological plurals, homonym exclusion & soft leading دعاء
+    { queries: ["ماء", "الماء"], sorted: true, exactIds: [211], mustExclude: [569, 391, 396, 398] },
+    { queries: ["داء", "الداء"], sorted: true, mustInclude: [354, 355, 358, 509] },
+    { q: "ساحر", sorted: true, mustInclude: [543, 544] },
+    { q: "دعاء يوم دحو الأرض", sorted: true, mustInclude: [180] },
+    { q: "دعاء الحجاب", sorted: true, mustInclude: [653, 654, 655] },
+    { queries: ["الحمل", "حمل"], sorted: true, mustInclude: [681, 524], mustExclude: [346] },
+    { queries: ["سجود", "في السجود", "دعاء في السجود"], sorted: true, mustInclude: [411], mustExclude: [342] }
   ];
   // Round 56 & 63 relative ordering checks (literal vs synonym tiers & weekday prefix)
   const afiyahIds = runSortedSearchIds("العافية");
@@ -3529,6 +3531,14 @@ export function validateShelfConsistency(datasets) {
   assert(surahQadrIds.includes(664) && surahQadrIds.indexOf(664) < surahQadrIds.indexOf(388), `Query "سورة القدر" must rank #664 above single-token surahs, got ${JSON.stringify(surahQadrIds)}`);
   const ashuraIds = runSortedSearchIds("عاشوراء");
   assert(ashuraIds.includes(263) && ashuraIds.includes(267) && ashuraIds.indexOf(263) < ashuraIds.indexOf(267), `Query "عاشوراء" must rank #263 ahead of #267, got ${JSON.stringify(ashuraIds)}`);
+
+  // Stem-aware trailing-hamza normalization unit checks in normAr
+  for (const [inp, exp] of [
+    ["ماء", "ماء"], ["الماء", "الماء"], ["داء", "داء"], ["الداء", "الداء"], ["لداء", "لداء"],
+    ["دعاء", "دعا"], ["شفاء", "شفا"], ["بلاء", "بلا"], ["عاشوراء", "عاشورا"], ["الزهراء", "الزهرا"]
+  ]) {
+    assert(normAr(inp) === exp, `normAr(${JSON.stringify(inp)}) expected ${JSON.stringify(exp)}, got ${JSON.stringify(normAr(inp))}`);
+  }
 
   for (const rule of searchRules) {
     const queries = rule.queries || [rule.q];
@@ -3565,7 +3575,9 @@ export function validateShelfConsistency(datasets) {
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 34 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
-    ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 8 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["مرضى", "مريض", { nonEmpty: true }], ["قبر", "قبور", { nonEmpty: true }], ["سجود", "سجدة", { nonEmpty: true }],
+    ["ولد", "أولاد", { nonEmpty: true }], ["مسجد", "مساجد", { nonEmpty: true }], ["شيطان", "شياطين", { nonEmpty: true }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
     ["صلاة", "الصلاة", { exactCount: 134 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
@@ -3715,7 +3727,7 @@ export function validateShelfConsistency(datasets) {
     }
     assert(coldMismatches === 0, `Cold-cache temporal parity had ${coldMismatches} mismatch(es) across ${discIndex.length} entries`);
     assert(fallbackMismatches === 0, `Legacy temporal-fallback parity had ${fallbackMismatches} mismatch(es) across ${discIndex.length} entries`);
-    assert(mutlaqCount === 415, `Expected 415 "مطلق" cold-cache entries across ${discIndex.length} discoverable items, got ${mutlaqCount}`);
+    assert(mutlaqCount === 414, `Expected 414 "مطلق" cold-cache entries across ${discIndex.length} discoverable items, got ${mutlaqCount}`);
   }
 
   // Library matchesLibraryQuery string-path expanded matching parity (phraseStrings & tokenGroups)
@@ -3766,7 +3778,7 @@ export function validateShelfConsistency(datasets) {
     name: "shelf-consistency",
     ok: errors.length === 0,
     errors,
-    summary: `${discoverable.length} discoverable entries verified across 14 shelves & 13 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
+    summary: `${discoverable.length} discoverable entries verified across 14 shelves & 14 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
   };
 }
 

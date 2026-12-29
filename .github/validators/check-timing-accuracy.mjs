@@ -673,9 +673,14 @@ function validateTimingWindows(datasets) {
       msg: (id, it, ew) => `ID ${id}: expected daily timed all-5-prayers post-prayer schedule (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`
     },
     {
-      ids: ["577"], item: { schedule_mode: "timed" }, ew: { recurrence: "daily", trigger_position: "during", start_anchor: "fajr", end_anchor: "isha" },
+      ids: ["577", "638"], item: { schedule_mode: "timed", schedule_anchor: "fajr" }, ew: { recurrence: "daily", trigger_position: "during", start_anchor: "fajr", end_anchor: "isha" },
       check: (_it, ew) => hasAll5(ew),
-      msg: (_id, it, ew) => `ID 577 (in-sujood obligatory prayer dua): expected daily timed all-5-prayers with trigger_position='during' and fajr->isha (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`
+      msg: (id, it, ew) => `ID ${id} (in-prayer obligatory dua): expected daily timed all-5-prayers with trigger_position='during' and fajr->isha (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`
+    },
+    {
+      ids: ["552"], item: { temporal: "يومي / أوقات اليوم", schedule_mode: "timed", schedule_anchor: "fajr" }, ew: { recurrence: "daily", trigger_position: "after" },
+      check: (_it, ew) => !(Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length > 0) && Array.isArray(ew?.windows) && ew.windows.length === 2,
+      msg: (id, it, ew) => `ID ${id}: expected daily timed dual-window schedule with trigger_position='after' and no prayer_triggers (got mode=${JSON.stringify(it?.schedule_mode)}, ew=${JSON.stringify(ew)})`
     },
     {
       ids: ["445"], item: { schedule_mode: "timed", schedule_anchor: "layl" }, ew: { recurrence: "daily", start_anchor: "midnight", end_anchor: "next_fajr" },
@@ -4806,7 +4811,7 @@ async function validateNormArMemoization(datasets) {
         ['getItemNormField(raw, "_normType", "type")', "worship-engine.js isTaqibatDeed must cache type via _normType"],
         ['getItemNormField(it, "_normType", "type")', "worship-engine.js classifyWorshipItem must cache type via _normType"]
       ],
-      mustMatch: [[/const islamicDayName = normArSafe\(DOW_NAMES\[islamicDow\]\);\s*for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist islamicDayName outside the state.data loop"]]
+      mustMatch: [[/const nightDayName = normArSafe\(DOW_NAMES\[nightDow\]\);\s*const civilDayName = normArSafe\(DOW_NAMES\[civilDow\]\);[\s\S]{0,1400}for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist nightDayName and civilDayName outside the state.data loop"]]
     },
     { file: "assets/js/search-helpers.js", mustInclude: [["getOrComputeItemNormField", "search-helpers.js must reuse getOrComputeItemNormField"]] }
   ]);
@@ -4970,6 +4975,13 @@ async function validateNightDeedsAndDayBoundaries(ds) {
       assert(mDeed && gDeed && mDeed.time && gDeed.time && mDeed.time.getTime() !== gDeed.time.getTime(), `Dual morning+evening repetition: ID ${id} must have distinct morning and evening timestamps`);
     }
     assert(morningIds.includes(552) && maghribIds.includes(552), "Dual morning+evening repetition: ID 552 must appear in both morning_deeds and maghrib drawers");
+    const maghrib552 = (daySlice.grouped.get("maghrib") || []).find(d => d?.rawItem?.id === 552);
+    assert(maghrib552 && WorshipSchedule.getDeedPrayerPhase(maghrib552) === "after", `ID 552 in maghrib drawer must classify as after-prayer (got ${maghrib552 ? WorshipSchedule.getDeedPrayerPhase(maghrib552) : "missing"})`);
+    for (const pId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+      const pList = daySlice.grouped.get(pId) || [];
+      const q638 = pList.find(d => d?.rawItem?.id === 638);
+      assert(Boolean(q638) && WorshipSchedule.getDeedPrayerPhase(q638) === "during", `ID 638 (qunut) must appear in ${pId} drawer with trigger_position='during'`);
+    }
     assert(subhIds.includes(429) && maghribIds.includes(429), "Dual morning+evening repetition: ID 429 must appear in both subh and maghrib drawers");
     const dayAnytimeIds = daySlice.anytime.map(d => d?.rawItem?.id);
     for (const id of BEDTIME_UNTIMED_IDS) {
@@ -5260,7 +5272,126 @@ async function validateNightDeedsAndDayBoundaries(ds) {
             `${city.name} post-legal-midnight: ${eveId} must roll to June 21 upcoming evening`
           );
         }
+        // Pre-midnight carried evening prayers keep yesterday's sunset as nightStart
+        for (const carriedId of ["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]) {
+          const cst = getStationById(beforeCore, carriedId);
+          assert(
+            cst && cst.nightStart && TzDate.getCivilDateKey(cst.nightStart, city.tz) === "2026-06-20",
+            `${city.name} pre-legal-midnight carried ${carriedId} must anchor nightStart to 2026-06-20 sunset (got ${cst?.nightStart?.toISOString()})`
+          );
+        }
       }
+    }
+
+    // 7. Pre-Fajr evening prayer nightStart anchoring, zero duplicate SW evening alerts, and Worker tag parity
+    {
+      const prevCoords = state.coords;
+      const prevLoc = state.location;
+      const prevShowIshaOpt = state.showIshaOpt;
+      const prevAlertPrefs = state.alertPrefs;
+      const parityCities = [
+        { name: "Najaf", coords: { lat: 31.9996, lng: 44.3145 }, tz: "Asia/Baghdad", preFajrIso: "2026-02-20T00:30:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
+        { name: "London", coords: { lat: 51.5074, lng: -0.1278 }, tz: "Europe/London", preFajrIso: "2026-02-20T03:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
+        { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", preFajrIso: "2026-02-20T04:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" }
+      ];
+      try {
+        state.showIshaOpt = true;
+        state.alertPrefs = {
+          ...(prevAlertPrefs || {}),
+          enabled: true,
+          preAlertMinutes: 10,
+          fajr: true,
+          shuruq: false,
+          dhuhr: true,
+          asr: true,
+          maghrib: true,
+          isha: true,
+          imsak: true,
+          iftar: true,
+          nawafil: true,
+          extraStations: true,
+          nightPrayer: true,
+          hijriOccasions: false
+        };
+        for (const city of parityCities) {
+          const ref = new Date(city.preFajrIso);
+          state.coords = city.coords;
+          state.location = { cityAr: city.name, tz: city.tz, source: "manual" };
+          state.hijri = computeAutoHijriDate(ref);
+          invalidateWorshipCache();
+          buildWorshipStations(ref);
+          const core = worshipCache.coreStations || [];
+          for (const evePrayerId of ["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]) {
+            const st = getStationById(core, evePrayerId);
+            assert(
+              st && st.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.dayKey,
+              `${city.name} pre-Fajr ${evePrayerId} nightStart must anchor to ${city.dayKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`
+            );
+          }
+          for (const ongoingId of ["eve_deeds", "layl", "sahar"]) {
+            const st = getStationById(core, ongoingId);
+            assert(
+              st && st.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.prevKey,
+              `${city.name} pre-Fajr ongoing ${ongoingId} nightStart must stay on ${city.prevKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`
+            );
+          }
+          const payload = buildSwSchedulePayload(ref, core);
+          const items = Array.isArray(payload?.stations) ? payload.stations : [];
+          const seenIdTime = new Set();
+          for (const item of items) {
+            const k = `${item.id}@${item.timeMs}`;
+            assert(!seenIdTime.has(k), `${city.name} pre-Fajr SW schedule emitted duplicate alert ${k} (tag=${item.tag})`);
+            seenIdTime.add(k);
+          }
+          const magItem = items.find(it => it.id === "maghrib" && !it.isPreAlert && TzDate.getCivilDateKey(new Date(it.timeMs), city.tz) === city.dayKey);
+          const ishaItem = items.find(it => it.id === "isha" && !it.isPreAlert && TzDate.getCivilDateKey(new Date(it.timeMs), city.tz) === city.dayKey);
+          assert(magItem && magItem.tag === `${city.dayKey}-maghrib`, `${city.name} pre-Fajr SW maghrib tag must match Worker tag ${city.dayKey}-maghrib (got ${magItem?.tag})`);
+          assert(ishaItem && ishaItem.tag === `${city.dayKey}-isha`, `${city.name} pre-Fajr SW isha tag must match Worker tag ${city.dayKey}-isha (got ${ishaItem?.tag})`);
+        }
+      } finally {
+        state.coords = prevCoords;
+        state.location = prevLoc;
+        state.showIshaOpt = prevShowIshaOpt;
+        state.alertPrefs = prevAlertPrefs;
+        invalidateWorshipCache();
+      }
+    }
+
+    // 8. Decoupled civil-day and nocturnal bucket lookups (Baghdad Friday 2027-01-01 at 02:00, 12:30, 19:00)
+    {
+      state.coords = { ...BAGHDAD_COORDS };
+      state.location = { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" };
+      state.hijriOffset = 0;
+      const fri0200 = buildSlice(new Date("2026-12-31T23:00:00Z"), { hijri: null, invalidate: true }); // 02:00 Baghdad Fri
+      const fri1230 = buildSlice(new Date("2027-01-01T09:30:00Z"), { hijri: null, invalidate: true }); // 12:30 Baghdad Fri
+      const fri1900 = buildSlice(new Date("2027-01-01T16:00:00Z"), { hijri: null, invalidate: true }); // 19:00 Baghdad Fri
+
+      const collectTimedAndAnytimeIds = slice => {
+        const ids = new Set();
+        for (const d of slice.anytime || []) if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
+        for (const st of slice.stations || []) if (st?.rawItem?.id != null) ids.add(st.rawItem.id);
+        for (const list of (slice.grouped || new Map()).values()) {
+          for (const d of list) if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
+        }
+        return ids;
+      };
+      const ids0200 = collectTimedAndAnytimeIds(fri0200);
+      const ids1230 = collectTimedAndAnytimeIds(fri1230);
+      const ids1900 = collectTimedAndAnytimeIds(fri1900);
+      for (const [label, idSet, slice] of [["02:00 pre-Fajr", ids0200, fri0200], ["12:30 daytime", ids1230, fri1230], ["19:00 post-sunset", ids1900, fri1900]]) {
+        assert(idSet.has(304), `Baghdad Friday ${label}: standalone Nudba (#304) must remain present across full civil day`);
+        assert(idSet.has(36), `Baghdad Friday ${label}: Friday Dhuhr (#36) must remain present across full civil day`);
+        assert((slice.anytime || []).length >= 20, `Baghdad Friday ${label}: Friday/Rajab anytimeDeeds must remain populated (got ${(slice.anytime || []).length})`);
+      }
+      assert((fri0200.grouped.get("eve_deeds") || []).length > 0, "Baghdad Friday 02:00 pre-Fajr must retain ongoing Friday eve_deeds");
+      assert((fri1900.grouped.get("eve_deeds") || []).length > 0, "Baghdad Friday 19:00 post-sunset must retain Saturday/Rajab eve_deeds");
+
+      // Hero openHeroEntry must forward completionDayKey as dateKey to openTimesDeed
+      const timesSrc = readText("assets/js/pages/times.js");
+      assert(
+        /openTimesDeed\(entry\.item\.rawItem,\s*\{\s*triggerEl,\s*dateKey:\s*entry\.item\.completionDayKey\s*\}\)/.test(timesSrc),
+        "times.js openHeroEntry must forward dateKey: entry.item.completionDayKey to openTimesDeed"
+      );
     }
   });
 

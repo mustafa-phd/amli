@@ -877,7 +877,11 @@ function normAr(s) {
     out = out.replace(/ذو القعده/g, "ذي القعده").replace(/ذو الحجه/g, "ذي الحجه");
   }
   if (out.includes("اء")) {
-    out = out.replace(/اء(?=$|[^\u0621-\u064A])/g, "ا");
+    out = out.replace(/[\u0621-\u064A]+اء(?=$|[^\u0621-\u064A])/g, w => {
+      const b = w.slice(0, -1).replace(/^[وفبلك]?ال/, "");
+      const s = /^(?:لل|[وبلك])(?:ما|دا)$/.test(b) ? b.slice(-2) : b;
+      return s.length >= 3 ? w.slice(0, -1) : w;
+    });
   }
   return out;
 }

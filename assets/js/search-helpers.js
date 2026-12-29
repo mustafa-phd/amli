@@ -25,6 +25,14 @@ function getCanonicalShelf(it) {
   if (type === "صلوات على المعصومين") return "الصلوات على المعصومين";
   if (type === "زيارات وإذن دخول ووداع") return "الزيارات";
   if (type === "صلوات ركعتية") return "الصلوات المستحبة";
+  if (type === "صلاة") {
+    if (SURAH_KISA_TITLE_RE.test(title)) return "خواص السور والآيات";
+    if (title === "فضيلة صلاة الليل") return "أعمال ومناسك";
+    if (/^صلاة\s+/.test(title)) return "الصلوات المستحبة";
+    if (/^(?:آداب|فضيلة)\s+/.test(title)) return "تعلم";
+    if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
+    return "الأدعية المأثورة";
+  }
   if (type === "أحراز وعوذات") return "الأحراز والعوذات";
   if (type === "تعقيبات" || type === "تسبيحات وتهليلات واستغفار") return "التعقيبات والأذكار";
   if (type === "استخارة وتفاؤل") return "الاستخارة والتفاؤل";
@@ -276,6 +284,9 @@ function computeItemSearchFields(it) {
   if (sAbout && sAbout.includes("من مفاتيح الجنان")) {
     sAbout = sAbout.replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   }
+  if (sAbout && sAbout.includes("بلا ")) {
+    sAbout = sAbout.replace(/(?:^|\s)بلا\s+[\u0621-\u064a]+(?:\s+ولا\s+[\u0621-\u064a]+)*/g, " ").replace(/\s+/g, " ").trim();
+  }
   const sMain = normMain === mainInfo.normMain ? mainInfo.sMain : finalizeArSearch(normMain);
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
@@ -363,9 +374,10 @@ const SEARCH_SYNONYM_GROUPS = [
   [["الزواج", "زواج", "التزويج", "تسهيل الزواج", "تيسير الزواج"], ["الزواج", "الزفاف"]],
   [["الذريه", "ذريه"], ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "ولدها", "العقيقة"]],
   ["الانجاب", ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "العقيقة"]],
-  ["الاولاد", ["الذرية", "ولدها", "العقيقة"]],
+  [["الولد", "الاولاد"], ["الذرية", "ولدها", "العقيقة"]],
   ["دفع البلاء", ["دفع البلاء", "البلاء"]],
   [["ابطال السحر", "فك السحر", "للسحر", "وللسحر", "فللسحر"], ["إبطال السحر", "دفع السحر"]],
+  [["ساحر", "سحرة"], ["ساحر", "سحرة", "إبطال السحر"]],
   ["دفع السحر", ["دفع السحر", "إبطال السحر"]],
   ["وقت السحر", ["وقت السحر", "أسحار رمضان"]],
   ["السحور", ["دعاء السحر", "وقت السحر", "أسحار رمضان"]],
@@ -383,7 +395,6 @@ const SEARCH_SYNONYM_GROUPS = [
   ["الفقير", ["الفقير", "الفقر", "الرزق", "البركة", "المعيشة"]],
   [["الحامل", "دعاء للحمل"], ["الحامل", "تيسير الولادة", "تيسير عسر الولادة"]],
   ["الحمل", ["الحمل", "الحامل", "تيسير الولادة", "تيسير عسر الولادة"]],
-  ["المريض", ["المريض", "المرض"]],
   [["علقمه", "دعاء علقمه", "علقم"], ["دعاء بعد صلاة زيارة عاشوراء"]],
   [["البهاء", "دعاء البهاء"], ["دعاء السحر المعروف في شهر رمضان"]],
   [["المولد النبوي", "مولد النبي", "المولد"], ["ولادة رسول الله"]],
@@ -480,7 +491,14 @@ const MORPHOLOGICAL_EQUIV_GROUPS = [
   ["بلاء", "بلايا", "بليات"],
   ["ظالم", "ظالمين", "ظلمة", "مظلوم"],
   ["مؤمن", "مؤمنين", "مؤمنات"],
-  ["صحة", "عافية", "شفاء"]
+  ["صحة", "عافية", "شفاء"],
+  ["مرض", "مريض", "مرضى"],
+  ["قبر", "قبور"],
+  ["سجود", "سجدة"],
+  ["ولد", "أولاد"],
+  ["مسجد", "مساجد"],
+  ["شيطان", "شياطين"],
+  ["ساحر", "سحرة"]
 ];
 
 const SEARCH_QUERY_SYNONYMS = Object.create(null);
@@ -825,11 +843,13 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
 
 const ARABIC_PREPOSITION_STOPWORDS = new Set(["من", "عن", "في"]);
 const PROTECTION_AILMENT_IDAFA_TOPICS = new Set(["حمي", "صداع", "حسد", "عين", "شقيقه", "عقرب", "سباع"]);
+const SOFT_DUA_OCCASION_OR_VEIL_TOKENS = new Set(["يوم", "ليله", "شهر", "عيد", "حجاب"]);
 
 function isLeadingPurposeOrContextToken(tok, tokenCount, leadTok = "") {
   if (!tok) return false;
   if (tok === "عند") return true;
   if (tokenCount >= 3 && ARABIC_PREPOSITION_STOPWORDS.has(tok)) return true;
+  if ((leadTok === "دعا" || leadTok === "الدعا") && SOFT_DUA_OCCASION_OR_VEIL_TOKENS.has(stripDefiniteAl(tok) ?? tok)) return true;
   if (tok.startsWith("ليل") || tok.startsWith("لليل")) return false;
   if (tok.startsWith("لل") && tok.length >= 4) return true;
   if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
@@ -850,6 +870,11 @@ function deriveQuerySpecFlags(queryNorm, tokens) {
     useSpecificGlobal: shouldUseSpecificGlobalHaystack({ tokens: safeTokens }),
     hasProcliticSorcery: Boolean(queryNorm && /(?:^|\s)(?:و|ف)?للسحر(?=$|\s)/.test(queryNorm)),
     excludeImamAskari: Boolean(queryNorm && /(?:^|\s)(?:الامام\s+)?(?:الحسن\s+)?المجتبي(?=$|\s)/.test(queryNorm)),
+    excludeFuneralCarrying: Boolean(
+      queryNorm &&
+      /(?:^|\s)(?:[وفبلك]?ال|[وفبلك])?حمل(?=$|\s)/.test(queryNorm) &&
+      !/(?:^|\s)(?:[وفبلك]?ال|[وفبلك])?(?:جنازه|ميت|موت|دفن)(?=$|\s)/.test(queryNorm)
+    ),
     firstTok,
     hasLeadingType: Boolean(firstTok && isLeadingDevotionalTypeToken(firstTok))
   };
@@ -1009,15 +1034,17 @@ function shouldUseSpecificGlobalHaystack(querySpec) {
 
 const SAHAR_DAWN_TAG_RE = /(?:^|[\s،.:؛()«»\-/])(?:وقت السحر|اسحار رمضان)(?=$|[\s،.:؛()«»\-/])/;
 const IMAM_ASKARI_TAG_RE = /(?:الامام الحسن العسكري|الامام العسكري)/;
+const FUNERAL_CARRYING_RE = /حمل الجنازه/;
 const ARABIC_WEEKDAY_PREFIX_RE = /^يوم (?:الاحد|الاثنين|الثلاثا|الاربعا|الخميس|الجمعه|السبت)\s+/;
 
 function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
-  if (querySpec.hasProcliticSorcery || querySpec.excludeImamAskari) {
+  if (querySpec.hasProcliticSorcery || querySpec.excludeImamAskari || querySpec.excludeFuneralCarrying) {
     const fullHay = typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "";
     if (querySpec.hasProcliticSorcery && SAHAR_DAWN_TAG_RE.test(fullHay) && !/ابطال السحر/.test(fullHay)) return false;
     if (querySpec.excludeImamAskari && IMAM_ASKARI_TAG_RE.test(fullHay)) return false;
+    if (querySpec.excludeFuneralCarrying && FUNERAL_CARRYING_RE.test(fullHay)) return false;
   }
   const wantSpecific = typeof querySpec.useSpecificGlobal === "boolean"
     ? querySpec.useSpecificGlobal

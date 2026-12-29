@@ -406,7 +406,7 @@ function mountHeroClock(heroWrap) {
     if (!hasResolvedLocation()) return openLocationModal(triggerEl);
     if (!entry || !entry.item) return;
     if (entry.item.rawItem) {
-      openTimesDeed(entry.item.rawItem, { triggerEl });
+      openTimesDeed(entry.item.rawItem, { triggerEl, dateKey: entry.item.completionDayKey });
     } else {
       openStationModal(entry.item, { triggerEl });
     }
