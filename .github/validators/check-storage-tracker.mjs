@@ -4,7 +4,7 @@
 import {
   registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks,
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 
 const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
@@ -3844,7 +3844,7 @@ async function runAsyncTzSyncChecks(assert) {
         { label: "granted permission + manual override before idle", permState: "granted", expectGpsUpgrade: false, switchManualBeforeIdle: true }
       ]) {
         let warmGpsCalls = 0, warmCapturedTask = "unset";
-        const idleQueue = [];
+        const idle = createFakeIdleScheduler();
         await withIpGeoEnv(
           {
             page: "tracker",
@@ -3854,8 +3854,8 @@ async function runAsyncTzSyncChecks(assert) {
               window: {
                 location: { protocol: "https:", search: "", hash: "" },
                 addEventListener: () => {},
-                requestIdleCallback: cb => { idleQueue.push(cb); return idleQueue.length; },
-                cancelIdleCallback: () => {}
+                requestIdleCallback: idle.requestIdleCallback,
+                cancelIdleCallback: idle.cancelIdleCallback
               },
               requestAnimationFrame: cb => { cb(); return 1; },
               cancelAnimationFrame: () => {},
@@ -3895,7 +3895,7 @@ async function runAsyncTzSyncChecks(assert) {
               state.coords = { lat: 32.616, lng: 44.024 };
             }
 
-            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 50 });
+            idle.flush();
             await flushMicrotasks(20);
 
             if (warmCase.expectGpsUpgrade) {
@@ -3943,7 +3943,7 @@ async function runAsyncTzSyncChecks(assert) {
         const trackerCalls = [];
         let alertSyncCalls = 0;
         let syncUiCalls = 0;
-        const idleQueue = [];
+        const idle = createFakeIdleScheduler();
         withSyncEnv(
           {
             storage: false,
@@ -3951,8 +3951,8 @@ async function runAsyncTzSyncChecks(assert) {
             globals: {
               process: undefined,
               window: {
-                requestIdleCallback: fn => { idleQueue.push(fn); return idleQueue.length; },
-                cancelIdleCallback: () => {}
+                requestIdleCallback: idle.requestIdleCallback,
+                cancelIdleCallback: idle.cancelIdleCallback
               },
               requestAnimationFrame: fn => { fn(0); return 1; },
               cancelAnimationFrame: () => {}
@@ -3977,7 +3977,7 @@ async function runAsyncTzSyncChecks(assert) {
             assert(loadHijriCalls.length === 1 && loadHijriCalls[0].deferRollover === true, `Browser syncLocationTimezoneEffects on /tracker must pass { deferRollover: true } to loadHijriDate (got ${JSON.stringify(loadHijriCalls)})`);
             assert(trackerCalls.length === 1 && trackerCalls[0]?.scope === "location", `syncLocationTimezoneEffects must scope tracker refresh to { scope: "location" } (got ${JSON.stringify(trackerCalls)})`);
             assert(alertSyncCalls === 0, `Browser syncLocationTimezoneEffects on /tracker must defer triggerBackgroundAlertSync (got ${alertSyncCalls} sync calls)`);
-            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 20 });
+            idle.flush({ didTimeout: false, timeRemaining: () => 20 });
             assert(alertSyncCalls === 1, `Deferred alert sync must run on idle flush (got ${alertSyncCalls})`);
 
             // On /settings: syncLocationUI runs synchronously, loadHijriDate is deferred off the hot path
@@ -3989,13 +3989,13 @@ async function runAsyncTzSyncChecks(assert) {
             coreHooks.syncLocationTimezoneEffects({ syncUI: true });
             assert(syncUiCalls === 1, `syncLocationTimezoneEffects on /settings must run syncLocationUI synchronously (got ${syncUiCalls})`);
             assert(loadHijriCalls.length === 0, `Browser syncLocationTimezoneEffects on /settings must defer loadHijriDate off the hot path (got ${loadHijriCalls.length})`);
-            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 20 });
+            idle.flush({ didTimeout: false, timeRemaining: () => 20 });
             assert(loadHijriCalls.length === 1 && loadHijriCalls[0].deferRollover === true, `Deferred /settings loadHijriDate must run on idle flush with deferRollover:true (got ${JSON.stringify(loadHijriCalls)})`);
             assert(alertSyncCalls === 1, `Deferred /settings alert sync must run on idle flush (got ${alertSyncCalls})`);
 
             // On /times with deferPostPaint:true: syncLocationUI runs immediately, heavy schedule render yields post-paint, and rapid re-selection cancels stale commit
             timers.reset();
-            idleQueue.length = 0;
+            idle.clear();
             loadHijriCalls.length = 0;
             syncUiCalls = 0;
             alertSyncCalls = 0;

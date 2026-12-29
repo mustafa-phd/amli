@@ -5,7 +5,7 @@ import {
   existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks, withPatched,
-  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
+  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createMockResizeObserver, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
 import { getFastingDayInfo } from "../../assets/js/state.js";
@@ -2069,9 +2069,8 @@ export function validateA11y() {
     const adhanBannerEl = { id: "adhanBanner", hidden: false, getBoundingClientRect: () => ({ top: 680, bottom: 750, left: 12, right: 378, width: 366, height: 70 }) };
     const bottomNavEl = { id: "bottomNav", hidden: false, getBoundingClientRect: () => ({ top: 780, bottom: 844, left: 0, right: 390, width: 390, height: 64 }) };
     const vmWindow = { innerWidth: 390, innerHeight: 844, visualViewport: { height: 844 }, getComputedStyle: el => (el && !el.hidden ? { display: "flex", visibility: "visible", pointerEvents: "auto", opacity: "1" } : { display: "none", visibility: "hidden", pointerEvents: "none", opacity: "0" }) };
-    const stripExports = s => s.replace(/^export\s+/gm, "");
     const { result: getBounds } = runInVmSandbox(
-      `${stripExports(sharedShellJs.slice(obsDockConstStart, obsDockConstEnd))}\n${uiHelpersJs.slice(obsConstStart, obsConstEnd)}\n${stripExports(sharedShellJs.slice(obsHelpersStart, obsHelpersEnd))}\n${uiHelpersJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
+      `${stripEsmSyntax(sharedShellJs.slice(obsDockConstStart, obsDockConstEnd))}\n${uiHelpersJs.slice(obsConstStart, obsConstEnd)}\n${stripEsmSyntax(sharedShellJs.slice(obsHelpersStart, obsHelpersEnd))}\n${uiHelpersJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
       { window: vmWindow, document: { getElementById: id => (id === "adhanBanner" ? adhanBannerEl : id === "bottomNav" ? bottomNavEl : null) }, isNodeInsideContainer: (container, node) => container === node },
       { filename: "assets/js/ui-helpers.js#obstacle-bounds" }
     );
@@ -2091,9 +2090,7 @@ export function validateA11y() {
   const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
   assert(imsakiyahHelpersStart >= 0 && imsakiyahHelpersEnd > imsakiyahHelpersStart, "assets/js/imsakiyah-modal.js must contain precompute and civil-date helpers for VM verification");
   if (imsakiyahHelpersStart >= 0 && imsakiyahHelpersEnd > imsakiyahHelpersStart) {
-    const idleQueue = [];
-    let canceledIdleIds = [];
-    let nextIdleId = 1;
+    const idle = createFakeIdleScheduler();
     const warmedKeys = new Map();
     const vmEnv = {
       TzDate: {
@@ -2106,8 +2103,8 @@ export function validateA11y() {
       monthlyTimetableCache: warmedKeys,
       buildMonthlyCacheKey: ({ safeYear, safeMonth }) => `${safeYear}-${safeMonth}`,
       computeMonthlyTimetable: ({ year, month }) => { warmedKeys.set(`${year}-${month}`, true); },
-      requestIdleCallback: fn => { const id = nextIdleId++; idleQueue.push({ id, fn }); return id; },
-      cancelIdleCallback: id => { canceledIdleIds.push(id); }
+      requestIdleCallback: idle.requestIdleCallback,
+      cancelIdleCallback: idle.cancelIdleCallback
     };
     const { result: helpers } = runInVmSandbox(
       `${imsakiyahJs.slice(imsakiyahHelpersStart, imsakiyahHelpersEnd)}\n({ nextGregorianCivilDate, scheduleMonthlyTimetablePrecompute, cancelMonthlyTimetablePrecompute });`,
@@ -2120,15 +2117,15 @@ export function validateA11y() {
     const newYear = helpers.nextGregorianCivilDate({ year: 2025, month: 12, day: 31, dow: 3 });
     assert(feb29.key === "2024-02-29" && feb29.dow === 4 && mar1Leap.key === "2024-03-01" && mar1Leap.dow === 5 && mar1NonLeap.key === "2025-03-01" && mar1NonLeap.dow === 6 && newYear.key === "2026-01-01" && newYear.dow === 4, "nextGregorianCivilDate must accurately advance across leap-year Feb 29, non-leap Feb 28, and Dec 31->Jan 1 boundaries");
     helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 6 });
-    assert(idleQueue.length === 1, "scheduleMonthlyTimetablePrecompute must queue one idle slice at a time");
-    while (idleQueue.length) idleQueue.shift().fn();
+    assert(idle.queue.length === 1, "scheduleMonthlyTimetablePrecompute must queue one idle slice at a time");
+    idle.flush();
     assert(warmedKeys.has("1448-7") && warmedKeys.has("1448-5") && warmedKeys.size === 2, `Idle precomputation must warm month+1 (1448-7) and month-1 (1448-5), got [${[...warmedKeys.keys()].join(", ")}]`);
     warmedKeys.clear();
     helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 1 });
-    const pendingId = idleQueue[0]?.id;
+    const pendingId = idle.queue[0]?.id;
     helpers.cancelMonthlyTimetablePrecompute();
-    while (idleQueue.length) idleQueue.shift().fn();
-    assert(canceledIdleIds.includes(pendingId) && warmedKeys.size === 0, "cancelMonthlyTimetablePrecompute must cancel pending idle callback and prevent warming after modal close or cache clear");
+    idle.flush();
+    assert(idle.canceled.includes(pendingId) && warmedKeys.size === 0, "cancelMonthlyTimetablePrecompute must cancel pending idle callback and prevent warming after modal close or cache clear");
   }
 
   // Modal focus restoration contract (WCAG 2.2 SC 2.4.3)
@@ -2138,24 +2135,14 @@ export function validateA11y() {
   if (modalStart >= 0 && modalEnd > modalStart) {
     let activeEl = null;
     const mkBtn = (id, { connected = true, hidden = false, disabled = false } = {}) => {
-      const btn = createMockEventTarget({
-        id,
-        isConnected: connected,
-        hidden,
-        disabled,
-        inert: false,
-        classList: { toggle() {}, remove() {}, add() {} },
-        focus() { activeEl = btn; }
-      });
+      const btn = Object.assign(createMockElement("button", id), { hidden, disabled, inert: false });
+      Object.defineProperty(btn, "isConnected", { value: connected, writable: true, configurable: true });
+      btn.focus = () => { activeEl = btn; };
       return btn;
     };
-    const modalRoot = createMockEventTarget({
-      id: "modalRoot",
-      hidden: true,
-      classList: { toggle() {}, remove() {}, add() {} }
-    });
-    const dlgTitle = { textContent: "" };
-    const dlgBody = createNullQueryDoc({ innerHTML: "", classList: { remove() {} } });
+    const modalRoot = Object.assign(createMockElement("div", "modalRoot"), { hidden: true });
+    const dlgTitle = createMockElement("h2", "dlgTitle");
+    const dlgBody = createMockElement("div", "dlgBody");
     const mainContent = mkBtn("mainContent");
     const byId = new Map();
     const selectors = new Map([
@@ -2366,16 +2353,10 @@ export function validateA11y() {
       "ensureWorshipOptionsToggleBtn() must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace"
     );
 
-    const makeNode = (tag, attrs = {}, text = "") => {
-      const node = createMockElement(tag, attrs.id || "");
-      if (text) node.textContent = text;
-      return node;
-    };
-
     const makeToggleSandbox = (extra = {}) => ({
       ...extra,
       document: { createTextNode: createMockTextNode },
-      el: makeNode,
+      el: (tag, attrs = {}, text = "") => Object.assign(createMockElement(tag, attrs.id || ""), text ? { textContent: text } : {}),
       ic: () => "<svg></svg>",
       handleWorshipOptionsToggleClick() {},
       bindModalWarmup() {},
@@ -2393,9 +2374,9 @@ export function validateA11y() {
     assert(/<span class="wo-filter-btn-label">فلترة<\/span>\s+$/.test(createdBtn.innerHTML) || (createdBtn.childNodes[0]?.nodeType === 3 && /\s/.test(createdBtn.childNodes[0].nodeValue)), "Newly constructed #worshipOptionsToggle must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace");
 
     // 2. Adopted/restored snapshot button missing separating whitespace
-    const adoptedBtn = makeNode("button", { id: "worshipOptionsToggle" });
-    const adoptedLabel = makeNode("span", {}, "فلترة");
-    const adoptedBadge = makeNode("span", { id: "worshipFilterBtnBadge" }, "4");
+    const adoptedBtn = createMockElement("button", "worshipOptionsToggle");
+    const adoptedLabel = Object.assign(createMockElement("span"), { textContent: "فلترة" });
+    const adoptedBadge = Object.assign(createMockElement("span", "worshipFilterBtnBadge"), { textContent: "4" });
     adoptedBtn.appendChild(adoptedLabel);
     adoptedBtn.appendChild(adoptedBadge);
     const adoptedVm = runInVmSandbox(
@@ -2882,54 +2863,45 @@ async function validateCalendarUx() {
         // 10h. Progressive Imsakiyah streaming with createFakeFrameScheduler: visible-first 8 rows sync, rAF chunking, rapid-switch cancellation, and print/beforeprint flush
         {
           const frames = createFakeFrameScheduler();
-          const origRaf = globalThis.requestAnimationFrame;
-          const origCancelRaf = globalThis.cancelAnimationFrame;
-          const origWin = globalThis.window;
-          const winListeners = new Map();
-          let printCalls = 0;
-          globalThis.requestAnimationFrame = frames.requestAnimationFrame;
-          globalThis.cancelAnimationFrame = frames.cancelAnimationFrame;
-          globalThis.window = {
-            ...(origWin || {}),
-            print: () => { printCalls++; },
-            addEventListener: (type, fn) => {
-              if (!winListeners.has(type)) winListeners.set(type, new Set());
-              winListeners.get(type).add(fn);
-            },
-            removeEventListener: (type, fn) => { winListeners.get(type)?.delete(fn); }
-          };
           const streamTbody = createMockElement("tbody");
-          try {
-            dlgBody.appendChild(streamTbody);
-            sheetMap.set("#imsakiyahTable tbody", streamTbody);
-            // Open/mount Rajab: first 8 rows mount synchronously, remaining rows stream in rAF
-            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
-            lazyHooks.renderMonthlyTimetableBody();
-            assert(streamTbody.children.length === 8 && frames.getPendingCount() > 0, `Progressive open must mount 8 rows synchronously and queue remaining rows in rAF (got rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
-            assert(typeof streamTbody._cancelBatch === "function" && typeof streamTbody._flushMonthlyRows === "function", "Progressive open must expose active batch cancel and print flush hooks while streaming");
+          withPatched(
+            globalThis,
+            {
+              requestAnimationFrame: frames.requestAnimationFrame,
+              cancelAnimationFrame: frames.cancelAnimationFrame,
+              window: createMockEventTarget({ ...(globalThis.window || {}), print: () => {} })
+            },
+            () => {
+              try {
+                dlgBody.appendChild(streamTbody);
+                sheetMap.set("#imsakiyahTable tbody", streamTbody);
+                // Open/mount Rajab: first 8 rows mount synchronously, remaining rows stream in rAF
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
+                lazyHooks.renderMonthlyTimetableBody();
+                assert(streamTbody.children.length === 8 && frames.getPendingCount() > 0, `Progressive open must mount 8 rows synchronously and queue remaining rows in rAF (got rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
+                assert(typeof streamTbody._cancelBatch === "function" && typeof streamTbody._flushMonthlyRows === "function", "Progressive open must expose active batch cancel and print flush hooks while streaming");
 
-            // Rapid month switch mid-stream cancels previous batch and patches/appends 8 visible rows synchronously
-            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Ramadan
-            lazyHooks.renderMonthlyTimetableBody();
-            assert(streamTbody.children.length === 8 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Rapid month switch to Ramadan must cancel Rajab batch and patch first 8 rows synchronously (got rows=${streamTbody.children.length})`);
-            frames.flush();
-            assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
-            assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
+                // Rapid month switch mid-stream cancels previous batch and patches/appends 8 visible rows synchronously
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Ramadan
+                lazyHooks.renderMonthlyTimetableBody();
+                assert(streamTbody.children.length === 8 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Rapid month switch to Ramadan must cancel Rajab batch and patch first 8 rows synchronously (got rows=${streamTbody.children.length})`);
+                frames.flush();
+                assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
+                assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
 
-            // Month switch with full existing rows patches first 8 rows synchronously and flushes remaining rows synchronously on print
-            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
-            lazyHooks.renderMonthlyTimetableBody();
-            assert(frames.getPendingCount() > 0 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false, "Patching full table on month switch must update first 8 rows synchronously and defer rows 9..end to rAF");
-            assert(streamTbody.children[12].classList.contains("is-fasting-obligatory") === true, "Off-screen row 13 must remain unpatched until rAF or print flush");
-            streamTbody._flushMonthlyRows();
-            assert(frames.getPendingCount() === 0 && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, "Print flush must synchronously patch all remaining off-screen rows and cancel pending rAF frames");
-          } finally {
-            frames.clear();
-            streamTbody.remove?.();
-            globalThis.requestAnimationFrame = origRaf;
-            globalThis.cancelAnimationFrame = origCancelRaf;
-            globalThis.window = origWin;
-          }
+                // Month switch with full existing rows patches first 8 rows synchronously and flushes remaining rows synchronously on print
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
+                lazyHooks.renderMonthlyTimetableBody();
+                assert(frames.getPendingCount() > 0 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false, "Patching full table on month switch must update first 8 rows synchronously and defer rows 9..end to rAF");
+                assert(streamTbody.children[12].classList.contains("is-fasting-obligatory") === true, "Off-screen row 13 must remain unpatched until rAF or print flush");
+                streamTbody._flushMonthlyRows();
+                assert(frames.getPendingCount() === 0 && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, "Print flush must synchronously patch all remaining off-screen rows and cancel pending rAF frames");
+              } finally {
+                frames.clear();
+                streamTbody.remove?.();
+              }
+            }
+          );
         }
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
@@ -3080,51 +3052,20 @@ async function validateCalendarUx() {
     assert(facetStart !== -1 && facetEnd > facetStart, "Could not locate facet controllers in assets/js/pages/calendar.js");
     if (facetStart !== -1 && facetEnd > facetStart) {
       const snippet = calendarJs.slice(facetStart, facetEnd);
-      const makeFacetNode = (id, hidden = false) => {
-        const children = [];
-        const attrs = new Map();
-        const node = createMockEventTarget(createNullQueryDoc({
-          id,
-          hidden,
-          textContent: "",
-          dataset: {},
-          children,
-          classList: { toggle() {} },
-          getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-          setAttribute(k, v) { attrs.set(k, String(v)); },
-          appendChild(child) {
-            if (child && Array.isArray(child._fragChildren)) {
-              children.push(...child._fragChildren);
-            } else {
-              children.push(child);
-            }
-          },
-          querySelectorAll() { return children; }
-        }));
-        Object.defineProperty(node, "innerHTML", {
-          get() { return ""; },
-          set(v) { if (v === "") children.length = 0; }
-        });
-        return node;
-      };
-      const actsPanel = makeFacetNode("searchActsPanel", true);
-      const catsPanel = makeFacetNode("searchCatsPanel", true);
-      const actsList = makeFacetNode("searchActsList", false);
-      const catsList = makeFacetNode("desktopCatList", false);
-      const actsTotal = makeFacetNode("searchActsTotal", false);
-      const catsTotal = makeFacetNode("desktopCatsTotal", false);
-      const actsToggle = makeFacetNode("searchActsToggle", false);
-      const catsToggle = makeFacetNode("searchCatsToggle", false);
-      const bySel = new Map([
-        ["#searchActsPanel", actsPanel],
-        ["#searchCatsPanel", catsPanel],
-        ["#searchActsList", actsList],
-        ["#desktopCatList", catsList],
-        ["#searchActsTotal", actsTotal],
-        ["#desktopCatsTotal", catsTotal],
-        ["#searchActsToggle", actsToggle],
-        ["#searchCatsToggle", catsToggle]
-      ]);
+      const { doc: facetDoc, byId: facetById } = createMockDocument({
+        elements: [
+          ["searchActsPanel", "div", { hidden: true }],
+          ["searchCatsPanel", "div", { hidden: true }],
+          ["searchActsList", "div"],
+          ["desktopCatList", "div"],
+          ["searchActsTotal", "span"],
+          ["desktopCatsTotal", "span"],
+          ["searchActsToggle", "button"],
+          ["searchCatsToggle", "button"]
+        ]
+      });
+      const [actsPanel, catsPanel, actsList, catsList, actsTotal, catsTotal, actsToggle, catsToggle] =
+        ["searchActsPanel", "searchCatsPanel", "searchActsList", "desktopCatList", "searchActsTotal", "desktopCatsTotal", "searchActsToggle", "searchCatsToggle"].map(id => facetById.get(id));
       const mockState = {
         dataLoaded: true,
         data: [
@@ -3139,22 +3080,17 @@ async function validateCalendarUx() {
       const sandbox = {
         Intl,
         state: mockState,
-        $: sel => bySel.get(sel) || null,
-        el: (tag, props = {}) => ({
-          tagName: tag.toUpperCase(),
-          dataset: { ...(props.dataset || {}) },
-          disabled: Boolean(props.disabled),
-          classList: { toggle() {} },
-          getAttribute(k) { return props[k] !== undefined ? String(props[k]) : null; },
-          setAttribute(k, v) { props[k] = String(v); },
-          innerHTML: ""
-        }),
-        document: {
-          createDocumentFragment() {
-            const frag = { _fragChildren: [], appendChild(c) { this._fragChildren.push(c); } };
-            return frag;
+        $: sel => facetById.get(sel.replace(/^#/, "")) || null,
+        el: (tag, props = {}) => {
+          const node = createMockElement(tag);
+          if (props.dataset) Object.assign(node.dataset, props.dataset);
+          node.disabled = Boolean(props.disabled);
+          for (const [k, v] of Object.entries(props)) {
+            if (k !== "dataset" && k !== "disabled") node.setAttribute(k, v);
           }
+          return node;
         },
+        document: facetDoc,
         window: { innerWidth: 390, matchMedia: createMockMatchMedia(false).matchMedia },
         preserveFocusAcrossRender: (_c, fn) => fn(),
         escapeHtml: s => String(s ?? ""),
@@ -3339,13 +3275,7 @@ async function validateLibrarySearchPicker() {
     }
   });
     const frames = createFakeFrameScheduler();
-    const resizeObservers = [];
-    class MockResizeObserver {
-      constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = false; resizeObservers.push(this); }
-      observe(el) { this.observed.push(el); }
-      disconnect() { this.disconnected = true; }
-      trigger() { if (!this.disconnected) this.cb(); }
-    }
+    const { MockResizeObserver, instances: resizeObservers } = createMockResizeObserver();
     const mockWin = createMockEventTarget();
     setGlobal("localStorage", ls);
     setGlobal("document", doc);
@@ -4484,15 +4414,10 @@ async function validateHomeDeedSearch(datasets) {
     );
     let rectCalls = 0;
     const makeChromeEl = (id, h, visible = true) => {
-      const classes = new Set(visible ? ["is-visible"] : []);
-      return {
-        id,
-        classList: {
-          contains: c => classes.has(c),
-          toggle: (c, force) => { if (force) classes.add(c); else classes.delete(c); }
-        },
-        getBoundingClientRect() { rectCalls++; return { height: h }; }
-      };
+      const el = createMockElement("div", id);
+      if (visible) el.classList.add("is-visible");
+      el.getBoundingClientRect = () => { rectCalls++; return { height: h }; };
+      return el;
     };
     const appBarEl = makeChromeEl("appBar", 56, true);
     const stickyEl = makeChromeEl("stickyClockBar", 44, false);
@@ -4531,15 +4456,10 @@ async function validateHomeDeedSearch(datasets) {
         set scrollPaddingBottom(v) { rootScrollBottomWrites++; _scrollPaddingBottom = v; }
       }
     };
-    const roEntries = [];
-    let roCallback = null;
-    class MockRO {
-      constructor(cb) { roCallback = cb; }
-      observe(el) { roEntries.push(el); }
-    }
-    const rafQueue = [];
+    const chromeRo = createMockResizeObserver();
+    const chromeFrames = createFakeFrameScheduler();
     const { result: syncApi } = runInVmSandbox(
-      `${readText("assets/js/shell-dom.js").match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/export /g, "").replace(/function isNodeInsideContainer$/, "") || ""}
+      `${stripEsmSyntax(readText("assets/js/shell-dom.js").match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/function isNodeInsideContainer$/, "") || "")}
       ({ initChromeHeightSync, scheduleChromeHeightSync, onChromeHeightChange, chromeSyncState });`,
       {
         document: {
@@ -4555,10 +4475,10 @@ async function validateHomeDeedSearch(datasets) {
           }),
           getComputedStyle: () => ({ display: "flex", visibility: "visible" })
         }),
-        ResizeObserver: MockRO,
+        ResizeObserver: chromeRo.MockResizeObserver,
         isDesktopViewport: () => false,
-        requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
-        cancelAnimationFrame: () => {}
+        requestAnimationFrame: chromeFrames.requestAnimationFrame,
+        cancelAnimationFrame: chromeFrames.cancelAnimationFrame
       },
       { filename: "assets/js/shell-dom.js#chrome-height-sync" }
     );
@@ -4566,12 +4486,12 @@ async function validateHomeDeedSearch(datasets) {
     syncApi.onChromeHeightChange(() => { chromeChangeNotifications++; });
     syncApi.initChromeHeightSync();
     // Steady-state mobile boot at 412x823 (appBar=56, bottomNav=69) must perform zero DOM style writes and zero subscriber notifications
-    roCallback([
+    chromeRo.trigger([
       { target: appBarEl, borderBoxSize: [{ blockSize: 56 }] },
       { target: stickyEl, borderBoxSize: [{ blockSize: 44 }] },
       { target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }
     ]);
-    while (rafQueue.length) rafQueue.shift()();
+    chromeFrames.flush();
     assert(
       wrapMock.setCount === 0 && wrapMock.paddingBottomWrites === 0 &&
       snackMock.setCount === 0 && adhanMock.setCount === 0 &&
@@ -4580,8 +4500,8 @@ async function validateHomeDeedSearch(datasets) {
       `Steady-state 412x823 boot must produce zero style writes and zero subscriber notifications (wrapSet=${wrapMock.setCount}, wrapPad=${wrapMock.paddingBottomWrites}, snack=${snackMock.setCount}, rootTop=${rootScrollTopWrites}, rootBot=${rootScrollBottomWrites}, notify=${chromeChangeNotifications})`
     );
     // Non-default bottomNav height must update .wrap via non-inherited paddingBottom (never --bottom-nav-h) and clear when returning to default
-    roCallback([{ target: bottomEl, borderBoxSize: [{ blockSize: 76 }] }]);
-    while (rafQueue.length) rafQueue.shift()();
+    chromeRo.trigger([{ target: bottomEl, borderBoxSize: [{ blockSize: 76 }] }]);
+    chromeFrames.flush();
     assert(
       wrapMock.setCount === 0 && !wrapMock.props.has("--bottom-nav-h") &&
       String(wrapMock.style.paddingBottom || "").includes("76px") &&
@@ -4589,16 +4509,16 @@ async function validateHomeDeedSearch(datasets) {
       adhanMock.props.get("--bottom-nav-h") === "76px",
       `Non-default bottomNav height must set non-inherited wrap.style.paddingBottom (never --bottom-nav-h on .wrap) and update #snack/#adhanBanner`
     );
-    roCallback([{ target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }]);
-    while (rafQueue.length) rafQueue.shift()();
+    chromeRo.trigger([{ target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }]);
+    chromeFrames.flush();
     assert(wrapMock.style.paddingBottom === "", `Returning bottomNav to default 69px must clear wrap.style.paddingBottom to "", got "${wrapMock.style.paddingBottom}"`);
     stickyEl.classList.toggle("is-visible", true);
     syncApi.scheduleChromeHeightSync();
-    while (rafQueue.length) rafQueue.shift()();
+    chromeFrames.flush();
     assert(syncApi.chromeSyncState.lastStickyClockH === 44 && String(mockRoot.style.scrollPaddingTop || "").includes("44px"), `Expected lastStickyClockH=44 from cached ResizeObserver height, got ${syncApi.chromeSyncState.lastStickyClockH}`);
     stickyEl.classList.toggle("is-visible", false);
     syncApi.scheduleChromeHeightSync();
-    while (rafQueue.length) rafQueue.shift()();
+    chromeFrames.flush();
     assert(syncApi.chromeSyncState.lastStickyClockH === 0, `Expected lastStickyClockH=0 when hidden, got ${syncApi.chromeSyncState.lastStickyClockH}`);
     assert(rectCalls === 0, `Expected 0 getBoundingClientRect() calls during boot and sticky clock toggles when ResizeObserver is active, got ${rectCalls}`);
   }
@@ -4607,19 +4527,14 @@ async function validateHomeDeedSearch(datasets) {
   {
     const amlSrc = readText("assets/js/pages/aml.js");
     const shellSrc = readText("assets/js/shell-dom.js");
-    const borderBoxHelper = shellSrc.match(/export function readEntryBorderBoxHeight\([\s\S]*?\n\}/)?.[0]?.replace(/export /g, "") || "";
+    const borderBoxHelper = stripEsmSyntax(shellSrc.match(/export function readEntryBorderBoxHeight\([\s\S]*?\n\}/)?.[0] || "");
     const readerMetricsBlock = amlSrc.match(/let cachedReaderMaxScroll = -1;[\s\S]*?function scrollReaderTo\(/)?.[0]?.replace(/function scrollReaderTo\($/, "") || "";
     const readerProgressBlock = amlSrc.match(/function resetReaderProgressUI\(\)[\s\S]*?function captureReaderScrollRatio\(/)?.[0]?.replace(/function captureReaderScrollRatio\($/, "") || "";
     assert(borderBoxHelper && readerMetricsBlock && readerProgressBlock, "aml.js and shell-dom.js must contain reader scroll metrics, border-box helper, and progress UI blocks");
 
     let scrollHeightReads = 0;
     let mockInnerHeight = 800;
-    let roCallback = null;
-    const roObserved = [];
-    class MockReaderRO {
-      constructor(cb) { roCallback = cb; }
-      observe(el) { roObserved.push(el); }
-    }
+    const readerRo = createMockResizeObserver();
     const barEl = { hidden: true, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
     const fillEl = { style: { transform: "" } };
     const pctEl = { hidden: true, textContent: "0%" };
@@ -4646,7 +4561,7 @@ async function validateHomeDeedSearch(datasets) {
       $: () => null,
       document: { documentElement: docEl },
       window: { get innerHeight() { return mockInnerHeight; } },
-      ResizeObserver: MockReaderRO,
+      ResizeObserver: readerRo.MockResizeObserver,
       requestAnimationFrame: fn => { fn(); return 1; },
       ...overrides
     });
@@ -4656,13 +4571,13 @@ async function validateHomeDeedSearch(datasets) {
       { filename: "assets/js/pages/aml.js#reader-resize-observer" }
     );
     roApi.resetReaderProgressUI();
-    assert(roApi.ensureReaderResizeObserver() === true && roObserved.length === 1 && roObserved[0] === docEl, "aml.js must attach ResizeObserver to document.documentElement");
+    assert(roApi.ensureReaderResizeObserver() === true && readerRo.observed.length === 1 && readerRo.observed[0] === docEl, "aml.js must attach ResizeObserver to document.documentElement");
     assert(scrollHeightReads === 0, `aml.js boot with ResizeObserver must perform 0 scrollHeight reads (got ${scrollHeightReads})`);
     // Long deed post-layout observation
-    roCallback([{ borderBoxSize: [{ blockSize: 2400 }] }]);
+    readerRo.trigger([{ borderBoxSize: [{ blockSize: 2400 }] }]);
     assert(barEl.hidden === false && pctEl.textContent === "25%", `Long deed ResizeObserver callback must reveal progress bar at 25% (hidden=${barEl.hidden}, pct=${pctEl.textContent})`);
     // Accordion expand increases height
-    roCallback([{ borderBoxSize: [{ blockSize: 2800 }] }]);
+    readerRo.trigger([{ borderBoxSize: [{ blockSize: 2800 }] }]);
     assert(pctEl.textContent === "20%", `Accordion ResizeObserver update must recompute progress to 20% (got ${pctEl.textContent})`);
     // Vertical-only resize recomputes from cached observed height with 0 scrollHeight reads
     mockInnerHeight = 1200;
@@ -4671,7 +4586,7 @@ async function validateHomeDeedSearch(datasets) {
     // Short deed stays hidden
     mockState.activeReader = { item: { id: 99 }, textLength: 150 };
     roApi.resetReaderProgressUI();
-    roCallback([{ borderBoxSize: [{ blockSize: 700 }] }]);
+    readerRo.trigger([{ borderBoxSize: [{ blockSize: 700 }] }]);
     assert(barEl.hidden === true && pctEl.hidden === true && scrollHeightReads === 0, "Short deed must keep progress bar hidden with 0 scrollHeight reads");
 
     // Fallback when ResizeObserver is absent
@@ -4693,7 +4608,7 @@ async function validateHomeDeedSearch(datasets) {
   // Runtime check: schedulePostPaintFrame + scheduleCloseFocusRestore + scheduleElementFocus cancellation
   {
     const shellSrc = readText("assets/js/shell-dom.js");
-    const helpersBlock = shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?function resolveFocusCandidate\(/)?.[0]?.replace(/function resolveFocusCandidate\($/, "").replace(/export /g, "") || "";
+    const helpersBlock = stripEsmSyntax(shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?function resolveFocusCandidate\(/)?.[0]?.replace(/function resolveFocusCandidate\($/, "") || "");
     assert(helpersBlock, "shell-dom.js must export schedulePostPaintFrame, scheduleCloseFocusRestore, and scheduleElementFocus");
     const frames = createFakeFrameScheduler();
     const timers = createFakeTimerScheduler();

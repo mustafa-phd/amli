@@ -1752,6 +1752,53 @@ export function createFakeTimerScheduler({ fallbackClearTimeout = null, fallback
   };
 }
 
+export function createFakeIdleScheduler() {
+  const queue = [];
+  const canceled = [];
+  let nextId = 1;
+  const requestIdleCallback = fn => {
+    const id = nextId++;
+    queue.push({ id, fn });
+    return id;
+  };
+  const cancelIdleCallback = id => { canceled.push(id); };
+  const flush = (deadline = { didTimeout: false, timeRemaining: () => 50 }) => {
+    let ran = 0;
+    while (queue.length) {
+      queue.shift().fn(deadline);
+      ran++;
+    }
+    return ran;
+  };
+  const clear = () => { queue.length = 0; };
+  return { queue, canceled, requestIdleCallback, cancelIdleCallback, flush, clear };
+}
+
+export function createMockResizeObserver() {
+  const instances = [];
+  const observed = [];
+  class MockResizeObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.observed = [];
+      this.disconnected = false;
+      instances.push(this);
+    }
+    observe(el) {
+      this.observed.push(el);
+      observed.push(el);
+    }
+    disconnect() { this.disconnected = true; }
+    trigger(entries) { if (!this.disconnected && typeof this.cb === "function") this.cb(entries); }
+  }
+  return {
+    MockResizeObserver,
+    instances,
+    observed,
+    trigger: entries => instances[instances.length - 1]?.trigger(entries)
+  };
+}
+
 // --- Shared async & Response micro-helpers ---
 
 export function jsonResponse(body, status = 200, headers = {}) {
@@ -1801,9 +1848,17 @@ const STANDARD_VM_GLOBALS = {
   RegExp,
   encodeURIComponent,
   console,
+  AbortController,
   setTimeout,
   clearTimeout
 };
+
+export function stripEsmSyntax(src) {
+  return String(src || "")
+    .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
+    .replace(/^\s*export\s+(?:default\s+\w+|\{[\s\S]*?\});?\s*$/gm, "")
+    .replace(/^export\s+/gm, "");
+}
 
 export function runInVmSandbox(code, sandbox = {}, { filename, bare = false } = {}) {
   const ctxObj = bare ? Object.assign(Object.create(null), sandbox) : sandbox;
@@ -1982,9 +2037,12 @@ export function loadSwSandbox(
 export function runThemeBootSandbox({
   pathname = "/",
   search = "",
+  protocol,
   storageEntries = null,
   themeMetaContent = "#F5FBF8",
   captureHeadAppends = false,
+  navigator,
+  fetch,
   bootSrc = null
 } = {}) {
   const attrs = new Map();
@@ -2013,9 +2071,12 @@ export function runThemeBootSandbox({
       createElement(tag) { return { tagName: String(tag || "").toUpperCase() }; }
     },
     localStorage: { getItem(k) { return store.has(k) ? store.get(k) : null; } },
-    location: { pathname, search },
+    location: { pathname, search, ...(protocol !== undefined ? { protocol } : {}) },
+    ...(navigator !== undefined ? { navigator } : {}),
+    ...(fetch !== undefined ? { fetch } : {}),
     addEventListener() {},
-    setTimeout: () => 0
+    setTimeout: () => 0,
+    clearTimeout() {}
   };
   sandbox.window = sandbox;
   const src = typeof bootSrc === "string" ? bootSrc : readText("assets/js/theme-boot.js");
@@ -2027,7 +2088,8 @@ export function runThemeBootSandbox({
     themeMeta: themeMeta.content,
     attrs,
     styleProps,
-    appended
+    appended,
+    window: sandbox
   };
 }
 

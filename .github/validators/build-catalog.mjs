@@ -1205,56 +1205,30 @@ function ruleHasFriday(r) {
 /**
  * Check whether an entry is a Friday Eve entry strictly from execution_window / calendar_rules.
  */
-function isFridayEveEntry(item) {
+function matchesFridayEntry(item, { eve }) {
   const ew = item?.execution_window || {};
-  if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && (ew.is_eve === true || ew.include_eve === true)) {
-    return true;
-  }
+  const isEveFlag = obj => obj?.is_eve === true || obj?.include_eve === true;
+  const ewMatches = eve ? isEveFlag(ew) : ew.is_eve !== true;
+  if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && ewMatches) return true;
   if (Array.isArray(ew.windows)) {
     for (const w of ew.windows) {
-      if (
-        Array.isArray(w?.weekdays) &&
-        w.weekdays.includes(5) &&
-        (w.is_eve === true || w.include_eve === true || (w.is_eve !== false && (ew.is_eve === true || ew.include_eve === true)))
-      ) {
+      if (!Array.isArray(w?.weekdays) || !w.weekdays.includes(5)) continue;
+      if (eve
+        ? (isEveFlag(w) || (w.is_eve !== false && isEveFlag(ew)))
+        : (w.is_eve === false || (w.is_eve !== true && ew.is_eve !== true))) {
         return true;
       }
     }
   }
   if (Array.isArray(item?.calendar_rules)) {
     for (const r of item.calendar_rules) {
-      if (ruleHasFriday(r) && (r.is_eve === true || r.include_eve === true)) {
-        return true;
-      }
+      if (ruleHasFriday(r) && (eve ? isEveFlag(r) : r.is_eve !== true)) return true;
     }
   }
   return false;
 }
-
-/**
- * Check whether an entry is a Friday daytime entry strictly from execution_window / calendar_rules.
- */
-function isFridayDayEntry(item) {
-  const ew = item?.execution_window || {};
-  if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && ew.is_eve !== true) {
-    return true;
-  }
-  if (Array.isArray(ew.windows)) {
-    for (const w of ew.windows) {
-      if (Array.isArray(w?.weekdays) && w.weekdays.includes(5) && (w.is_eve === false || (w.is_eve !== true && ew.is_eve !== true))) {
-        return true;
-      }
-    }
-  }
-  if (Array.isArray(item?.calendar_rules)) {
-    for (const r of item.calendar_rules) {
-      if (ruleHasFriday(r) && r.is_eve !== true) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
+const isFridayEveEntry = item => matchesFridayEntry(item, { eve: true });
+const isFridayDayEntry = item => matchesFridayEntry(item, { eve: false });
 
 /**
  * Derive canonical Hijri month, named occasion, and weekday/eve tags strictly from

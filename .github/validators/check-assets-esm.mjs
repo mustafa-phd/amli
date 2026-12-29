@@ -13,7 +13,7 @@ import {
 import {
   HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
-  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
+  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
 import { lookupDayBucketIds, cloneDefaultCalcSettings, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext } from "../../assets/js/tz-calc.js";
 import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
@@ -2136,7 +2136,7 @@ export async function validateSwCacheSafety() {
       assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch unversioned secondary/overlay JS ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
     }
     const warmCache = await warmSandbox.store.caches.open(cacheName);
-    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html", ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]) {
+    for (const key of [...HTML_PAGES.map(p => `./${p}`), ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]) {
       const hit = await warmCache.match(key);
       assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
     }
@@ -3332,9 +3332,7 @@ function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = 
 function loadWorshipScheduleInVm() {
   const fullSrc = readText("assets/js/worship-engine.js");
   const scheduleSliceEnd = fullSrc.indexOf("\nconst EW_ANCHOR_TO_STATION_ANCHOR");
-  const src = (scheduleSliceEnd > 0 ? fullSrc.slice(0, scheduleSliceEnd) : fullSrc)
-    .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
-    .replace(/^\s*export\s+(?:default\s+WorshipSchedule|\{[^}]*\});?\s*$/gm, "");
+  const src = stripEsmSyntax(scheduleSliceEnd > 0 ? fullSrc.slice(0, scheduleSliceEnd) : fullSrc);
 
   const compiledPatterns = [];
   const NativeRegExp = RegExp;
@@ -4295,12 +4293,11 @@ function validateReaderAutoScrollPerf() {
     const runAppBarCheck = hasAppBar => {
       let queryCalls = 0;
       const toggled = [];
-      const mockBar = {
-        classList: {
-          toggle(cls, force) {
-            toggled.push({ cls, force });
-          }
-        }
+      const mockBar = createMockElement("header", "appBar");
+      const origToggle = mockBar.classList.toggle;
+      mockBar.classList.toggle = (cls, force) => {
+        toggled.push({ cls, force });
+        return origToggle(cls, force);
       };
       const target = createMockEventTarget();
       const sandbox = {
@@ -4329,9 +4326,7 @@ function validateReaderAutoScrollPerf() {
 
   // 4. Runtime: reader auto-scroll loop uses behavior:"instant", 0 per-frame #readerView queries, 0 per-frame matchMedia calls, and stops on reduced-motion change
   {
-    const strippedReader = readerJs
-      .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
-      .replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, "");
+    const strippedReader = stripEsmSyntax(readerJs);
 
     let readerViewQueries = 0;
     const scrollCalls = [];
@@ -4876,7 +4871,7 @@ async function validatePerfBudgets() {
   const unicodeRanges = parseUnicodeRange(fontFaceRule.match(/unicode-range:([^;}\n]+)/)?.[1] || "");
   assert(unicodeRanges.length > 0, "base.css @font-face must declare unicode-range");
   const uncovered = new Set();
-  for (const rel of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "aml.html", ...walkFiles("assets/js").filter(f => f.endsWith(".js")), ...walkFiles("data").filter(f => f.endsWith(".json"))]) {
+  for (const rel of [...HTML_PAGES, ...walkFiles("assets/js").filter(f => f.endsWith(".js")), ...walkFiles("data").filter(f => f.endsWith(".json"))]) {
     for (const ch of readText(rel)) {
       const cp = ch.codePointAt(0);
       if (cp < 0x20 || cp === 0x2500) continue;
@@ -4905,37 +4900,20 @@ async function validatePerfBudgets() {
     const themeBootSrc = readText("assets/js/theme-boot.js");
     const runThemePrefetch = ({ pathname, search = "", protocol = "https:", storageEntries = null }) => {
       const fetched = [];
-      const appended = [];
-      const store = new Map(Object.entries(storageEntries || {}));
-      const root = {
-        dataset: {},
-        style: { setProperty() {} },
-        setAttribute() {},
-        getAttribute() { return null; },
-        removeAttribute() {}
-      };
-      const sandbox = {
-        document: {
-          documentElement: root,
-          head: { appendChild(el) { appended.push(el); } },
-          getElementById() { return null; },
-          createElement(tag) { return { tagName: String(tag || "").toUpperCase() }; }
-        },
-        localStorage: { getItem(k) { return store.has(k) ? store.get(k) : null; } },
-        location: { pathname, search, protocol },
+      const res = runThemeBootSandbox({
+        pathname,
+        search,
+        protocol,
+        storageEntries,
+        captureHeadAppends: true,
         navigator: { onLine: true },
-        URLSearchParams,
-        AbortController,
         fetch: (url, opts) => {
           fetched.push({ url, opts });
           return Promise.resolve({ ok: true, json: async () => ({}) });
         },
-        setTimeout: () => 0,
-        clearTimeout() {}
-      };
-      sandbox.window = sandbox;
-      runInVmSandbox(themeBootSrc, sandbox, { filename: "assets/js/theme-boot.js#prefetch" });
-      return { fetched, appended, window: sandbox };
+        bootSrc: themeBootSrc
+      });
+      return { fetched, appended: res.appended, window: res.window };
     };
     const amlRun = runThemePrefetch({ pathname: "/aml", search: "?id=51" });
     assert(amlRun.fetched.length === 1 && amlRun.fetched[0].url === "./data/details/chunk_10.json" && amlRun.window.__amlChunkPrefetch?.bucket === 10, `theme-boot.js on /aml?id=51 must prefetch ./data/details/chunk_10.json (got ${JSON.stringify(amlRun.fetched.map(f => f.url))})`);
@@ -4951,7 +4929,14 @@ async function validatePerfBudgets() {
     assert(Boolean(setHeroShimmerMatch), "times.js must define setHeroShimmer(refs, active)");
     if (setHeroShimmerMatch) {
       let queryCalls = 0, attrOps = 0;
-      const makeNode = () => ({ setAttribute() { attrOps++; }, removeAttribute() { attrOps++; }, hasAttribute() { return false; }, textContent: "" });
+      const makeNode = () => {
+        const el = createMockElement("div");
+        const origSet = el.setAttribute;
+        const origRem = el.removeAttribute;
+        el.setAttribute = (k, v) => { attrOps++; origSet(k, v); };
+        el.removeAttribute = k => { attrOps++; origRem(k); };
+        return el;
+      };
       const refs = { heroClock: makeNode(), bigCard: makeNode(), miniBtn: makeNode(), bigName: makeNode(), bigCd: makeNode(), smallText: makeNode(), smallCd: makeNode(), shimmerActive: null };
       const { result: fn } = runInVmSandbox(`${setHeroShimmerMatch[0]}; setHeroShimmer;`, { $: () => { queryCalls++; return makeNode(); }, hasResolvedLocation: () => true, BIG_CLOCK_SHIMMER_LABEL: "big", MINI_CLOCK_SHIMMER_LABEL: "mini" }, { filename: "assets/js/pages/times.js#setHeroShimmer" });
       fn(refs, false);
@@ -5026,7 +5011,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
   { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
-  { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.enable", "e.preloadResponse", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.disable", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
+  { file: "sw.js", mustInclude: ["'./data/cities.json'", ...HTML_PAGES.map(p => `'./${p}'`), "navigationPreload?.enable", "e.preloadResponse", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.disable", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
 ];
 
 export async function validatePerf(datasets) {
