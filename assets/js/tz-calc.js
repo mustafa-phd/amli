@@ -4,6 +4,7 @@ import {
   HIJRI_CONFIG,
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
+  OBLIGATORY_PRAYER_IDS,
   isPlainRecord,
   normalizeUiDigits
 } from "./state.js";
@@ -885,6 +886,11 @@ function spanOffsetDate(startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) 
     : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
 }
 
+const CARRIED_EVENING_COMPLETION_STATION_IDS = new Set(["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]);
+const CARRIED_EVENING_OBLIGATORY_IDS = Object.freeze(
+  OBLIGATORY_PRAYER_IDS.filter(id => CARRIED_EVENING_COMPLETION_STATION_IDS.has(id))
+);
+
 function resolveCombinedPrayerStarts({
   dayPt = null,
   eveningPt = dayPt,
@@ -897,6 +903,48 @@ function resolveCombinedPrayerStarts({
   return {
     asrStart: isValidDateObj(rawAsr) ? rawAsr : null,
     ishaStart: isValidDateObj(rawIsha) ? rawIsha : null
+  };
+}
+
+function buildCivilDayScheduleContext({
+  dayPt = null,
+  ongoingNight = null,
+  now = null,
+  isPreFajr = false,
+  isOngoingEveningBeforeLegalMidnight = null,
+  showAsrFadila = false,
+  showIshaOpt = false
+} = {}) {
+  if (!dayPt || typeof dayPt !== "object") {
+    return {
+      isOngoingEveningBeforeLegalMidnight: false,
+      legalMidnight: null,
+      activeCarriedObligatoryIds: [],
+      civilObligatoryTimes: { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null }
+    };
+  }
+  const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+    dayPt,
+    eveningPt: dayPt,
+    showAsrFadila,
+    showIshaOpt
+  });
+  const candidateMidnight = ongoingNight?.middleOfTheNight;
+  const hasMidnight = isValidDateObj(candidateMidnight);
+  const ongoing = typeof isOngoingEveningBeforeLegalMidnight === "boolean"
+    ? isOngoingEveningBeforeLegalMidnight
+    : Boolean(isPreFajr && hasMidnight && isValidDateObj(now) && now < candidateMidnight);
+  return {
+    isOngoingEveningBeforeLegalMidnight: ongoing,
+    legalMidnight: ongoing && hasMidnight ? candidateMidnight : null,
+    activeCarriedObligatoryIds: ongoing ? CARRIED_EVENING_OBLIGATORY_IDS.slice() : [],
+    civilObligatoryTimes: {
+      subh: isValidDateObj(dayPt.fajr) ? dayPt.fajr : null,
+      dhuhr: isValidDateObj(dayPt.dhuhr) ? dayPt.dhuhr : null,
+      asr: asrStart || null,
+      maghrib: isValidDateObj(dayPt.maghrib) ? dayPt.maghrib : null,
+      isha: ishaStart || null
+    }
   };
 }
 
@@ -1244,7 +1292,9 @@ export {
   resolveShiftedHijriCivilDate,
   gregorianKeyToHijriKey,
   computeShuruqStart,
+  CARRIED_EVENING_COMPLETION_STATION_IDS,
   resolveCombinedPrayerStarts,
+  buildCivilDayScheduleContext,
   computeNafilahStartTimes,
   resolveBaseAnchorDate,
   resolvePrayerTriggerStartOffset,

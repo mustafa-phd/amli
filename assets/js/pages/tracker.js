@@ -1,6 +1,6 @@
 // Page entry module: Worship Tracker & Qada Ledger (tracker.html).
 
-import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeCalcSettingsKey, addHijriDays } from "../tz-calc.js";
+import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeCalcSettingsKey, addHijriDays, buildCivilDayScheduleContext } from "../tz-calc.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
@@ -8,6 +8,7 @@ import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_REC
 import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
 import {
   bootPage,
+  hasActivePageConfig,
   dismissToast,
   closeHeaderPopovers,
   addHijriDateKeyDays,
@@ -1002,59 +1003,34 @@ function isTrackerPrayerTimesFresh(now = new Date()) {
   return buildTrackerPrayerCacheKey(refNow).key === trackerPrayerTimesCache.key;
 }
 
-function computeTrackerObligatoryTimes(now = new Date()) {
-  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
-    return { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null };
-  }
-  const refNow = resolveDate(now);
-  const meta = buildTrackerPrayerCacheKey(refNow);
-  if (trackerPrayerTimesCache.key === meta.key && trackerPrayerTimesCache.times) {
-    return trackerPrayerTimesCache.times;
-  }
-  const params = AstroEngine.buildParameters(state.coords, meta.calcSettings);
-  const tzOpt = meta.tz ? { timeZone: meta.tz } : undefined;
-  const todayPt = (meta.boundaries && meta.boundaries.pt)
-    ? meta.boundaries.pt
-    : (AstroEngine.computeDaySchedule(state.coords, refNow, params, tzOpt)?.pt || {});
-  const times = {
-    subh: todayPt.fajr || null,
-    dhuhr: todayPt.dhuhr || null,
-    asr: (state.showAsrFadila ? todayPt.asr : todayPt.dhuhr) || null,
-    maghrib: todayPt.maghrib || null,
-    isha: (state.showIshaOpt ? todayPt.isha : todayPt.maghrib) || null
-  };
-  trackerPrayerTimesCache.key = meta.key;
-  trackerPrayerTimesCache.times = times;
-  return times;
-}
-
 function resolveTrackerCivilDayContext(now = new Date()) {
   const refNow = resolveDate(now);
   if (typeof coreHooks.resolveCivilDayScheduleContext === "function" && typeof coreHooks.buildWorshipStations === "function") {
     return coreHooks.resolveCivilDayScheduleContext(refNow);
   }
   if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
-    return {
-      isOngoingEveningBeforeLegalMidnight: false,
-      legalMidnight: null,
-      activeCarriedObligatoryIds: [],
-      civilObligatoryTimes: { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null }
-    };
+    return buildCivilDayScheduleContext();
   }
   const meta = buildTrackerPrayerCacheKey(refNow);
-  const ongoingNight = meta.boundaries?.ongoingNight || meta.boundaries?.prevSunnah || null;
-  const candidateMidnight = ongoingNight?.middleOfTheNight;
-  const isOngoingEveningBeforeLegalMidnight = Boolean(
-    meta.isPreFajr &&
-    isValidDateObj(candidateMidnight) &&
-    refNow < candidateMidnight
-  );
-  return {
-    isOngoingEveningBeforeLegalMidnight,
-    legalMidnight: isOngoingEveningBeforeLegalMidnight ? candidateMidnight : null,
-    activeCarriedObligatoryIds: isOngoingEveningBeforeLegalMidnight ? ["maghrib", "isha"] : [],
-    civilObligatoryTimes: computeTrackerObligatoryTimes(refNow)
-  };
+  const todayPt = (meta.boundaries && meta.boundaries.pt)
+    ? meta.boundaries.pt
+    : (AstroEngine.computeDaySchedule(
+      state.coords,
+      refNow,
+      AstroEngine.buildParameters(state.coords, meta.calcSettings),
+      meta.tz ? { timeZone: meta.tz } : undefined
+    )?.pt || null);
+  const ctx = buildCivilDayScheduleContext({
+    dayPt: todayPt,
+    ongoingNight: meta.boundaries?.ongoingNight || meta.boundaries?.prevSunnah || null,
+    now: refNow,
+    isPreFajr: meta.isPreFajr,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt
+  });
+  trackerPrayerTimesCache.key = meta.key;
+  trackerPrayerTimesCache.times = ctx.civilObligatoryTimes;
+  return ctx;
 }
 
 function syncPrayerBtnTime(btn, timeStr) {
@@ -1423,6 +1399,9 @@ function renderTrackerTab(options = {}) {
   }
   renderTrackerQada(now);
   lazyHooks.renderTasbihUI?.();
+  if (state.renderedTabs.tracker && hasActivePageConfig() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    scheduleNextFajrRefresh(now);
+  }
 }
 
 bindTrackerDateNavHandlers();
@@ -2306,15 +2285,24 @@ function clearFajrRefreshTimer() {
 function getNextFajrBoundary(now = new Date()) {
   const ref = resolveDate(now);
   const refMs = ref.getTime();
+  const tz = getActiveTimeZone();
   const civilCtx = resolveTrackerCivilDayContext(ref);
   const today = getSunsetBoundaries(
     ref,
     state.coords,
     state.calcSettings || DEFAULT_CALC_SETTINGS,
-    getActiveTimeZone()
+    tz
   );
+  const { nextMidnight } = TzDate.getCivilMidnightBoundaries(ref, tz);
+  const tonightLegalMidnight = today?.sunnah?.middleOfTheNight;
+  const postMidnightTonightLegalMidnight = (
+    isValidDateObj(tonightLegalMidnight) &&
+    isValidDateObj(nextMidnight) &&
+    tonightLegalMidnight.getTime() >= nextMidnight.getTime()
+  ) ? tonightLegalMidnight : null;
   const candidates = [
     civilCtx?.isOngoingEveningBeforeLegalMidnight ? civilCtx.legalMidnight : null,
+    postMidnightTonightLegalMidnight,
     today?.fajr,
     today?.nextFajr
   ];

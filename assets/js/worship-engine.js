@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits } from "./state.js";
 import AstroEngine, {
   computeNightBoundaries,
@@ -311,7 +311,6 @@ function resolveStationWindows({
 }
 
 const NOCTURNAL_COMPLETION_STATION_IDS = new Set(["eve_deeds", "layl", "sahar"]);
-const CARRIED_EVENING_COMPLETION_STATION_IDS = new Set(["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]);
 
 function resolveStationCompletionDayKey(stationId, { civilDayKey = "", nightDayKey = "", isOngoingEveningBeforeLegalMidnight = false } = {}) {
   if (NOCTURNAL_COMPLETION_STATION_IDS.has(stationId)) {
@@ -2513,41 +2512,18 @@ function resolveCurrentScheduleTimeContext(now, cachedBase) {
 function resolveCivilDayScheduleContext(now = new Date()) {
   const ref = isValidDateObj(now) ? now : new Date(now);
   if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
-    return {
-      isOngoingEveningBeforeLegalMidnight: false,
-      legalMidnight: null,
-      activeCarriedObligatoryIds: [],
-      civilObligatoryTimes: { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null }
-    };
+    return buildCivilDayScheduleContext();
   }
   const cachedBase = getCachedBaseTimes(ref);
   const scheduleCtx = resolveCurrentScheduleTimeContext(ref, cachedBase);
-  const calendarDayPt = scheduleCtx.calendarDayPt || null;
-  const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
-    dayPt: calendarDayPt,
-    eveningPt: calendarDayPt,
+  return buildCivilDayScheduleContext({
+    dayPt: scheduleCtx.calendarDayPt || null,
+    ongoingNight: scheduleCtx.ongoingNight || null,
+    now: ref,
+    isOngoingEveningBeforeLegalMidnight: Boolean(scheduleCtx.isOngoingEveningBeforeLegalMidnight),
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt
   });
-  const isOngoingEveningBeforeLegalMidnight = Boolean(scheduleCtx.isOngoingEveningBeforeLegalMidnight);
-  const legalMidnight = (isOngoingEveningBeforeLegalMidnight && hasValidMidnight(scheduleCtx.ongoingNight))
-    ? scheduleCtx.ongoingNight.middleOfTheNight
-    : null;
-  const activeCarriedObligatoryIds = isOngoingEveningBeforeLegalMidnight
-    ? OBLIGATORY_PRAYER_IDS.filter(id => CARRIED_EVENING_COMPLETION_STATION_IDS.has(id))
-    : [];
-  return {
-    isOngoingEveningBeforeLegalMidnight,
-    legalMidnight,
-    activeCarriedObligatoryIds,
-    civilObligatoryTimes: {
-      subh: calendarDayPt?.fajr || null,
-      dhuhr: calendarDayPt?.dhuhr || null,
-      asr: asrStart || null,
-      maghrib: calendarDayPt?.maghrib || null,
-      isha: ishaStart || null
-    }
-  };
 }
 
 function buildWorshipStations(now = new Date()) {

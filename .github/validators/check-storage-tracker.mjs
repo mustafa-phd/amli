@@ -1223,6 +1223,120 @@ export async function validateTracker() {
                 );
               }
 
+              // Pre-00:00 getNextFajrBoundary must include tonight's post-midnight legal midnight (Madrid, Casablanca) and exclude pre-midnight legal midnight (Baghdad)
+              const preMidnightCases = [
+                { label: "Madrid pre-00:00 summer", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", now: new Date("2026-06-20T21:30:00Z"), expectLegalMidnight: true },
+                { label: "Casablanca pre-00:00 summer", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", now: new Date("2026-06-20T22:30:00Z"), expectLegalMidnight: true },
+                { label: "Baghdad pre-00:00 winter", coords: BAGHDAD_COORDS, tz: BAGHDAD_TZ, now: new Date("2026-12-20T18:30:00Z"), expectLegalMidnight: false }
+              ];
+              for (const tc of preMidnightCases) {
+                state.coords = { ...tc.coords };
+                state.location = { name: tc.label, tz: tc.tz };
+                coreHooks.invalidateWorshipCache?.();
+                const bounds = getSunsetBoundaries(tc.now, state.coords, state.calcSettings, tc.tz);
+                const { nextMidnight } = TzDate.getCivilMidnightBoundaries(tc.now, tc.tz);
+                const nextBoundary = getNextFajrBoundary(tc.now);
+                if (tc.expectLegalMidnight) {
+                  assert(
+                    bounds?.sunnah?.middleOfTheNight instanceof Date &&
+                    nextMidnight instanceof Date &&
+                    bounds.sunnah.middleOfTheNight.getTime() >= nextMidnight.getTime() &&
+                    nextBoundary instanceof Date &&
+                    nextBoundary.getTime() === bounds.sunnah.middleOfTheNight.getTime() &&
+                    bounds?.nextFajr instanceof Date &&
+                    nextBoundary.getTime() < bounds.nextFajr.getTime(),
+                    `${tc.label}: pre-00:00 getNextFajrBoundary must target tonight's post-midnight legalMidnight before nextFajr`
+                  );
+                } else {
+                  assert(
+                    bounds?.sunnah?.middleOfTheNight instanceof Date &&
+                    nextMidnight instanceof Date &&
+                    bounds.sunnah.middleOfTheNight.getTime() < nextMidnight.getTime() &&
+                    nextBoundary instanceof Date &&
+                    bounds?.nextFajr instanceof Date &&
+                    nextBoundary.getTime() === bounds.nextFajr.getTime(),
+                    `${tc.label}: pre-00:00 getNextFajrBoundary must skip pre-midnight legalMidnight and target nextFajr`
+                  );
+                }
+              }
+
+              // Standalone tracker parity when worship-engine coreHooks.resolveCivilDayScheduleContext is absent
+              state.coords = { lat: 40.4168, lng: -3.7038 };
+              state.location = { name: "Madrid", tz: "Europe/Madrid" };
+              const parityNow = new Date("2026-06-20T22:15:00Z");
+              const parityTodayHijri = resolveCivilHijriDate(parityNow);
+              const parityYesterdayKey = getHijriDateKey(addHijriDays(parityTodayHijri, -1));
+              const parityHist = {
+                [parityYesterdayKey]: {
+                  stations: { subh: { done: true, steps: [] }, dhuhr: { done: true, steps: [] }, asr: { done: true, steps: [] } },
+                  dhikrTotal: 0,
+                  tasbihSessions: 0
+                }
+              };
+              const parityLedger = normalizeQadaLedger({ autoAccrualEnabled: true });
+              for (const [showAsr, showIsha] of [[false, false], [true, true]]) {
+                state.showAsrFadila = showAsr;
+                state.showIshaOpt = showIsha;
+                coreHooks.invalidateWorshipCache?.();
+                const engineCtx = resolveCivilDayScheduleContext(parityNow);
+                withPatched(coreHooks, { resolveCivilDayScheduleContext: null }, () => {
+                  const standalonePending = getPendingQadaAccrual(parityHist, parityLedger, parityNow);
+                  assert(
+                    standalonePending.totalMissed === 0 && standalonePending.yesterdayReconcilable === false,
+                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) must defer yesterday before legalMidnight`
+                  );
+                  const standaloneBoundary = getNextFajrBoundary(parityNow);
+                  assert(
+                    standaloneBoundary instanceof Date && standaloneBoundary.getTime() === engineCtx.legalMidnight.getTime(),
+                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) getNextFajrBoundary must match worship-engine legalMidnight`
+                  );
+                  state.trackerSelectedDateKey = null;
+                  renderTrackerChecklist(parityNow);
+                  const gridChildren = lmById.get("trackerObligatoryGrid").children;
+                  const asrHtml = gridChildren.find(b => b.dataset.stationId === "asr")?.innerHTML || "";
+                  const ishaHtml = gridChildren.find(b => b.dataset.stationId === "isha")?.innerHTML || "";
+                  assert(
+                    asrHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.asr)) &&
+                    ishaHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.isha)),
+                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) checklist must match worship-engine civilObligatoryTimes`
+                  );
+                });
+              }
+              state.showAsrFadila = false;
+              state.showIshaOpt = false;
+
+              // Full post-boot renderTrackerTab must resync fajrRefreshTimerId when visible and skip when hidden
+              {
+                const savedRenderedTracker = state.renderedTabs.tracker;
+                const savedVis = lmDoc.visibilityState;
+                const rolloverTimers = createFakeTimerScheduler();
+                try {
+                  state.renderedTabs.tracker = true;
+                  withMockEnv({
+                    doc: lmDoc,
+                    globals: { setTimeout: rolloverTimers.setTimeout, clearTimeout: rolloverTimers.clearTimeout }
+                  }, () => {
+                    lmDoc.visibilityState = "visible";
+                    rolloverTimers.reset();
+                    lazyHooks.renderTrackerTab();
+                    assert(
+                      rolloverTimers.timers.size === 1,
+                      `Visible post-boot renderTrackerTab must reschedule fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`
+                    );
+                    lmDoc.visibilityState = "hidden";
+                    rolloverTimers.reset();
+                    lazyHooks.renderTrackerTab();
+                    assert(
+                      rolloverTimers.timers.size === 0,
+                      `Hidden post-boot renderTrackerTab must not arm fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`
+                    );
+                  });
+                } finally {
+                  state.renderedTabs.tracker = savedRenderedTracker;
+                  lmDoc.visibilityState = savedVis;
+                }
+              }
+
               // Reconciling offset >= 2 missed days before legal midnight must not mark yesterdayKey in reconciledDates or lastReconciledDate
               state.coords = { lat: 40.4168, lng: -3.7038 };
               state.location = { name: "Madrid", tz: "Europe/Madrid" };
@@ -3203,7 +3317,7 @@ async function runCrossTabSyncChecks(assert) {
       assert(ls.getWriteCount() === writesBeforeLoc, `Cross-tab location sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeLoc})`);
       assert(state.hijri.year !== 1440, "Cross-tab location sync must recompute stale state.hijri");
       assert(state.selectedDay.year === 1448 && state.selectedDay.day === 10, "Cross-tab location sync must preserve user-selected non-today selectedDay");
-      assert(rolloverScheduledDelays.length === 1, `Cross-tab location sync must reschedule sunset rollover timer once when page config is active (got ${rolloverScheduledDelays.length})`);
+      assert(rolloverScheduledDelays.length === 2, `Cross-tab location sync on active /tracker must reschedule sunset rollover and tracker boundary timers once each (got ${rolloverScheduledDelays.length})`);
 
       rolloverScheduledDelays.length = 0;
       const writesBeforeCalc = ls.getWriteCount();
@@ -3214,7 +3328,7 @@ async function runCrossTabSyncChecks(assert) {
       frames.flush();
       assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
       assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
-      assert(rolloverScheduledDelays.length === 1, `Cross-tab calcSettings sync must reschedule sunset rollover timer once when page config is active (got ${rolloverScheduledDelays.length})`);
+      assert(rolloverScheduledDelays.length === 2, `Cross-tab calcSettings sync on active /tracker must reschedule sunset rollover and tracker boundary timers once each (got ${rolloverScheduledDelays.length})`);
 
       // When no page config is active, syncCrossTabRollover must safely skip timer scheduling without throwing
       setActivePageConfigForTest(null);
@@ -3877,6 +3991,8 @@ async function runAsyncTzSyncChecks(assert) {
             assert(alertSyncCalls === 1, `Deferred /settings alert sync must run on idle flush (got ${alertSyncCalls})`);
 
             // On /times with deferPostPaint:true: syncLocationUI runs immediately, heavy schedule render yields post-paint, and rapid re-selection cancels stale commit
+            timers.reset();
+            idleQueue.length = 0;
             loadHijriCalls.length = 0;
             syncUiCalls = 0;
             alertSyncCalls = 0;
@@ -3884,12 +4000,18 @@ async function runAsyncTzSyncChecks(assert) {
             coreHooks.renderWorshipTimes = () => { worshipRenderCalls += 1; };
             state.activeTab = "times";
             state.activeModal = null;
-            coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
-            assert(syncUiCalls === 1 && worshipRenderCalls === 0 && loadHijriCalls.length === 0, `deferPostPaint on /times must update UI synchronously and defer schedule render (ui=${syncUiCalls}, worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
-            coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
-            assert(syncUiCalls === 2 && worshipRenderCalls === 0, `Second rapid deferPostPaint commit must update UI immediately and supersede first pending render (ui=${syncUiCalls}, worship=${worshipRenderCalls})`);
-            timers.flushAll();
-            assert(worshipRenderCalls === 1 && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once (worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
+            const savedSubtestHijri = state.hijri;
+            state.hijri = { y: 1440, m: 1, d: 1 };
+            try {
+              coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
+              assert(syncUiCalls === 1 && worshipRenderCalls === 0 && loadHijriCalls.length === 0, `deferPostPaint on /times must update UI synchronously and defer schedule render (ui=${syncUiCalls}, worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
+              coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
+              assert(syncUiCalls === 2 && worshipRenderCalls === 0, `Second rapid deferPostPaint commit must update UI immediately and supersede first pending render (ui=${syncUiCalls}, worship=${worshipRenderCalls})`);
+              timers.flushImmediate();
+              assert(worshipRenderCalls === 1 && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once (worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
+            } finally {
+              state.hijri = savedSubtestHijri;
+            }
           }
         );
 
