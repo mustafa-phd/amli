@@ -7,7 +7,7 @@ export const sharedRefs = {
   modalAbortController: null,
 };
 
-const HIJRI_CONFIG = {
+export const HIJRI_CONFIG = {
   calendarEngine: "tabular",
   tableVersion: 0,
   tableSource: "embedded",
@@ -20,31 +20,21 @@ const HIJRI_CONFIG = {
   }
 };
 
-const HIJRI_MONTHS = [
+export const HIJRI_MONTHS = [
   "محرم","صفر","ربيع الأول","ربيع الثاني",
   "جمادى الأولى","جمادى الآخرة","رجب","شعبان",
   "رمضان","شوال","ذو القعدة","ذو الحجة"
 ];
-const DOW_NAMES = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-const WUDU_STEPS = [
-  "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
-  "غسل الوجه: غسل ما بين قصاص الشعر إلى الذقن طولاً، وما دارت عليه الإبهام والوسطى عرضاً من الأعلى إلى الأسفل.",
-  "غسل اليد اليمنى: من المرفق إلى أطراف الأصابع مع إدخال المرفق.",
-  "غسل اليد اليسرى: من المرفق إلى أطراف الأصابع كذلك.",
-  "مسح الرأس: مسح مقدم الرأس ببلل الوضوء الباقي في اليد اليمنى من الأعلى إلى الأسفل.",
-  "مسح القدم اليمنى: مسح ظاهر القدم اليمنى من أطراف الأصابع إلى الكعبين ببلل اليد.",
-  "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
-];
-
-const PROGRESS_KEY = "mafatih_progress_v1";
-const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
-const PROGRESS_MAX_DAYS = 60;
-const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
-const WORSHIP_HISTORY_MAX_DAYS = 90;
-const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
-const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
-const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
-const CANONICAL_SHELF_ORDER = [
+export const DOW_NAMES = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+export const PROGRESS_KEY = "mafatih_progress_v1";
+export const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
+export const PROGRESS_MAX_DAYS = 60;
+export const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
+export const WORSHIP_HISTORY_MAX_DAYS = 90;
+export const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
+export const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
+export const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
+export const CANONICAL_SHELF_ORDER = [
   "التعقيبات والأذكار",
   "الأدعية المأثورة",
   "أدعية الحوائج والفرج",
@@ -60,12 +50,12 @@ const CANONICAL_SHELF_ORDER = [
   "آداب وأدعية الموت",
   "تعلم"
 ];
-const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
-const ALERT_CATCHUP_MS = 5 * 60 * 1000;
-const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
-const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
+export const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+export const ALERT_CATCHUP_MS = 5 * 60 * 1000;
+export const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+export const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
 
-function isPlainRecord(val) {
+export function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
 }
 
@@ -115,7 +105,7 @@ function cloneJsonValue(val) {
 
 const storageCacheResetListeners = new Set();
 
-function registerStorageCacheResetListener(fn) {
+export function registerStorageCacheResetListener(fn) {
   if (typeof fn === "function") storageCacheResetListeners.add(fn);
 }
 
@@ -125,7 +115,7 @@ function notifyStorageCacheReset(key) {
   }
 }
 
-function invalidateStorageCacheKey(key) {
+export function invalidateStorageCacheKey(key) {
   if (key === null || key === undefined) {
     clearStorageCache();
     return;
@@ -136,13 +126,13 @@ function invalidateStorageCacheKey(key) {
   notifyStorageCacheReset(k);
 }
 
-function clearStorageCache() {
+export function clearStorageCache() {
   storageRawCache.clear();
   storageJsonCache.clear();
   notifyStorageCacheReset(null);
 }
 
-function safeGetStorageItem(key, { fresh = false } = {}) {
+export function safeGetStorageItem(key, { fresh = false } = {}) {
   const storage = getStorageOwner();
   if (!storage) return null;
   const k = String(key);
@@ -163,11 +153,11 @@ function safeGetStorageItem(key, { fresh = false } = {}) {
   }
 }
 
-function isLinkedBackupActiveCached() {
+export function isLinkedBackupActiveCached() {
   return safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
 }
 
-function safeSetStorageItem(key, value) {
+export function safeSetStorageItem(key, value) {
   const storage = getStorageOwner();
   if (!storage) return false;
   const k = String(key);
@@ -186,7 +176,7 @@ function safeSetStorageItem(key, value) {
   }
 }
 
-function safeRemoveStorageItem(key) {
+export function safeRemoveStorageItem(key) {
   const storage = getStorageOwner();
   if (!storage) return false;
   const k = String(key);
@@ -201,9 +191,9 @@ function safeRemoveStorageItem(key) {
   }
 }
 
-const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function getFastingDayRuling(dateKeyOrObj) {
+export function getFastingDayRuling(dateKeyOrObj) {
   let m = 0;
   let d = 0;
   if (typeof dateKeyOrObj === "string") {
@@ -227,7 +217,7 @@ function getFastingDayRuling(dateKeyOrObj) {
  * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.
  * مصدر واحد تستخدمه الصفحة الرئيسية والتنبيهات والإمساكية.
  */
-function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
+export function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   const m = Math.trunc(Number(month) || 0);
   const d = Math.trunc(Number(day) || 0);
   if (m < 1 || m > 12 || d < 1 || d > 30) return null;
@@ -280,7 +270,7 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   };
 }
 
-function notifyBackupDataChanged() {
+export function notifyBackupDataChanged() {
   try {
     if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
       lazyHooks.scheduleLinkedBackupAutoSync();
@@ -296,52 +286,52 @@ function readExcusedPauseFlag(options) {
   return raw === "1" || raw === "true";
 }
 
-function readExcusedPauseActive() {
+export function readExcusedPauseActive() {
   return readExcusedPauseFlag({ fresh: true });
 }
 
-function isExcusedPauseActiveCached() {
+export function isExcusedPauseActiveCached() {
   return readExcusedPauseFlag();
 }
 
-const QADA_LEDGER_KEY = "mafatih_qada_ledger";
-const THEME_KEY = "mafatih_theme";
-const CONTRAST_KEY = "mafatih_contrast";
-const CALC_SETTINGS_KEY = "mafatih_calc_settings";
-const LEGACY_COORDS_KEY = "mafatih_coords";
-const LEGACY_COORDS_SOURCE_KEY = "mafatih_coords_source";
-const SHURUQ_TOGGLE_KEY = "mafatih_shuruq";
-const ASR_FADILA_TOGGLE_KEY = "mafatih_asr_fadila";
-const ISHA_OPT_TOGGLE_KEY = "mafatih_isha_opt";
+export const QADA_LEDGER_KEY = "mafatih_qada_ledger";
+export const THEME_KEY = "mafatih_theme";
+export const CONTRAST_KEY = "mafatih_contrast";
+export const CALC_SETTINGS_KEY = "mafatih_calc_settings";
+export const LEGACY_COORDS_KEY = "mafatih_coords";
+export const LEGACY_COORDS_SOURCE_KEY = "mafatih_coords_source";
+export const SHURUQ_TOGGLE_KEY = "mafatih_shuruq";
+export const ASR_FADILA_TOGGLE_KEY = "mafatih_asr_fadila";
+export const ISHA_OPT_TOGGLE_KEY = "mafatih_isha_opt";
 
-const TASBIH_STATE_KEY = "mafatih_tasbih_state";
-const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
-const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
-const HIJRI_OFFSET_MIN = -36500;
-const HIJRI_OFFSET_MAX = 36500;
-const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
-const READER_PREFS_KEY = "mafatih_reader_prefs";
-const BOOKMARKS_KEY = "mafatih_bookmarks";
-const COLLECTIONS_KEY = "mafatih_collections";
-const READING_PROGRESS_KEY = "mafatih_reading_progress";
-const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
-const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
+export const TASBIH_STATE_KEY = "mafatih_tasbih_state";
+export const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
+export const LEGACY_HIJRI_OVERRIDE_KEY = "mafatih_hijri_override";
+export const HIJRI_OFFSET_MIN = -36500;
+export const HIJRI_OFFSET_MAX = 36500;
+export const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
+export const READER_PREFS_KEY = "mafatih_reader_prefs";
+export const BOOKMARKS_KEY = "mafatih_bookmarks";
+export const COLLECTIONS_KEY = "mafatih_collections";
+export const READING_PROGRESS_KEY = "mafatih_reading_progress";
+export const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
+export const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 
-const DAY_MS = 86400000;
-const MAX_TIMEOUT_MS = 2147483647;
-const SHELF_FILTER_KEY = "__anytime_shelf__";
-const AR_DAY_FORMS = Object.freeze({
+export const DAY_MS = 86400000;
+export const MAX_TIMEOUT_MS = 2147483647;
+export const SHELF_FILTER_KEY = "__anytime_shelf__";
+export const AR_DAY_FORMS = Object.freeze({
   oblique: Object.freeze({ one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" }),
   nominative: Object.freeze({ one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })
 });
-const AR_DEED_FORMS = Object.freeze({
+export const AR_DEED_FORMS = Object.freeze({
   oblique: Object.freeze({ one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" }),
   nominative: Object.freeze({ one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" })
 });
-const AR_REMAINING_FORMS = Object.freeze({ one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
+export const AR_REMAINING_FORMS = Object.freeze({ one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
 
 
-function createLazyModuleLoader(importer, options = {}) {
+export function createLazyModuleLoader(importer, options = {}) {
   const { map, onLoad, onError } = options;
   let cached = null;
   let pendingPromise = null;
@@ -377,7 +367,7 @@ function createLazyModuleLoader(importer, options = {}) {
   };
 }
 
-function isViewportMinWidth(minPx = 1024) {
+export function isViewportMinWidth(minPx = 1024) {
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
     return window.matchMedia(`(min-width: ${minPx}px)`).matches;
@@ -385,16 +375,16 @@ function isViewportMinWidth(minPx = 1024) {
   return typeof window.innerWidth === "number" && window.innerWidth >= minPx;
 }
 
-const isDesktopViewport = () => isViewportMinWidth(1024);
+export const isDesktopViewport = () => isViewportMinWidth(1024);
 
-function cancelRaf(id) {
+export function cancelRaf(id) {
   if (id != null && typeof cancelAnimationFrame === "function") {
     try { cancelAnimationFrame(id); } catch {}
   }
   return null;
 }
 
-function clearTimer(id) {
+export function clearTimer(id) {
   if (id != null && typeof clearTimeout === "function") {
     try { clearTimeout(id); } catch {}
   }
@@ -402,20 +392,20 @@ function clearTimer(id) {
 }
 
 
-const DEFAULT_COLLECTION_ID = "favorites";
-const READER_FONT_MIN = 14;
-const READER_FONT_MAX = 30;
-const READER_FONT_DEFAULT = 17;
-const READER_FONT_STEP = 1;
-const READER_LINE_HEIGHTS = [1.8, 2.15, 2.5];
-const READER_LINE_HEIGHT_DEFAULT = 2.15;
-const READER_KEEP_AWAKE_DEFAULT = true;
-const READER_AUTO_SCROLL_SPEEDS = [16, 28, 44, 64, 90];
-const READER_AUTO_SCROLL_SPEED_DEFAULT = 28;
-const READING_PROGRESS_MIN_CHARS = 1000;
-const READING_PROGRESS_MAX_ITEMS = 50;
-const READING_PROGRESS_DEBOUNCE_MS = 450;
-const FAVORITES_TAG = "المفضلة";
+export const DEFAULT_COLLECTION_ID = "favorites";
+export const READER_FONT_MIN = 14;
+export const READER_FONT_MAX = 30;
+export const READER_FONT_DEFAULT = 17;
+export const READER_FONT_STEP = 1;
+export const READER_LINE_HEIGHTS = [1.8, 2.15, 2.5];
+export const READER_LINE_HEIGHT_DEFAULT = 2.15;
+export const READER_KEEP_AWAKE_DEFAULT = true;
+export const READER_AUTO_SCROLL_SPEEDS = [16, 28, 44, 64, 90];
+export const READER_AUTO_SCROLL_SPEED_DEFAULT = 28;
+export const READING_PROGRESS_MIN_CHARS = 1000;
+export const READING_PROGRESS_MAX_ITEMS = 50;
+export const READING_PROGRESS_DEBOUNCE_MS = 450;
+export const FAVORITES_TAG = "المفضلة";
 
 const UNSET_LOCATION = Object.freeze({
   lat: null,
@@ -425,14 +415,14 @@ const UNSET_LOCATION = Object.freeze({
   tz: "",
   source: "unset"
 });
-const LOCATION_STORAGE_KEY = "mafatih_location";
-const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
-const VALID_LOCATION_SOURCES = new Set(["unset", "catalog", "nominatim", "gps", "ip", "manual"]);
-const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
-const IP_GEOLOCATION_TIMEOUT_MS = 4000;
-const IP_GEOLOCATION_NEAREST_KM = 120;
+export const LOCATION_STORAGE_KEY = "mafatih_location";
+export const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
+export const VALID_LOCATION_SOURCES = new Set(["unset", "catalog", "nominatim", "gps", "ip", "manual"]);
+export const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
+export const IP_GEOLOCATION_TIMEOUT_MS = 4000;
+export const IP_GEOLOCATION_NEAREST_KM = 120;
 
-function readLocalStorageJson(key, fallback = null, { plainObject = false, fresh = false } = {}) {
+export function readLocalStorageJson(key, fallback = null, { plainObject = false, fresh = false } = {}) {
   const raw = safeGetStorageItem(key, { fresh });
   if (!raw) return fallback;
   const k = String(key);
@@ -451,7 +441,7 @@ function readLocalStorageJson(key, fallback = null, { plainObject = false, fresh
   return cloneJsonValue(entry.value);
 }
 
-function writeLocalStorageJson(key, value) {
+export function writeLocalStorageJson(key, value) {
   try {
     return safeSetStorageItem(key, JSON.stringify(value));
   } catch {
@@ -468,7 +458,7 @@ function readOnlineGeocodingEnabled() {
   return typeof unified?.onlineGeocodingEnabled === "boolean" ? unified.onlineGeocodingEnabled : true;
 }
 
-function isValidCoords(lat, lng) {
+export function isValidCoords(lat, lng) {
   return (
     typeof lat === "number" &&
     typeof lng === "number" &&
@@ -481,13 +471,13 @@ function isValidCoords(lat, lng) {
   );
 }
 
-function hasResolvedLocation(loc = state.location, coords = state.coords) {
+export function hasResolvedLocation(loc = state.location, coords = state.coords) {
   if (loc && (loc.source === "unset" || loc.source === "default")) return false;
   if (loc && isValidCoords(loc.lat, loc.lng)) return true;
   return Boolean(coords && isValidCoords(coords.lat, coords.lng));
 }
 
-function parseSavedLocationRecord(parsed, fallbackSource) {
+export function parseSavedLocationRecord(parsed, fallbackSource) {
   if (!parsed || typeof parsed !== "object") return null;
   const rawLat = parsed.lat ?? parsed.latitude;
   const rawLng = parsed.lng ?? parsed.longitude;
@@ -511,7 +501,7 @@ function parseSavedLocationRecord(parsed, fallbackSource) {
   };
 }
 
-function readSavedLocationRecord({ migrateLegacy = false } = {}) {
+export function readSavedLocationRecord({ migrateLegacy = false } = {}) {
   const recUnified = parseSavedLocationRecord(readUnifiedLocationSettingsRaw(), "gps");
   if (recUnified) return recUnified;
   const recNew = parseSavedLocationRecord(readLocalStorageJson(LOCATION_STORAGE_KEY, null), "gps");
@@ -527,11 +517,11 @@ function readSavedLocationRecord({ migrateLegacy = false } = {}) {
   return recLegacy;
 }
 
-function readSavedLocation() {
+export function readSavedLocation() {
   return readSavedLocationRecord({ migrateLegacy: true }) || { ...UNSET_LOCATION, needsMigration: false };
 }
 
-function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus = "failed" } = {}) {
+export function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus = "failed" } = {}) {
   const next = loc || readSavedLocation();
   const resolved = hasResolvedLocation(next, null);
   state.location = resolved
@@ -551,14 +541,14 @@ function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus
 }
 
 const INITIAL_LOCATION = readSavedLocation();
-const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
+export const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
 
-const TIMER_FILTER_KEYS = Object.freeze([
+export const TIMER_FILTER_KEYS = Object.freeze([
   "nightPrayer", "nawafil", "taqibat", "adhkar",
   "fastObligatory", "fastRecommended", "nightPrayerBeforeNawafil"
 ]);
 
-function normalizeTimerFilters(raw) {
+export function normalizeTimerFilters(raw) {
   const src = isPlainRecord(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
   const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : false;
@@ -574,17 +564,17 @@ function normalizeTimerFilters(raw) {
   };
 }
 
-function loadTimerFilters() {
+export function loadTimerFilters() {
   return normalizeTimerFilters(readLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, null));
 }
 
-const WORSHIP_TOGGLES = [
+export const WORSHIP_TOGGLES = [
   { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: SHURUQ_TOGGLE_KEY, alertKey: "shuruq" },
   { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY, alertKey: "asr" },
   { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY, alertKey: "isha" }
 ];
 
-function createDefaultTasbihState() {
+export function createDefaultTasbihState() {
   return {
     presetId: "custom",
     stage: 0,
@@ -603,7 +593,7 @@ function createDefaultTasbihState() {
   };
 }
 
-const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
+export const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   145: "ramadan_sahar",
   147: "ramadan_tasbihat10",
   184: "dhulhijjah_tahlil10",
@@ -615,7 +605,7 @@ const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   467: "istighfar400"
 });
 
-function getDedicatedTasbihPresetId(item) {
+export function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
   return Object.hasOwn(DEDICATED_TASBIH_DEED_PRESET_MAP, numId)
@@ -623,7 +613,7 @@ function getDedicatedTasbihPresetId(item) {
     : null;
 }
 
-const state = {
+export const state = {
   data: [],
   dataById: new Map(),
   dailyItems: [],
@@ -721,9 +711,9 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=e15f2c13";
-const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
-function setTextIfChanged(node, text) {
+export const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=e15f2c13";
+export const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
+export function setTextIfChanged(node, text) {
   if (!node) return;
   const next = String(text ?? "");
   const first = node.firstChild;
@@ -742,7 +732,7 @@ function _collectElChildren(items, out) {
     else out.push(c);
   }
 }
-function el(tag, attrs, ...children) {
+export function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   let kidArgs = children;
   if (attrs != null && typeof attrs === "object" && !Array.isArray(attrs) && attrs.nodeType == null) {
@@ -797,14 +787,14 @@ function el(tag, attrs, ...children) {
   }
   return node;
 }
-const ic = (name, cls = "") => `<svg class="ms${cls ? " " + cls : ""}" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-${name}"/></svg>`;
-function setSvgIcon(svgEl, name) {
+export const ic = (name, cls = "") => `<svg class="ms${cls ? " " + cls : ""}" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-${name}"/></svg>`;
+export function setSvgIcon(svgEl, name) {
   if (!svgEl) return;
   const useEl = svgEl.querySelector("use");
   if (useEl) useEl.setAttribute("href", `${SVG_SPRITE_HREF}#ic-${name}`);
 }
 
-function announceStatus(text, options = {}) {
+export function announceStatus(text, options = {}) {
   const msg = typeof text === "string" ? text.trim() : "";
   if (!msg) return;
   const assertive = Boolean(options && options.politeness === "assertive");
@@ -820,7 +810,7 @@ if (appBar && typeof addEventListener === "function") {
   addEventListener("scroll", () => appBar.classList.toggle("scrolled", scrollY > 4), { passive: true });
 }
 
-function formatArCount(count, forms = {}) {
+export function formatArCount(count, forms = {}) {
   const raw = Number(count);
   const n = Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0;
   const other = forms.other || forms.singular || forms.one || "";
@@ -850,7 +840,7 @@ function foldArabicCharCode(code, ch) {
   return ch;
 }
 
-function normAr(s) {
+export function normAr(s) {
   if (!s) return "";
   const str = String(s);
   const len = str.length;
@@ -891,7 +881,7 @@ function normAr(s) {
 
 const itemNormFieldCache = new WeakMap();
 
-function getOrComputeItemNormField(it, cacheProp, rawProp) {
+export function getOrComputeItemNormField(it, cacheProp, rawProp) {
   if (!it || typeof it !== "object") return "";
   const raw = it[rawProp];
   if (raw == null || raw === "") return "";
@@ -908,7 +898,7 @@ function getOrComputeItemNormField(it, cacheProp, rawProp) {
 }
 
 
-function normalizeUiDigits(text) {
+export function normalizeUiDigits(text) {
   if (text == null) return "";
   return String(text).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
     const code = ch.charCodeAt(0);
@@ -916,7 +906,7 @@ function normalizeUiDigits(text) {
   });
 }
 
-function isolateLtr(text) {
+export function isolateLtr(text) {
   if (text == null) return "";
   const str = String(text);
   if (!str) return "";
@@ -932,22 +922,22 @@ function resolveUserAgent(uaOverride) {
   return { nav, ua };
 }
 
-function isIosDevice(uaOverride) {
+export function isIosDevice(uaOverride) {
   const { nav, ua } = resolveUserAgent(uaOverride);
   if (!ua) return false;
   return /iPhone|iPad|iPod/i.test(ua)
     || Boolean(/Macintosh/i.test(ua) && nav && Number(nav.maxTouchPoints) > 1);
 }
 
-function isIosSafariBrowser(uaOverride) {
+export function isIosSafariBrowser(uaOverride) {
   const { ua } = resolveUserAgent(uaOverride);
   if (!ua) return false;
   return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
-const DETAIL_CHUNK_STEP = 5;
+export const DETAIL_CHUNK_STEP = 5;
 
-function indexSourcesCatalog(catalog) {
+export function indexSourcesCatalog(catalog) {
   const map = new Map();
   if (Array.isArray(catalog)) {
     for (const src of catalog) {
@@ -967,10 +957,10 @@ function indexSourcesCatalog(catalog) {
 }
 
 
-const DETAIL_CACHE_NAME = "amli-details-v11";
-const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
+export const DETAIL_CACHE_NAME = "amli-details-v11";
+export const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 
-function isSwControlledPage() {
+export function isSwControlledPage() {
   try {
     return typeof navigator !== "undefined" && Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
   } catch {
@@ -978,9 +968,9 @@ function isSwControlledPage() {
   }
 }
 
-const ADHAN_LEASE_KEY = "amli_adhan_lease_v1";
+export const ADHAN_LEASE_KEY = "amli_adhan_lease_v1";
 const ADHAN_LEASE_TTL_MS = 300000;
-function readAdhanLease() {
+export function readAdhanLease() {
   try {
     if (typeof localStorage === "undefined") return null;
     const raw = localStorage.getItem(ADHAN_LEASE_KEY);
@@ -993,7 +983,7 @@ function readAdhanLease() {
     return d;
   } catch { return null; }
 }
-function writeAdhanLease(lease) {
+export function writeAdhanLease(lease) {
   try {
     if (typeof localStorage === "undefined") return;
     if (!lease) { localStorage.removeItem(ADHAN_LEASE_KEY); return; }
@@ -1011,7 +1001,7 @@ function writeAdhanLease(lease) {
 }
 
 // --- Detail Bucket Helper (kept in state.js so catalog-sync.js stays lazy) ---
-function getRequiredDetailBuckets(items = state.data) {
+export function getRequiredDetailBuckets(items = state.data) {
   if (!Array.isArray(items) || !items.length) return [];
   const buckets = new Set();
   for (const it of items) {
@@ -1024,7 +1014,7 @@ function getRequiredDetailBuckets(items = state.data) {
   return Array.from(buckets).sort((a, b) => a - b);
 }
 
-function getManifestDetailBuckets(manifest = state.catalogManifest) {
+export function getManifestDetailBuckets(manifest = state.catalogManifest) {
   if (!manifest?.files || typeof manifest.files !== "object") return [];
   const buckets = [];
   const re = /^details\/chunk_(\d+)\.json$/;
@@ -1035,7 +1025,7 @@ function getManifestDetailBuckets(manifest = state.catalogManifest) {
   return buckets.sort((a, b) => a - b);
 }
 
-function getKnownDetailBuckets() {
+export function getKnownDetailBuckets() {
   const fromCatalog = getRequiredDetailBuckets(state.data);
   if (fromCatalog.length > 0) return fromCatalog;
   const fromManifest = getManifestDetailBuckets(state.catalogManifest);
@@ -1043,20 +1033,20 @@ function getKnownDetailBuckets() {
   return [];
 }
 
-function isAbortErr(err, signal) {
+export function isAbortErr(err, signal) {
   return Boolean(signal?.aborted || err?.name === "AbortError");
 }
 
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-function isSafeObjectKey(key) {
+export function isSafeObjectKey(key) {
   return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
 }
 
 // --- Lightweight Collection & Reading-Progress Primitives (keeps collections-prefs.js lazy on aml.html) ---
-const STATE_ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
+export const STATE_ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
-function normalizePositiveIntIds(raw, resolveId = null) {
+export function normalizePositiveIntIds(raw, resolveId = null) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
@@ -1070,7 +1060,7 @@ function normalizePositiveIntIds(raw, resolveId = null) {
   return out;
 }
 
-function normalizeCollectionsList(raw, legacyBookmarks = [], resolveId = null) {
+export function normalizeCollectionsList(raw, legacyBookmarks = [], resolveId = null) {
   const fallbackFav = {
     id: DEFAULT_COLLECTION_ID,
     name: FAVORITES_TAG,
@@ -1112,19 +1102,19 @@ function ensureLightCollectionsLoaded() {
   return state.collections;
 }
 
-function isItemInCollectionsLight(itemId) {
+export function isItemInCollectionsLight(itemId) {
   if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
   const num = Number(itemId);
   if (!Number.isInteger(num) || num <= 0) return false;
   return ensureLightCollectionsLoaded().some(c => Array.isArray(c.items) && c.items.includes(num));
 }
 
-function hasCustomCollectionsLight() {
+export function hasCustomCollectionsLight() {
   if (typeof coreHooks.hasCustomCollections === "function") return coreHooks.hasCustomCollections();
   return ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID);
 }
 
-function toggleFavoriteCollectionItem(itemId) {
+export function toggleFavoriteCollectionItem(itemId) {
   const cols = ensureLightCollectionsLoaded();
   const fav = cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0];
   const num = Number(itemId);
@@ -1144,14 +1134,14 @@ function toggleFavoriteCollectionItem(itemId) {
   return { ok: true, saved, collection: fav };
 }
 
-function getItemReadingTextLengthLight(item) {
+export function getItemReadingTextLengthLight(item) {
   if (!item || typeof item !== "object") return 0;
   const arabic = typeof item.arabic_text === "string" && STATE_ARABIC_LETTER_RE.test(item.arabic_text.trim()) ? item.arabic_text.trim().length : 0;
   const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim().length : 0;
   return arabic + after;
 }
 
-function getSavedReadingProgressLight(itemId) {
+export function getSavedReadingProgressLight(itemId) {
   if (typeof coreHooks.getSavedReadingProgress === "function") return coreHooks.getSavedReadingProgress(itemId);
   const idStr = String(Number(itemId));
   if (!idStr || idStr === "NaN") return null;
@@ -1163,7 +1153,7 @@ function getSavedReadingProgressLight(itemId) {
   return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
 }
 
-function buildLocationPayload(loc) {
+export function buildLocationPayload(loc) {
   if (!loc) return null;
   return {
     lat: Number(loc.lat),
@@ -1175,7 +1165,7 @@ function buildLocationPayload(loc) {
   };
 }
 
-function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
+export function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
   const out = { version: 1 };
   if (loc) Object.assign(out, loc);
   if (typeof onlineGeocodingEnabled === "boolean") out.onlineGeocodingEnabled = onlineGeocodingEnabled;
@@ -1186,20 +1176,20 @@ function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
   return Object.keys(out).length > 1 ? out : null;
 }
 
-function writeUnifiedLocationSettings(partial) {
+export function writeUnifiedLocationSettings(partial) {
   if (typeof localStorage === "undefined") return null;
   const next = { version: 1, ...readLocalStorageJson(LOCATION_SETTINGS_KEY, {}, { plainObject: true }), ...partial };
   writeLocalStorageJson(LOCATION_SETTINGS_KEY, next);
   return next;
 }
 
-function normalizeWorshipStationProgress(rec) {
+export function normalizeWorshipStationProgress(rec) {
   if (!rec) return { done: false, steps: [] };
   if (rec === true) return { done: true, steps: [] };
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
 }
 
-function computeNextStepProgress(prev, stepIndex, checked, totalSteps) {
+export function computeNextStepProgress(prev, stepIndex, checked, totalSteps) {
   const stepSet = new Set(prev.done && !prev.steps.length ? Array.from({ length: totalSteps }, (_, i) => i) : prev.steps);
   if (checked) stepSet.add(stepIndex);
   else stepSet.delete(stepIndex);
@@ -1208,13 +1198,13 @@ function computeNextStepProgress(prev, stepIndex, checked, totalSteps) {
   return { done, steps, justCompleted: !prev.done && done, value: (!done && !steps.length) ? null : { done, steps } };
 }
 
-function computeToggleCompleteAllProgress(prev, totalSteps) {
+export function computeToggleCompleteAllProgress(prev, totalSteps) {
   if (prev.done) return { done: false, steps: [], value: null };
   const steps = Array.from({ length: totalSteps }, (_, i) => i);
   return { done: true, steps, value: { done: true, steps } };
 }
 
-function createDebouncedStorageWriter({
+export function createDebouncedStorageWriter({
   key,
   delayMs = 1200,
   onFlush,
@@ -1274,7 +1264,7 @@ function createDebouncedStorageWriter({
   };
 }
 
-function createCachedCacheOpener(cacheName) {
+export function createCachedCacheOpener(cacheName) {
   let owner = null;
   let promise = null;
   const reset = () => { owner = null; promise = null; };
@@ -1308,168 +1298,4 @@ function createCachedCacheOpener(cacheName) {
   return { open, reset, hasApi };
 }
 
-function getSharedAudioContext({ resume = false } = {}) {
-  try {
-    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
-      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
-    if (typeof AudioCtx !== "function") return null;
-    let ctx = lazyHooks._sharedAudioCtx;
-    if (!ctx || ctx.state === "closed" || !(ctx instanceof AudioCtx)) {
-      ctx = new AudioCtx();
-      lazyHooks._sharedAudioCtx = ctx;
-    }
-    if (resume && ctx.state === "suspended" && typeof ctx.resume === "function") {
-      Promise.resolve(ctx.resume()).catch(() => {});
-    }
-    return ctx;
-  } catch {
-    return null;
-  }
-}
 
-export {
-  HIJRI_CONFIG,
-  HIJRI_MONTHS,
-  DOW_NAMES,
-  WUDU_STEPS,
-  PROGRESS_KEY,
-  PROGRESS_MAX_DAYS,
-  LEGACY_COMPLETIONS_KEY,
-  WORSHIP_HISTORY_KEY,
-  WORSHIP_HISTORY_MAX_DAYS,
-  OBLIGATORY_PRAYER_IDS,
-  QADA_LEDGER_KEY,
-  THEME_KEY,
-  CONTRAST_KEY,
-  CALC_SETTINGS_KEY,
-  LEGACY_COORDS_KEY,
-  LEGACY_COORDS_SOURCE_KEY,
-  SHURUQ_TOGGLE_KEY,
-  ASR_FADILA_TOGGLE_KEY,
-  ISHA_OPT_TOGGLE_KEY,
-  TASBIH_STATE_KEY,
-  HIJRI_OFFSET_KEY,
-  LEGACY_HIJRI_OVERRIDE_KEY,
-  HIJRI_OFFSET_MIN,
-  HIJRI_OFFSET_MAX,
-  READER_FONT_SIZE_KEY,
-  READER_PREFS_KEY,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  READING_PROGRESS_KEY,
-  FIRED_ALERTS_KEY,
-  ALERT_PREFS_KEY,
-  ALERT_CATCHUP_MS,
-  NAWAFIL_ALERT_STATION_IDS,
-  NAWAFIL_TIMED_DEED_IDS,
-  DAY_MS,
-  MAX_TIMEOUT_MS,
-  SHELF_FILTER_KEY,
-  AR_DAY_FORMS,
-  AR_DEED_FORMS,
-  AR_REMAINING_FORMS,
-  createLazyModuleLoader,
-  isViewportMinWidth,
-  isDesktopViewport,
-  cancelRaf,
-  clearTimer,
-  EXCUSED_PAUSE_ACTIVE_KEY,
-  LINKED_BACKUP_ACTIVE_KEY,
-  isLinkedBackupActiveCached,
-  invalidateStorageCacheKey,
-  clearStorageCache,
-  registerStorageCacheResetListener,
-  MAFATIH_MANIFEST_HASHES_KEY,
-  CANONICAL_SHELF_ORDER,
-  ISO_DATE_KEY_RE,
-  getFastingDayRuling,
-  getFastingDayInfo,
-  notifyBackupDataChanged,
-  readExcusedPauseActive,
-  isExcusedPauseActiveCached,
-  DEFAULT_COLLECTION_ID,
-  READER_FONT_MIN,
-  READER_FONT_MAX,
-  READER_FONT_DEFAULT,
-  READER_FONT_STEP,
-  READER_LINE_HEIGHTS,
-  READER_LINE_HEIGHT_DEFAULT,
-  READER_KEEP_AWAKE_DEFAULT,
-  READER_AUTO_SCROLL_SPEEDS,
-  READER_AUTO_SCROLL_SPEED_DEFAULT,
-  READING_PROGRESS_MIN_CHARS,
-  READING_PROGRESS_MAX_ITEMS,
-  READING_PROGRESS_DEBOUNCE_MS,
-  FAVORITES_TAG,
-  LOCATION_STORAGE_KEY,
-  LOCATION_SETTINGS_KEY,
-  IP_GEOLOCATION_ENDPOINT,
-  IP_GEOLOCATION_TIMEOUT_MS,
-  IP_GEOLOCATION_NEAREST_KM,
-  VALID_LOCATION_SOURCES,
-  readLocalStorageJson,
-  isValidCoords,
-  hasResolvedLocation,
-  parseSavedLocationRecord,
-  readSavedLocationRecord,
-  readSavedLocation,
-  hydrateSavedLocationState,
-  WORSHIP_TOGGLES,
-  TIMER_FILTERS_STORAGE_KEY,
-  TIMER_FILTER_KEYS,
-  normalizeTimerFilters,
-  loadTimerFilters,
-  createDefaultTasbihState,
-  DEDICATED_TASBIH_DEED_PRESET_MAP,
-  getDedicatedTasbihPresetId,
-  state,
-  SVG_SPRITE_HREF,
-  $,
-  el,
-  setTextIfChanged,
-  ic,
-  setSvgIcon,
-  announceStatus,
-  isPlainRecord,
-  isSafeObjectKey,
-  STATE_ARABIC_LETTER_RE,
-  safeGetStorageItem,
-  safeSetStorageItem,
-  safeRemoveStorageItem,
-  writeLocalStorageJson,
-  DETAIL_CHUNK_STEP,
-  DETAIL_CACHE_NAME,
-  MAFATIH_DETAIL_IDB_WARM_KEY,
-  isSwControlledPage,
-  formatArCount,
-  normAr,
-  getOrComputeItemNormField,
-  normalizeUiDigits,
-  isolateLtr,
-  isIosDevice,
-  isIosSafariBrowser,
-  indexSourcesCatalog,
-  ADHAN_LEASE_KEY,
-  readAdhanLease,
-  writeAdhanLease,
-  getRequiredDetailBuckets,
-  getManifestDetailBuckets,
-  getKnownDetailBuckets,
-  isAbortErr,
-  buildLocationPayload,
-  buildUnifiedLocationSettingsRecord,
-  writeUnifiedLocationSettings,
-  normalizeWorshipStationProgress,
-  computeNextStepProgress,
-  computeToggleCompleteAllProgress,
-  normalizePositiveIntIds,
-  normalizeCollectionsList,
-  isItemInCollectionsLight,
-  hasCustomCollectionsLight,
-  toggleFavoriteCollectionItem,
-  getItemReadingTextLengthLight,
-  getSavedReadingProgressLight,
-  createDebouncedStorageWriter,
-  createCachedCacheOpener,
-  getSharedAudioContext
-};
