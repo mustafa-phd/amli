@@ -3,7 +3,7 @@ import * as StateMod from "../state.js";
 import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
 
-const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } = ShellDomMod;
+const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange, focusElementSafely, filterHomeDeedsWithQuery } = ShellDomMod;
 const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   bootPage,
@@ -1002,51 +1002,6 @@ function syncWorshipCardProgressState(wrap, card, footEl, refs, { totalSteps, pr
   }
 }
 
-function filterHomeDeedsWithQuery(deeds, {
-  rawQuery = "",
-  remainingOnly = false,
-  dateKey,
-  scopeLabel,
-  emptyRemainingMsg,
-  getDeedId = null,
-  queryScope = "shelf",
-  compileQuery = null,
-  matchDeed = null,
-  sortDeeds = null,
-  onUpgrade = null
-} = {}) {
-  let compiled = null;
-  if (rawQuery && typeof compileQuery === "function") {
-    compiled = compileQuery(rawQuery, () => onUpgrade?.(compiled));
-  }
-  const normQuery = compiled ? compiled.normQuery : (rawQuery ? normArSearch(rawQuery) : "");
-  const fallbackTokens = !compiled && normQuery ? normQuery.split(" ").filter(Boolean) : null;
-  const result = ShellDomMod.filterDeedsAndFormatStatus(deeds, {
-    dateKey,
-    ...(getDeedId ? { getDeedId } : {}),
-    getItemProgress,
-    remainingOnly,
-    query: normQuery,
-    scopeLabel,
-    emptyRemainingMsg,
-    matchesDeed: compiled && typeof matchDeed === "function"
-      ? (deed => matchDeed(deed, compiled, queryScope))
-      : (fallbackTokens && fallbackTokens.length
-        ? (deed => {
-          const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
-          for (let i = 0; i < fallbackTokens.length; i++) {
-            if (!hay.includes(fallbackTokens[i])) return false;
-          }
-          return true;
-        })
-        : null),
-    sortDeeds: compiled && typeof sortDeeds === "function"
-      ? (matched => sortDeeds(matched, compiled))
-      : null
-  });
-  return { normQuery, ...result };
-}
-
 function getDrawerDeedId(deed) {
   if (!deed) return "";
   if (deed.id != null && String(deed.id)) return String(deed.id);
@@ -1432,6 +1387,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     dateKey,
     scopeLabel: "في أعمال اليوم",
     emptyRemainingMsg: "أتممت جميع أعمال ومناسبات اليوم.",
+    getItemProgress,
+    normSearch: normArSearch,
+    formatDeedMeta: deed => WorshipSchedule.formatShelfDeedSearchMeta(deed),
     queryScope: "shelf",
     compileQuery: interactionsMod ? (q, onReady) => interactionsMod.compileHomeDeedQuery(q, onReady) : null,
     matchDeed: interactionsMod ? (d, q, s) => interactionsMod.matchesHomeDeedQuery(d, q, s) : null,
@@ -2046,7 +2004,7 @@ function renderWorshipSections(now, stations) {
 
   if (focusInsideSections) {
     const target = activeEl && container.contains(activeEl) ? activeEl : container.querySelector(".w-card");
-    if (target && document.activeElement !== target) target.focus({ preventScroll: true });
+    if (target && document.activeElement !== target) focusElementSafely(target);
   }
 }
 
@@ -2477,7 +2435,6 @@ function getTimesInteractionsCtx() {
     getDrawerFilterState,
     buildCardFootHtml,
     syncWorshipCardProgressState,
-    filterHomeDeedsWithQuery,
     syncDrawerToggleSummary,
     buildDrawerSig,
     transitionContainerSafely,

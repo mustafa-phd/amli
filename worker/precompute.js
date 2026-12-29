@@ -43,101 +43,6 @@ const TIMED_DEEDS_CATALOG = Object.freeze(
     })
 );
 
-const TIMED_DEEDS_INDEX = (() => {
-  const daily = [];
-  const weeklyByDow = Array.from({ length: 7 }, () => []);
-  const weeklyOther = [];
-  const monthly = [];
-  const annualByMonth = Array.from({ length: 13 }, () => []);
-  const annualOther = [];
-  const other = [];
-
-  for (let i = 0; i < TIMED_DEEDS_CATALOG.length; i++) {
-    const it = TIMED_DEEDS_CATALOG[i];
-    const ew = it.execution_window;
-    const rec = ew?.recurrence;
-    if (rec === "daily") {
-      daily.push(it);
-    } else if (rec === "weekly") {
-      let indexedByDow = false;
-      if (Array.isArray(ew.weekdays) && ew.weekdays.length > 0) {
-        for (let w = 0; w < ew.weekdays.length; w++) {
-          const d = ew.weekdays[w];
-          if (Number.isInteger(d) && d >= 0 && d <= 6) {
-            weeklyByDow[d].push(it);
-            indexedByDow = true;
-          }
-        }
-      }
-      if (!indexedByDow || (Array.isArray(ew.dates) && ew.dates.length > 0)) {
-        weeklyOther.push(it);
-      }
-    } else if (rec === "monthly") {
-      monthly.push(it);
-    } else if (rec === "annual") {
-      const months = new Set();
-      let hasUnscopedDate = false;
-      const ewMonth = Number.isInteger(ew.hijri_month) ? ew.hijri_month : ew.month;
-      if (Number.isInteger(ewMonth) && ewMonth >= 1 && ewMonth <= 12) {
-        months.add(ewMonth);
-      }
-      const collectDateMonths = list => {
-        if (!Array.isArray(list)) return;
-        for (let k = 0; k < list.length; k++) {
-          const entry = list[k];
-          const m = Number.isInteger(entry?.hijri_month) ? entry.hijri_month : entry?.month;
-          if (Number.isInteger(m) && m >= 1 && m <= 12) months.add(m);
-          else hasUnscopedDate = true;
-        }
-      };
-      collectDateMonths(ew.dates);
-      collectDateMonths(ew.eve_dates);
-      if (months.size > 0 && !hasUnscopedDate) {
-        for (const m of months) annualByMonth[m].push(it);
-      } else {
-        annualOther.push(it);
-      }
-    } else {
-      other.push(it);
-    }
-  }
-
-  return { daily, weeklyByDow, weeklyOther, monthly, annualByMonth, annualOther, other };
-})();
-
-function selectCandidateTimedDeeds(dayHijri, nextNightHijri, civilDow) {
-  const out = TIMED_DEEDS_INDEX.daily.slice();
-  const seen = new Set();
-  const pushUnique = list => {
-    for (let i = 0; i < list.length; i++) {
-      const it = list[i];
-      if (!seen.has(it)) {
-        seen.add(it);
-        out.push(it);
-      }
-    }
-  };
-  if (Number.isInteger(civilDow) && civilDow >= 0 && civilDow <= 6) {
-    pushUnique(TIMED_DEEDS_INDEX.weeklyByDow[civilDow]);
-    pushUnique(TIMED_DEEDS_INDEX.weeklyByDow[(civilDow + 1) % 7]);
-  }
-  if (TIMED_DEEDS_INDEX.weeklyOther.length > 0) pushUnique(TIMED_DEEDS_INDEX.weeklyOther);
-  if (TIMED_DEEDS_INDEX.monthly.length > 0) {
-    for (let i = 0; i < TIMED_DEEDS_INDEX.monthly.length; i++) out.push(TIMED_DEEDS_INDEX.monthly[i]);
-  }
-  const dayM = dayHijri?.month;
-  const nightM = nextNightHijri?.month;
-  if (Number.isInteger(dayM) && dayM >= 1 && dayM <= 12) {
-    pushUnique(TIMED_DEEDS_INDEX.annualByMonth[dayM]);
-  }
-  if (Number.isInteger(nightM) && nightM >= 1 && nightM <= 12 && nightM !== dayM) {
-    pushUnique(TIMED_DEEDS_INDEX.annualByMonth[nightM]);
-  }
-  if (TIMED_DEEDS_INDEX.annualOther.length > 0) pushUnique(TIMED_DEEDS_INDEX.annualOther);
-  if (TIMED_DEEDS_INDEX.other.length > 0) pushUnique(TIMED_DEEDS_INDEX.other);
-  return out;
-}
-
 function serializeDeedSlotChunks(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
   return chunkJsonArrayRows(
     deeds,
@@ -308,11 +213,10 @@ function precomputeBucketSchedules({
         }
 
         if (TIMED_DEEDS_CATALOG.length > 0) {
-          const candidateDeeds = selectCandidateTimedDeeds(dayHijri, nextNightHijri, civil.dow);
           let slots = null;
           visitTimedDeedTriggersForDay(
             {
-              items: candidateDeeds,
+              items: TIMED_DEEDS_CATALOG,
               schedule,
               dayHijri,
               nextNightHijri,

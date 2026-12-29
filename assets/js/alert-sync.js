@@ -1023,14 +1023,11 @@ function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
   invalidateStorageCacheKey(FIRED_ALERTS_KEY);
   const existingRaw = readLocalStorageJson(FIRED_ALERTS_KEY, null);
   const merged = Object.create(null);
-  if (existingRaw && typeof existingRaw === "object" && !Array.isArray(existingRaw)) {
-    for (const [k, v] of Object.entries(existingRaw)) {
-      if (v) merged[k] = true;
-    }
-  }
-  if (firedMap && typeof firedMap === "object" && !Array.isArray(firedMap)) {
-    for (const [k, v] of Object.entries(firedMap)) {
-      if (v) merged[k] = true;
+  for (const src of [existingRaw, firedMap]) {
+    if (src && typeof src === "object" && !Array.isArray(src)) {
+      for (const [k, v] of Object.entries(src)) {
+        if (v) merged[k] = true;
+      }
     }
   }
   const pruned = pruneFiredAlertsMap(merged, validSet);
@@ -1118,6 +1115,22 @@ async function hydrateFiredAlertsFromSwCache(now = new Date()) {
   }
 }
 
+function commitForegroundCycleGuard(now, nowMs, coreStations, alertStations, syncSw, excusedSig = buildExcusedStateSignature(now)) {
+  const swSynced = syncSw
+    ? syncScheduleToServiceWorker(now, coreStations, false, alertStations) !== null
+    : false;
+  if (Number.isFinite(nowMs)) {
+    const timezone = getActiveTimeZone();
+    foregroundCycleGuard = {
+      ...captureForegroundCycleSnapshot(coreStations, excusedSig),
+      lastNowMs: nowMs,
+      nextBoundaryMs: computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone),
+      swSynced,
+      alertStations
+    };
+  }
+}
+
 function startResumeSwCacheHydration(now = new Date()) {
   if (typeof caches === "undefined" || typeof caches.open !== "function") {
     swCacheStale = false;
@@ -1138,21 +1151,8 @@ function startResumeSwCacheHydration(now = new Date()) {
       const { now: qNow, coreStations, alertStations, syncSw } = queued;
       checkStationNotifications(qNow, coreStations, alertStations, { isColdHydration: false, _swCacheHydrated: true });
       scheduleNextStationAlert(qNow, coreStations, alertStations);
-      let swSynced = false;
-      if (syncSw) {
-        swSynced = syncScheduleToServiceWorker(qNow, coreStations, false, alertStations) !== null;
-      }
       const qNowMs = TzDate.isValidDateObj(qNow) ? qNow.getTime() : NaN;
-      if (Number.isFinite(qNowMs)) {
-        const tz = getActiveTimeZone();
-        foregroundCycleGuard = {
-          ...captureForegroundCycleSnapshot(coreStations, buildExcusedStateSignature(qNow)),
-          lastNowMs: qNowMs,
-          nextBoundaryMs: computeNextForegroundBoundaryMs(qNow, qNowMs, alertStations, tz),
-          swSynced,
-          alertStations
-        };
-      }
+      commitForegroundCycleGuard(qNow, qNowMs, coreStations, alertStations, syncSw);
     });
   swResumeHydrationPromise = p;
   return p;
@@ -1670,20 +1670,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   const alertStations = buildAlertStations(now, coreStations);
   checkStationNotifications(now, coreStations, alertStations);
   scheduleNextStationAlert(now, coreStations, alertStations);
-  let swSynced = false;
-  if (syncSw) {
-    swSynced = syncScheduleToServiceWorker(now, coreStations, false, alertStations) !== null;
-  }
-  if (Number.isFinite(nowMs)) {
-    const timezone = getActiveTimeZone();
-    foregroundCycleGuard = {
-      ...captureForegroundCycleSnapshot(coreStations, excusedSig),
-      lastNowMs: nowMs,
-      nextBoundaryMs: computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone),
-      swSynced,
-      alertStations
-    };
-  }
+  commitForegroundCycleGuard(now, nowMs, coreStations, alertStations, syncSw, excusedSig);
   return alertStations;
 }
 

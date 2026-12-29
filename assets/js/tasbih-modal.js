@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
 import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
 import { $$, bindHooks, bindClick, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
 import {
@@ -1561,7 +1561,7 @@ function closeTasbihModal() {
   syncTasbihTriggers(false);
   const target = tasbihTriggerEl;
   tasbihTriggerEl = null;
-  if (target && target.isConnected) target.focus({ preventScroll: true });
+  if (target && target.isConnected) focusElementSafely(target);
 }
 
 const tasbihFabEl = $("#tasbihFab");

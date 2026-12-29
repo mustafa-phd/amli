@@ -483,6 +483,9 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     scopeLabel: "في هذا الوقت",
     emptyRemainingMsg: "أتممت جميع أعمال هذا الوقت.",
     getDeedId: getDrawerDeedId,
+    getItemProgress,
+    normSearch: normArSearch,
+    formatDeedMeta: WorshipSchedule.formatShelfDeedSearchMeta,
     queryScope: "drawer",
     compileQuery: compileHomeDeedQuery,
     matchDeed: matchesHomeDeedQuery,
@@ -497,27 +500,10 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
     }
   };
-  const { normQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = typeof ctx.filterHomeDeedsWithQuery === "function"
-    ? ctx.filterHomeDeedsWithQuery(allDeeds, filterOpts)
-    : (() => {
-      let compiled = null;
-      if (rawQuery) compiled = compileHomeDeedQuery(rawQuery, () => filterOpts.onUpgrade(compiled));
-      const nq = compiled ? compiled.normQuery : "";
-      return {
-        normQuery: nq,
-        ...ShellDomMod.filterDeedsAndFormatStatus(allDeeds, {
-          dateKey,
-          getDeedId: getDrawerDeedId,
-          getItemProgress,
-          remainingOnly,
-          query: nq,
-          scopeLabel: filterOpts.scopeLabel,
-          emptyRemainingMsg: filterOpts.emptyRemainingMsg,
-          matchesDeed: compiled ? (deed => matchesHomeDeedQuery(deed, compiled, "drawer")) : null,
-          sortDeeds: compiled ? (matched => sortHomeDeedMatches(matched, compiled)) : null
-        })
-      };
-    })();
+  const filterDeeds = typeof ctx.filterHomeDeedsWithQuery === "function"
+    ? ctx.filterHomeDeedsWithQuery
+    : ShellDomMod.filterHomeDeedsWithQuery;
+  const { normQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = filterDeeds(allDeeds, filterOpts);
 
   if (visibleDeeds.length === 0) {
     const drawerEmptyMode = emptyMode || (normQuery ? "search" : (remainingOnly ? "rem" : "empty"));
