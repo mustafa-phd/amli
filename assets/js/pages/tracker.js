@@ -474,19 +474,22 @@ function resetQadaLedger(now = new Date()) {
 function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qadaLedger, now) {
   const normLedger = normalizeQadaLedger(ledger);
   if (!normLedger.autoAccrualEnabled) {
-    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
+    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "", yesterdayReconcilable: false };
   }
-  const todayHijri = resolveCivilHijriDate(now);
+  const refNow = resolveDate(now);
+  const todayHijri = resolveCivilHijriDate(refNow);
   if (!todayHijri) {
-    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "" };
+    return { items: [], totalMissed: 0, dateKeys: [], yesterdayKey: "", yesterdayReconcilable: false };
   }
   const safeHist = history && typeof history === "object" ? history : {};
   const reconciledSet = new Set(normLedger.reconciledDates);
   const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
+  const deferYesterday = Boolean(resolveTrackerCivilDayContext(refNow)?.isOngoingEveningBeforeLegalMidnight);
+  const minOffset = deferYesterday ? 2 : 1;
   const items = [];
   let totalMissed = 0;
 
-  for (let offset = QADA_AUTO_ACCRUAL_MAX_DAYS; offset >= 1; offset--) {
+  for (let offset = QADA_AUTO_ACCRUAL_MAX_DAYS; offset >= minOffset; offset--) {
     const h = addHijriDays(todayHijri, -offset);
     const dateKey = getHijriDateKey(h);
     if (!isQadaValidHijriKey(dateKey)) continue;
@@ -514,7 +517,8 @@ function getPendingQadaAccrual(history = state.worshipHistory, ledger = state.qa
     items,
     totalMissed,
     dateKeys: items.map(it => it.dateKey),
-    yesterdayKey
+    yesterdayKey,
+    yesterdayReconcilable: !deferYesterday
   };
 }
 
@@ -541,7 +545,7 @@ function reconcilePendingQadaAccrual(action, history = state.worshipHistory, now
   }
   const recSet = new Set(current.reconciledDates || []);
   pending.dateKeys.forEach(k => recSet.add(k));
-  if (pending.yesterdayKey && isQadaValidHijriKey(pending.yesterdayKey)) {
+  if (pending.yesterdayReconcilable !== false && pending.yesterdayKey && isQadaValidHijriKey(pending.yesterdayKey)) {
     recSet.add(pending.yesterdayKey);
   }
   const sortedDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
@@ -1024,6 +1028,35 @@ function computeTrackerObligatoryTimes(now = new Date()) {
   return times;
 }
 
+function resolveTrackerCivilDayContext(now = new Date()) {
+  const refNow = resolveDate(now);
+  if (typeof coreHooks.resolveCivilDayScheduleContext === "function" && typeof coreHooks.buildWorshipStations === "function") {
+    return coreHooks.resolveCivilDayScheduleContext(refNow);
+  }
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
+    return {
+      isOngoingEveningBeforeLegalMidnight: false,
+      legalMidnight: null,
+      activeCarriedObligatoryIds: [],
+      civilObligatoryTimes: { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null }
+    };
+  }
+  const meta = buildTrackerPrayerCacheKey(refNow);
+  const ongoingNight = meta.boundaries?.ongoingNight || meta.boundaries?.prevSunnah || null;
+  const candidateMidnight = ongoingNight?.middleOfTheNight;
+  const isOngoingEveningBeforeLegalMidnight = Boolean(
+    meta.isPreFajr &&
+    isValidDateObj(candidateMidnight) &&
+    refNow < candidateMidnight
+  );
+  return {
+    isOngoingEveningBeforeLegalMidnight,
+    legalMidnight: isOngoingEveningBeforeLegalMidnight ? candidateMidnight : null,
+    activeCarriedObligatoryIds: isOngoingEveningBeforeLegalMidnight ? ["maghrib", "isha"] : [],
+    civilObligatoryTimes: computeTrackerObligatoryTimes(refNow)
+  };
+}
+
 function syncPrayerBtnTime(btn, timeStr) {
   const timeEl = btn.querySelector?.(".tracker-prayer-time");
   if (timeStr) {
@@ -1075,7 +1108,7 @@ function renderTrackerChecklist(now) {
   const stations = Array.isArray(builtStations) ? builtStations : [];
   if (!stationsFresh && stations.length) state.stations = stations;
   const stationMap = new Map(stations.map(s => [s.id, s]));
-  const directTimes = (!isPastDay && stationMap.size === 0) ? computeTrackerObligatoryTimes(refNow) : null;
+  const civilObligatoryTimes = !isPastDay ? resolveTrackerCivilDayContext(refNow)?.civilObligatoryTimes : null;
 
   const card = $("#trackerChecklistCard");
   toggleClassIfChanged(card, "is-past-day", isPastDay);
@@ -1111,7 +1144,7 @@ function renderTrackerChecklist(now) {
     const prog = getItemProgress(hijriKey, pid);
     if (prog.done) obDone++;
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
-    const prayerTime = st ? st.time : (directTimes ? directTimes[pid] : null);
+    const prayerTime = !isPastDay ? (civilObligatoryTimes?.[pid] || (st ? st.time : null)) : null;
     const timeStr = !isPastDay && prayerTime ? fmtTime(prayerTime) : "";
 
     let btn = canReuseBtns ? existingBtns[idx] : null;
@@ -2272,18 +2305,26 @@ function clearFajrRefreshTimer() {
 
 function getNextFajrBoundary(now = new Date()) {
   const ref = resolveDate(now);
+  const refMs = ref.getTime();
+  const civilCtx = resolveTrackerCivilDayContext(ref);
   const today = getSunsetBoundaries(
     ref,
     state.coords,
     state.calcSettings || DEFAULT_CALC_SETTINGS,
     getActiveTimeZone()
   );
-  if (!today) return null;
-  const refMs = ref.getTime();
-  for (const candidate of [today.fajr, today.nextFajr]) {
-    if (isValidDateObj(candidate) && candidate.getTime() > refMs) return candidate;
+  const candidates = [
+    civilCtx?.isOngoingEveningBeforeLegalMidnight ? civilCtx.legalMidnight : null,
+    today?.fajr,
+    today?.nextFajr
+  ];
+  let earliest = null;
+  for (const candidate of candidates) {
+    if (isValidDateObj(candidate) && candidate.getTime() > refMs) {
+      if (!earliest || candidate.getTime() < earliest.getTime()) earliest = candidate;
+    }
   }
-  return null;
+  return earliest;
 }
 
 function refreshTrackerPrayerTimesIfStale(now = new Date()) {
@@ -2298,13 +2339,14 @@ function scheduleNextFajrRefresh(now = new Date()) {
   clearFajrRefreshTimer();
   if (typeof setTimeout !== "function") return null;
   const ref = resolveDate(now);
-  const nextFajr = getNextFajrBoundary(ref);
-  if (!nextFajr) return null;
-  const delayMs = Math.max(1000, Math.min(nextFajr.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
+  const nextBoundary = getNextFajrBoundary(ref);
+  if (!nextBoundary) return null;
+  const delayMs = Math.max(1000, Math.min(nextBoundary.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
   fajrRefreshTimerId = setTimeout(() => {
     fajrRefreshTimerId = null;
     const tickNow = new Date();
     refreshTrackerPrayerTimesIfStale(tickNow);
+    syncQadaAccrualBannerOnly(tickNow);
     scheduleNextFajrRefresh(tickNow);
   }, delayMs);
   return fajrRefreshTimerId;
@@ -2365,6 +2407,7 @@ bootPage({
       renderTrackerTab();
     } else {
       refreshTrackerPrayerTimesIfStale(now);
+      syncQadaAccrualBannerOnly(now);
     }
     scheduleNextFajrRefresh(now);
   },
@@ -2392,6 +2435,8 @@ export {
   computeQadaCategoryProgress,
   openQadaModal,
   getPendingQadaAccrual,
+  reconcilePendingQadaAccrual,
+  getNextFajrBoundary,
   renderTrackerChecklist,
   renderTrackerHistory,
   renderTrackerQada,

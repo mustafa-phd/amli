@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset } from "./tz-calc.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits } from "./state.js";
 import AstroEngine, {
   computeNightBoundaries,
@@ -1628,7 +1628,12 @@ function resolvePrayerTriggerWindow(ew, ctx, isEveWindow = false) {
   const ongoingNightSunnah = useOngoingNight ? resolveOngoingSunnahForCtx(ctx) : null;
   const effEveningPt = ongoingNightPt || ctx.eveningPt || pt;
   const effEndOfNight = (ongoingNightSunnah && ongoingNightSunnah.middleOfTheNight) || endOfNight;
-  const triggers = ew.prayer_triggers;
+  let triggers = ew.prayer_triggers;
+  if (ctx.dayHijri || ctx.nextNightHijri) {
+    const { matchDay, matchNight } = resolveTimedDeedPhaseMatch(ew, ctx);
+    triggers = triggers.filter(trigger => (isNightPrayerTrigger(trigger) ? matchNight : matchDay));
+    if (!triggers.length) return null;
+  }
   const pos = ew.trigger_position || "after";
   const startOff = resolvePrayerTriggerStartOffset(ew);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
@@ -2251,6 +2256,11 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   }
   const isRamadan = Boolean(nightHijri && nightHijri.month === 9);
   const islamicDow = dayCtx.islamicDow;
+  const dayHijri = activeOccHijri ? (isAfterSunset ? addHijriDays(activeOccHijri, -1) : activeOccHijri) : null;
+  const civilDow = isAfterSunset ? ((islamicDow + 6) % 7) : islamicDow;
+  const nightDow = (isAfterSunset || isPreFajr) ? islamicDow : ((islamicDow + 1) % 7);
+  const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
+  const nightMonthLen = nightHijri ? monthLen(nightHijri.year, nightHijri.month) : 30;
   const solarPhase = dayCtx.solarPhase;
   const isNocturnal = solarPhase === "night";
   const daySpanMs = Math.max(3600000, schedulePt.sunset - schedulePt.sunrise);
@@ -2425,14 +2435,13 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
         ).filter(st => st.id === "iftar");
       }
     } else {
-      const civilHijri = isAfterSunset ? addHijriDays(activeOccHijri, -1) : activeOccHijri;
-      const civilDow = isAfterSunset ? ((dayCtx.islamicDow + 6) % 7) : dayCtx.islamicDow;
-      const effFastingHijri = civilHijri || activeOccHijri;
+      const effFastingHijri = dayHijri || activeOccHijri;
+      const effFastingMLen = dayHijri ? dayMonthLen : monthLen(effFastingHijri.year, effFastingHijri.month);
       fastingStations = WorshipSchedule.buildFastingStations(
         scheduleCtx.dayPt,
         effFastingHijri,
         civilDow,
-        monthLen(effFastingHijri.year, effFastingHijri.month)
+        effFastingMLen
       );
     }
   }
@@ -2447,6 +2456,12 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     dailyItemsRef: state.dailyItems,
     dataByIdRef: state.dataById,
     isRamadan,
+    dayHijri,
+    nextNightHijri: nightHijri,
+    civilDow,
+    nightDow,
+    dayMonthLen,
+    nightMonthLen,
     nightDayKey: (nightHijri ? getHijriDateKey(nightHijri) : "") || dayCtx.islamicDayKey || "",
     islamicDow,
     solarPhase,
@@ -2492,6 +2507,46 @@ function resolveCurrentScheduleTimeContext(now, cachedBase) {
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt
   });
+}
+
+function resolveCivilDayScheduleContext(now = new Date()) {
+  const ref = isValidDateObj(now) ? now : new Date(now);
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
+    return {
+      isOngoingEveningBeforeLegalMidnight: false,
+      legalMidnight: null,
+      activeCarriedObligatoryIds: [],
+      civilObligatoryTimes: { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null }
+    };
+  }
+  const cachedBase = getCachedBaseTimes(ref);
+  const scheduleCtx = resolveCurrentScheduleTimeContext(ref, cachedBase);
+  const calendarDayPt = scheduleCtx.calendarDayPt || null;
+  const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+    dayPt: calendarDayPt,
+    eveningPt: calendarDayPt,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt
+  });
+  const isOngoingEveningBeforeLegalMidnight = Boolean(scheduleCtx.isOngoingEveningBeforeLegalMidnight);
+  const legalMidnight = (isOngoingEveningBeforeLegalMidnight && hasValidMidnight(scheduleCtx.ongoingNight))
+    ? scheduleCtx.ongoingNight.middleOfTheNight
+    : null;
+  const activeCarriedObligatoryIds = isOngoingEveningBeforeLegalMidnight
+    ? OBLIGATORY_PRAYER_IDS.filter(id => CARRIED_EVENING_COMPLETION_STATION_IDS.has(id))
+    : [];
+  return {
+    isOngoingEveningBeforeLegalMidnight,
+    legalMidnight,
+    activeCarriedObligatoryIds,
+    civilObligatoryTimes: {
+      subh: calendarDayPt?.fajr || null,
+      dhuhr: calendarDayPt?.dhuhr || null,
+      asr: asrStart || null,
+      maghrib: calendarDayPt?.maghrib || null,
+      isha: ishaStart || null
+    }
+  };
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -2566,6 +2621,12 @@ function buildWorshipStations(now = new Date()) {
     nightEnd: dailyBase.dayCtx.nightEnd,
     solarPhase: dailyBase.solarPhase,
     islamicDow: dailyBase.islamicDow,
+    dayHijri: dailyBase.dayHijri,
+    nextNightHijri: dailyBase.nextNightHijri,
+    civilDow: dailyBase.civilDow,
+    nightDow: dailyBase.nightDow,
+    dayMonthLen: dailyBase.dayMonthLen,
+    nightMonthLen: dailyBase.nightMonthLen,
     sunsetRolled: dailyBase.dayCtx.sunsetRolled,
     hourStepMs: dailyBase.hourStepMs
   };
@@ -2790,6 +2851,7 @@ Object.assign(coreHooks, {
   getCachedBaseTimes,
   invalidateWorshipCache,
   isWorshipCacheValid,
+  resolveCivilDayScheduleContext,
   buildWorshipStations,
   warmWorshipCatalogIndexes,
   getStationTotalSteps
@@ -2804,6 +2866,7 @@ export {
   resolveExecutionWindow,
   classifyWorshipItem,
   resolveCurrentScheduleTimeContext,
+  resolveCivilDayScheduleContext,
   buildWorshipStations,
   warmWorshipCatalogIndexes,
   getStationTotalSteps

@@ -76,7 +76,7 @@ import {
   setWorshipDayFastingStatus
 } from "../../assets/js/worship-history.js";
 import PrayerTiming, { getSunsetBoundaries } from "../../assets/js/astro-engine.js";
-import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
+import { isWorshipCacheValid, worshipCache, resolveCivilDayScheduleContext } from "../../assets/js/worship-engine.js";
 import {
   isTrackerPrayerTimesFresh,
   loadQadaLedger,
@@ -84,6 +84,8 @@ import {
   renderTrackerHistory,
   renderTrackerQada,
   getPendingQadaAccrual,
+  reconcilePendingQadaAccrual,
+  getNextFajrBoundary,
   selectTrackerDate,
   stepTrackerDate,
   bindTrackerDateNavHandlers,
@@ -1131,6 +1133,183 @@ export async function validateTracker() {
             amlJsSrc.includes("const nextDateKey = resolvedHijriKey || active.dateKey;"),
             "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"
           );
+        }
+
+        // Round 67: Shared civil-day schedule context — legal-midnight Qada deferral, offset>=2 reconciliation, DST spring-forward checklist times, and legalMidnight refresh scheduling
+        {
+          const savedCoords = state.coords;
+          const savedLocation = state.location;
+          const savedCalc = state.calcSettings;
+          const savedOffset = state.hijriOffset;
+          const savedShowAsr = state.showAsrFadila;
+          const savedShowIsha = state.showIshaOpt;
+          const savedHist = state.worshipHistory;
+          const savedLedger = state.qadaLedger;
+          const savedSelected = state.trackerSelectedDateKey;
+          const savedStations = state.stations;
+          try {
+            const lmStorage = createMockStorage();
+            const { byId: lmById, doc: lmDoc } = createMockDocument({ presets: ["tracker"] });
+            withMockEnv({ dom: { doc: lmDoc }, storage: lmStorage }, () => {
+              state.calcSettings = { ...DEFAULT_CALC_SETTINGS };
+              state.hijriOffset = 0;
+              state.showAsrFadila = false;
+              state.showIshaOpt = false;
+              state.trackerSelectedDateKey = null;
+
+              const lateMidnightCases = [
+                { label: "Madrid summer", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", beforeNow: new Date("2026-06-20T22:15:00Z") },
+                { label: "Casablanca summer", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", beforeNow: new Date("2026-06-20T23:15:00Z") },
+                { label: "Urumqi winter", coords: { lat: 43.8256, lng: 87.6168 }, tz: "Asia/Shanghai", beforeNow: new Date("2026-12-20T17:00:00Z") }
+              ];
+              for (const tc of lateMidnightCases) {
+                state.coords = { ...tc.coords };
+                state.location = { name: tc.label, tz: tc.tz };
+                coreHooks.invalidateWorshipCache?.();
+
+                const civilCtx = resolveCivilDayScheduleContext(tc.beforeNow);
+                assert(
+                  civilCtx.isOngoingEveningBeforeLegalMidnight === true &&
+                  civilCtx.legalMidnight instanceof Date &&
+                  civilCtx.legalMidnight.getTime() > tc.beforeNow.getTime() &&
+                  civilCtx.activeCarriedObligatoryIds.includes("maghrib") &&
+                  civilCtx.activeCarriedObligatoryIds.includes("isha"),
+                  `${tc.label}: resolveCivilDayScheduleContext must flag ongoing evening before legal midnight`
+                );
+
+                const todayHijri = resolveCivilHijriDate(tc.beforeNow);
+                const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
+                const hist = {
+                  [yesterdayKey]: {
+                    stations: {
+                      subh: { done: true, steps: [] },
+                      dhuhr: { done: true, steps: [] },
+                      asr: { done: true, steps: [] }
+                    },
+                    dhikrTotal: 0,
+                    tasbihSessions: 0
+                  }
+                };
+                const enabledLedger = normalizeQadaLedger({ autoAccrualEnabled: true });
+                const pendingBefore = getPendingQadaAccrual(hist, enabledLedger, tc.beforeNow);
+                assert(
+                  pendingBefore.totalMissed === 0 &&
+                  !pendingBefore.dateKeys.includes(yesterdayKey) &&
+                  pendingBefore.yesterdayReconcilable === false,
+                  `${tc.label}: getPendingQadaAccrual must defer yesterdayKey before legalMidnight (got ${JSON.stringify(pendingBefore)})`
+                );
+
+                const afterMidnight = new Date(civilCtx.legalMidnight.getTime() + 60000);
+                const pendingAfter = getPendingQadaAccrual(hist, enabledLedger, afterMidnight);
+                const yItem = pendingAfter.items.find(it => it.dateKey === yesterdayKey);
+                assert(
+                  Boolean(yItem) &&
+                  yItem.missed.length === 2 &&
+                  yItem.missed.includes("maghrib") &&
+                  yItem.missed.includes("isha") &&
+                  pendingAfter.yesterdayReconcilable === true,
+                  `${tc.label}: getPendingQadaAccrual must flag missed maghrib & isha immediately after legalMidnight (got ${JSON.stringify(pendingAfter)})`
+                );
+
+                const nextBoundary = getNextFajrBoundary(tc.beforeNow);
+                const todayBounds = getSunsetBoundaries(tc.beforeNow, state.coords, state.calcSettings, tc.tz);
+                assert(
+                  nextBoundary instanceof Date &&
+                  nextBoundary.getTime() === civilCtx.legalMidnight.getTime() &&
+                  todayBounds?.fajr instanceof Date &&
+                  nextBoundary.getTime() < todayBounds.fajr.getTime(),
+                  `${tc.label}: getNextFajrBoundary must schedule legalMidnight before fajr during carried-over evening`
+                );
+              }
+
+              // Reconciling offset >= 2 missed days before legal midnight must not mark yesterdayKey in reconciledDates or lastReconciledDate
+              state.coords = { lat: 40.4168, lng: -3.7038 };
+              state.location = { name: "Madrid", tz: "Europe/Madrid" };
+              coreHooks.invalidateWorshipCache?.();
+              const madridSummerNow = new Date("2026-06-20T22:15:00Z");
+              const madridCtx = resolveCivilDayScheduleContext(madridSummerNow);
+              const madridToday = resolveCivilHijriDate(madridSummerNow);
+              const madridYesterday = getHijriDateKey(addHijriDays(madridToday, -1));
+              const madridMinus2 = getHijriDateKey(addHijriDays(madridToday, -2));
+              const multiDayHist = {
+                [madridMinus2]: {
+                  stations: {
+                    subh: { done: true, steps: [] },
+                    dhuhr: { done: true, steps: [] },
+                    asr: { done: true, steps: [] },
+                    maghrib: { done: true, steps: [] }
+                  },
+                  dhikrTotal: 0,
+                  tasbihSessions: 0
+                },
+                [madridYesterday]: {
+                  stations: {
+                    subh: { done: true, steps: [] },
+                    dhuhr: { done: true, steps: [] },
+                    asr: { done: true, steps: [] }
+                  },
+                  dhikrTotal: 0,
+                  tasbihSessions: 0
+                }
+              };
+              for (const action of ["confirm", "dismiss"]) {
+                lmStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(normalizeQadaLedger({ autoAccrualEnabled: true })));
+                loadQadaLedger();
+                const rec = reconcilePendingQadaAccrual(action, multiDayHist, madridSummerNow);
+                assert(
+                  rec.dates.length === 1 && rec.dates[0] === madridMinus2,
+                  `reconcilePendingQadaAccrual(${action}) before legal midnight must only reconcile offset>=2 (${JSON.stringify(rec)})`
+                );
+                assert(
+                  !state.qadaLedger.reconciledDates.includes(madridYesterday) &&
+                  state.qadaLedger.lastReconciledDate === madridMinus2,
+                  `reconcilePendingQadaAccrual(${action}) before legal midnight must not add yesterdayKey to reconciledDates or lastReconciledDate`
+                );
+                const afterMadridMidnight = new Date(madridCtx.legalMidnight.getTime() + 60000);
+                const pendingLater = getPendingQadaAccrual(multiDayHist, state.qadaLedger, afterMadridMidnight);
+                assert(
+                  pendingLater.dateKeys.length === 1 &&
+                  pendingLater.dateKeys[0] === madridYesterday &&
+                  pendingLater.totalMissed === 2,
+                  `After legal midnight (${action}), yesterdayKey must remain eligible and report 2 missed evening prayers`
+                );
+              }
+
+              // Madrid DST spring-forward (2026-03-29 00:15 CET): checklist must render today's civil Maghrib (~08:55 PM), not carried-over yesterday (~07:54 PM)
+              const madridDstNow = new Date("2026-03-28T23:15:00Z");
+              state.coords = { lat: 40.4168, lng: -3.7038 };
+              state.location = { name: "Madrid", tz: "Europe/Madrid" };
+              state.trackerSelectedDateKey = null;
+              state.stations = [];
+              coreHooks.invalidateWorshipCache?.();
+              const dstCivilCtx = resolveCivilDayScheduleContext(madridDstNow);
+              assert(dstCivilCtx.isOngoingEveningBeforeLegalMidnight === true, "Madrid DST 00:15 CET must be in ongoing evening before legal midnight");
+              renderTrackerChecklist(madridDstNow);
+              const maghribBtn = lmById.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === "maghrib");
+              const renderedMaghribHtml = maghribBtn?.innerHTML || "";
+              const expectedCivilMaghrib = fmtTime(dstCivilCtx.civilObligatoryTimes.maghrib);
+              const carriedMaghribSt = state.stations.find(s => s.id === "maghrib");
+              const carriedMaghribTime = carriedMaghribSt ? fmtTime(carriedMaghribSt.time) : "";
+              assert(
+                Boolean(expectedCivilMaghrib) &&
+                renderedMaghribHtml.includes(expectedCivilMaghrib) &&
+                !renderedMaghribHtml.includes(carriedMaghribTime),
+                `Madrid DST checklist must show today's civil Maghrib (${expectedCivilMaghrib}) instead of carried-over (${carriedMaghribTime}); got "${renderedMaghribHtml}"`
+              );
+            });
+          } finally {
+            state.coords = savedCoords;
+            state.location = savedLocation;
+            state.calcSettings = savedCalc;
+            state.hijriOffset = savedOffset;
+            state.showAsrFadila = savedShowAsr;
+            state.showIshaOpt = savedShowIsha;
+            state.worshipHistory = savedHist;
+            state.qadaLedger = savedLedger;
+            state.trackerSelectedDateKey = savedSelected;
+            state.stations = savedStations;
+            coreHooks.invalidateWorshipCache?.();
+          }
         }
       }
     );

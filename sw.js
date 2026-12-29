@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v156';
+const CACHE_NAME = 'amli-v157';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -117,7 +117,7 @@ const ROUTE_ASSETS = {
   ],
   './tracker.html': [
     './assets/css/tracker.min.css?v=35043cea',
-    './assets/js/pages/tracker.min.js?v=6a27186b',
+    './assets/js/pages/tracker.min.js?v=07afde71',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/qada-schema.min.js',
@@ -185,7 +185,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': '7f5e1e5d349fb089',
   './assets/js/alert-prefs.min.js': '12c2db068063379f',
-  './assets/js/alert-rules.min.js': 'f66fc04370952b00',
+  './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
   './assets/js/alert-sync.min.js': 'f69392c4dc25b314',
   './assets/js/astro-engine.min.js': '3e20f4e94d4ccdfe',
   './assets/js/backup.min.js': 'ee40947dacab364a',
@@ -204,7 +204,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/settings.min.js': 'a0edd650e3d8a12d',
   './assets/js/pages/times-interactions.min.js': 'ddbc50381ffb506a',
   './assets/js/pages/times.min.js': 'a222375e75e8413f',
-  './assets/js/pages/tracker.min.js': '6a27186b39a0a21e',
+  './assets/js/pages/tracker.min.js': '07afde7127fc6026',
   './assets/js/provenance-popover.min.js': '3b53618117fa86ea',
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
@@ -215,9 +215,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/state.min.js': '627ed05fcbe66754',
   './assets/js/tasbih-modal.min.js': 'fb9dd90331ae1f19',
   './assets/js/tasbih-state.min.js': '601b22991a759390',
-  './assets/js/tz-calc.min.js': '6134e866c518fcea',
+  './assets/js/tz-calc.min.js': 'e80ffff5a8ba6efe',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',
-  './assets/js/worship-engine.min.js': 'f6a8f601c8f76368',
+  './assets/js/worship-engine.min.js': 'b99c4fd87771e085',
   './assets/js/worship-history.min.js': '53874c353d6ffd53',
   './calendar.html': '1173497a22ebb258',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
@@ -228,7 +228,7 @@ const PRECACHE_HASHES = Object.freeze({
   './library.html': '345581e9c59d4b41',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '0b9a640d8785fe09',
-  './tracker.html': '57a6f70c29d53f22'
+  './tracker.html': 'cfbd2bafcbf8d987'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
