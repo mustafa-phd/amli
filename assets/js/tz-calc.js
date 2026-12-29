@@ -1119,6 +1119,112 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
   return { eveIds, dayIds, occasionEveIds, occasionDayIds };
 }
 
+function isNightPrayerTrigger(trigger) {
+  return trigger === "maghrib" || trigger === "isha";
+}
+
+function isNocturnalAnchor(anchor) {
+  return anchor === "sunset" || anchor === "maghrib" || anchor === "last_third" || anchor === "midnight";
+}
+
+function matchesHijriDateSpec(spec, h, mLen, dow) {
+  if (!spec || !h) return false;
+  if (Number.isInteger(spec.hijri_month) && h.month !== spec.hijri_month) return false;
+  if (Array.isArray(spec.weekdays)) {
+    if (!Number.isInteger(dow) || !spec.weekdays.includes(dow)) return false;
+    if (Number.isInteger(spec.weekday_occurrence)) {
+      return Math.floor((h.day - 1) / 7) + 1 === spec.weekday_occurrence;
+    }
+    return true;
+  }
+  if (spec.all_month === true) return Number.isInteger(spec.hijri_month) && h.month === spec.hijri_month;
+  if (spec.hijri_last_day === true) return Number.isInteger(mLen) && h.day === mLen;
+  if (Number.isInteger(spec.hijri_day)) return h.day === spec.hijri_day;
+  if (Array.isArray(spec.hijri_days)) return spec.hijri_days.includes(h.day);
+  if (spec.hijri_day_range && typeof spec.hijri_day_range === "object") {
+    const start = Number(spec.hijri_day_range.start);
+    const end = Number(spec.hijri_day_range.end);
+    return Number.isFinite(start) && Number.isFinite(end) && h.day >= start && h.day <= end;
+  }
+  return false;
+}
+
+function matchesHijriDateList(list, h, mLen, dow) {
+  if (!Array.isArray(list) || !list.length || !h) return false;
+  for (let i = 0; i < list.length; i++) {
+    if (matchesHijriDateSpec(list[i], h, mLen, dow)) return true;
+  }
+  return false;
+}
+
+function resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen) {
+  return [
+    Number.isInteger(dayMonthLen) ? dayMonthLen : (dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30),
+    Number.isInteger(nightMonthLen) ? nightMonthLen : (nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30)
+  ];
+}
+
+function resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen) {
+  if (!ew || typeof ew !== "object") return 0;
+  let mask = 0;
+  const rec = ew.recurrence;
+  if (rec === "daily") {
+    return 3;
+  }
+  if (rec === "weekly") {
+    const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
+    const hasWeekdays = Array.isArray(ew.weekdays) && ew.weekdays.length > 0;
+    const hasDates = Array.isArray(ew.dates) && ew.dates.length > 0;
+    if (ewPhase === "day" || ewPhase === "both") {
+      if (
+        (Number.isInteger(civilDow) && hasWeekdays && ew.weekdays.includes(civilDow)) ||
+        (hasDates && matchesHijriDateList(ew.dates, dayHijri, resolvedDayMLen, civilDow))
+      ) {
+        mask |= 1;
+      }
+    }
+    if (ewPhase === "night" || ewPhase === "both" || ew.is_eve === true) {
+      if (
+        (Number.isInteger(resolvedNightDow) && hasWeekdays && ew.weekdays.includes(resolvedNightDow)) ||
+        (hasDates && matchesHijriDateList(ew.dates, nextNightHijri, resolvedNightMLen, resolvedNightDow))
+      ) {
+        mask |= 2;
+      }
+    }
+    return mask;
+  }
+  if (rec === "monthly" || rec === "annual") {
+    const hasDates = Array.isArray(ew.dates) && ew.dates.length > 0;
+    const isEveOnly = ew.is_eve === true || ew.phase === "night" || (
+      ew.include_eve !== true &&
+      ew.phase !== "both" &&
+      ew.phase !== "day" &&
+      ew.is_eve !== false &&
+      isNocturnalAnchor(ew.start_anchor)
+    );
+    const includeEve = !isEveOnly && (ew.include_eve === true || ew.phase === "both");
+    const hasExplicitEveDates = Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0;
+    const matchesTarget = (h, mLen, dow) => (
+      hasDates ? matchesHijriDateList(ew.dates, h, mLen, dow) : matchesHijriDateSpec(ew, h, mLen, dow)
+    );
+    if (!isEveOnly && matchesTarget(dayHijri, resolvedDayMLen, civilDow)) mask |= 1;
+    if (hasExplicitEveDates) {
+      if (matchesHijriDateList(ew.eve_dates, nextNightHijri, resolvedNightMLen, resolvedNightDow)) mask |= 2;
+    } else if ((isEveOnly || includeEve) && matchesTarget(nextNightHijri, resolvedNightMLen, resolvedNightDow)) {
+      mask |= 2;
+    }
+  }
+  return mask;
+}
+
+function resolveTimedDeedPhaseMatch(ew, { dayHijri = null, nextNightHijri = null, civilDow = null, nightDow = null, dayMonthLen = null, nightMonthLen = null } = {}) {
+  if (!ew || typeof ew !== "object") return { matchDay: false, matchNight: false };
+  const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
+  const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
+  const mask = resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen);
+  return { matchDay: (mask & 1) !== 0, matchNight: (mask & 2) !== 0 };
+}
+
 export {
   isValidHijriObj,
   HIJRI_INTL,
@@ -1141,5 +1247,9 @@ export {
   resolveCombinedPrayerStarts,
   computeNafilahStartTimes,
   resolveBaseAnchorDate,
-  resolvePrayerTriggerStartOffset
+  resolvePrayerTriggerStartOffset,
+  isNightPrayerTrigger,
+  resolveMonthLengths,
+  resolveTimedDeedPhaseMask,
+  resolveTimedDeedPhaseMatch
 };

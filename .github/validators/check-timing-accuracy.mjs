@@ -4229,6 +4229,95 @@ function validateDynamicStationAttachment(datasets) {
             }
           }
 
+          // Round 67: Hijri month-boundary prayer_triggers phase filtering parity between buildWorshipStations and resolveTimedDeedInstancesForDay
+          {
+            const OBLIG_DRAWERS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+            const TRIG_TO_DRAWER = { fajr: "subh", dhuhr: "dhuhr", asr: "asr", maghrib: "maghrib", isha: "isha" };
+            const gIsoAt = (hijri, utcSuffix) => new Date(`${hijriToGregorian(hijri.year, hijri.month, hijri.day).toISOString().slice(0, 10)}${utcSuffix}`);
+            const preRajab1 = addHijriDays({ year: 1448, month: 7, day: 1 }, -1);
+            const preRamadan1 = addHijriDays({ year: 1448, month: 9, day: 1 }, -1);
+            const boundaryCases = [
+              {
+                label: "1 Rajab Eve",
+                now: gIsoAt(preRajab1, "T16:30:00Z"), // post-sunset Baghdad (19:30 +03)
+                hijri: { year: 1448, month: 7, day: 1 },
+                dayHijri: preRajab1,
+                nextNightHijri: { year: 1448, month: 7, day: 1 },
+                checkIds: [104, 436]
+              },
+              {
+                label: "1 Rajab pre-Fajr",
+                now: gIsoAt({ year: 1448, month: 7, day: 1 }, "T00:30:00Z"), // pre-Fajr Baghdad (03:30 +03)
+                hijri: { year: 1448, month: 7, day: 1 },
+                dayHijri: { year: 1448, month: 7, day: 1 },
+                nextNightHijri: { year: 1448, month: 7, day: 1 },
+                checkIds: [104, 436]
+              },
+              {
+                label: "30 Rajab Day",
+                now: gIsoAt({ year: 1448, month: 7, day: 30 }, "T09:30:00Z"), // daytime Baghdad (12:30 +03)
+                hijri: { year: 1448, month: 7, day: 30 },
+                dayHijri: { year: 1448, month: 7, day: 30 },
+                nextNightHijri: { year: 1448, month: 8, day: 1 },
+                checkIds: [104, 436]
+              },
+              {
+                label: "1 Ramadan Eve",
+                now: gIsoAt(preRamadan1, "T16:30:00Z"), // post-sunset Baghdad (19:30 +03)
+                hijri: { year: 1448, month: 9, day: 1 },
+                dayHijri: preRamadan1,
+                nextNightHijri: { year: 1448, month: 9, day: 1 },
+                checkIds: [131, 132, 133, 134, 150, 436]
+              },
+              {
+                label: "1 Ramadan pre-Fajr",
+                now: gIsoAt({ year: 1448, month: 9, day: 1 }, "T00:30:00Z"), // pre-Fajr Baghdad (03:30 +03)
+                hijri: { year: 1448, month: 9, day: 1 },
+                dayHijri: { year: 1448, month: 9, day: 1 },
+                nextNightHijri: { year: 1448, month: 9, day: 1 },
+                checkIds: [131, 132, 133, 134, 150, 436]
+              },
+              {
+                label: "29 Ramadan Day",
+                now: gIsoAt({ year: 1448, month: 9, day: 29 }, "T09:30:00Z"), // daytime Baghdad (12:30 +03)
+                hijri: { year: 1448, month: 9, day: 29 },
+                dayHijri: { year: 1448, month: 9, day: 29 },
+                nextNightHijri: { year: 1448, month: 10, day: 1 },
+                checkIds: [131, 132, 133, 134, 436]
+              }
+            ];
+            for (const bc of boundaryCases) {
+              buildSlice(bc.now, { hijri: bc.hijri, invalidate: true });
+              const sched = baghdadTimes(bc.now);
+              const civilDow = TzDate.getCivilDate(bc.now, BAGHDAD_TZ).dow;
+              const checkItems = bc.checkIds.map(id => byId.get(id)).filter(Boolean);
+              const instances = resolveTimedDeedInstancesForDay({
+                items: checkItems,
+                schedule: sched,
+                dayHijri: bc.dayHijri,
+                nextNightHijri: bc.nextNightHijri,
+                civilDow,
+                dayMonthLen: monthLen(bc.dayHijri.year, bc.dayHijri.month),
+                nightMonthLen: monthLen(bc.nextNightHijri.year, bc.nextNightHijri.month)
+              });
+              for (const id of bc.checkIds) {
+                const expectedDrawers = new Set(
+                  instances
+                    .filter(inst => inst.id === id)
+                    .map(inst => TRIG_TO_DRAWER[inst.triggerKey])
+                    .filter(Boolean)
+                );
+                const actualDrawers = new Set(
+                  OBLIG_DRAWERS.filter(stId => (worshipCache.groupedMafatih.get(stId) || []).some(d => d?.rawItem?.id === id))
+                );
+                assert(
+                  expectedDrawers.size === actualDrawers.size && [...expectedDrawers].every(stId => actualDrawers.has(stId)),
+                  `${bc.label} #${id}: drawer set ${JSON.stringify([...actualDrawers])} must match alert-rules active phase drawers ${JSON.stringify([...expectedDrawers])}`
+                );
+              }
+            }
+          }
+
           // Round 49: late-window drawer stability in final 10 minutes before sunset (dhuhr) and midnight (maghrib)
           {
             const summerMid = new Date("2026-06-18T11:00:00Z");
