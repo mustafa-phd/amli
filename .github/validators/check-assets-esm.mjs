@@ -3455,11 +3455,11 @@ function validateHydrationPerf(datasets) {
 
   // 3b. Rare-pattern parity in normArSearch (guarded regexes must still match rare Arabic patterns)
   for (const [input, expected] of [
-    ["دعاء ١٢٣٤٥٦٧٨٩٠", "دعاء 1234567890"],
+    ["دعاء ١٢٣٤٥٦٧٨٩٠", "دعا 1234567890"],
     ["زيارة علي ابن الحسين", "زياره علي بن الحسين"],
-    ["دعاء داوود عليه السلام", "دعاء داود عليه السلام"],
+    ["دعاء داوود عليه السلام", "دعا داود عليه السلام"],
     ["زيارة ابوعبدالله الحسين", "زياره ابو عبد الله الحسين"],
-    ["دعاء عبدالله بن مسعود", "دعاء عبد الله بن مسعود"],
+    ["دعاء عبدالله بن مسعود", "دعا عبد الله بن مسعود"],
     ["زيارة ابوالحسن الرضا", "زياره ابو الحسن الرضا"],
     ["زيارة ابي طالب واباذر وابوحمزه", "زياره ابي طالب واباذر وابوحمزه"],
     ["ابيطالب و اباذر و ابوحمزه", "ابي طالب و ابا ذر و ابو حمزه"]
@@ -3471,7 +3471,7 @@ function validateHydrationPerf(datasets) {
   // 3c. Hoisted query-invariant flags in getSearchQuerySpec + parity with synthetic flagless specs
   {
     const sorcerySpec = getSearchQuerySpec("دعاء للسحر");
-    assert(sorcerySpec && sorcerySpec.useSpecificGlobal === true && sorcerySpec.hasProcliticSorcery === true && sorcerySpec.firstTok === "دعاء" && sorcerySpec.hasLeadingType === true, "getSearchQuerySpec('دعاء للسحر') must precompute hoisted query flags");
+    assert(sorcerySpec && sorcerySpec.useSpecificGlobal === true && sorcerySpec.hasProcliticSorcery === true && sorcerySpec.firstTok === "دعا" && sorcerySpec.hasLeadingType === true, "getSearchQuerySpec('دعاء للسحر') must precompute hoisted query flags");
     const broadSpec = getSearchQuerySpec("خواص السور");
     assert(broadSpec && broadSpec.useSpecificGlobal === false && broadSpec.hasProcliticSorcery === false && broadSpec.firstTok === "خواص" && broadSpec.hasLeadingType === false, "getSearchQuerySpec('خواص السور') must precompute useSpecificGlobal=false");
     const singleSpec = getSearchQuerySpec("كميل");

@@ -12,6 +12,7 @@ import WorshipSchedule, {
   worshipCache,
   getWorshipCacheKey,
   isWorshipCacheValid,
+  isActiveScheduleCompletionDayKey,
   resolveExecutionWindow,
   classifyWorshipItem
 } from "../../assets/js/worship-engine.js";
@@ -26,6 +27,7 @@ import {
 } from "../../assets/js/alert-rules.js";
 import {
   invalidateWorshipCache,
+  syncProgressViews,
   syncHijriRollover,
   scheduleNextSunsetRollover,
   setHijriOffset,
@@ -1450,46 +1452,130 @@ async function validateDevotionalTimingAccuracy(datasets) {
         }
       },
       async () => {
+        const expectedCivil0 = getCivilWorshipDayKey();
         await openItemReader(sampleItem, { dateObj: state.hijri });
-        assert(state.activeReader?.dateKey === "1447-10-01", `Fix 11: initial reader dateKey must be 1447-10-01 (got ${state.activeReader?.dateKey})`);
+        assert(state.activeReader?.dateKey === expectedCivil0, `Fix 11: ?from=times without ?dayKey= must resolve civil dayKey ${expectedCivil0} (got ${state.activeReader?.dateKey})`);
         assert(typeof completeBtn.onclick === "function", "Fix 11: #readerCompleteBtn.onclick must be bound when opened with from=times");
 
-        // 11a. Foreground syncHijriRollover refreshes active reader dateKey
+        // 11a. Foreground syncHijriRollover refreshes active reader dateKey when opened without from=times
+        const prevSearch = globalThis.window.location.search;
+        globalThis.window.location.search = "?id=9901";
+        globalThis.location.search = "?id=9901";
+        await openItemReader(sampleItem, { dateObj: state.hijri });
+        assert(state.activeReader?.dateKey === "1447-10-01", `Fix 11a: non-times reader initial dateKey must be 1447-10-01 (got ${state.activeReader?.dateKey})`);
         const rolled = syncHijriRollover(new Date("2026-03-22T12:00:00+03:00"));
         const rolledKey = getHijriDateKey(state.hijri);
         assert(rolled === true && state.activeReader?.dateKey === rolledKey, `Fix 11a: foreground syncHijriRollover must refresh state.activeReader.dateKey to ${rolledKey} (got ${state.activeReader?.dateKey})`);
+        globalThis.window.location.search = prevSearch;
+        globalThis.location.search = prevSearch;
+        await openItemReader(sampleItem, { dateObj: state.hijri });
 
-        // 11b. In-page setHijriOffset refreshes active reader dateKey
+        // 11b. In-page setHijriOffset refreshes active reader civil dateKey on ?from=times
         setHijriOffset(1);
-        const offsetKey = getHijriDateKey(state.hijri);
-        assert(state.activeReader?.dateKey === offsetKey, `Fix 11b: setHijriOffset(1) must refresh state.activeReader.dateKey to ${offsetKey} (got ${state.activeReader?.dateKey})`);
+        const offsetCivilKey = getCivilWorshipDayKey();
+        assert(state.activeReader?.dateKey === offsetCivilKey, `Fix 11b: setHijriOffset(1) must refresh state.activeReader.dateKey to ${offsetCivilKey} (got ${state.activeReader?.dateKey})`);
 
-        // 11c. Cross-tab HIJRI_OFFSET_KEY storage event refreshes active reader dateKey
+        // 11c. Cross-tab HIJRI_OFFSET_KEY storage event refreshes active reader civil dateKey on ?from=times
         ls.setItem(HIJRI_OFFSET_KEY, "-1");
         handleCrossTabStorageEvent({ key: HIJRI_OFFSET_KEY, storageArea: ls });
         frames.flush();
-        const crossTabKey = getHijriDateKey(state.hijri);
-        assert(state.activeReader?.dateKey === crossTabKey, `Fix 11c: cross-tab HIJRI_OFFSET_KEY sync must refresh state.activeReader.dateKey to ${crossTabKey} (got ${state.activeReader?.dateKey})`);
+        const crossTabCivilKey = getCivilWorshipDayKey();
+        assert(state.activeReader?.dateKey === crossTabCivilKey, `Fix 11c: cross-tab HIJRI_OFFSET_KEY sync must refresh state.activeReader.dateKey to ${crossTabCivilKey} (got ${state.activeReader?.dateKey})`);
 
-        // 11d. #readerCompleteBtn.onclick resolves live dateKey from state.hijri even without re-render
-        const staleKey = state.activeReader.dateKey;
-        state.hijri = { year: 1447, month: 10, day: 15 };
+        // 11d. Explicit ?dayKey= takes precedence over state.hijri across click, visibility refresh, async detail hydration, and retry
+        state.hijri = { year: 1448, month: 1, day: 6 };
+        await openItemReader(sampleItem, { dateObj: state.hijri, dayKey: "1448-01-05" });
+        assert(state.activeReader?.dateKey === "1448-01-05" && state.activeReader?.explicitDayKey === "1448-01-05", `Fix 11d: explicit dayKey must win over state.hijri (got ${state.activeReader?.dateKey})`);
+        refreshActiveReaderOnVisible({ dateObj: state.hijri });
+        assert(state.activeReader?.dateKey === "1448-01-05", `Fix 11d: refreshActiveReaderOnVisible must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
         completeBtn.onclick();
-        assert(state.activeReader?.dateKey === "1447-10-15", `Fix 11d: #readerCompleteBtn.onclick must sync state.activeReader.dateKey to live 1447-10-15 (got ${state.activeReader?.dateKey})`);
-        assert(getItemProgress("1447-10-15", "m-9901").done === true, "Fix 11d: #readerCompleteBtn.onclick must write done=true to live dateKey 1447-10-15");
-        assert(getItemProgress(staleKey, "m-9901").done === false, `Fix 11d: #readerCompleteBtn.onclick must NOT write completion to stale dateKey ${staleKey}`);
+        assert(state.activeReader?.dateKey === "1448-01-05", `Fix 11d: #readerCompleteBtn.onclick must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
+        assert(getItemProgress("1448-01-05", "m-9901").done === true, "Fix 11d: #readerCompleteBtn.onclick must write done=true to explicit dayKey 1448-01-05");
+        assert(getItemProgress("1448-01-06", "m-9901").done === false, "Fix 11d: #readerCompleteBtn.onclick must NOT write completion to sunset-rolled state.hijri 1448-01-06");
 
-        // 11e. openItemReader computes fresh dateKey if state.hijri changes while fetchItemDetail is pending
+        // 11e. Async detail hydration preserves explicit dayKey even if state.hijri changes mid-fetch, and retry preserves dayKey
         const asyncItem = { id: 9902, title: "دعاء غير متزامن", main: "أدعية يومية" };
-        state.hijri = { year: 1447, month: 10, day: 16 };
+        state.hijri = { year: 1448, month: 1, day: 5 };
         let resolveDetail;
         const pendingDetail = new Promise(res => { resolveDetail = res; });
         await withPatched(coreHooks, { fetchItemDetail: () => pendingDetail }, async () => {
-          const openPromise = openItemReader(asyncItem, { dateObj: state.hijri });
-          state.hijri = { year: 1447, month: 10, day: 17 };
+          const openPromise = openItemReader(asyncItem, { dateObj: state.hijri, dayKey: "1448-01-05" });
+          state.hijri = { year: 1448, month: 1, day: 6 };
           resolveDetail({ id: 9902, arabic_text: "نص الدعاء", guide: { steps: ["خطوة"] } });
           await openPromise;
-          assert(state.activeReader?.dateKey === "1447-10-17", `Fix 11e: openItemReader must compute fresh dateKey 1447-10-17 when state.hijri rolls over during fetchItemDetail (got ${state.activeReader?.dateKey})`);
+          assert(state.activeReader?.dateKey === "1448-01-05" && state.activeReader?.explicitDayKey === "1448-01-05", `Fix 11e: async hydration must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
+        });
+
+        // 11f. Retry handler preserves explicit dayKey on fetch failure
+        const retryItem = { id: 9903, title: "دعاء إعادة المحاولة", main: "أدعية يومية" };
+        let retryBtnEl = null;
+        const prevQs = doc.querySelector;
+        doc.querySelector = sel => {
+          if (sel === "#readerRetryBtn" && String(readerBody.innerHTML || "").includes('id="readerRetryBtn"')) {
+            if (!retryBtnEl) retryBtnEl = { onclick: null };
+            return retryBtnEl;
+          }
+          return prevQs(sel);
+        };
+        let fetchAttempts = 0;
+        await withPatched(coreHooks, {
+          fetchItemDetail: async () => {
+            fetchAttempts++;
+            if (fetchAttempts === 1) throw new Error("Network error");
+            return { id: 9903, arabic_text: "نص بعد الإعادة", guide: { steps: ["خطوة"] } };
+          }
+        }, async () => {
+          state.hijri = { year: 1448, month: 1, day: 6 };
+          await openItemReader(retryItem, { dateObj: state.hijri, dayKey: "1448-01-05" });
+          assert(typeof retryBtnEl?.onclick === "function", "Fix 11f: retryBtn.onclick must be bound on fetch failure");
+          await retryBtnEl.onclick();
+          assert(state.activeReader?.dateKey === "1448-01-05" && state.activeReader?.explicitDayKey === "1448-01-05", `Fix 11f: retry must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
+        });
+        doc.querySelector = prevQs;
+      }
+    );
+
+    // 11g. Active schedule completion day keys & syncProgressViews (carried evening 00:30 before legal midnight + daytime nocturnal 14:00)
+    withFullCatalogWorshipEnv(
+      {
+        datasets: catalogDs,
+        calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        coords: { lat: 40.4168, lng: -3.7038 },
+        tz: "Europe/Madrid"
+      },
+      () => {
+        let refreshCalls = 0;
+        withPatched(coreHooks, { refreshWorshipProgressUI: () => { refreshCalls++; } }, () => {
+          // 00:30 Madrid in June (before ~01:19 legal midnight): carried-over isha has completionDayKey = civilDayKey - 1
+          const carriedProbe = new Date("2026-06-20T22:30:00Z"); // 00:30+02:00 on 2026-06-21
+          invalidateWorshipCache();
+          assert(worshipCache.activeCompletionDayKeys === null, "Fix 11g: invalidateWorshipCache must reset activeCompletionDayKeys");
+          buildWorshipStations(carriedProbe);
+          const ishaSt = (worshipCache.coreStations || []).find(s => s.id === "isha");
+          const civilCarried = getCivilWorshipDayKey(carriedProbe);
+          assert(Boolean(ishaSt && ishaSt.completionDayKey) && ishaSt.completionDayKey !== civilCarried, `Fix 11g: carried isha must have prior completionDayKey (${ishaSt?.completionDayKey} vs civil ${civilCarried})`);
+          assert(isActiveScheduleCompletionDayKey(ishaSt.completionDayKey) === true, "Fix 11g: isActiveScheduleCompletionDayKey must return true for carried evening station");
+          refreshCalls = 0;
+          syncProgressViews(ishaSt.completionDayKey);
+          assert(refreshCalls === 1, `Fix 11g: syncProgressViews(isha.completionDayKey) must call refreshWorshipProgressUI once, got ${refreshCalls}`);
+
+          // 14:00 Madrid before sunset: upcoming nocturnal layl has completionDayKey = nightDayKey (civilDayKey + 1)
+          const daytimeProbe = new Date("2026-06-21T12:00:00Z"); // 14:00+02:00
+          invalidateWorshipCache();
+          buildWorshipStations(daytimeProbe);
+          const laylSt = (worshipCache.coreStations || []).find(s => s.id === "layl");
+          const civilDaytime = getCivilWorshipDayKey(daytimeProbe);
+          assert(Boolean(laylSt && laylSt.completionDayKey) && laylSt.completionDayKey !== civilDaytime, `Fix 11g: daytime layl must have upcoming nightDayKey (${laylSt?.completionDayKey} vs civil ${civilDaytime})`);
+          assert(isActiveScheduleCompletionDayKey(laylSt.completionDayKey) === true, "Fix 11g: isActiveScheduleCompletionDayKey must return true for daytime nocturnal station");
+          refreshCalls = 0;
+          syncProgressViews(laylSt.completionDayKey);
+          assert(refreshCalls === 1, `Fix 11g: syncProgressViews(layl.completionDayKey) must call refreshWorshipProgressUI once, got ${refreshCalls}`);
+
+          // Historical day key outside activeCompletionDayKeys must not refresh Times UI
+          assert(isActiveScheduleCompletionDayKey("1440-01-01") === false, "Fix 11g: historical day key must return false");
+          refreshCalls = 0;
+          syncProgressViews("1440-01-01");
+          assert(refreshCalls === 0, `Fix 11g: syncProgressViews on unrelated historical date must not call refreshWorshipProgressUI, got ${refreshCalls}`);
         });
       }
     );

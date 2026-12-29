@@ -127,8 +127,8 @@ function finalizeArSearch(normText) {
   if (out.includes("ابو") || out.includes("ابي") || out.includes("ابا")) {
     out = out.replace(/(^|\s)(اب[ويا])(ال[\u0621-\u064a]{2,}|حمزه|طالب|ذر|عبد الله)/g, "$1$2 $3");
   }
-  if (out.includes("يامن")) {
-    out = out.replace(/(^|\s)يامن(?=\s|$)/g, "$1يا من");
+  if (out.includes("يا")) {
+    out = out.replace(/(^|\s)يا(من(?=\s|$)|(?:ال)?(?:حسين|مهدي|علي|زهرا|فاطمه?|عباس|رضا|كاظم|جواد|هادي|عسكري|سجاد|باقر|صادق|حسن|محمد|نبي|رسول|امير|صاحب|اب[ايو]|الله|رب|رحم[ان]|رحيم|كريم)(?=\s|$))/g, "$1يا $2");
   }
   return out.replace(/\s+/g, " ").trim();
 }
@@ -365,7 +365,7 @@ const SEARCH_SYNONYM_GROUPS = [
   ["الانجاب", ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "العقيقة"]],
   ["الاولاد", ["الذرية", "ولدها", "العقيقة"]],
   ["دفع البلاء", ["دفع البلاء", "البلاء"]],
-  [["ابطال السحر", "فك السحر", "للسحر"], ["إبطال السحر", "دفع السحر"]],
+  [["ابطال السحر", "فك السحر", "للسحر", "وللسحر", "فللسحر"], ["إبطال السحر", "دفع السحر"]],
   ["دفع السحر", ["دفع السحر", "إبطال السحر"]],
   ["وقت السحر", ["وقت السحر", "أسحار رمضان"]],
   ["السحور", ["دعاء السحر", "وقت السحر", "أسحار رمضان"]],
@@ -472,14 +472,50 @@ const SEARCH_SYNONYM_GROUPS = [
   ["ما بين الغروب", ["غروب الشمس", "صلاة المغرب"]]
 ];
 
+const MORPHOLOGICAL_EQUIV_GROUPS = [
+  ["الهم", "هموم"],
+  ["غم", "غموم"],
+  ["كرب", "كربة", "كروب"],
+  ["ذنب", "ذنوب"],
+  ["بلاء", "بلايا", "بليات"],
+  ["ظالم", "ظالمين", "ظلمة", "مظلوم"],
+  ["مؤمن", "مؤمنين", "مؤمنات"],
+  ["صحة", "عافية", "شفاء"]
+];
+
 const SEARCH_QUERY_SYNONYMS = Object.create(null);
-for (const [aliases, targets] of SEARCH_SYNONYM_GROUPS) {
-  const frozenTargets = Object.freeze(targets);
-  if (Array.isArray(aliases)) {
-    for (const alias of aliases) SEARCH_QUERY_SYNONYMS[alias] = frozenTargets;
-  } else {
-    SEARCH_QUERY_SYNONYMS[aliases] = frozenTargets;
+const mergeSynonymTargets = (key, targets) => {
+  const existing = SEARCH_QUERY_SYNONYMS[key];
+  if (!existing) {
+    SEARCH_QUERY_SYNONYMS[key] = Array.from(new Set(targets));
+    return;
   }
+  const merged = [...existing];
+  for (const t of targets) {
+    if (!merged.includes(t)) merged.push(t);
+  }
+  SEARCH_QUERY_SYNONYMS[key] = merged;
+};
+for (const [aliases, targets] of SEARCH_SYNONYM_GROUPS) {
+  if (Array.isArray(aliases)) {
+    for (const alias of aliases) mergeSynonymTargets(normAr(alias), targets);
+  } else {
+    mergeSynonymTargets(normAr(aliases), targets);
+  }
+}
+for (const group of MORPHOLOGICAL_EQUIV_GROUPS) {
+  for (const term of group) {
+    const k = normAr(term);
+    const defKey = k.startsWith("ال") ? k : `ال${k}`;
+    if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, defKey)) {
+      mergeSynonymTargets(defKey, group);
+    } else {
+      mergeSynonymTargets(k, group);
+    }
+  }
+}
+for (const key of Object.keys(SEARCH_QUERY_SYNONYMS)) {
+  SEARCH_QUERY_SYNONYMS[key] = Object.freeze(SEARCH_QUERY_SYNONYMS[key]);
 }
 Object.freeze(SEARCH_QUERY_SYNONYMS);
 
@@ -492,10 +528,11 @@ const searchArWordRegexCache = new Map();
 const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي"]);
 const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الان", "الام", "الالام", "الحسن", "العلي", "الاحد"]);
 const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
+const SHORT_PROCLITIC_DEVOTIONAL_STEMS = new Set(["غم", "هم"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
   "واحد", "واحده", "بعيد", "بعيده", "كانت", "كانوا", "وداع", "بالغ",
-  "فداء", "وحده", "وعيد", "لعنه"
+  "فدا", "وحده", "وعيد", "لعنه"
 ]);
 
 function isProtectedAlLexeme(term) {
@@ -507,7 +544,14 @@ function stripDefiniteAl(term) {
 }
 
 function normalizeArQueryProclitic(term) {
-  if (!term || term.includes(" ") || term.length < 4) return term;
+  if (!term || term.includes(" ")) return term;
+  if (term.length === 3) {
+    if ((term[0] === "و" || term[0] === "ف") && SHORT_PROCLITIC_DEVOTIONAL_STEMS.has(term.slice(1))) {
+      return term.slice(1);
+    }
+    return term;
+  }
+  if (term.length < 4) return term;
   if (isProtectedAlLexeme(term)) return term;
   if (term.startsWith("لل")) return `ال${term.slice(2)}`;
   const first = term[0];
@@ -641,7 +685,7 @@ function buildArWordTokenPattern(rawToken) {
     !rawToken.startsWith("ال", 1);
   if (isIndefiniteProcliticStrip) {
     const procliticEsc = escapeSearchRegex(rawToken[0]);
-    if (normalizedTerm.length >= 4) {
+    if (normalizedTerm.length >= 4 || (normalizedTerm.length === 3 && normalizedTerm.endsWith("ا"))) {
       return {
         pattern: `(?:و|ف|ب|ل|ك)?(?:ال|لل)?(?:${procliticEsc})?${escaped}`,
         stem: normalizedTerm
@@ -649,8 +693,9 @@ function buildArWordTokenPattern(rawToken) {
     }
     const rawEsc = escapeSearchRegex(rawToken);
     const stemPrefix = rawToken[0] === "و" ? "و" : `و|${procliticEsc}`;
+    const defOpt = SHORT_PROCLITIC_DEVOTIONAL_STEMS.has(normalizedTerm) ? "(?:ال|لل)?" : "";
     return {
-      pattern: `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?${rawEsc}|(?:${stemPrefix})?${escaped})`,
+      pattern: `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?${rawEsc}|(?:${stemPrefix})?${defOpt}${escaped})`,
       stem: normalizedTerm
     };
   }
@@ -731,7 +776,7 @@ function isExpandedQuerySpec(querySpec) {
   return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
 }
 
-const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي", "للسحر"]);
+const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي", "للسحر", "وللسحر", "فللسحر"]);
 const OTHER_IMAM_ALI_FOLLOWERS = new Set(["رضا", "هادي", "نقي", "سجاد", "زين", "بن"]);
 
 function isOtherImamAliFollower(nextTok) {
@@ -750,7 +795,7 @@ function isImamAliFollowedByOtherImam(tokens, spanStart, spanLen) {
   return isOtherImamAliFollower(nextTok);
 }
 const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
-  "دعاء", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
+  "دعا", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
 ]);
 
 function isGenericDevotionalFormWord(tok) {
@@ -788,7 +833,7 @@ function isLeadingPurposeOrContextToken(tok, tokenCount, leadTok = "") {
   if (tok.startsWith("ليل") || tok.startsWith("لليل")) return false;
   if (tok.startsWith("لل") && tok.length >= 4) return true;
   if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
-  if (tokenCount === 2 && (leadTok === "دعاء" || leadTok === "الدعاء") && PROTECTION_AILMENT_IDAFA_TOPICS.has(stripDefiniteAl(tok))) return true;
+  if (tokenCount === 2 && (leadTok === "دعا" || leadTok === "الدعا") && PROTECTION_AILMENT_IDAFA_TOPICS.has(stripDefiniteAl(tok))) return true;
   return false;
 }
 
@@ -803,7 +848,8 @@ function deriveQuerySpecFlags(queryNorm, tokens) {
   const firstTok = safeTokens.length >= 2 ? safeTokens[0] : "";
   return {
     useSpecificGlobal: shouldUseSpecificGlobalHaystack({ tokens: safeTokens }),
-    hasProcliticSorcery: Boolean(queryNorm && /(?:^|\s)للسحر(?=$|\s)/.test(queryNorm)),
+    hasProcliticSorcery: Boolean(queryNorm && /(?:^|\s)(?:و|ف)?للسحر(?=$|\s)/.test(queryNorm)),
+    excludeImamAskari: Boolean(queryNorm && /(?:^|\s)(?:الامام\s+)?(?:الحسن\s+)?المجتبي(?=$|\s)/.test(queryNorm)),
     firstTok,
     hasLeadingType: Boolean(firstTok && isLeadingDevotionalTypeToken(firstTok))
   };
@@ -849,11 +895,15 @@ function buildExpandedQueryGroups(rawQuery) {
     return false;
   };
 
+  const isLeadingVocative =
+    tokens.length >= 2 &&
+    tokens[0] === "يا" &&
+    !ARABIC_PREPOSITION_STOPWORDS.has(tokens[1]);
   const isSoftLeadingForm =
     tokens.length >= 2 &&
     isGenericDevotionalFormWord(tokens[0]) &&
     isLeadingPurposeOrContextToken(tokens[1], tokens.length, tokens[0]);
-  const startIdx = isSoftLeadingForm ? 1 : 0;
+  const startIdx = (isSoftLeadingForm || isLeadingVocative) ? 1 : 0;
   let hasNonStopwordContent = false;
   for (let j = startIdx; j < tokens.length; j++) {
     if (!isStopwordAt(j)) {
@@ -861,7 +911,7 @@ function buildExpandedQueryGroups(rawQuery) {
       break;
     }
   }
-  let hasExpansion = isSoftLeadingForm;
+  let hasExpansion = isSoftLeadingForm || isLeadingVocative;
   const tokenGroups = [];
   for (let i = startIdx; i < tokens.length; ) {
     let matchedSpan = 0;
@@ -937,9 +987,9 @@ function matchesExpandedQuery(text, querySpec) {
   return true;
 }
 
-const BROAD_SHELF_QUERY_TOKENS = new Set(["خواص", "السور", "سور", "الحوايج", "حوايج", "الحاجه", "حاجه"]);
+const BROAD_SHELF_QUERY_TOKENS = new Set(["خواص", "السور", "سور", "الحوايج", "حوايج", "الحاجه", "حاجه", "الفرج", "فرج"]);
 const LEADING_DEVOTIONAL_TYPES = new Set([
-  "زياره", "صلاه", "دعاء", "مناجاه", "حرز", "عوذه", "تسبيح", "تعقيب", "سوره", "اعمال", "صلوات"
+  "زياره", "صلاه", "دعا", "مناجاه", "حرز", "عوذه", "تسبيح", "تعقيب", "سوره", "اعمال", "صلوات"
 ]);
 
 function isLeadingDevotionalTypeToken(tok) {
@@ -958,14 +1008,16 @@ function shouldUseSpecificGlobalHaystack(querySpec) {
 }
 
 const SAHAR_DAWN_TAG_RE = /(?:^|[\s،.:؛()«»\-/])(?:وقت السحر|اسحار رمضان)(?=$|[\s،.:؛()«»\-/])/;
-const ARABIC_WEEKDAY_PREFIX_RE = /^يوم (?:الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس|الجمعه|السبت)\s+/;
+const IMAM_ASKARI_TAG_RE = /(?:الامام الحسن العسكري|الامام العسكري)/;
+const ARABIC_WEEKDAY_PREFIX_RE = /^يوم (?:الاحد|الاثنين|الثلاثا|الاربعا|الخميس|الجمعه|السبت)\s+/;
 
 function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
-  if (querySpec.hasProcliticSorcery) {
+  if (querySpec.hasProcliticSorcery || querySpec.excludeImamAskari) {
     const fullHay = typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "";
-    if (SAHAR_DAWN_TAG_RE.test(fullHay) && !/ابطال السحر/.test(fullHay)) return false;
+    if (querySpec.hasProcliticSorcery && SAHAR_DAWN_TAG_RE.test(fullHay) && !/ابطال السحر/.test(fullHay)) return false;
+    if (querySpec.excludeImamAskari && IMAM_ASKARI_TAG_RE.test(fullHay)) return false;
   }
   const wantSpecific = typeof querySpec.useSpecificGlobal === "boolean"
     ? querySpec.useSpecificGlobal
@@ -1080,7 +1132,7 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
   return isSaharDawnTitle ? 0.5 : 0;
 }
 
-const SECONDARY_TITLE_VARIANT_RE = /(?:^|\s)(?:غير المعروفه|المختصره?)(?=$|\s)|^دعاء في اعمال\s/;
+const SECONDARY_TITLE_VARIANT_RE = /(?:^|\s)(?:غير المعروفه|المختصره?|موجزه?)(?=$|\s)|^دعا في اعمال\s/;
 
 function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   if (!Array.isArray(items) || items.length < 2 || !querySpec) return items;
@@ -1104,7 +1156,9 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
       querySpec.tokens.length > 0 &&
       !matchesArWord(titleNorm, querySpec.tokens[0])
     );
-    const effectiveTier = isUnmatchedSoftRef ? tier * 0.25 : tier;
+    const effectiveTier = isUnmatchedSoftRef
+      ? tier * 0.25
+      : (kindRank === 1 && tier < 4 ? Math.max(0, tier - 0.35) : tier);
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,

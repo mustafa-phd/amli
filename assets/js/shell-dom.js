@@ -1318,12 +1318,13 @@ export function filterDeedsAndFormatStatus(deeds, {
   remainingOnly = false,
   query = "",
   matchesDeed = null,
+  sortDeeds = null,
   scopeLabel = "",
   emptyQueryMsg = "لا توجد أعمال مطابقة للبحث.",
   emptyRemainingMsg = ""
 } = {}) {
   const list = Array.isArray(deeds) ? deeds : [];
-  const visibleDeeds = list.filter(deed => {
+  let visibleDeeds = list.filter(deed => {
     if (remainingOnly && typeof getItemProgress === "function") {
       const dId = getDeedId(deed);
       if (dId && getItemProgress(dateKey, dId).done) return false;
@@ -1331,6 +1332,9 @@ export function filterDeedsAndFormatStatus(deeds, {
     if (typeof matchesDeed === "function" && !matchesDeed(deed)) return false;
     return true;
   });
+  if (typeof sortDeeds === "function" && visibleDeeds.length > 1) {
+    visibleDeeds = sortDeeds(visibleDeeds) || visibleDeeds;
+  }
   const emptyMode = visibleDeeds.length === 0 && list.length > 0
     ? (query ? "search" : (remainingOnly ? "rem" : "empty"))
     : "";

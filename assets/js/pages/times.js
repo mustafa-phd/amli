@@ -1038,6 +1038,7 @@ function filterHomeDeedsWithQuery(deeds, {
   queryScope = "shelf",
   compileQuery = null,
   matchDeed = null,
+  sortDeeds = null,
   onUpgrade = null
 } = {}) {
   let compiled = null;
@@ -1064,7 +1065,10 @@ function filterHomeDeedsWithQuery(deeds, {
           }
           return true;
         })
-        : null)
+        : null),
+    sortDeeds: compiled && typeof sortDeeds === "function"
+      ? (matched => sortDeeds(matched, compiled))
+      : null
   });
   return { normQuery, ...result };
 }
@@ -1446,6 +1450,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     queryScope: "shelf",
     compileQuery: interactionsMod ? (q, onReady) => interactionsMod.compileHomeDeedQuery(q, onReady) : null,
     matchDeed: interactionsMod ? (d, q, s) => interactionsMod.matchesHomeDeedQuery(d, q, s) : null,
+    sortDeeds: interactionsMod ? (d, q) => interactionsMod.sortHomeDeedMatches(d, q) : null,
     onUpgrade: compiledShelfQuery => {
       if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
       const curRaw = typeof shelfFilter.query === "string" ? shelfFilter.query.trim() : "";

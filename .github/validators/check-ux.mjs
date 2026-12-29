@@ -120,6 +120,7 @@ import {
   loadSearchHelpersModule,
   matchesHomeDeedQuery,
   populateDrawerList,
+  sortHomeDeedMatches,
   syncDeedFilterToolbar
 } from "../../assets/js/pages/times-interactions.js";
 
@@ -3984,7 +3985,7 @@ async function validateHomeDeedSearch(datasets) {
     // Proclitic non-initial لل parity & BROAD_COMPOUND_TAGS ("الفرج", "قضاء الحوائج")
     const farajExact = searchIndexIds("دعاء الفرج");
     const lilFaraj = searchIndexIds("دعاء للفرج");
-    assert(farajExact.length === 5 && lilFaraj.join(",") === farajExact.join(","), `Query "دعاء للفرج" must match "دعاء الفرج" (5 hits), got ${lilFaraj.length} vs ${farajExact.length}`);
+    assert(farajExact.length === 6 && lilFaraj.join(",") === farajExact.join(","), `Query "دعاء للفرج" must match "دعاء الفرج" (6 hits), got ${lilFaraj.length} vs ${farajExact.length}`);
     assert(searchIndexIds("الفرج").length >= 90, `Single-word "الفرج" must keep broad _sGlobal recall (got ${searchIndexIds("الفرج").length})`);
     for (const [procliticQ, defQ] of [
       ["دعاء للافطار", "دعاء الإفطار"],
@@ -4017,7 +4018,7 @@ async function validateHomeDeedSearch(datasets) {
     assert(searchIndexIds("دعاء يامن ارجوه").includes(104) && searchIndexIds("دعاء يامن ارجوه").includes(617), "Joined vocative 'دعاء يامن ارجوه' must match #104 and #617");
     assert(normArSearch("بنيامين") === "بنيامين" && normArSearch("يمن") === "يمن", "Vocative يامن split must stay anchored to word boundaries");
     assert(searchIndexIds("قضاء الحاجة").length >= 15, "Query 'قضاء الحاجة' must restore broad recall via الحاجة/الحوائج symmetry");
-    assert(searchIndexIds("أدعية الفرج").length === 5, "Query 'أدعية الفرج' must match 'دعاء الفرج' (5 hits)");
+    assert(searchIndexIds("أدعية الفرج").length === 6, "Query 'أدعية الفرج' must match 'دعاء الفرج' (6 hits)");
     assert(searchIndexIds("دعاء كميل لأمير المؤمنين").includes(51) && searchIndexIds("دعاء الصباح لأمير المؤمنين").includes(50), "Imam-attributed queries must match #51 and #50");
     assert(searchIndexIds("زيارة الإمام الحسن المجتبى").includes(44), "Query 'زيارة الإمام الحسن المجتبى' must match #44");
     assert(searchIndexIds("دعاء على الأعداء").includes(252) && searchIndexIds("دعاء على الأعداء").includes(500), "Query 'دعاء على الأعداء' must match #252 and #500");
@@ -4121,6 +4122,70 @@ async function validateHomeDeedSearch(datasets) {
       if (hq === "الإمام المهدي" || hq === "صاحب الزمان") {
         assert(drawerMatched.includes(306), `Home query ${JSON.stringify(hq)} must recall tagged morning deed #306`);
       }
+    }
+
+    // Round 68: Home index stripped-keyword recall parity & relevance ranking via sortHomeDeedMatches
+    {
+      const homeDiscItems = homeIndex.filter(h => h && !h.canonical_id);
+      const homeDiscDeeds = homeDiscItems.map(h => ({ id: `m-${h.id}`, name: h.title, rawItem: h }));
+      for (const hq of ["تعقيب", "بعد الصلاة", "أذكار", "ذكر", "صلاة", "فضائل", "تلاوة", "الصباح", "دعاء"]) {
+        const compiled = compileHomeDeedQuery(hq);
+        const spec = getSearchQuerySpec(hq);
+        const fullIds = sortSearchMatches(
+          discIndex.filter(it => homeIdSet.has(it.id) && matchesItemSearchQuery(computeItemSearchFields(it), spec)),
+          spec,
+          it => computeItemSearchFields(it)._sTitle
+        ).map(it => it.id);
+        const homeRawIds = sortSearchMatches(
+          homeDiscItems.filter(h => matchesItemSearchQuery(computeItemSearchFields(h), spec)),
+          spec,
+          h => computeItemSearchFields(h)._sTitle
+        ).map(h => h.id);
+        assert(fullIds.length > 0 && homeRawIds.length === fullIds.length, `Home index recall parity for ${JSON.stringify(hq)} expected ${fullIds.length} hits, got ${homeRawIds.length}`);
+        for (const reqId of fullIds) {
+          assert(homeRawIds.includes(reqId), `Home index query ${JSON.stringify(hq)} missing deed #${reqId}`);
+        }
+        const homeFiltered = homeDiscDeeds.filter(d => matchesHomeDeedQuery(d, compiled, "drawer"));
+        const homeRankedIds = sortHomeDeedMatches(homeFiltered, compiled).map(d => d.rawItem.id);
+        assert(homeRankedIds[0] === fullIds[0], `Home relevance ranking for ${JSON.stringify(hq)} expected top hit #${fullIds[0]}, got #${homeRankedIds[0]}`);
+      }
+    }
+
+    // Round 68: Arabic normalization, morphological variants, vocative يا, homonyms, and ranking
+    {
+      const runRanked = q => {
+        const spec = getSearchQuerySpec(q);
+        const matched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec));
+        return { spec, sorted: sortSearchMatches(matched, spec, it => computeItemSearchFields(it)._sTitle) };
+      };
+      for (const q of [
+        "هم وغم",
+        "دعا كميل", "دعا الصباح", "زياره عاشورا", "دعا البها", "دعا الفرج",
+        "هموم", "غموم", "كروب", "ذنب", "بلايا", "ظالمين", "مؤمن", "صحة",
+        "ياحسين", "يامهدي", "ياعلي", "يا حسين", "يا زهراء",
+        "حرز النور"
+      ]) {
+        const { sorted } = runRanked(q);
+        assert(sorted.length > 0, `Arabic search variant ${JSON.stringify(q)} must return non-empty matches`);
+      }
+      for (const sq of ["وللسحر", "فللسحر"]) {
+        const { spec, sorted } = runRanked(sq);
+        const ids = sorted.map(it => it.id).sort((a, b) => a - b);
+        assert(spec.hasProcliticSorcery === true && JSON.stringify(ids) === JSON.stringify([543, 544]), `Query ${JSON.stringify(sq)} must set hasProcliticSorcery=true and return exact [543, 544], got ${JSON.stringify(ids)}`);
+      }
+      const hasanRes = runRanked("الحسن المجتبى");
+      assert(hasanRes.sorted.length > 0, 'Query "الحسن المجتبى" must return Imam Hasan al-Mujtaba deeds');
+      for (const askariId of [636, 33, 293, 48, 459]) {
+        assert(!hasanRes.sorted.some(it => it.id === askariId), `Query "الحسن المجتبى" must exclude Imam Hasan al-Askari deed #${askariId}`);
+      }
+      const kadhimIds = runRanked("زيارة الكاظمين").sorted.map(it => it.id);
+      assert(kadhimIds[0] === 279 && kadhimIds.indexOf(279) < kadhimIds.indexOf(277), `Query "زيارة الكاظمين" must rank #279 first ahead of #277, got ${JSON.stringify(kadhimIds.slice(0, 5))}`);
+      const hamlIds = runRanked("حمل").sorted.map(it => it.id);
+      assert(hamlIds.indexOf(681) >= 0 && hamlIds.indexOf(524) >= 0 && hamlIds.indexOf(346) >= 0 && hamlIds.indexOf(681) < hamlIds.indexOf(346) && hamlIds.indexOf(524) < hamlIds.indexOf(346), `Query "حمل" must rank pregnancy practices #681/#524 ahead of reference_note #346, got ${JSON.stringify(hamlIds.slice(0, 5))}`);
+      const verbatimRefIds = runRanked("آداب حمل الجنازة").sorted.map(it => it.id);
+      assert(verbatimRefIds[0] === 346, `Verbatim reference_note query "آداب حمل الجنازة" must keep #346 first, got ${JSON.stringify(verbatimRefIds.slice(0, 3))}`);
+      assert(runRanked("دعاء الفرج").sorted.some(it => it.id === 307), 'Query "دعاء الفرج" must include #307');
+      assert(runRanked("حرز النور").sorted.some(it => it.id === 67), 'Query "حرز النور" must include #67');
     }
 
     // Pre-lazy onReady guard: rawQuery comparison survives normArSearch divergence ("ليلة ١٩", "دعاء ابن", "ابوالفضل", "آلام", "كميل.")

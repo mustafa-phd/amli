@@ -1098,7 +1098,10 @@ function resetSharedModalState(flag = null) {
   if (typeof prevOnClose === "function") { try { prevOnClose(); } catch {} }
 }
 function syncProgressViews(dateKey) {
-  if (dateKey === getCivilWorshipDayKey() || dateKey === getHijriDateKey(state.hijri)) {
+  const isActiveDay = typeof coreHooks.isActiveScheduleCompletionDayKey === "function"
+    ? coreHooks.isActiveScheduleCompletionDayKey(dateKey)
+    : (dateKey === getCivilWorshipDayKey() || dateKey === getHijriDateKey(state.hijri));
+  if (isActiveDay) {
     refreshWorshipProgressUI();
     state.renderedTabs.library ? renderLibraryTab() : (state.dirtyTabs.library = true);
   }

@@ -1130,7 +1130,8 @@ export async function validateTracker() {
             amlJsSrc.includes("getRequestedDayKeyFromUrl") &&
             amlJsSrc.includes("getCivilWorshipDayKey()") &&
             !amlJsSrc.includes("coreHooks.getIslamicDayKey") &&
-            amlJsSrc.includes("const nextDateKey = resolvedHijriKey || active.dateKey;"),
+            amlJsSrc.includes("resolveReaderDateKey") &&
+            amlJsSrc.includes("const nextDateKey = resolveReaderDateKey({ explicitDayKey, dateObj }) || active.dateKey;"),
             "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"
           );
         }

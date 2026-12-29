@@ -34,6 +34,7 @@ import {
   HOME_INDEX_FIELDS,
   HOME_INDEX_OMITTED_FIELDS,
   projectHomeIndexAbout,
+  projectHomeIndexTags,
   buildHomeIndex,
   buildDetailChunks,
   compactExecutionWindow,
@@ -188,6 +189,16 @@ function validateParity(datasets) {
     verification_status: { expected: f => (f.verification_status && f.verification_status !== "verified" ? f.verification_status : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'verification_status' in ${lbl} must be omitted when "verified"` },
     timing_label: { expected: f => (typeof f.execution_window?.label_ar === "string" && f.execution_window.label_ar.trim() ? f.execution_window.label_ar.trim() : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'timing_label' diverges between data/mafatih_full.json and ${lbl}` },
     about: { expected: (f, lbl) => (lbl === "data/mafatih_home_index.json" ? projectHomeIndexAbout(f) : f.about), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'about' diverges between data/mafatih_full.json and ${lbl}` },
+    tags: {
+      eq: (f, p, lbl) => {
+        if (lbl === "data/mafatih_home_index.json") {
+          const expected = projectHomeIndexTags(f);
+          return expected === undefined ? !("tags" in p) : stableEq(expected, p.tags);
+        }
+        return stableEq(f.tags, p.tags);
+      },
+      msg: (id, lbl) => `ID ${id}: 'tags' diverges between data/mafatih_full.json and ${lbl}`
+    },
     execution_window: { eq: (f, p) => stableEq(compactExecutionWindow(f.execution_window), p.execution_window), msg: (id, lbl) => `ID ${id}: 'execution_window' diverges between data/mafatih_full.json and ${lbl}` }
   };
   const checkProjectedFields = (id, lbl, fullItem, projected, fields, { skipUndefined = false } = {}) => {
@@ -195,7 +206,7 @@ function validateParity(datasets) {
       const spec = PROJECTED_FIELD_SPECS[field];
       if (spec) {
         if (spec.eq) {
-          assert(spec.eq(fullItem, projected), spec.msg(id, lbl));
+          assert(spec.eq(fullItem, projected, lbl), spec.msg(id, lbl));
         } else {
           const expected = spec.expected(fullItem, lbl);
           assert(!(projected[field] !== expected || (spec.strictOmit && expected === undefined && field in projected)), spec.msg(id, lbl));
@@ -3262,7 +3273,7 @@ export function validateShelfConsistency(datasets) {
     { queries: ["قضاء الدين", "أداء الدين", "الديون", "الدين", "المديون"], exactIds: expectedDebtIds, mustExclude: [473, 672] },
     { q: "السحور", minCount: 8, mustInclude: [140, 141, 142, 144, 145], mustExclude: [56, 58, 135, 136, 146, 208] },
     { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 9, mustInclude: [561], mustExclude: [441, 442, 443, 445, 446, 562] },
-    { q: "الحمى", exactIds: [525, 526, 527, 528, 529, 530, 531, 532] },
+    { q: "الحمى", exactIds: [67, 525, 526, 527, 528, 529, 530, 531, 532] },
     { q: "العوذات", mustExclude: [351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 600, 601, 605] },
     { q: "الخوف", exactIds: [72, 500, 583, 586, 587, 589, 590] },
     { q: "امتحان", mustExclude: [695] },
@@ -3274,7 +3285,7 @@ export function validateShelfConsistency(datasets) {
     { q: "عين", mustInclude: [540, 541, 545], mustExclude: [84, 198, 268, 345, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 703] },
     { q: "دعاء للشفاء", minCount: 30, mustInclude: [597] },
     { q: "للشفاء", minCount: 40, mustInclude: [597] },
-    { q: "دعاء للفرج", exactCount: 5, mustInclude: [65, 73, 363, 591, 692] },
+    { q: "دعاء للفرج", exactCount: 6, mustInclude: [65, 73, 307, 363, 591, 692] },
     { q: "دعاء للحفظ", minCount: 20, mustInclude: [575, 607] },
     { queries: ["دعاء للزواج", "للزواج"], minCount: 1, mustInclude: [369] },
     { q: "الشفاء والعافية", minCount: 30, mustInclude: [597] },
@@ -3392,7 +3403,7 @@ export function validateShelfConsistency(datasets) {
     { q: "زيارة الإمام المهدي", sorted: true, mustExclude: [303, 304, 306, 307] },
     { q: "زيارة الإمام الكاظم", sorted: true, mustExclude: [273] },
     { q: "صلاة الآيات", sorted: true, exactIds: [], mustExclude: [422, 487, 482, 493, 417] },
-    { q: "دعاء الفرج", sorted: true, exactCount: 5, firstId: 73, mustInclude: [73, 65, 591, 692, 363] },
+    { q: "دعاء الفرج", sorted: true, exactCount: 6, firstId: 73, mustInclude: [73, 65, 307, 591, 692, 363] },
     // Round 39: Tier-first canonical ranking, punctuation, orthography, madda & proclitic precision
     { q: "سفر الإمام الرضا", sorted: true, firstId: 290, mustInclude: [290, 567] },
     { q: "الإمام علي", sorted: true, mustExclude: [635], mustInclude: [234, 22] },
@@ -3489,7 +3500,7 @@ export function validateShelfConsistency(datasets) {
     { q: "قضاء الحاجة", sorted: true, minCount: 15, mustInclude: [595, 489] },
     { q: "تعويذة", sorted: true, exactCount: 33 },
     { queries: ["دعاء أوجاع", "دعاء ألم"], sorted: true, minCount: 5 },
-    { q: "أدعية الفرج", sorted: true, exactCount: 5, mustInclude: [65, 73, 363, 591, 692] },
+    { q: "أدعية الفرج", sorted: true, exactCount: 6, mustInclude: [65, 73, 307, 363, 591, 692] },
     { q: "دعاء يامن ارجوه", sorted: true, mustInclude: [104, 617] },
     { q: "زيارة الإمام الحسن المجتبى", sorted: true, mustInclude: [44] },
     { q: "دعاء على الأعداء", sorted: true, mustInclude: [252, 500] },
@@ -3553,7 +3564,7 @@ export function validateShelfConsistency(datasets) {
     ["مذاكرة", "المذاكرة", { nonEmpty: true }], ["أبوين", "الأبوين", { nonEmpty: true }], ["تزويج", "التزويج", { nonEmpty: true }],
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
-    ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
+    ["حرز", "الحرز", { exactCount: 34 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
     ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
     ["صلاة", "الصلاة", { exactCount: 134 }],
@@ -3583,7 +3594,7 @@ export function validateShelfConsistency(datasets) {
     ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
     ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
     ["مريض", "المريض", { minCount: 10, mustInclude: [509] }],
-    ["دعاء الحمى", "دعاء للحمى", { sorted: true, exactCount: 8, mustInclude: [525, 532] }],
+    ["دعاء الحمى", "دعاء للحمى", { sorted: true, exactCount: 9, mustInclude: [67, 525, 532] }],
     ["دعاء الصداع", "دعاء للصداع", { sorted: true, exactCount: 1, mustInclude: [510] }],
     ["دعاء الحسد", "دعاء للحسد", { sorted: true, exactCount: 3, mustInclude: [545] }],
     ["دعاء العين", "دعاء للعين", { sorted: true, exactCount: 3, mustInclude: [540, 541, 545] }],

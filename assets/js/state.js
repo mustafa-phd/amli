@@ -876,6 +876,9 @@ function normAr(s) {
   if (out.includes("ذو ")) {
     out = out.replace(/ذو القعده/g, "ذي القعده").replace(/ذو الحجه/g, "ذي الحجه");
   }
+  if (out.includes("اء")) {
+    out = out.replace(/اء(?=$|[^\u0621-\u064A])/g, "ا");
+  }
   return out;
 }
 
