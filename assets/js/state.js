@@ -61,6 +61,9 @@ const CANONICAL_SHELF_ORDER = [
   "تعلم"
 ];
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+const ALERT_CATCHUP_MS = 5 * 60 * 1000;
+const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
 
 function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
@@ -1346,6 +1349,9 @@ export {
   READING_PROGRESS_KEY,
   FIRED_ALERTS_KEY,
   ALERT_PREFS_KEY,
+  ALERT_CATCHUP_MS,
+  NAWAFIL_ALERT_STATION_IDS,
+  NAWAFIL_TIMED_DEED_IDS,
   DAY_MS,
   MAX_TIMEOUT_MS,
   SHELF_FILTER_KEY,

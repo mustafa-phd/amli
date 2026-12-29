@@ -1,5 +1,5 @@
 // Domain module: Saved deed metadata cache for bookmarks & collections.
-import { BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, isPlainRecord, isSafeObjectKey, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener } from "./state.js";
+import { coreHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, isPlainRecord, isSafeObjectKey, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener } from "./state.js";
 
 const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
 
@@ -254,6 +254,8 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
   }
   return writeSavedDeedMetaCache(next);
 }
+
+coreHooks.syncSavedDeedMetaCache = syncSavedDeedMetaCache;
 
 export {
   readSavedDeedMetaCache,

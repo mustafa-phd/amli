@@ -150,7 +150,7 @@ const MODAL_ROOT_HTML = `<dialog class="modal-root" id="modalRoot" aria-labelled
   </div>
 </dialog>`;
 
-function ensureNotifPopover() {
+export function ensureNotifPopover() {
   if (typeof document === "undefined") return null;
   const existing = document.getElementById("notifPopover");
   if (existing) return existing;
@@ -658,6 +658,7 @@ function syncChromeHeightsFromCache() {
 }
 
 export function scheduleChromeHeightSync() {
+  if (!chromeSyncState.initialized) initChromeHeightSync();
   if (typeof requestAnimationFrame !== "function") {
     if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();
     else syncChromeHeights();
@@ -671,7 +672,7 @@ export function scheduleChromeHeightSync() {
   });
 }
 
-function initChromeHeightSync() {
+export function initChromeHeightSync() {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   if (chromeSyncState.initialized) return;
   chromeSyncState.initialized = true;
@@ -1284,11 +1285,6 @@ export function filterDeedsAndFormatStatus(deeds, {
 }
 
 export function ensureSharedShell() {
-  ensureNotifPopover();
-  if (typeof document === "undefined" || document.body?.dataset?.page !== "aml") {
-    ensureModalRoot();
-  }
-  initChromeHeightSync();
   armLazyFocusScrollGuard();
 }
 

@@ -4803,7 +4803,7 @@ async function validatePerfBudgets() {
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 11 },
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 11 },
     { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 10 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 9 },
@@ -4824,6 +4824,11 @@ async function validatePerfBudgets() {
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
     const graph = computeTransitiveStaticGraph(entry);
+    if (html === "index.html") {
+      for (const forbidden of ["assets/js/alert-rules.min.js", "assets/js/alert-prefs.min.js", "assets/js/saved-deed-meta.min.js"]) {
+        assert(!graph.has(forbidden), `index.html cold static graph must not include ${forbidden}`);
+      }
+    }
     if (html === "aml.html") {
       for (const forbidden of ["assets/js/astro-engine.min.js", "assets/js/deed-modal.min.js", "assets/js/collections-prefs.min.js"]) {
         assert(!graph.has(forbidden), `aml.html cold static graph must not include ${forbidden}`);

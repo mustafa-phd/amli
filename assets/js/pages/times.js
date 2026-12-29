@@ -2,10 +2,9 @@
 import * as StateMod from "../state.js";
 import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
-import { ALERT_CATCHUP_MS, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions, normalizeAlertPrefs } from "../alert-prefs.js";
 
 const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } = ShellDomMod;
-const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } = StateMod;
+const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   bootPage,
   fmtTimeWithSeconds,
@@ -31,6 +30,7 @@ const {
   renderTrackerChecklist,
   getItemProgress,
   normArSearch,
+  getEffectiveAlertPrefs,
   hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
   scheduleAfterFrameIdleWork
@@ -2067,7 +2067,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
   for (let i = 0; i < coreStations.length; i++) {
     considerDate(coreStations[i]?.time, true);
   }
-  if (prefs && (prefs.extraStations === true || prefs.nawafil === true || prefs.nightPrayer === true)) {
+  if (prefs && (prefs.extraStations !== false || prefs.nawafil === true || prefs.nightPrayer === true)) {
     const allStations = worshipCache.stations || state.stations || [];
     for (let i = 0; i < allStations.length; i++) {
       const st = allStations[i];
@@ -2091,7 +2091,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
       considerDate(nextSunnah.nightPrayer, true);
     }
   }
-  if (prefs && prefs.hijriOccasions === true) {
+  if (prefs && prefs.hijriOccasions !== false) {
     const ptList = [
       worshipCache.prevBaseTimes?.pt,
       worshipCache.baseTimes?.pt,
@@ -2158,7 +2158,7 @@ function scheduleDeferredAlertSync() {
     scheduleAlertSyncIdleRun();
     return;
   }
-  const prefs = normalizeAlertPrefs(state.alertPrefs);
+  const prefs = getEffectiveAlertPrefs(state.alertPrefs);
   if (prefs.enabled === false || !hasActiveAlertAudio(prefs)) {
     clearDeferredAlertTriggers();
     return;
@@ -2537,8 +2537,8 @@ function flushWorshipToggleRender() {
         for (let i = 0; i < alertEntries.length; i++) {
           const [key, enabled] = alertEntries[i];
           const changed = enabled
-            ? autoEnableAlertsForOptionalOptions(key)
-            : autoDisableAlertsForOptionalOptions(key);
+            ? mod.autoEnableAlertsForOptionalOptions(key)
+            : mod.autoDisableAlertsForOptionalOptions(key);
           if (changed) changedAlert = true;
         }
       }

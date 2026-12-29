@@ -52,7 +52,7 @@ function saveTimerFilters(filters) {
 }
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
-export { buildEmptyStateNode };
+export { buildEmptyStateNode, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions };
 
 let pendingAlertReschedule = null;
 

@@ -1,10 +1,10 @@
 // Route-scoped ES module: lean catalog loader via SW CacheStorage/fetch, state hydration, and manifest hash checks.
 import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader } from "./state.js";
-import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
 const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"));
+const savedDeedMetaLoader = createLazyModuleLoader(() => import("./saved-deed-meta.js"));
 
 function loadCatalogSyncModule() {
   return catalogSyncLoader.load();
@@ -60,7 +60,11 @@ function hydrateCatalogState(bundle) {
   state.dataLoaded = true;
   state.dataError = null;
   if (state.catalogScope === "full") {
-    syncSavedDeedMetaCache();
+    if (typeof coreHooks.syncSavedDeedMetaCache === "function") {
+      coreHooks.syncSavedDeedMetaCache();
+    } else {
+      savedDeedMetaLoader.load().then(mod => mod?.syncSavedDeedMetaCache?.()).catch(() => {});
+    }
   }
   coreHooks.dayMatchCache?.clear();
   coreHooks.invalidateWorshipCache?.();
