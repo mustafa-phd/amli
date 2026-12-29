@@ -20,11 +20,11 @@ import {
   buildTopicName,
   chunkJsonArrayRows,
   formatLocalTimeArabic,
-  normalizePreOffsetsList
+  normalizePreOffsetsList,
+  utf8ByteLength
 } from "./core.js";
 
 const DEED_SLOT_MAX_JSON_BYTES = 2400;
-const utf8Encoder = new TextEncoder();
 
 const TIMED_DEEDS_CATALOG = Object.freeze(
   (Array.isArray(timedDeedsManifest) ? timedDeedsManifest : [])
@@ -36,8 +36,9 @@ const TIMED_DEEDS_CATALOG = Object.freeze(
         title: it.title,
         schedule_mode: "timed",
         execution_window: it.execution_window,
+        _alertTarget: Object.freeze(resolveTimedDeedAlertTarget(it)),
         _slotJson: slotJson,
-        _slotJsonBytes: utf8Encoder.encode(slotJson).length
+        _slotJsonBytes: utf8ByteLength(slotJson)
       });
     })
 );
@@ -271,20 +272,28 @@ function precomputeBucketSchedules({
           if (!TzDate.isValidDateObj(rawTime)) continue;
 
           const exactFireSec = Math.round(rawTime.getTime() / 1000);
-          const formattedTime = formatLocalTimeArabic(rawTime, timezone);
-          const fastingType = st.source === "fasting" ? (fastingInfo?.type || "") : "";
-          const topicStationId = (st.source === "fasting" && fastingType === "recommended" && st.recTopicStationId)
-            ? st.recTopicStationId
-            : (st.topicStationId || st.id);
+          let formattedTime = null;
+          let fastingType = "";
+          let topicStationId = "";
+          const ensureStationMeta = () => {
+            if (formattedTime !== null) return;
+            formattedTime = formatLocalTimeArabic(rawTime, timezone);
+            fastingType = st.source === "fasting" ? (fastingInfo?.type || "") : "";
+            topicStationId = (st.source === "fasting" && fastingType === "recommended" && st.recTopicStationId)
+              ? st.recTopicStationId
+              : (st.topicStationId || st.id);
+          };
 
           if (exactFireSec >= minFireSec) {
+            ensureStationMeta();
             pushRow(buildTopicName(bucketId, topicStationId, 0), st.id, st.name, formattedTime, `${civilDateKey}-${st.id}`, exactFireSec, 0, fastingType);
           }
 
-          if (st.supportsPreAlert !== false) {
+          if (st.supportsPreAlert !== false && activePreOffsets.length > 0) {
             for (const preMins of activePreOffsets) {
               const preFireSec = exactFireSec - preMins * 60;
               if (preFireSec < minFireSec) continue;
+              ensureStationMeta();
               pushRow(buildTopicName(bucketId, topicStationId, preMins), st.id, st.name, formattedTime, `${civilDateKey}-${st.id}-pre-${preMins}`, preFireSec, preMins, fastingType);
             }
           }
@@ -314,7 +323,7 @@ function precomputeBucketSchedules({
             (item, fireMs, slotKeyInt) => {
               const exactFireSec = Math.round(fireMs / 1000);
               if (exactFireSec < minFireSec) return;
-              const target = resolveTimedDeedAlertTarget(item);
+              const target = item._alertTarget || resolveTimedDeedAlertTarget(item);
               const compositeKey = `${target.topicStationId}:${slotKeyInt}`;
               if (!slots) slots = new Map();
               let slot = slots.get(compositeKey);

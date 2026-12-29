@@ -28,6 +28,7 @@ import {
   defaultFetch,
   dispatchDueSchedules,
   executeD1Batches,
+  fetchFcmTokenTopics,
   getFcmAccessToken,
   hashSubscriberToken,
   hasUpcomingHijriOccasionInHorizon,
@@ -472,21 +473,35 @@ async function handlePushSubscribe(request, env, {
   const isFreshToken = !fcmToken;
   const forceTopicSync = body?.forceTopicSync === true;
   const sweepStaleTopics = body?.sweepStaleTopics !== false;
-  const addTopics = (isFreshToken || forceTopicSync)
-    ? [...topics]
-    : topics.filter(t => !prevTopicSet.has(t));
-  const removeTopics = isFreshToken ? [] : prevTopics.filter(t => !nextTopicSet.has(t));
-  const requiredRemoveSet = new Set(removeTopics);
+  const useLiveTopicLookup = !isFreshToken && forceTopicSync && sweepStaleTopics;
   const incomingBestEffortRemoves = uniqueValidTopics(body?.bestEffortRemoveTopics);
-  const bestEffortRemoveTopics = isFreshToken
-    ? []
-    : Array.from(new Set([
-        ...((forceTopicSync && sweepStaleTopics) ? resolveStaleDisabledTopics(bucketId, nextTopicSet) : []),
-        ...incomingBestEffortRemoves
-      ])).filter(t => !requiredRemoveSet.has(t) && !nextTopicSet.has(t));
-  const plannedTopicOps = addTopics.length + removeTopics.length + bestEffortRemoveTopics.length;
-  const needsTopicSync = plannedTopicOps > 0;
-  const skipInitialD1Read = plannedTopicOps > (MAX_SUBREQUESTS_PER_INVOCATION - 1);
+
+  const buildStandardTopicPlan = ({ includeStaleSweep = false } = {}) => {
+    const add = (isFreshToken || forceTopicSync)
+      ? [...topics]
+      : topics.filter(t => !prevTopicSet.has(t));
+    const remove = isFreshToken ? [] : prevTopics.filter(t => !nextTopicSet.has(t));
+    const reqRemoveSet = new Set(remove);
+    const bestEffort = isFreshToken
+      ? []
+      : Array.from(new Set([
+          ...(includeStaleSweep ? resolveStaleDisabledTopics(bucketId, nextTopicSet) : []),
+          ...incomingBestEffortRemoves
+        ])).filter(t => !reqRemoveSet.has(t) && !nextTopicSet.has(t));
+    return { addTopics: add, removeTopics: remove, bestEffortRemoveTopics: bestEffort };
+  };
+
+  let addTopics = [];
+  let removeTopics = [];
+  let bestEffortRemoveTopics = [];
+  let needsTopicSync = false;
+  let skipInitialD1Read = false;
+  if (!useLiveTopicLookup) {
+    ({ addTopics, removeTopics, bestEffortRemoveTopics } = buildStandardTopicPlan({ includeStaleSweep: false }));
+    const plannedTopicOps = addTopics.length + removeTopics.length + bestEffortRemoveTopics.length;
+    needsTopicSync = plannedTopicOps > 0;
+    skipInitialD1Read = plannedTopicOps > (MAX_SUBREQUESTS_PER_INVOCATION - 1);
+  }
 
   const budget = createSubrequestBudget();
   const budgetedFetch = budget.wrapFetch(fetchImpl);
@@ -562,19 +577,115 @@ async function handlePushSubscribe(request, env, {
     }
     existingRes = bucketRes;
   } else {
-    // Warm Wave 1: overlap single-topic probed FCM topic sync (and OAuth2 if cold) with read-only D1 bucket lookup.
+    const runWarmTopicSync = async () => {
+      if (!useLiveTopicLookup) {
+        return needsTopicSync
+          ? syncTopics({
+              fcmToken,
+              addTopics,
+              removeTopics,
+              bestEffortRemoveTopics,
+              previousTopics: prevTopics,
+              useProbe: true,
+              allow410: true
+            })
+          : { ok: true };
+      }
+
+      let liveTopicSet = null;
+      let lookupTokenInvalidErr = null;
+      try {
+        let accessToken = await getBudgetedAccessToken();
+        try {
+          liveTopicSet = await fetchFcmTokenTopics(fcmToken, accessToken, budgetedFetch);
+        } catch (err) {
+          if (Number(err?.status) === 401 && budget.canConsume(1)) {
+            accessToken = await getBudgetedAccessToken({ forceRefresh: true });
+            liveTopicSet = await fetchFcmTokenTopics(fcmToken, accessToken, budgetedFetch);
+          } else {
+            throw err;
+          }
+        }
+      } catch (err) {
+        if (err?.isInvalidToken) {
+          lookupTokenInvalidErr = err;
+        }
+      }
+
+      if (lookupTokenInvalidErr) {
+        return {
+          ok: false,
+          topicSync: buildTopicSyncResult({
+            ok: false,
+            error: lookupTokenInvalidErr,
+            tokenInvalid: true,
+            syncComplete: false,
+            appliedTopics: [...prevTopics]
+          }),
+          response: errorResponse(
+            `FCM topic sync failed: ${lookupTokenInvalidErr.message || "Invalid FCM token"}`,
+            410,
+            {
+              tokenInvalid: true,
+              fcmToken,
+              bucketId,
+              appliedTopics: prevTopics,
+              failedAdds: [],
+              failedRemoves: []
+            }
+          )
+        };
+      }
+
+      if (liveTopicSet instanceof Set) {
+        const liveAddTopics = topics.filter(t => !liveTopicSet.has(t));
+        const liveRemoveTopics = prevTopics.filter(t => !nextTopicSet.has(t) && liveTopicSet.has(t));
+        const liveRequiredRemoveSet = new Set(liveRemoveTopics);
+        const liveBestEffortRemoveTopics = [];
+        for (const t of liveTopicSet) {
+          if (t.startsWith("amli_") && !nextTopicSet.has(t) && !liveRequiredRemoveSet.has(t)) {
+            liveBestEffortRemoveTopics.push(t);
+          }
+        }
+        if (liveAddTopics.length === 0 && liveRemoveTopics.length === 0 && liveBestEffortRemoveTopics.length === 0) {
+          return { ok: true };
+        }
+        const liveAmliPrevious = [];
+        for (const t of liveTopicSet) {
+          if (t.startsWith("amli_")) liveAmliPrevious.push(t);
+        }
+        return syncTopics({
+          fcmToken,
+          addTopics: liveAddTopics,
+          removeTopics: liveRemoveTopics,
+          bestEffortRemoveTopics: liveBestEffortRemoveTopics,
+          previousTopics: liveAmliPrevious,
+          useProbe: false,
+          allow410: true
+        });
+      }
+
+      // Fallback when iid/info fails (non-auth, non-invalid-token) or omits `rel`.
+      const fallbackPlan = buildStandardTopicPlan({ includeStaleSweep: true });
+      const fallbackOps =
+        fallbackPlan.addTopics.length +
+        fallbackPlan.removeTopics.length +
+        fallbackPlan.bestEffortRemoveTopics.length;
+      if (fallbackOps === 0) return { ok: true };
+      return syncTopics({
+        fcmToken,
+        addTopics: fallbackPlan.addTopics,
+        removeTopics: fallbackPlan.removeTopics,
+        bestEffortRemoveTopics: fallbackPlan.bestEffortRemoveTopics,
+        previousTopics: prevTopics,
+        useProbe: true,
+        allow410: true
+      });
+    };
+
+    // Warm Wave 1: overlap FCM topic lookup/sync (and OAuth2 if cold) with read-only D1 bucket lookup.
     const [syncOutcome, bucketRes] = await Promise.all([
-      needsTopicSync
-        ? syncTopics({
-            fcmToken,
-            addTopics,
-            removeTopics,
-            bestEffortRemoveTopics,
-            previousTopics: prevTopics,
-            useProbe: true,
-            allow410: true
-          })
-        : Promise.resolve({ ok: true }),
+      runWarmTopicSync(),
       existingBucketPromise
     ]);
 
