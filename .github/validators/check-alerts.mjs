@@ -105,6 +105,7 @@ import {
   dispatchDueSchedules,
   ensureD1Schema,
   executeD1Batches,
+  fetchFcmTokenTopics,
   filterClockStandaloneDeeds,
   formatLocalTimeArabic,
   getFcmAccessToken,
@@ -122,7 +123,8 @@ import {
   signBucketProof,
   signGoogleServiceAccountJwt,
   trimRowsToCivilDayBudget,
-  updateFcmTopicSubscriptions
+  updateFcmTopicSubscriptions,
+  utf8ByteLength
 } from "../../worker/core.js";
 import {
   TIMED_DEEDS_CATALOG,
@@ -3834,6 +3836,7 @@ export async function validateWebPush() {
     onFcmReg = null,
     onOAuth = null,
     onFcmSend = null,
+    onIidInfo = null,
     onBatchAdd = null,
     onBatchRemove = null
   } = {}) => {
@@ -3859,6 +3862,9 @@ export async function validateWebPush() {
       }
       if (u.includes("messages:send")) {
         return Promise.resolve(onFcmSend ? onFcmSend(opts?.body ? JSON.parse(opts.body) : null, u, opts) : jsonResponse({ name: "ok" }));
+      }
+      if (u.includes("iid.googleapis.com/iid/info/")) {
+        return Promise.resolve(onIidInfo ? onIidInfo(u, opts) : jsonResponse({ rel: { topics: {} } }));
       }
       if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
         return Promise.resolve(onBatchAdd ? onBatchAdd(JSON.parse(opts.body), u, opts) : jsonResponse({ results: [{}] }));
@@ -4819,7 +4825,7 @@ export async function validateWebPush() {
     assert(reclaimedClaim.length === 1 && reclaimedClaim[0].tag === "lease-abandoned" && liveRowAfter?.status === "sending", `claimDueSchedules must reclaim >90s abandoned sending row and preserve active sending row (got ${JSON.stringify(reclaimedClaim)})`);
     assert(leaseDb.stats.batchCalls - claimBatchesBefore === 1 && leaseDb.stats.directCalls === claimDirectBefore, "claimDueSchedules must execute in exactly 1 D1 batch round-trip");
 
-    // 4b. Per-group D1 outcome flushing (expired flushed before sleep, each second-group flushed immediately after dispatch)
+    // 4b. Coalesced end-of-run D1 outcome flushing (0 inter-second D1 writes, single bulk flush in try/finally)
     {
       const { db: coalDb } = await createWorkerD1Fixture({ buckets: [{}] });
       const coalMinSec = burstMinSec + 7200;
@@ -4840,6 +4846,7 @@ export async function validateWebPush() {
 
       let coalNowMs = (coalMinSec + 10) * 1000; // coal-exp is 185s stale (>180s), coal-sec-0..4 are active
       const batchesBeforeCoal = coalDb.stats.batchCalls;
+      const stmtsBeforeCoal = coalDb.stats.totalStatements;
       const batchesObservedBetweenGroups = [];
       let fcmCallsSeen = 0;
       const { res: coalRes, batchDelta: coalBatchDelta } = await runCronDispatch({
@@ -4856,16 +4863,20 @@ export async function validateWebPush() {
           return jsonResponse({ name: "ok" });
         }
       });
-      assert(coalRes.sent === 5 && coalRes.expired === 1 && fcmCallsSeen === 5, `Multi-second dispatch must send 5 active and expire 1 stale (got ${JSON.stringify(coalRes)})`);
-      // 1 claim + 1 expired pre-flush + 5 per-group outcome flushes = 7 batches
-      assert(coalBatchDelta === 7, `Per-group dispatch must flush expired before sleep and each active group immediately (got ${coalBatchDelta} batches)`);
+      const coalStmtDelta = coalDb.stats.totalStatements - stmtsBeforeCoal;
+      const coalRowsAfter = getSchedules(coalDb);
+      const coalExpRow = coalRowsAfter.find(r => r.tag === "coal-exp");
+      const coalSentCount = coalRowsAfter.filter(r => r.tag.startsWith("coal-sec-") && r.status === "sent").length;
+      assert(coalRes.sent === 5 && coalRes.expired === 1 && fcmCallsSeen === 5 && coalExpRow?.status === "failed" && coalSentCount === 5, `Multi-second dispatch must send 5 active and expire 1 stale (got ${JSON.stringify(coalRes)}, exp=${coalExpRow?.status}, sentRows=${coalSentCount})`);
+      // 1 claim batch (2 stmts) + 1 coalesced end-of-run outcome flush (1 stmt) = 2 batches, 3 statements
+      assert(coalBatchDelta === 2 && coalStmtDelta === 3, `Coalesced dispatch must flush all outcomes in 1 end-of-run D1 batch (got ${coalBatchDelta} batches, ${coalStmtDelta} stmts)`);
       assert(
         batchesObservedBetweenGroups.length === 4 &&
-        batchesObservedBetweenGroups.every((n, idx) => n === 3 + idx),
-        `Each sleep between groups must observe prior group already flushed to D1 (observed: ${JSON.stringify(batchesObservedBetweenGroups)})`
+        batchesObservedBetweenGroups.every(n => n === 1),
+        `Zero D1 writes may occur between consecutive second groups during sleep (observed: ${JSON.stringify(batchesObservedBetweenGroups)})`
       );
 
-      // Mid-loop abort after group 1 must leave group 1 already persisted as 'sent'
+      // Mid-loop abort after group 1 must still persist already-dispatched group 1 as 'sent' via finally
       const { db: errDb } = await createWorkerD1Fixture();
       const errMinSec = coalMinSec + 3600;
       let errCaught = false;
@@ -4885,7 +4896,7 @@ export async function validateWebPush() {
         errCaught = String(e.message).includes("Simulated mid-loop abort");
       }
       const g1Row = getSchedules(errDb).find(r => r.tag === "err-g1");
-      assert(errCaught && g1Row?.status === "sent", `Mid-loop abort must leave already-dispatched group 1 persisted as sent (caught=${errCaught}, g1Status=${g1Row?.status})`);
+      assert(errCaught && g1Row?.status === "sent", `Mid-loop abort must flush already-dispatched group 1 as sent via finally (caught=${errCaught}, g1Status=${g1Row?.status})`);
     }
   }
 
@@ -5101,6 +5112,85 @@ export async function validateWebPush() {
           oversizedTrim.trimmed === false && oversizedTrim.rows.length === 1 && oversizedTrim.jsonChunks.length === 1,
           `Schedule trimming edge cases failed (emptyOk=${emptyOk.stmts.length}/${emptyOk.trimmed}, emptyZero=${emptyZero.stmts.length}, tooTight=${nonEmptyTooTight.stmts.length}, oversized=${oversizedTrim.jsonChunks.length})`
         );
+
+        // (v) Zero-allocation utf8ByteLength parity against TextEncoder (ASCII, Arabic, BMP 3-byte, surrogate pairs, lone surrogates)
+        const te = new TextEncoder();
+        const utf8Samples = [
+          "",
+          "amli_0123456789abcdef_subh",
+          "صلاة الفجر — إعمالي ٠٥:١٢ ص",
+          "دعاء العهد — 🌙🕌✨ — 日本語",
+          "\uD800", // lone high surrogate
+          "\uDC00", // lone low surrogate
+          "\uD800abc\uDC00\uD83D\uDE00", // mixed lone + valid surrogate pair
+          JSON.stringify({ id: 304, t: "دعاء الفرج 🤲", u: "https://amli.app/?a=1" })
+        ];
+        for (const sample of utf8Samples) {
+          const expectedBytes = te.encode(sample).length;
+          const actualBytes = utf8ByteLength(sample);
+          assert(
+            actualBytes === expectedBytes,
+            `utf8ByteLength must match TextEncoder exactly (got ${actualBytes}, expected ${expectedBytes} for ${JSON.stringify(sample)})`
+          );
+        }
+
+        // (vi) Out-of-order day keys in trimRowsToCivilDayBudget trigger Map fallback and remain byte-identical with <=1 read/row
+        const oooRows = [];
+        for (let r = 0; r < 40; r++) oooRows.push(makeTrackedRow(0, r));
+        for (let r = 0; r < 40; r++) oooRows.push(makeTrackedRow(1, r));
+        for (let r = 40; r < 60; r++) oooRows.push(makeTrackedRow(0, r)); // out-of-order day 0
+        for (let r = 0; r < 40; r++) oooRows.push(makeTrackedRow(2, r));
+        for (let r = 40; r < 60; r++) oooRows.push(makeTrackedRow(1, r)); // out-of-order day 1
+        for (let r = 0; r < 60; r++) oooRows.push(makeTrackedRow(3, r)); // day 3 exceeds 200-row cap
+        const oooTrim = trimRowsToCivilDayBudget(oooRows, 1);
+        const oooRefChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", oooTrim.rows, oooTrim.scheduleThroughUtc, 1000)
+          .slice(0, -1)
+          .map(s => s.params[0]);
+        const oooMaxReads = Math.max(...oooRows.map(r => r._reads));
+        assert(
+          oooTrim.trimmed === true &&
+          oooTrim.committedDays === 3 &&
+          oooTrim.rows.length === 160 &&
+          oooTrim.scheduleThroughUtc === "2027-01-03" &&
+          oooMaxReads <= 2 && // 1 in trimRowsToCivilDayBudget + 1 in buildBucketScheduleStatements ref
+          JSON.stringify(oooTrim.jsonChunks) === JSON.stringify(oooRefChunks),
+          `Out-of-order trimRowsToCivilDayBudget must regroup via Map and match chunkJsonArrayRows (days=${oooTrim.committedDays}, rows=${oooTrim.rows.length}, through=${oooTrim.scheduleThroughUtc})`
+        );
+
+        // (vii) TIMED_DEEDS_CATALOG carries frozen _alertTarget matching resolveTimedDeedAlertTarget
+        //       and precomputeBucketSchedules skips formatLocalTimeArabic for discarded past stations on dayOffset = -1
+        assert(
+          TIMED_DEEDS_CATALOG.length > 0 &&
+          TIMED_DEEDS_CATALOG.every(item => {
+            const expected = resolveTimedDeedAlertTarget(item);
+            return (
+              item._alertTarget &&
+              Object.isFrozen(item._alertTarget) &&
+              item._alertTarget.topicStationId === expected.topicStationId &&
+              item._alertTarget.slotPrefix === expected.slotPrefix
+            );
+          }),
+          "Every TIMED_DEEDS_CATALOG entry must carry a frozen _alertTarget matching resolveTimedDeedAlertTarget"
+        );
+
+        let formatClockCalls = 0;
+        const origFormatArabicClockTime = TzDate.formatArabicClockTime;
+        TzDate.formatArabicClockTime = (...args) => {
+          formatClockCalls++;
+          return origFormatArabicClockTime(...args);
+        };
+        try {
+          // 23:55 Baghdad time (20:55 UTC): every station on dayOffset = -1 is >24h in the past (< minFireSec)
+          const lateNightStart = new Date("2026-12-25T20:55:00Z");
+          const latePre = precomputeBaghdad({ startDate: lateNightStart, horizonDays: 1, preOffsets: [10] });
+          const uniqueNonPreRows = latePre.rows.filter(r => r.is_pre_alert === 0).length;
+          assert(
+            formatClockCalls <= uniqueNonPreRows,
+            `precomputeBucketSchedules must defer formatLocalTimeArabic for discarded past stations and compute at most once per station (calls=${formatClockCalls}, emittedStations=${uniqueNonPreRows})`
+          );
+        } finally {
+          TzDate.formatArabicClockTime = origFormatArabicClockTime;
+        }
       }
     }
 
@@ -5604,6 +5694,7 @@ export async function validateWebPush() {
       {
         const iidCalls = [];
         let reRegCount = 0;
+        let mockIidInfoTopics = [];
         const freshFix = await createWorkerD1Fixture();
         const basicAlertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 };
         const runIidSub = async (payloadOverrides) => {
@@ -5622,6 +5713,11 @@ export async function validateWebPush() {
             accessToken: "ya29.iid-test",
             onFis: () => { reRegCount++; return jsonResponse({ authToken: { token: `fis-${reRegCount}` } }); },
             onFcmReg: () => jsonResponse({ token: `fresh-fcm-tok-${reRegCount}` }),
+            onIidInfo: () => {
+              const topicsObj = {};
+              for (const t of mockIidInfoTopics) topicsObj[t] = { addDate: "2026-12-01" };
+              return jsonResponse({ rel: { topics: topicsObj } });
+            },
             onBatchAdd: b => {
               iidCalls.push({ op: "add", to: b.to, token: b.registration_tokens[0] });
               if (b.registration_tokens[0] === "dead-fcm-token") return jsonResponse({ results: [{ error: "NOT_FOUND" }] });
@@ -5800,7 +5896,14 @@ export async function validateWebPush() {
           `POST /api/push/subscribe with excusedMuted:true must remove obligatory topics via IID batchRemove (removed=${removedObligCount}, remaining=${excusedSubJson.topics?.length})`
         );
 
-        // 7b) forceTopicSync: true actively unsubscribes stale disabled topics (layl, midnight, nawafil) even when omitted from previousTopics
+        // 7b) forceTopicSync: true actively unsubscribes live stale disabled topics (layl, midnight, nawafil) even when omitted from previousTopics
+        mockIidInfoTopics = [
+          `amli_${baghdadBucketId}_subh`,
+          `amli_${baghdadBucketId}_layl`,
+          `amli_${baghdadBucketId}_layl_pre10`,
+          `amli_${baghdadBucketId}_midnight`,
+          `amli_${baghdadBucketId}_nawafil`
+        ];
         const { res: staleRepairRes, json: staleRepairJson, removes: staleRepairRemoves } = await runIidSub({
           fcmToken: forceReRegJson.fcmToken,
           previousTopics: [],
@@ -5812,6 +5915,7 @@ export async function validateWebPush() {
         const staleRepairTopics = Array.isArray(staleRepairJson.topics) ? staleRepairJson.topics : staleRepairJson.appliedTopics;
         assert(
           staleRepairRes.status === 200 && staleRepairJson.ok === true &&
+          staleRepairJson.syncComplete === true &&
           removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_layl`) &&
           removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_layl_pre10`) &&
           removedTopicPaths.includes(`/topics/amli_${baghdadBucketId}_midnight`) &&
@@ -5820,7 +5924,7 @@ export async function validateWebPush() {
           !staleRepairTopics.includes(`amli_${baghdadBucketId}_layl`) &&
           !staleRepairTopics.includes(`amli_${baghdadBucketId}_midnight`) &&
           !staleRepairTopics.includes(`amli_${baghdadBucketId}_nawafil`),
-          `forceTopicSync:true must actively unsubscribe stale disabled layl/midnight/nawafil topics even when previousTopics is empty (removes=${JSON.stringify(removedTopicPaths)})`
+          `forceTopicSync:true must actively unsubscribe live stale disabled layl/midnight/nawafil topics in 1 pass even when previousTopics is empty (removes=${JSON.stringify(removedTopicPaths)})`
         );
 
         // 7c) resolveStaleDisabledTopics enumerates all VALID_PRE_ALERT_OFFSETS in prioritized order & forceTopicSync sweeps 15->0 and 15->5 within 45 subrequests
@@ -5841,6 +5945,14 @@ export async function validateWebPush() {
           `resolveStaleDisabledTopics must include all VALID_PRE_ALERT_OFFSETS ordered base -> removed -> primary pre -> rec pre (indices=${idxInactiveBase},${idxRemovedMidnight},${idxPrimaryPre15},${idxRecPre15})`
         );
 
+        mockIidInfoTopics = [
+          `amli_${baghdadBucketId}_subh`,
+          `amli_${baghdadBucketId}_dhuhr`,
+          `amli_${baghdadBucketId}_maghrib`,
+          `amli_${baghdadBucketId}_subh_pre15`,
+          `amli_${baghdadBucketId}_dhuhr_pre15`,
+          `amli_${baghdadBucketId}_maghrib_pre15`
+        ];
         const { res: pre15To0Res, json: pre15To0Json, adds: pre15To0Adds, removes: pre15To0Removes } = await runIidSub({
           fcmToken: forceReRegJson.fcmToken,
           previousTopics: [],
@@ -5850,6 +5962,7 @@ export async function validateWebPush() {
         const pre15To0Paths = pre15To0Removes.map(r => (typeof r === "string" ? r : r?.to));
         assert(
           pre15To0Res.status === 200 && pre15To0Json.ok === true &&
+          pre15To0Json.syncComplete === true &&
           pre15To0Adds.length + pre15To0Removes.length <= MAX_SUBREQUESTS_PER_INVOCATION &&
           pre15To0Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre15`) &&
           pre15To0Paths.includes(`/topics/amli_${baghdadBucketId}_dhuhr_pre15`) &&
@@ -5857,6 +5970,15 @@ export async function validateWebPush() {
           `forceTopicSync 15->0 must return 200 within ${MAX_SUBREQUESTS_PER_INVOCATION} subrequests and unsubscribe _pre15 topics (status=${pre15To0Res.status}, total=${pre15To0Adds.length + pre15To0Removes.length})`
         );
 
+        mockIidInfoTopics = [
+          `amli_${baghdadBucketId}_subh`,
+          `amli_${baghdadBucketId}_dhuhr`,
+          `amli_${baghdadBucketId}_maghrib`,
+          `amli_${baghdadBucketId}_subh_pre15`,
+          `amli_${baghdadBucketId}_dhuhr_pre15`,
+          `amli_${baghdadBucketId}_maghrib_pre15`,
+          `amli_${baghdadBucketId}_subh_pre5`
+        ];
         const { res: pre15To5Res, json: pre15To5Json, adds: pre15To5Adds, removes: pre15To5Removes } = await runIidSub({
           fcmToken: forceReRegJson.fcmToken,
           previousTopics: [],
@@ -5866,6 +5988,7 @@ export async function validateWebPush() {
         const pre15To5Paths = pre15To5Removes.map(r => (typeof r === "string" ? r : r?.to));
         assert(
           pre15To5Res.status === 200 && pre15To5Json.ok === true &&
+          pre15To5Json.syncComplete === true &&
           pre15To5Adds.length + pre15To5Removes.length <= MAX_SUBREQUESTS_PER_INVOCATION &&
           pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre15`) &&
           pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_dhuhr_pre15`) &&
@@ -5873,6 +5996,7 @@ export async function validateWebPush() {
           !pre15To5Paths.includes(`/topics/amli_${baghdadBucketId}_subh_pre5`),
           `forceTopicSync 15->5 must return 200 within ${MAX_SUBREQUESTS_PER_INVOCATION} subrequests, unsubscribe _pre15, and retain _pre5 (status=${pre15To5Res.status}, total=${pre15To5Adds.length + pre15To5Removes.length})`
         );
+        mockIidInfoTopics = [];
         });
       }
 
@@ -8188,6 +8312,35 @@ export async function validateWebPush() {
         `dispatchDueSchedules with 43 rows and cold schema recovery must complete in <= 25 D1 queries (res=${JSON.stringify(disp43Res)}, queries=${cold43Db.stats.totalStatements})`
       );
       cold43Db.close();
+
+      // (e2) dispatchDueSchedules with 43 claimed rows across 43 distinct seconds + cold schema recovery completes in <= 25 D1 statements
+      const { db: cold43DistinctDb } = await createWorkerD1Fixture({ d1Opts: { legacySchema: true } });
+      const dispDistinctMinSec = dispMinSec + 3600;
+      const rows43Distinct = Array.from({ length: 43 }, (_, idx) => makeBaghdadRow({
+        topic: `amli_${baghdadBucketId}_subh`,
+        station_id: "subh",
+        station_name: "الفجر",
+        tag: `2026-12-25-distinct43-${idx}`,
+        fire_at_utc: dispDistinctMinSec + 5 + idx
+      }));
+      let distinctNowMs = (dispDistinctMinSec + 5) * 1000;
+      const { res: disp43DistinctRes } = await runCronDispatch({
+        db: cold43DistinctDb,
+        nowSec: dispDistinctMinSec,
+        nowFn: () => distinctNowMs,
+        sleepFn: async ms => { distinctNowMs += ms; },
+        resetTokenCache: true,
+        rows: rows43Distinct
+      });
+      assert(
+        disp43DistinctRes.queried === 43 &&
+        disp43DistinctRes.sent === 43 &&
+        disp43DistinctRes.waitsMs.length === 42 &&
+        cold43DistinctDb.stats.schemaBatchCalls === 1 &&
+        cold43DistinctDb.stats.totalStatements <= 25,
+        `dispatchDueSchedules with 43 rows across 43 distinct seconds + cold schema recovery must complete in <= 25 D1 queries (res=${JSON.stringify(disp43DistinctRes)}, queries=${cold43DistinctDb.stats.totalStatements})`
+      );
+      cold43DistinctDb.close();
     }
 
     // 13c. Warm UNREGISTERED token recovery across 22 added + 22 removed topics (<= 26 external fetches, succeeds in 1 request)
@@ -9114,12 +9267,33 @@ export async function validateWebPush() {
               `2-pass bucket migration must complete with 0 502s, <=45 fetches/pass, old bucket decremented & cleaned, new bucket seeded (res=${JSON.stringify(migRes)}, passes=${JSON.stringify(subscribeStatuses)}, maxFetches=${maxFetchesInAnyPass}, adds=${addedAll.length}, removes=${removedAll.length})`
             );
 
-            // 18b-2. Full forceTopicSync (all categories enabled, 52 ops) unsubscribes ALL trailing stale pre-alert topics across 2 passes
+            // 18b-2. Warm forceTopicSync queries live IID topics before diffing -> single-pass completion with Wave 1 D1 overlap & cross-bucket cleanup
+            const forceAddedAll = [];
             const forceRemovedAll = [];
             const forcePasses = [];
+            const activeNajafTopics = [...(migRes.topics || [])];
+            const missingActiveTopic = activeNajafTopics[activeNajafTopics.length - 1];
+            const staleSameBucket = `amli_${migRes.bucketId}_subh_pre15`;
+            const staleCrossBucket = "amli_00000000000000aa_subh";
+            const nonAmliTopic = "external_unrelated_topic";
+            const liveTopicsObj = {
+              [staleSameBucket]: { addDate: "2026-11-01" },
+              [staleCrossBucket]: { addDate: "2026-10-01" },
+              [nonAmliTopic]: { addDate: "2026-10-01" }
+            };
+            for (const t of activeNajafTopics) {
+              if (t !== missingActiveTopic) liveTopicsObj[t] = { addDate: "2026-12-01" };
+            }
+            const d1DirectBeforeForce = migR55Db.stats.directCalls;
+            let wave1D1StartedDuringIidInfo = false;
             const forceWorkerFetch = createWorkerPushBridge(migEnv, {
               fcmFetch: {
                 accessToken: "ya29.force-r55",
+                onIidInfo: () => {
+                  wave1D1StartedDuringIidInfo = migR55Db.stats.directCalls > d1DirectBeforeForce;
+                  return jsonResponse({ rel: { topics: liveTopicsObj } });
+                },
+                onBatchAdd: b => { forceAddedAll.push(b.to); return jsonResponse({ results: [{}] }); },
                 onBatchRemove: b => { forceRemovedAll.push(b.to); return jsonResponse({ results: [{}] }); }
               },
               onSubscribeResponse: (resp, j, passFetches) => {
@@ -9127,15 +9301,132 @@ export async function validateWebPush() {
               }
             });
             const forceRes = await syncWebPushSubscription({ force: true, fetchImpl: forceWorkerFetch });
-            const expectedStaleAll = resolveStaleDisabledTopics(migRes.bucketId, new Set(forceRes.topics || []));
-            const missingStale = expectedStaleAll.filter(t => !forceRemovedAll.includes(`/topics/${t}`));
             assert(
               forceRes.ok === true &&
-              forcePasses.length === 2 &&
-              forcePasses.every(p => p.status === 200 && p.fetches <= MAX_SUBREQUESTS_PER_INVOCATION) &&
-              missingStale.length === 0,
-              `Full forceTopicSync must unsubscribe all ${expectedStaleAll.length} stale topics including trailing pre-alerts without truncation (passes=${JSON.stringify(forcePasses)}, missing=${JSON.stringify(missingStale)})`
+              forcePasses.length === 1 &&
+              forcePasses[0].status === 200 &&
+              forcePasses[0].syncComplete === true &&
+              forcePasses[0].fetches <= 5 &&
+              wave1D1StartedDuringIidInfo === true &&
+              forceAddedAll.length === 1 &&
+              forceAddedAll[0] === `/topics/${missingActiveTopic}` &&
+              forceRemovedAll.length === 2 &&
+              forceRemovedAll.includes(`/topics/${staleSameBucket}`) &&
+              forceRemovedAll.includes(`/topics/${staleCrossBucket}`) &&
+              !forceRemovedAll.includes(`/topics/${nonAmliTopic}`),
+              `Warm forceTopicSync via IID info must complete in 1 pass with Wave 1 D1 overlap and exact delta (passes=${JSON.stringify(forcePasses)}, wave1D1=${wave1D1StartedDuringIidInfo}, adds=${JSON.stringify(forceAddedAll)}, removes=${JSON.stringify(forceRemovedAll)})`
             );
+
+            // 18b-2b. IID info regression matrix: unit parsing, HTTP 401 refresh, HTTP 404 re-registration & 410, and HTTP 500 / missing rel fallback
+            {
+              // Unit checks for fetchFcmTokenTopics
+              const parsedSet = await fetchFcmTokenTopics("tok-unit", "ya29.u", async (u, opts) => {
+                assert(u === "https://iid.googleapis.com/iid/info/tok-unit?details=true" && opts.headers.authorization === "Bearer ya29.u" && opts.headers.access_token_auth === "true", `Unexpected IID info request: ${u}`);
+                return jsonResponse({ rel: { topics: { amli_abc_subh: { addDate: "2026-12-01" }, "invalid topic!": {} } } });
+              });
+              assert(parsedSet instanceof Set && parsedSet.size === 1 && parsedSet.has("amli_abc_subh"), "fetchFcmTokenTopics must return validated Set of topics");
+              const emptySet = await fetchFcmTokenTopics("tok-empty", "ya29.u", async () => jsonResponse({ rel: {} }));
+              assert(emptySet instanceof Set && emptySet.size === 0, "fetchFcmTokenTopics must return empty Set when rel.topics is absent");
+              const missingRel = await fetchFcmTokenTopics("tok-norel", "ya29.u", async () => jsonResponse({ applicationVersion: "1" }));
+              assert(missingRel === null, "fetchFcmTokenTopics must return null when rel is omitted");
+              let err404 = null;
+              try {
+                await fetchFcmTokenTopics("tok-404", "ya29.u", async () => new Response("Not Found", { status: 404 }));
+              } catch (e) { err404 = e; }
+              assert(err404 && err404.status === 404 && err404.isInvalidToken === true, "fetchFcmTokenTopics must mark HTTP 404 as isInvalidToken");
+
+              // (i) HTTP 401 on iid/info triggers single-shot OAuth2 refresh and completes in 1 pass
+              resetFcmTokenCache();
+              const info401Fetch = createMockFcmFetch({
+                strictThis: false,
+                oauthTokenPrefix: "ya29.info401",
+                failFirstBearerAuth: true,
+                onIidInfo: () => jsonResponse({ rel: { topics: { [`amli_${migRes.bucketId}_subh`]: {} } } })
+              });
+              const info401Res = await withMockFetch(info401Fetch, () => postSubscribe({
+                coords: { lat: 31.9996, lng: 44.3148 },
+                timezone: "Asia/Baghdad",
+                fcmToken: "fcm-tok-info-401",
+                previousTopics: [],
+                forceTopicSync: true,
+                alertPrefs: { enabled: true, fajr: true, dhuhr: true }
+              }, migEnv));
+              const info401Json = await info401Res.json();
+              assert(
+                info401Res.status === 200 && info401Json.ok === true && info401Json.syncComplete === true && info401Fetch.getOAuthCalls() === 2,
+                `HTTP 401 on iid/info must trigger single-shot OAuth2 refresh and succeed (status=${info401Res.status}, oauth=${info401Fetch.getOAuthCalls()})`
+              );
+
+              // (ii) HTTP 404 on iid/info triggers re-registration when subscription is provided, or HTTP 410 without subscription
+              resetFcmTokenCache();
+              const info404NoSubFetch = createMockFcmFetch({
+                strictThis: false,
+                accessToken: "ya29.info404",
+                onIidInfo: () => new Response("Not Found", { status: 404 })
+              });
+              const info404NoSubRes = await withMockFetch(info404NoSubFetch, () => postSubscribe({
+                coords: { lat: 31.9996, lng: 44.3148 },
+                timezone: "Asia/Baghdad",
+                fcmToken: "fcm-tok-info-404-nosub",
+                previousTopics: [],
+                forceTopicSync: true,
+                alertPrefs: { enabled: true, fajr: true }
+              }, migEnv));
+              const info404NoSubJson = await info404NoSubRes.json();
+              assert(
+                info404NoSubRes.status === 410 && info404NoSubJson.ok === false && info404NoSubJson.tokenInvalid === true,
+                `HTTP 404 on iid/info without subscription must return 410 tokenInvalid:true (status=${info404NoSubRes.status}, body=${JSON.stringify(info404NoSubJson)})`
+              );
+
+              let reRegTriggered = 0;
+              const info404SubFetch = createMockFcmFetch({
+                strictThis: false,
+                accessToken: "ya29.info404",
+                fcmToken: "fcm-tok-info-404-reborn",
+                onFis: () => { reRegTriggered++; return jsonResponse({ authToken: { token: "fis-404" } }); },
+                onIidInfo: () => new Response("Not Found", { status: 404 })
+              });
+              const info404SubRes = await withMockFetch(info404SubFetch, () => postSubscribe({
+                coords: { lat: 31.9996, lng: 44.3148 },
+                timezone: "Asia/Baghdad",
+                fcmToken: "fcm-tok-info-404-dead",
+                subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/reborn-404", keys: { p256dh: "p256", auth: "auth" } },
+                previousTopics: [],
+                forceTopicSync: true,
+                alertPrefs: { enabled: true, fajr: true }
+              }, migEnv));
+              const info404SubJson = await info404SubRes.json();
+              assert(
+                info404SubRes.status === 200 && info404SubJson.ok === true && reRegTriggered === 1 && info404SubJson.fcmToken === "fcm-tok-info-404-reborn",
+                `HTTP 404 on iid/info with subscription must auto-re-register new fcmToken (status=${info404SubRes.status}, reReg=${reRegTriggered}, tok=${info404SubJson.fcmToken})`
+              );
+
+              // (iii) HTTP 500 on iid/info falls back to resolveStaleDisabledTopics and 2-pass continuation
+              const fbRemovedAll = [];
+              const fbPasses = [];
+              const fbWorkerFetch = createWorkerPushBridge(migEnv, {
+                fcmFetch: {
+                  accessToken: "ya29.force-fb500",
+                  onIidInfo: () => new Response("Internal Server Error", { status: 500 }),
+                  onBatchRemove: b => { fbRemovedAll.push(b.to); return jsonResponse({ results: [{}] }); }
+                },
+                onSubscribeResponse: (resp, j, passFetches) => {
+                  fbPasses.push({ status: resp.status, syncComplete: j.syncComplete, fetches: passFetches });
+                }
+              });
+              const fbRes = await syncWebPushSubscription({ force: true, fetchImpl: fbWorkerFetch });
+              const expectedFbStale = resolveStaleDisabledTopics(migRes.bucketId, new Set(fbRes.topics || []));
+              const missingFbStale = expectedFbStale.filter(t => !fbRemovedAll.includes(`/topics/${t}`));
+              assert(
+                fbRes.ok === true &&
+                fbPasses.length === 2 &&
+                fbPasses[0].syncComplete === false &&
+                fbPasses[1].syncComplete === true &&
+                fbPasses.every(p => p.status === 200 && p.fetches <= MAX_SUBREQUESTS_PER_INVOCATION) &&
+                missingFbStale.length === 0,
+                `HTTP 500 on iid/info must fall back to resolveStaleDisabledTopics + 2-pass continuation (passes=${JSON.stringify(fbPasses)}, missing=${JSON.stringify(missingFbStale)})`
+              );
+            }
 
             // 18b-3. HTTP 401 from FCM IID triggers single forceRefresh OAuth2 call and succeeds on subscribe & unsubscribe
             resetFcmTokenCache();

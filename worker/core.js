@@ -67,6 +67,7 @@ const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FCM_MESSAGING_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const IID_BATCH_ADD_URL = "https://iid.googleapis.com/iid/v1:batchAdd";
 const IID_BATCH_REMOVE_URL = "https://iid.googleapis.com/iid/v1:batchRemove";
+const IID_INFO_URL_PREFIX = "https://iid.googleapis.com/iid/info/";
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const VALID_TOPIC_RE = /^[a-zA-Z0-9\-_.~%]{1,250}$/;
 
@@ -641,6 +642,65 @@ function uniqueValidTopics(topics) {
 }
 
 const INVALID_IID_TOKEN_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "UNREGISTERED"]);
+
+/**
+ * Queries live FCM topic memberships for `fcmToken` via the IID info endpoint
+ * (`GET /iid/info/{token}?details=true`).
+ * Returns a validated `Set<string>` of subscribed topics when `rel` is present,
+ * or `null` when `rel` is omitted (signaling caller to fall back).
+ * Throws typed errors with `status === 401` on OAuth2 expiration and
+ * `isInvalidToken === true` on HTTP 404 or `INVALID_IID_TOKEN_ERRORS`.
+ */
+async function fetchFcmTokenTopics(fcmToken, accessToken, fetchFn = defaultFetch) {
+  const url = `${IID_INFO_URL_PREFIX}${encodeURIComponent(fcmToken)}?details=true`;
+  const res = await fetchFn(url, {
+    method: "GET",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      access_token_auth: "true"
+    }
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    let rawErr = "";
+    try {
+      const parsed = JSON.parse(errText);
+      if (typeof parsed?.error === "string") rawErr = parsed.error.trim();
+    } catch {}
+    const err = new Error(`FCM IID info failed (${res.status}): ${errText.slice(0, 200)}`);
+    err.status = res.status;
+    if (rawErr) {
+      err.iidError = rawErr;
+      err.code = rawErr;
+    }
+    if (res.status === 404 || (rawErr && INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase()))) {
+      err.isInvalidToken = true;
+    }
+    throw err;
+  }
+  const data = await res.json();
+  const rawErr = typeof data?.error === "string" ? data.error.trim() : "";
+  if (rawErr) {
+    const err = new Error(`FCM IID info error (${rawErr})`);
+    err.iidError = rawErr;
+    err.code = rawErr;
+    if (INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase())) {
+      err.isInvalidToken = true;
+    }
+    throw err;
+  }
+  if (!data || typeof data !== "object" || !data.rel || typeof data.rel !== "object") {
+    return null;
+  }
+  const liveTopics = new Set();
+  const topicsObj = data.rel.topics;
+  if (topicsObj && typeof topicsObj === "object") {
+    for (const topic of Object.keys(topicsObj)) {
+      if (isValidFcmTopic(topic)) liveTopics.add(topic);
+    }
+  }
+  return liveTopics;
+}
 
 async function mutateFcmTopicMembership({
   url,
@@ -1226,6 +1286,49 @@ function serializeScheduleBulkRow(r) {
   ]);
 }
 
+function utf8ByteLength(str) {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 < str.length) {
+        const next = str.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+          continue;
+        }
+      }
+      bytes += 3;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function extractCivilDateKeyFromTag(tag) {
+  if (typeof tag !== "string" || tag.length < 10) return "";
+  if (
+    tag.charCodeAt(4) !== 45 || tag.charCodeAt(7) !== 45 ||
+    tag.charCodeAt(0) < 48 || tag.charCodeAt(0) > 57 ||
+    tag.charCodeAt(1) < 48 || tag.charCodeAt(1) > 57 ||
+    tag.charCodeAt(2) < 48 || tag.charCodeAt(2) > 57 ||
+    tag.charCodeAt(3) < 48 || tag.charCodeAt(3) > 57 ||
+    tag.charCodeAt(5) < 48 || tag.charCodeAt(5) > 57 ||
+    tag.charCodeAt(6) < 48 || tag.charCodeAt(6) > 57 ||
+    tag.charCodeAt(8) < 48 || tag.charCodeAt(8) > 57 ||
+    tag.charCodeAt(9) < 48 || tag.charCodeAt(9) > 57
+  ) {
+    return "";
+  }
+  return tag.slice(0, 10);
+}
+
 function chunkJsonArrayRows(items, serializeItem, {
   maxRows = D1_BULK_INSERT_MAX_ROWS,
   maxBytes = D1_BULK_INSERT_MAX_BYTES,
@@ -1239,7 +1342,7 @@ function chunkJsonArrayRows(items, serializeItem, {
     const item = items[i];
     const encoded = serializeItem(item);
     const measured = measureItemBytes ? measureItemBytes(item, encoded) : null;
-    const itemBytes = Number.isInteger(measured) ? measured : utf8Encoder.encode(encoded).length;
+    const itemBytes = Number.isInteger(measured) ? measured : utf8ByteLength(encoded);
     const sepBytes = current.length > 0 ? 1 : 0;
     if (current.length > 0 && (current.length >= maxRows || currentBytes + sepBytes + itemBytes > maxBytes)) {
       chunks.push(`[${current.join(",")}]`);
@@ -1273,28 +1376,59 @@ function emptyBudgetedStatementsResult() {
 /**
  * Trims precomputed schedule rows at complete civil-date boundaries so that their
  * `json_each` bulk INSERT statements fit within `availableInsertStmts`.
- * Serializes each row at most once in O(R) time with per-day rollback and returns
- * `{ rows, jsonChunks, scheduleThroughUtc, committedDays, trimmed }`.
+ * Scans contiguous civil-date runs in a single pass (falling back to Map regrouping
+ * only if an out-of-order day key reappears), serializes each row at most once in O(R)
+ * time with per-day rollback, and returns `{ rows, jsonChunks, scheduleThroughUtc, committedDays, trimmed }`.
  */
 function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
   if (!Array.isArray(rows) || !rows.length) return emptyTrimmedBudgetResult(false);
   const limit = normalizeBudgetLimit(availableInsertStmts);
   if (limit <= 0) return emptyTrimmedBudgetResult(true);
-  const byDay = [];
-  const dayIndex = new Map();
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    const m = typeof r?.tag === "string" ? CIVIL_DATE_KEY_RE.exec(r.tag.slice(0, 10)) : null;
-    const dayKey = m ? m[0] : "";
-    let idx = dayIndex.get(dayKey);
-    if (idx === undefined) {
-      idx = byDay.length;
-      dayIndex.set(dayKey, idx);
-      byDay.push({ dayKey, rows: [] });
+
+  const runs = [];
+  const seenDays = new Set();
+  let outOfOrder = false;
+  let currentDayKey = extractCivilDateKeyFromTag(rows[0]?.tag);
+  let runStart = 0;
+  seenDays.add(currentDayKey);
+  for (let i = 1; i < rows.length; i++) {
+    const tag = rows[i]?.tag;
+    if (currentDayKey.length === 10 && typeof tag === "string" && tag.startsWith(currentDayKey)) {
+      continue;
     }
-    byDay[idx].rows.push(r);
+    const dayKey = extractCivilDateKeyFromTag(tag);
+    if (dayKey === currentDayKey) continue;
+    if (seenDays.has(dayKey)) {
+      outOfOrder = true;
+      break;
+    }
+    runs.push({ dayKey: currentDayKey, start: runStart, end: i });
+    seenDays.add(dayKey);
+    currentDayKey = dayKey;
+    runStart = i;
   }
-  const keptRows = [];
+
+  let byDay = null;
+  if (outOfOrder) {
+    byDay = [];
+    const dayIndex = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const dayKey = extractCivilDateKeyFromTag(r?.tag);
+      let idx = dayIndex.get(dayKey);
+      if (idx === undefined) {
+        idx = byDay.length;
+        dayIndex.set(dayKey, idx);
+        byDay.push({ dayKey, rows: [] });
+      }
+      byDay[idx].rows.push(r);
+    }
+  } else {
+    runs.push({ dayKey: currentDayKey, start: runStart, end: rows.length });
+  }
+
+  const keptRows = outOfOrder ? [] : null;
+  let keptCount = 0;
   const serializedRows = [];
   const closedRanges = [];
   let openStart = 0;
@@ -1303,17 +1437,22 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
   let lastDayKey = null;
   let committedDays = 0;
   let trimmed = false;
-  for (let i = 0; i < byDay.length; i++) {
+  const groupCount = outOfOrder ? byDay.length : runs.length;
+
+  for (let i = 0; i < groupCount; i++) {
     const savedSerializedLen = serializedRows.length;
     const savedClosedLen = closedRanges.length;
     const savedOpenStart = openStart;
     const savedOpenRows = openRows;
     const savedOpenBytes = openBytes;
-    const dayRows = byDay[i].rows;
+    const dayKey = outOfOrder ? byDay[i].dayKey : runs[i].dayKey;
+    const srcRows = outOfOrder ? byDay[i].rows : rows;
+    const jStart = outOfOrder ? 0 : runs[i].start;
+    const jEnd = outOfOrder ? byDay[i].rows.length : runs[i].end;
     let exceeded = false;
-    for (let j = 0; j < dayRows.length; j++) {
-      const encoded = serializeScheduleBulkRow(dayRows[j]);
-      const itemBytes = utf8Encoder.encode(encoded).length;
+    for (let j = jStart; j < jEnd; j++) {
+      const encoded = serializeScheduleBulkRow(srcRows[j]);
+      const itemBytes = utf8ByteLength(encoded);
       const sepBytes = openRows > 0 ? 1 : 0;
       if (openRows > 0 && (openRows >= D1_BULK_INSERT_MAX_ROWS || openBytes + sepBytes + itemBytes > D1_BULK_INSERT_MAX_BYTES)) {
         closedRanges.push([openStart, serializedRows.length]);
@@ -1339,8 +1478,12 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
       trimmed = true;
       break;
     }
-    keptRows.push(...dayRows);
-    if (byDay[i].dayKey) lastDayKey = byDay[i].dayKey;
+    if (outOfOrder) {
+      keptRows.push(...byDay[i].rows);
+    } else {
+      keptCount = jEnd;
+    }
+    if (dayKey) lastDayKey = dayKey;
     committedDays++;
   }
   const chunkCount = closedRanges.length + (openRows > 0 ? 1 : 0);
@@ -1352,7 +1495,13 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
   if (openRows > 0) {
     jsonChunks[closedRanges.length] = `[${serializedRows.slice(openStart).join(",")}]`;
   }
-  return { rows: keptRows, jsonChunks, scheduleThroughUtc: lastDayKey, committedDays, trimmed };
+  return {
+    rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
+    jsonChunks,
+    scheduleThroughUtc: lastDayKey,
+    committedDays,
+    trimmed
+  };
 }
 
 function buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
@@ -1537,12 +1686,12 @@ function wrapRetryableError(err, fallbackMessage, statusOverride = 0) {
 
 /**
  * Per-minute Cron dispatcher (`* * * * *`).
- * Reclaims stale `sending` leases, atomically claims up to `MAX_DUE_ROWS_PER_RUN` (21) due rows,
- * flushes expired groups before OAuth2/sleeping, pre-warms `getFcmAccessToken` during the first
- * `sleepFn` wait, refreshes OAuth2 token once on FCM HTTP 401 within the 45-subrequest budget,
- * releases transient HTTP 429/5xx, `status === 0` network errors, budget exhaustion, or token
- * acquisition failures back to `pending` while fresh, and flushes outcomes immediately after each
- * second-level group dispatches.
+ * Reclaims stale `sending` leases, atomically claims up to `MAX_DUE_ROWS_PER_RUN` (43) due rows,
+ * filters expired/skipped rows before OAuth2/sleeping, pre-warms `getFcmAccessToken` during the
+ * first `sleepFn` wait, refreshes OAuth2 token once on FCM HTTP 401 within the 45-subrequest
+ * budget, releases transient HTTP 429/5xx, `status === 0` network errors, budget exhaustion, or
+ * token acquisition failures back to `pending` while fresh, and coalesces all outcomes into a
+ * single bulk D1 flush in a `try/finally` block at the end of the run.
  */
 async function dispatchDueSchedules(env, {
   scheduledTimeMs = Date.now(),
@@ -1597,209 +1746,209 @@ async function dispatchDueSchedules(env, {
 
   const groups = groupSchedulesBySecond(claimed);
   const summary = createSummary(true, claimed.length);
+  const pendingOutcomes = [];
 
-  const preCheckMs = nowFn();
-  const preCheckSec = Math.floor(preCheckMs / 1000);
-  const activeGroups = [];
-  const preOutcomes = [];
-  const buildExpiredOutcomes = group => group.items.map(item => {
-    summary.expired++;
-    return makeOutcome(item.id, "failed", "Expired before dispatch");
-  });
-  for (const group of groups) {
-    if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
-      preOutcomes.push(...buildExpiredOutcomes(group));
-    } else {
-      const dispatchableItems = [];
-      for (const item of group.items) {
-        if (typeof item.station_id === "string" && item.station_id.startsWith("deeds_slot_")) {
-          const filteredDeeds = filterClockStandaloneDeeds(item.station_name);
-          if (filteredDeeds.length === 0) {
-            summary.skipped++;
-            preOutcomes.push(makeOutcome(item.id, "sent", "Skipped non-Clock legacy deeds_slot", preCheckSec));
-            continue;
-          }
-          dispatchableItems.push({ ...item, station_name: JSON.stringify(filteredDeeds) });
-        } else {
-          dispatchableItems.push(item);
-        }
-      }
-      if (dispatchableItems.length > 0) {
-        activeGroups.push({ fireAtUtc: group.fireAtUtc, items: dispatchableItems });
-      }
-    }
-  }
-
-  await markScheduleOutcomes(db, preOutcomes, { d1Budget });
-
-  if (!activeGroups.length) {
-    return summary;
-  }
-
-  const budget = createSubrequestBudget(maxSubrequests);
-  const budgetedFetch = budget.wrapFetch(fetchImpl);
-
-  // Pre-warm OAuth2 access token before sleeping so cold-start token latency overlaps the wait.
-  const accessTokenPromise = getFcmAccessToken(serviceAccount, {
-    fetchImpl: budgetedFetch,
-    cryptoImpl,
-    nowMs: nowFn()
-  });
-  accessTokenPromise.catch(() => {});
-
-  let currentAccessToken = null;
-  let tokenRefreshed = false;
-
-  for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
-    if (budget.remaining() <= 0) {
-      const checkMs = nowFn();
-      const releaseOutcomes = activeGroups.slice(groupIdx).flatMap(g =>
-        g.items.map(item => {
-          if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
-            summary.expired++;
-            return makeOutcome(item.id, "failed", "Expired before dispatch");
-          }
-          summary.retried++;
-          return makeOutcome(item.id, "pending", "Worker subrequest budget exhausted");
-        })
-      );
-      await markScheduleOutcomes(db, releaseOutcomes, { d1Budget });
-      break;
-    }
-
-    const group = activeGroups[groupIdx];
-    const targetMs = group.fireAtUtc * 1000;
-    const delayMs = targetMs - nowFn();
-
-    if (delayMs < -MAX_STALE_SEC * 1000) {
-      await markScheduleOutcomes(db, buildExpiredOutcomes(group), { d1Budget });
-      continue;
-    }
-
-    if (delayMs > 0) {
-      const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
-      summary.waitsMs.push(boundedWait);
-      await sleepFn(boundedWait);
-    }
-
-    if (!currentAccessToken) {
-      try {
-        currentAccessToken = await accessTokenPromise;
-      } catch (tokenErr) {
-        const errMsg = String(tokenErr?.message || tokenErr || "OAuth2 token acquisition failed").slice(0, 240);
-        const releaseOutcomes = activeGroups.slice(groupIdx).flatMap(g =>
-          g.items.map(item => {
-            summary.retried++;
-            return makeOutcome(item.id, "pending", errMsg);
-          })
-        );
-        await markScheduleOutcomes(db, releaseOutcomes, { d1Budget });
-        break;
-      }
-    }
-
-    const sendItem = (item, token) => sendFcmTopicMessage({
-      projectId: serviceAccount.projectId,
-      accessToken: token,
-      topic: item.topic,
-      payload: buildPushNotificationPayload(item),
-      fetchImpl: budgetedFetch
+  try {
+    const preCheckMs = nowFn();
+    const preCheckSec = Math.floor(preCheckMs / 1000);
+    const activeGroups = [];
+    const buildExpiredOutcomes = group => group.items.map(item => {
+      summary.expired++;
+      return makeOutcome(item.id, "failed", "Expired before dispatch");
     });
-
-    const dispatchResults = await Promise.allSettled(
-      group.items.map(item => sendItem(item, currentAccessToken))
-    );
-
-    const unauthorizedIndices = [];
-    for (let i = 0; i < dispatchResults.length; i++) {
-      if (dispatchResults[i].status === "rejected" && Number(dispatchResults[i].reason?.status) === 401) {
-        unauthorizedIndices.push(i);
+    for (const group of groups) {
+      if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
+        pendingOutcomes.push(...buildExpiredOutcomes(group));
+      } else {
+        const dispatchableItems = [];
+        for (const item of group.items) {
+          if (typeof item.station_id === "string" && item.station_id.startsWith("deeds_slot_")) {
+            const filteredDeeds = filterClockStandaloneDeeds(item.station_name);
+            if (filteredDeeds.length === 0) {
+              summary.skipped++;
+              pendingOutcomes.push(makeOutcome(item.id, "sent", "Skipped non-Clock legacy deeds_slot", preCheckSec));
+              continue;
+            }
+            dispatchableItems.push({ ...item, station_name: JSON.stringify(filteredDeeds) });
+          } else {
+            dispatchableItems.push(item);
+          }
+        }
+        if (dispatchableItems.length > 0) {
+          activeGroups.push({ fireAtUtc: group.fireAtUtc, items: dispatchableItems });
+        }
       }
     }
 
-    if (unauthorizedIndices.length > 0 && !tokenRefreshed) {
-      tokenRefreshed = true;
-      const rejectIndices = (indices, reason) => {
-        for (const idx of indices) {
-          dispatchResults[idx] = { status: "rejected", reason };
-        }
-      };
-      if (!budget.canConsume(1)) {
-        rejectIndices(
-          unauthorizedIndices,
-          createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
-        );
-      } else {
-        try {
-          currentAccessToken = await getFcmAccessToken(serviceAccount, {
-            fetchImpl: budgetedFetch,
-            cryptoImpl,
-            nowMs: nowFn(),
-            forceRefresh: true
-          });
-          const retryableSlots = budget.remaining();
-          const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
-          const skippedIndices = unauthorizedIndices.slice(retryableSlots);
-          if (indicesToRetry.length > 0) {
-            const retryResults = await Promise.allSettled(
-              indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
-            );
-            for (let r = 0; r < indicesToRetry.length; r++) {
-              dispatchResults[indicesToRetry[r]] = retryResults[r];
+    if (!activeGroups.length) {
+      return summary;
+    }
+
+    const budget = createSubrequestBudget(maxSubrequests);
+    const budgetedFetch = budget.wrapFetch(fetchImpl);
+
+    // Pre-warm OAuth2 access token before sleeping so cold-start token latency overlaps the wait.
+    const accessTokenPromise = getFcmAccessToken(serviceAccount, {
+      fetchImpl: budgetedFetch,
+      cryptoImpl,
+      nowMs: nowFn()
+    });
+    accessTokenPromise.catch(() => {});
+
+    let currentAccessToken = null;
+    let tokenRefreshed = false;
+
+    for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
+      if (budget.remaining() <= 0) {
+        const checkMs = nowFn();
+        for (let remIdx = groupIdx; remIdx < activeGroups.length; remIdx++) {
+          for (const item of activeGroups[remIdx].items) {
+            if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
+              summary.expired++;
+              pendingOutcomes.push(makeOutcome(item.id, "failed", "Expired before dispatch"));
+            } else {
+              summary.retried++;
+              pendingOutcomes.push(makeOutcome(item.id, "pending", "Worker subrequest budget exhausted"));
             }
           }
-          if (skippedIndices.length > 0) {
-            rejectIndices(
-              skippedIndices,
-              createBudgetExhaustedError("Subrequest budget exhausted before 401 retry")
-            );
+        }
+        break;
+      }
+
+      const group = activeGroups[groupIdx];
+      const targetMs = group.fireAtUtc * 1000;
+      const delayMs = targetMs - nowFn();
+
+      if (delayMs < -MAX_STALE_SEC * 1000) {
+        pendingOutcomes.push(...buildExpiredOutcomes(group));
+        continue;
+      }
+
+      if (delayMs > 0) {
+        const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
+        summary.waitsMs.push(boundedWait);
+        await sleepFn(boundedWait);
+      }
+
+      if (!currentAccessToken) {
+        try {
+          currentAccessToken = await accessTokenPromise;
+        } catch (tokenErr) {
+          const errMsg = String(tokenErr?.message || tokenErr || "OAuth2 token acquisition failed").slice(0, 240);
+          for (let remIdx = groupIdx; remIdx < activeGroups.length; remIdx++) {
+            for (const item of activeGroups[remIdx].items) {
+              summary.retried++;
+              pendingOutcomes.push(makeOutcome(item.id, "pending", errMsg));
+            }
           }
-        } catch (refreshErr) {
-          rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
+          break;
         }
       }
-    } else if (unauthorizedIndices.length > 0) {
-      for (const idx of unauthorizedIndices) {
-        dispatchResults[idx] = {
-          status: "rejected",
-          reason: wrapRetryableError(dispatchResults[idx].reason, "FCM send failed (401)", 401)
+
+      const sendItem = (item, token) => sendFcmTopicMessage({
+        projectId: serviceAccount.projectId,
+        accessToken: token,
+        topic: item.topic,
+        payload: buildPushNotificationPayload(item),
+        fetchImpl: budgetedFetch
+      });
+
+      const dispatchResults = await Promise.allSettled(
+        group.items.map(item => sendItem(item, currentAccessToken))
+      );
+
+      const unauthorizedIndices = [];
+      for (let i = 0; i < dispatchResults.length; i++) {
+        if (dispatchResults[i].status === "rejected" && Number(dispatchResults[i].reason?.status) === 401) {
+          unauthorizedIndices.push(i);
+        }
+      }
+
+      if (unauthorizedIndices.length > 0 && !tokenRefreshed) {
+        tokenRefreshed = true;
+        const rejectIndices = (indices, reason) => {
+          for (const idx of indices) {
+            dispatchResults[idx] = { status: "rejected", reason };
+          }
         };
-      }
-    }
-
-    const nowAfterDispatchMs = nowFn();
-    const dispatchedAtSec = Math.floor(nowAfterDispatchMs / 1000);
-    const groupOutcomes = [];
-    for (let i = 0; i < group.items.length; i++) {
-      const item = group.items[i];
-      const res = dispatchResults[i];
-      if (res.status === "fulfilled") {
-        summary.sent++;
-        groupOutcomes.push(makeOutcome(item.id, "sent", null, dispatchedAtSec));
-      } else {
-        const status = Number(res.reason?.status) || 0;
-        const isLocalValidationError = Boolean(res.reason?.isValidationError);
-        const isRetryable =
-          Boolean(res.reason?.isRetryable) ||
-          status === 429 ||
-          (status >= 500 && status < 600) ||
-          (status === 0 && !isLocalValidationError);
-        const stillFresh = (nowAfterDispatchMs - item.fire_at_utc * 1000) < MAX_STALE_SEC * 1000;
-        const errMsg = String(res.reason?.message || res.reason || "FCM send failed").slice(0, 240);
-        if (isRetryable && stillFresh) {
-          summary.retried++;
-          groupOutcomes.push(makeOutcome(item.id, "pending", errMsg));
+        if (!budget.canConsume(1)) {
+          rejectIndices(
+            unauthorizedIndices,
+            createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
+          );
         } else {
-          summary.failed++;
-          groupOutcomes.push(makeOutcome(item.id, "failed", errMsg));
+          try {
+            currentAccessToken = await getFcmAccessToken(serviceAccount, {
+              fetchImpl: budgetedFetch,
+              cryptoImpl,
+              nowMs: nowFn(),
+              forceRefresh: true
+            });
+            const retryableSlots = budget.remaining();
+            const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
+            const skippedIndices = unauthorizedIndices.slice(retryableSlots);
+            if (indicesToRetry.length > 0) {
+              const retryResults = await Promise.allSettled(
+                indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
+              );
+              for (let r = 0; r < indicesToRetry.length; r++) {
+                dispatchResults[indicesToRetry[r]] = retryResults[r];
+              }
+            }
+            if (skippedIndices.length > 0) {
+              rejectIndices(
+                skippedIndices,
+                createBudgetExhaustedError("Subrequest budget exhausted before 401 retry")
+              );
+            }
+          } catch (refreshErr) {
+            rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
+          }
+        }
+      } else if (unauthorizedIndices.length > 0) {
+        for (const idx of unauthorizedIndices) {
+          dispatchResults[idx] = {
+            status: "rejected",
+            reason: wrapRetryableError(dispatchResults[idx].reason, "FCM send failed (401)", 401)
+          };
+        }
+      }
+
+      const nowAfterDispatchMs = nowFn();
+      const dispatchedAtSec = Math.floor(nowAfterDispatchMs / 1000);
+      for (let i = 0; i < group.items.length; i++) {
+        const item = group.items[i];
+        const res = dispatchResults[i];
+        if (res.status === "fulfilled") {
+          summary.sent++;
+          pendingOutcomes.push(makeOutcome(item.id, "sent", null, dispatchedAtSec));
+        } else {
+          const status = Number(res.reason?.status) || 0;
+          const isLocalValidationError = Boolean(res.reason?.isValidationError);
+          const isRetryable =
+            Boolean(res.reason?.isRetryable) ||
+            status === 429 ||
+            (status >= 500 && status < 600) ||
+            (status === 0 && !isLocalValidationError);
+          const stillFresh = (nowAfterDispatchMs - item.fire_at_utc * 1000) < MAX_STALE_SEC * 1000;
+          const errMsg = String(res.reason?.message || res.reason || "FCM send failed").slice(0, 240);
+          if (isRetryable && stillFresh) {
+            summary.retried++;
+            pendingOutcomes.push(makeOutcome(item.id, "pending", errMsg));
+          } else {
+            summary.failed++;
+            pendingOutcomes.push(makeOutcome(item.id, "failed", errMsg));
+          }
         }
       }
     }
 
-    await markScheduleOutcomes(db, groupOutcomes, { d1Budget });
+    return summary;
+  } finally {
+    if (pendingOutcomes.length > 0) {
+      await markScheduleOutcomes(db, pendingOutcomes, { d1Budget });
+    }
   }
-
-  return summary;
 }
 
 /**
@@ -2012,6 +2161,7 @@ export {
   registerWebPushForFcmToken,
   isValidFcmTopic,
   uniqueValidTopics,
+  fetchFcmTokenTopics,
   mutateFcmTopicMembership,
   sliceTopicBatch,
   updateFcmTopicSubscriptions,
@@ -2029,6 +2179,7 @@ export {
   hasUpcomingHijriOccasionInHorizon,
   filterClockStandaloneDeeds,
   buildPushNotificationPayload,
+  utf8ByteLength,
   chunkJsonArrayRows,
   trimRowsToCivilDayBudget,
   buildBucketScheduleStatements,
