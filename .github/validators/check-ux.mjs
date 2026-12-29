@@ -1676,7 +1676,6 @@ const BORDER_PROPS = new Set([
   "border-inline", "border-inline-start", "border-inline-end", "border-block", "border-block-start", "border-block-end"
 ]);
 const ALLOWED_STRUCTURAL_SELECTORS = new Set([".bottom-nav"]);
-const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
 
 function contrastRatio(hexA, hexB) {
   const parse = hex => {
@@ -1722,8 +1721,8 @@ function findDanglingStaticAriaControls(html, file) {
   for (const m of html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)) declaredIds.add(m[1]);
   for (const m of html.matchAll(/\baria-controls\s*=\s*["']([^"']+)["']/gi)) {
     for (const targetId of m[1].trim().split(/\s+/).filter(Boolean)) {
-      if (!declaredIds.has(targetId) && !EAGER_SHELL_IDS.has(targetId)) {
-        violations.push(`${file}: static aria-controls="${targetId}" references missing ID (not in page or eager shell allowlist)`);
+      if (!declaredIds.has(targetId)) {
+        violations.push(`${file}: static aria-controls="${targetId}" references missing ID (not declared in page HTML)`);
       }
     }
   }
@@ -1825,7 +1824,8 @@ export function validateA11y() {
       ],
       mustExclude: [
         ['id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"', `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`],
-        ['aria-controls="tasbihModalRoot"', `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`]
+        ['aria-controls="tasbihModalRoot"', `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`],
+        ['aria-controls="modalRoot"', `${page} must not hardcode dangling aria-controls="modalRoot"`]
       ],
       mustMatch: [
         [/<div class="snack" id="snack" popover="manual" hidden>/, `${page}: #snack must set popover="manual" and remain hidden by default`],
@@ -2878,6 +2878,59 @@ async function validateCalendarUx() {
         state.timerFilters = { ...(state.timerFilters || {}), nightPrayer: false };
         lazyHooks.renderMonthlyTimetableBody();
         assert(tableElMock.getAttribute("data-cols") === "5" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 4 && !mockThead.innerHTML.includes(">الشروق<"), "Disabling extra toggles must restore 5-column layout (4 time cells + 1 merged date cell) and omit الشروق");
+
+        // 10h. Progressive Imsakiyah streaming with createFakeFrameScheduler: visible-first 8 rows sync, rAF chunking, rapid-switch cancellation, and print/beforeprint flush
+        {
+          const frames = createFakeFrameScheduler();
+          const origRaf = globalThis.requestAnimationFrame;
+          const origCancelRaf = globalThis.cancelAnimationFrame;
+          const origWin = globalThis.window;
+          const winListeners = new Map();
+          let printCalls = 0;
+          globalThis.requestAnimationFrame = frames.requestAnimationFrame;
+          globalThis.cancelAnimationFrame = frames.cancelAnimationFrame;
+          globalThis.window = {
+            ...(origWin || {}),
+            print: () => { printCalls++; },
+            addEventListener: (type, fn) => {
+              if (!winListeners.has(type)) winListeners.set(type, new Set());
+              winListeners.get(type).add(fn);
+            },
+            removeEventListener: (type, fn) => { winListeners.get(type)?.delete(fn); }
+          };
+          const streamTbody = createMockElement("tbody");
+          try {
+            dlgBody.appendChild(streamTbody);
+            sheetMap.set("#imsakiyahTable tbody", streamTbody);
+            // Open/mount Rajab: first 8 rows mount synchronously, remaining rows stream in rAF
+            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
+            lazyHooks.renderMonthlyTimetableBody();
+            assert(streamTbody.children.length === 8 && frames.getPendingCount() > 0, `Progressive open must mount 8 rows synchronously and queue remaining rows in rAF (got rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
+            assert(typeof streamTbody._cancelBatch === "function" && typeof streamTbody._flushMonthlyRows === "function", "Progressive open must expose active batch cancel and print flush hooks while streaming");
+
+            // Rapid month switch mid-stream cancels previous batch and patches/appends 8 visible rows synchronously
+            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Ramadan
+            lazyHooks.renderMonthlyTimetableBody();
+            assert(streamTbody.children.length === 8 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Rapid month switch to Ramadan must cancel Rajab batch and patch first 8 rows synchronously (got rows=${streamTbody.children.length})`);
+            frames.flush();
+            assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
+            assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
+
+            // Month switch with full existing rows patches first 8 rows synchronously and flushes remaining rows synchronously on print
+            state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
+            lazyHooks.renderMonthlyTimetableBody();
+            assert(frames.getPendingCount() > 0 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false, "Patching full table on month switch must update first 8 rows synchronously and defer rows 9..end to rAF");
+            assert(streamTbody.children[12].classList.contains("is-fasting-obligatory") === true, "Off-screen row 13 must remain unpatched until rAF or print flush");
+            streamTbody._flushMonthlyRows();
+            assert(frames.getPendingCount() === 0 && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, "Print flush must synchronously patch all remaining off-screen rows and cancel pending rAF frames");
+          } finally {
+            frames.clear();
+            streamTbody.remove?.();
+            globalThis.requestAnimationFrame = origRaf;
+            globalThis.cancelAnimationFrame = origCancelRaf;
+            globalThis.window = origWin;
+          }
+        }
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );
@@ -4443,9 +4496,41 @@ async function validateHomeDeedSearch(datasets) {
     };
     const appBarEl = makeChromeEl("appBar", 56, true);
     const stickyEl = makeChromeEl("stickyClockBar", 44, false);
-    const bottomEl = makeChromeEl("bottomNav", 64, true);
+    const bottomEl = makeChromeEl("bottomNav", 69, true);
+    const makeStyleMock = () => {
+      const props = new Map();
+      let setCount = 0;
+      let paddingBottomWrites = 0;
+      let _paddingBottom = "";
+      return {
+        props,
+        get setCount() { return setCount; },
+        get paddingBottomWrites() { return paddingBottomWrites; },
+        style: {
+          setProperty(k, v) { setCount++; props.set(k, v); },
+          getPropertyValue(k) { return props.get(k) || ""; },
+          get paddingBottom() { return _paddingBottom; },
+          set paddingBottom(v) { paddingBottomWrites++; _paddingBottom = v; }
+        }
+      };
+    };
+    const wrapMock = makeStyleMock();
+    const snackMock = makeStyleMock();
+    const adhanMock = makeStyleMock();
     const rootStyle = new Map();
-    const mockRoot = { style: { setProperty: (k, v) => rootStyle.set(k, v) } };
+    let rootScrollTopWrites = 0;
+    let rootScrollBottomWrites = 0;
+    let _scrollPaddingTop = "";
+    let _scrollPaddingBottom = "";
+    const mockRoot = {
+      style: {
+        setProperty: (k, v) => rootStyle.set(k, v),
+        get scrollPaddingTop() { return _scrollPaddingTop; },
+        set scrollPaddingTop(v) { rootScrollTopWrites++; _scrollPaddingTop = v; },
+        get scrollPaddingBottom() { return _scrollPaddingBottom; },
+        set scrollPaddingBottom(v) { rootScrollBottomWrites++; _scrollPaddingBottom = v; }
+      }
+    };
     const roEntries = [];
     let roCallback = null;
     class MockRO {
@@ -4455,15 +4540,19 @@ async function validateHomeDeedSearch(datasets) {
     const rafQueue = [];
     const { result: syncApi } = runInVmSandbox(
       `${readText("assets/js/shell-dom.js").match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/export /g, "").replace(/function isNodeInsideContainer$/, "") || ""}
-      ({ initChromeHeightSync, scheduleChromeHeightSync, chromeSyncState });`,
+      ({ initChromeHeightSync, scheduleChromeHeightSync, onChromeHeightChange, chromeSyncState });`,
       {
         document: {
           documentElement: mockRoot,
-          getElementById: id => (id === "appBar" ? appBarEl : id === "stickyClockBar" ? stickyEl : id === "bottomNav" ? bottomEl : null)
+          getElementById: id => (id === "appBar" ? appBarEl : id === "stickyClockBar" ? stickyEl : id === "bottomNav" ? bottomEl : id === "snack" ? snackMock : id === "adhanBanner" ? adhanMock : null),
+          querySelector: sel => (sel === ".wrap" ? wrapMock : null),
+          querySelectorAll: () => []
         },
         window: createMockEventTarget({
-          innerWidth: 390,
-          matchMedia: createMockMatchMedia(true, { withListeners: false }).matchMedia,
+          innerWidth: 412,
+          matchMedia: q => ({
+            matches: q.includes("400px") ? false : (q.includes("639px") || q.includes("839px"))
+          }),
           getComputedStyle: () => ({ display: "flex", visibility: "visible" })
         }),
         ResizeObserver: MockRO,
@@ -4473,13 +4562,36 @@ async function validateHomeDeedSearch(datasets) {
       },
       { filename: "assets/js/shell-dom.js#chrome-height-sync" }
     );
+    let chromeChangeNotifications = 0;
+    syncApi.onChromeHeightChange(() => { chromeChangeNotifications++; });
     syncApi.initChromeHeightSync();
+    // Steady-state mobile boot at 412x823 (appBar=56, bottomNav=69) must perform zero DOM style writes and zero subscriber notifications
     roCallback([
       { target: appBarEl, borderBoxSize: [{ blockSize: 56 }] },
       { target: stickyEl, borderBoxSize: [{ blockSize: 44 }] },
-      { target: bottomEl, borderBoxSize: [{ blockSize: 64 }] }
+      { target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }
     ]);
     while (rafQueue.length) rafQueue.shift()();
+    assert(
+      wrapMock.setCount === 0 && wrapMock.paddingBottomWrites === 0 &&
+      snackMock.setCount === 0 && adhanMock.setCount === 0 &&
+      rootScrollTopWrites === 0 && rootScrollBottomWrites === 0 &&
+      chromeChangeNotifications === 0,
+      `Steady-state 412x823 boot must produce zero style writes and zero subscriber notifications (wrapSet=${wrapMock.setCount}, wrapPad=${wrapMock.paddingBottomWrites}, snack=${snackMock.setCount}, rootTop=${rootScrollTopWrites}, rootBot=${rootScrollBottomWrites}, notify=${chromeChangeNotifications})`
+    );
+    // Non-default bottomNav height must update .wrap via non-inherited paddingBottom (never --bottom-nav-h) and clear when returning to default
+    roCallback([{ target: bottomEl, borderBoxSize: [{ blockSize: 76 }] }]);
+    while (rafQueue.length) rafQueue.shift()();
+    assert(
+      wrapMock.setCount === 0 && !wrapMock.props.has("--bottom-nav-h") &&
+      String(wrapMock.style.paddingBottom || "").includes("76px") &&
+      snackMock.props.get("--bottom-nav-h") === "76px" &&
+      adhanMock.props.get("--bottom-nav-h") === "76px",
+      `Non-default bottomNav height must set non-inherited wrap.style.paddingBottom (never --bottom-nav-h on .wrap) and update #snack/#adhanBanner`
+    );
+    roCallback([{ target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }]);
+    while (rafQueue.length) rafQueue.shift()();
+    assert(wrapMock.style.paddingBottom === "", `Returning bottomNav to default 69px must clear wrap.style.paddingBottom to "", got "${wrapMock.style.paddingBottom}"`);
     stickyEl.classList.toggle("is-visible", true);
     syncApi.scheduleChromeHeightSync();
     while (rafQueue.length) rafQueue.shift()();

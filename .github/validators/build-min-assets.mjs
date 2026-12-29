@@ -1244,7 +1244,7 @@ function renderChromeAppBar(cfg, v) {
     ? `\n    <div class="header-progress-pill" id="dailySummaryBar" role="group" aria-label="إنجاز أعمال اليوم">\n      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-task_alt"/></svg>\n      <span class="hp-label">إنجاز</span>\n      <span class="hp-count sk-w1" id="dailyProgressCount" data-sk aria-hidden="true">&nbsp;</span>\n    </div>`
     : "";
   const timetableBlock = cfg.hasTimetableBtn
-    ? `    <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-label="إمساكية" aria-haspopup="dialog" aria-controls="modalRoot" title="إمساكية">\n      <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>\n      <span class="icon-btn-label">إمساكية</span>\n    </button>\n`
+    ? `    <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-label="إمساكية" aria-haspopup="dialog" title="إمساكية">\n      <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>\n      <span class="icon-btn-label">إمساكية</span>\n    </button>\n`
     : "";
   const settingsLink = cfg.settingsActive
     ? `<a class="icon-btn sl focus-inset active" id="settingsBtn" href="/" aria-current="page" aria-label="الإعدادات، العودة إلى أوقات" title="العودة إلى أوقات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>`
@@ -1253,7 +1253,7 @@ function renderChromeAppBar(cfg, v) {
   <h1 class="sr-only">${cfg.srH1}</h1>
   <div class="bar-start">
     <div class="hijri-bar" title="التاريخ الهجري">
-      <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+      <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog">
         <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>
         <span id="hijriDateLabel" class="sk-w3" data-sk${hijriCacheAttr} aria-hidden="true">&nbsp;</span>
       </button>

@@ -138,7 +138,7 @@ function onFirstUserInteraction(callback, options = {}) {
 // --- Shared shell overlay, dialog, chrome & focus helpers ---
 const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn focus-inset" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق">${ic("close", "s20")}</button></div><p class="pop-note" id="notifStatusText" hidden></p><div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">${ic("tune", "s16")}<span>إدارة الإشعارات</span></a><button type="button" class="btn outlined sl pop-action" id="notifDisableBtn" aria-pressed="false">${ic("notifications_off", "s16")}<span>تعطيل الإشعار</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol></div>`;
 
-const MODAL_ROOT_HTML = `<dialog class="modal-root" id="modalRoot" aria-labelledby="dlgTitle" hidden>
+const MODAL_ROOT_HTML = `<dialog class="modal-root" id="modalRoot" popover="manual" aria-modal="true" aria-labelledby="dlgTitle" hidden>
   <div class="dialog" id="modalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
@@ -184,9 +184,13 @@ export function ensureModalRoot() {
 
 const HOSTED_LIVE_REGION_IDS = ["a11yStatus", "a11yAlert"];
 const HOSTED_POPOVER_IDS = ["adhanBanner", "snack"];
+const HOSTED_OVERLAY_ID_SET = new Set([...HOSTED_LIVE_REGION_IDS, ...HOSTED_POPOVER_IDS]);
+const MODAL_FOCUSABLE_SELECTOR = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), details > summary:first-of-type, [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])';
 const openModalDialogStack = [];
 const boundDialogCloseSafeguard = new WeakSet();
 const popoverRestoreFocusMap = new WeakMap();
+const modalHiddenSiblings = new Map();
+let modalGuardsBoundDoc = null;
 
 function pruneModalDialogStack(keepDlg = null) {
   for (let i = openModalDialogStack.length - 1; i >= 0; i--) {
@@ -325,6 +329,138 @@ export function hideTopLayerPopover(el, { fallbackTarget = null } = {}) {
   if (mainEl) focusElementSafely(mainEl);
 }
 
+function restoreHiddenModalSibling(el, prev) {
+  if (!el) return;
+  try {
+    if (prev === null || prev === undefined) el.removeAttribute?.("aria-hidden");
+    else el.setAttribute?.("aria-hidden", prev);
+  } catch {}
+}
+
+function syncModalBackgroundIsolation() {
+  if (typeof document === "undefined" || !document.body) return;
+  const topModal = getTopModalDialog();
+  if (!topModal) {
+    if (modalHiddenSiblings.size) {
+      for (const [el, prev] of modalHiddenSiblings) restoreHiddenModalSibling(el, prev);
+      modalHiddenSiblings.clear();
+    }
+    return;
+  }
+  const desiredHidden = new Set();
+  let cur = topModal;
+  while (cur && cur !== document.body) {
+    const parent = cur.parentNode;
+    if (!parent) break;
+    const kids = parent.children;
+    if (kids && kids.length) {
+      for (let i = 0; i < kids.length; i++) {
+        const sib = kids[i];
+        if (!sib || sib === cur || HOSTED_OVERLAY_ID_SET.has(sib.id)) continue;
+        desiredHidden.add(sib);
+      }
+    }
+    cur = parent;
+  }
+  for (const [el, prev] of modalHiddenSiblings) {
+    if (!desiredHidden.has(el)) {
+      restoreHiddenModalSibling(el, prev);
+      modalHiddenSiblings.delete(el);
+    }
+  }
+  for (const el of desiredHidden) {
+    if (!modalHiddenSiblings.has(el)) {
+      const prev = typeof el.getAttribute === "function" ? el.getAttribute("aria-hidden") : null;
+      modalHiddenSiblings.set(el, prev);
+    }
+    if (typeof el.getAttribute !== "function" || el.getAttribute("aria-hidden") !== "true") {
+      try { el.setAttribute?.("aria-hidden", "true"); } catch {}
+    }
+  }
+}
+
+function getModalFocusableElements(dlg) {
+  if (!dlg || typeof dlg.querySelectorAll !== "function") return [];
+  let raw = [];
+  try { raw = dlg.querySelectorAll(MODAL_FOCUSABLE_SELECTOR); } catch { return []; }
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const el = raw[i];
+    if (!el || isElementHiddenOrDisabled(el) || typeof el.focus !== "function") continue;
+    const cs = getComputedStyleSafe(el);
+    if (cs && (cs.display === "none" || cs.visibility === "hidden")) continue;
+    out.push(el);
+  }
+  return out;
+}
+
+function onModalDocumentKeydown(e) {
+  const topModal = getTopModalDialog();
+  if (!topModal || !e) return;
+  if (e.key === "Escape") {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    let notCanceled = true;
+    if (typeof topModal.dispatchEvent === "function") {
+      try {
+        const ev = typeof Event === "function" ? new Event("cancel", { cancelable: true }) : { type: "cancel", defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+        notCanceled = topModal.dispatchEvent(ev) !== false && !ev.defaultPrevented;
+      } catch {}
+    }
+    if (notCanceled) closeNativeDialog(topModal);
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const focusables = getModalFocusableElements(topModal);
+  if (!focusables.length) {
+    e.preventDefault();
+    focusElementSafely(getModalFallbackFocusTarget(topModal));
+    return;
+  }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  if (e.shiftKey) {
+    if (!isNodeInsideContainer(topModal, active) || active === first || active === topModal) {
+      e.preventDefault();
+      focusElementSafely(last);
+    }
+  } else if (!isNodeInsideContainer(topModal, active) || active === last) {
+    e.preventDefault();
+    focusElementSafely(first);
+  }
+}
+
+function onModalDocumentFocusin(e) {
+  const topModal = getTopModalDialog();
+  if (!topModal) return;
+  const target = e?.target || (typeof document !== "undefined" ? document.activeElement : null);
+  if (!target || isNodeInsideContainer(topModal, target)) return;
+  focusElementSafely(getModalFallbackFocusTarget(topModal));
+}
+
+function syncModalInteractionGuards() {
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+  const hasOpenModal = openModalDialogStack.length > 0;
+  if (hasOpenModal) {
+    if (modalGuardsBoundDoc !== document) {
+      if (modalGuardsBoundDoc && typeof modalGuardsBoundDoc.removeEventListener === "function") {
+        modalGuardsBoundDoc.removeEventListener("keydown", onModalDocumentKeydown);
+        modalGuardsBoundDoc.removeEventListener("focusin", onModalDocumentFocusin, true);
+      }
+      modalGuardsBoundDoc = document;
+      document.addEventListener("keydown", onModalDocumentKeydown);
+      document.addEventListener("focusin", onModalDocumentFocusin, true);
+    }
+  } else if (modalGuardsBoundDoc) {
+    if (typeof modalGuardsBoundDoc.removeEventListener === "function") {
+      modalGuardsBoundDoc.removeEventListener("keydown", onModalDocumentKeydown);
+      modalGuardsBoundDoc.removeEventListener("focusin", onModalDocumentFocusin, true);
+    }
+    modalGuardsBoundDoc = null;
+  }
+}
+
 export function openNativeDialog(dlg) {
   if (!dlg) return;
   removeDialogFromStack(dlg);
@@ -333,15 +469,39 @@ export function openNativeDialog(dlg) {
     boundDialogCloseSafeguard.add(dlg);
     dlg.addEventListener("close", () => {
       if (removeDialogFromStack(dlg)) syncHostedOverlays();
+      syncModalBackgroundIsolation();
+      syncModalInteractionGuards();
       syncModalScrollLock();
     });
   }
   syncModalScrollLock(dlg);
   const visiblePopovers = syncHostedOverlays(dlg, { promoteVisible: false });
   dlg.hidden = false;
-  if (typeof dlg.showModal === "function" && !dlg.open) {
-    try { dlg.showModal(); } catch {}
+  try { dlg.setAttribute?.("aria-modal", "true"); } catch {}
+  if (typeof dlg.showPopover === "function") {
+    try {
+      if (typeof dlg.getAttribute !== "function" || dlg.getAttribute("popover") !== "manual") {
+        dlg.setAttribute?.("popover", "manual");
+      }
+    } catch {}
+    try { dlg.setAttribute?.("open", ""); } catch {}
+    if (dlg.open !== true) {
+      try { dlg.open = true; } catch {}
+    }
+    try {
+      const isPopOpen = typeof dlg.matches === "function" && dlg.matches(":popover-open");
+      if (!isPopOpen) dlg.showPopover();
+    } catch {}
+  } else if (typeof dlg.show === "function" && !dlg.open) {
+    try { dlg.show(); } catch {}
+  } else {
+    try { dlg.setAttribute?.("open", ""); } catch {}
+    if (dlg.open !== true) {
+      try { dlg.open = true; } catch {}
+    }
   }
+  syncModalBackgroundIsolation();
+  syncModalInteractionGuards();
   if (visiblePopovers) {
     for (let i = 0; i < visiblePopovers.length; i++) {
       showTopLayerPopover(visiblePopovers[i], { forcePromote: true });
@@ -352,11 +512,38 @@ export function openNativeDialog(dlg) {
 export function closeNativeDialog(dlg) {
   if (!dlg) return;
   removeDialogFromStack(dlg);
-  dlg.hidden = true;
-  if (typeof dlg.close === "function" && dlg.open) {
-    try { dlg.close(); } catch {}
+  const wasOpen = Boolean(
+    dlg.open ||
+    (typeof dlg.hasAttribute === "function" && dlg.hasAttribute("open")) ||
+    (typeof dlg.matches === "function" && dlg.matches(":popover-open"))
+  );
+  const usesPopover = typeof dlg.showPopover === "function" && typeof dlg.hidePopover === "function";
+  if (usesPopover) {
+    try {
+      if (typeof dlg.matches !== "function" || dlg.matches(":popover-open")) dlg.hidePopover();
+    } catch {}
+    try { dlg.removeAttribute?.("open"); } catch {}
+    if (dlg.open) {
+      try { dlg.open = false; } catch {}
+    }
+    dlg.hidden = true;
+    if (wasOpen && typeof dlg.dispatchEvent === "function") {
+      try { dlg.dispatchEvent(typeof Event === "function" ? new Event("close") : { type: "close" }); } catch {}
+    }
+  } else {
+    dlg.hidden = true;
+    if (typeof dlg.close === "function" && dlg.open) {
+      try { dlg.close(); } catch {}
+    } else {
+      try { dlg.removeAttribute?.("open"); } catch {}
+      if (dlg.open) {
+        try { dlg.open = false; } catch {}
+      }
+    }
   }
   syncHostedOverlays();
+  syncModalBackgroundIsolation();
+  syncModalInteractionGuards();
   syncModalScrollLock();
 }
 
@@ -482,8 +669,8 @@ function getCssDefaultChromeHeights() {
   const hasBottomNav = hasMm
     ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
     : !(w > BOTTOM_NAV_DOCK_MAX_WIDTH);
-  const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 58 : 60));
-  const bottomNavH = hasBottomNav ? (isTiny ? 57 : 64) : 0;
+  const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 56 : 60));
+  const bottomNavH = hasBottomNav ? (isTiny ? 57 : 69) : 0;
   return { appBarH, stickyClockH: 0, bottomNavH };
 }
 
@@ -511,8 +698,6 @@ function getAppBarConsumers() {
 function getBottomNavConsumers() {
   if (typeof document === "undefined") return [];
   const list = [];
-  const wrap = typeof document.querySelector === "function" ? document.querySelector(".wrap") : null;
-  if (wrap) list.push(wrap);
   const snack = document.getElementById("snack");
   if (snack) list.push(snack);
   const adhanBanner = document.getElementById("adhanBanner");
@@ -537,7 +722,8 @@ function applyRootScrollPadding(root, appBarH, stickyClockH, bottomNavH, default
 }
 
 function commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, defaults) {
-  const appBarChanged = appBarH !== undefined && chromeSyncState.lastAppBarH !== appBarH;
+  const prevAppBarH = chromeSyncState.lastAppBarH;
+  const appBarChanged = appBarH !== undefined && prevAppBarH !== appBarH;
   const stickyChanged = stickyClockH !== undefined && chromeSyncState.lastStickyClockH !== stickyClockH;
   const bottomChanged = bottomNavH !== undefined && chromeSyncState.lastBottomNavH !== bottomNavH;
 
@@ -556,7 +742,20 @@ function commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, d
   }
   if (bottomChanged) {
     chromeSyncState.lastBottomNavH = bottomNavH;
-    setScopedChromeVar(getBottomNavConsumers(), "--bottom-nav-h", `${bottomNavH}px`, bottomNavH === defaults.bottomNavH);
+    const isBottomDefault = bottomNavH === defaults.bottomNavH;
+    setScopedChromeVar(getBottomNavConsumers(), "--bottom-nav-h", `${bottomNavH}px`, isBottomDefault);
+    const wrap = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".wrap")
+      : null;
+    if (wrap && wrap.style) {
+      if (isBottomDefault) {
+        if (wrap.style.paddingBottom) wrap.style.paddingBottom = "";
+      } else {
+        wrap.style.paddingBottom = isNarrowBottomNavViewport()
+          ? `calc(${bottomNavH}px + var(--fab-clearance) + var(--adhan-banner-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))`
+          : `calc(max(36px, ${bottomNavH}px + var(--fab-clearance) + var(--adhan-banner-clearance) + var(--focus-safe-gap)) + env(safe-area-inset-bottom, 0px))`;
+      }
+    }
   }
 
   if (appBarChanged || stickyChanged || bottomChanged) {
@@ -570,8 +769,9 @@ function commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, d
       bottomChanged
     );
   }
-  if (appBarChanged) notifyChromeHeightSubscribers();
-  return appBarChanged;
+  const shouldNotifyAppBar = appBarChanged && !(prevAppBarH === null && appBarH === defaults.appBarH);
+  if (shouldNotifyAppBar) notifyChromeHeightSubscribers();
+  return shouldNotifyAppBar;
 }
 
 function readEntryBorderBoxHeight(entry) {
@@ -964,11 +1164,12 @@ export function transitionContainerSafely(container, renderFn, options = {}) {
 export function syncDisclosureTrigger(el, options = {}) {
   if (!el) return false;
   const { targetId = "", expanded = false, canExpand = true, haspopup } = options || {};
+  const active = Boolean(canExpand);
   const targetExists = Boolean(targetId && typeof document !== "undefined" && typeof document.getElementById === "function" && document.getElementById(targetId));
-  const active = Boolean(canExpand && targetExists);
   if (active) {
-    el.setAttribute("aria-controls", targetId);
     el.setAttribute("aria-expanded", String(Boolean(expanded)));
+    if (targetExists) el.setAttribute("aria-controls", targetId);
+    else el.removeAttribute("aria-controls");
   } else {
     el.removeAttribute("aria-controls");
     el.removeAttribute("aria-expanded");
@@ -1343,6 +1544,20 @@ export function filterDeedsAndFormatStatus(deeds, {
   const emptyMsg = query ? emptyQueryMsg : emptyRemainingMsg;
   const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, { query, remainingOnly, scopeLabel });
   return { visibleDeeds, emptyMode, emptyMsg, statusMsg };
+}
+
+export function prewarmStylesheet(href) {
+  if (!href || typeof document === "undefined" || !document.head || typeof document.createElement !== "function") return false;
+  const conn = typeof navigator !== "undefined" ? navigator.connection : null;
+  if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return false;
+  const base = href.split("?")[0];
+  if (typeof document.querySelector === "function" && document.querySelector(`link[href^="${base}"]`)) return false;
+  const lk = document.createElement("link");
+  lk.rel = "preload";
+  lk.as = "style";
+  lk.href = href;
+  document.head.appendChild(lk);
+  return true;
 }
 
 export function ensureSharedShell() {

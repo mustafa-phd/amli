@@ -3015,20 +3015,66 @@ async function runCrossTabSyncChecks(assert) {
         assert(showCalls === 2 && hideCalls === 1, `forcePromote must re-promote open popover (show=${showCalls}, hide=${hideCalls})`);
 
         const dialogEvents = [];
-        let dlgHidden = true, dlgOpen = false;
+        let dlgHidden = true, dlgOpen = false, dlgPopOpen = false;
+        const dlgAttrs = new Map();
         const fakeDlg = {
           isConnected: true,
           get hidden() { return dlgHidden; },
           set hidden(v) { dlgHidden = v; dialogEvents.push(`hidden=${v}`); },
           get open() { return dlgOpen; },
+          set open(v) { dlgOpen = v; },
+          getAttribute(k) { return dlgAttrs.has(k) ? dlgAttrs.get(k) : null; },
+          hasAttribute(k) { return dlgAttrs.has(k); },
+          setAttribute(k, v) { dlgAttrs.set(k, String(v)); if (k === "open") dlgOpen = true; },
+          removeAttribute(k) { dlgAttrs.delete(k); if (k === "open") dlgOpen = false; },
+          matches(sel) { return sel === ":popover-open" && dlgPopOpen; },
+          dispatchEvent(ev) { dialogEvents.push(`event:${ev?.type}`); return true; },
           appendChild(node) { node.parentNode = this; dialogEvents.push(`append:${node.id}`); return node; },
-          showModal() { dlgOpen = true; dialogEvents.push("showModal"); },
-          close() { dlgOpen = false; dialogEvents.push(`close(hidden=${dlgHidden})`); }
+          showPopover() { dlgPopOpen = true; dialogEvents.push("showPopover"); },
+          hidePopover() { dlgPopOpen = false; dialogEvents.push("hidePopover"); },
+          showModal() { dlgOpen = true; dialogEvents.push("showModal"); }
         };
         openNativeDialog(fakeDlg);
-        assert(dialogEvents.indexOf("hidden=false") !== -1 && dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showModal"), `openNativeDialog must unhide before showModal (${dialogEvents.join(",")})`);
+        assert(
+          dialogEvents.indexOf("hidden=false") !== -1 &&
+          dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showPopover") &&
+          !dialogEvents.includes("showModal") &&
+          dlgAttrs.get("popover") === "manual" &&
+          dlgAttrs.get("aria-modal") === "true" &&
+          fakeDlg.open === true,
+          `openNativeDialog must unhide and promote via popover="manual" + showPopover() without showModal() (${dialogEvents.join(",")})`
+        );
         closeNativeDialog(fakeDlg);
-        assert(dialogEvents.includes("close(hidden=true)"), `closeNativeDialog must set dlg.hidden = true before calling dlg.close() (${dialogEvents.join(",")})`);
+        assert(
+          dialogEvents.includes("hidePopover") &&
+          dialogEvents.includes("hidden=true") &&
+          dialogEvents.includes("event:close") &&
+          fakeDlg.open === false,
+          `closeNativeDialog must hidePopover, clear open, hide dialog, and dispatch close event (${dialogEvents.join(",")})`
+        );
+
+        // Non-popover fallback must use non-modal show() and close()
+        const fbEvents = [];
+        let fbHidden = true, fbOpen = false;
+        const fallbackDlg = {
+          isConnected: true,
+          get hidden() { return fbHidden; },
+          set hidden(v) { fbHidden = v; fbEvents.push(`hidden=${v}`); },
+          get open() { return fbOpen; },
+          appendChild(node) { node.parentNode = this; return node; },
+          show() { fbOpen = true; fbEvents.push("show"); },
+          showModal() { fbOpen = true; fbEvents.push("showModal"); },
+          close() { fbOpen = false; fbEvents.push(`close(hidden=${fbHidden})`); }
+        };
+        openNativeDialog(fallbackDlg);
+        assert(
+          fbEvents.indexOf("hidden=false") !== -1 &&
+          fbEvents.indexOf("hidden=false") < fbEvents.indexOf("show") &&
+          !fbEvents.includes("showModal"),
+          `openNativeDialog fallback without showPopover must unhide before non-modal show() (${fbEvents.join(",")})`
+        );
+        closeNativeDialog(fallbackDlg);
+        assert(fbEvents.includes("close(hidden=true)"), `closeNativeDialog fallback must set dlg.hidden = true before calling dlg.close() (${fbEvents.join(",")})`);
       });
     }
 
