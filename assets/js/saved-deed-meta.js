@@ -188,34 +188,25 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
     const n = Number(val);
     if (Number.isInteger(n) && n > 0) idSet.add(n);
   };
-  if (savedIds) {
-    for (const id of savedIds) addId(id);
-  } else {
-    if (Array.isArray(state.bookmarks)) {
-      for (let i = 0; i < state.bookmarks.length; i++) addId(state.bookmarks[i]);
+  const collectIds = (bookmarks, collections) => {
+    if (Array.isArray(bookmarks)) {
+      for (let i = 0; i < bookmarks.length; i++) addId(bookmarks[i]);
     }
-    if (Array.isArray(state.collections)) {
-      for (let i = 0; i < state.collections.length; i++) {
-        const col = state.collections[i];
+    if (Array.isArray(collections)) {
+      for (let i = 0; i < collections.length; i++) {
+        const col = collections[i];
         if (col && Array.isArray(col.items)) {
           for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
         }
       }
     }
+  };
+  if (savedIds) {
+    for (const id of savedIds) addId(id);
+  } else {
+    collectIds(state.bookmarks, state.collections);
     if (!idSet.size) {
-      const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
-      if (Array.isArray(rawCols)) {
-        for (let i = 0; i < rawCols.length; i++) {
-          const col = rawCols[i];
-          if (col && Array.isArray(col.items)) {
-            for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
-          }
-        }
-      }
-      const rawBm = readLocalStorageJson(BOOKMARKS_KEY, null);
-      if (Array.isArray(rawBm)) {
-        for (let i = 0; i < rawBm.length; i++) addId(rawBm[i]);
-      }
+      collectIds(readLocalStorageJson(BOOKMARKS_KEY, null), readLocalStorageJson(COLLECTIONS_KEY, null));
     }
   }
   if (!idSet.size) {

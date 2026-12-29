@@ -3,7 +3,7 @@ import TzDate, { addHijriDays } from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
 import { transitionContainerSafely, focusElementSafely, appendNodesInFrames, cancelNodeBatch } from "./shell-dom.js";
 import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, getFastingDayInfo } from "./state.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr } from "./ui-helpers.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr, setAttrIfChanged, setHiddenIfChanged } from "./ui-helpers.js";
 import {
   fmtTime,
   escapeHtml,
@@ -908,23 +908,21 @@ function renderMonthlyTimetableBody(options = {}) {
 
   if (existingSheet && existingTbody) {
     const refs = getImsakiyahSheetRefs(existingSheet);
-    const syncAttr = (node, attr, val) => { if (node && node.getAttribute(attr) !== val) node.setAttribute(attr, val); };
-    const syncHidden = (node, val) => { if (node && node.hidden !== val) node.hidden = val; };
     setTextIfChanged(refs.monthLabelEl, monthTitleText);
     if (refs.legendObligatoryEl && refs.legendRecommendedEl && refs.fastCountEl) {
-      syncHidden(refs.legendObligatoryEl, obligatoryCount <= 0);
-      syncHidden(refs.legendRecommendedEl, recommendedCount <= 0);
+      setHiddenIfChanged(refs.legendObligatoryEl, obligatoryCount <= 0);
+      setHiddenIfChanged(refs.legendRecommendedEl, recommendedCount <= 0);
       setTextIfChanged(refs.printHijriTitleEl, monthTitleText);
       setTextIfChanged(refs.fastCountEl, fastingSummaryText);
     } else if (refs.legendEl) {
       const nextLegendHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText, monthTitleText);
       if (refs.legendEl.innerHTML !== nextLegendHtml) refs.legendEl.innerHTML = nextLegendHtml;
     }
-    syncHidden(refs.minaNoteEl, month !== 12);
-    syncAttr(refs.tableWrapEl, "aria-label", wrapAriaLabel);
+    setHiddenIfChanged(refs.minaNoteEl, month !== 12);
+    setAttrIfChanged(refs.tableWrapEl, "aria-label", wrapAriaLabel);
     if (refs.tableEl) {
-      syncAttr(refs.tableEl, "aria-label", tableAriaLabel);
-      syncAttr(refs.tableEl, "data-cols", String(totalCols));
+      setAttrIfChanged(refs.tableEl, "aria-label", tableAriaLabel);
+      setAttrIfChanged(refs.tableEl, "data-cols", String(totalCols));
       if (refs.tableEl.getAttribute("data-cols-sig") !== colsSig) {
         refs.tableEl.setAttribute("data-cols-sig", colsSig);
         const colgroup = refs.tableEl.querySelector?.("colgroup");

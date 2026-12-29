@@ -172,20 +172,33 @@ function parseIpGeolocationPayload(payload) {
   return { lat, lng, city, country, tz };
 }
 
+function buildNearestCityLocationRecord({ lat, lng, source, maxDistanceKm, catalog = null, fallbackCity = "", fallbackCountry = "", fallbackTz = "" }) {
+  const nearest = findNearestCity(lat, lng, getCitiesCatalog(catalog));
+  const useNearest = Boolean(nearest && nearest.city && nearest.distanceKm <= maxDistanceKm);
+  const countryAr = useNearest ? (nearest.city.countryAr || "") : fallbackCountry;
+  return {
+    lat,
+    lng,
+    cityAr: useNearest ? nearest.city.cityAr : (fallbackCity || formatCoordFallbackLabel(lat, lng)),
+    countryAr,
+    tz: (useNearest ? nearest.city.tz : "") || fallbackTz || resolveTimezoneForCoords(lat, lng, countryAr),
+    source
+  };
+}
+
 function resolveIpLocationToRecord(payload, catalog = null) {
   const parsed = parseIpGeolocationPayload(payload);
   if (!parsed) return null;
-  const nearest = findNearestCity(parsed.lat, parsed.lng, getCitiesCatalog(catalog));
-  const useNearest = Boolean(nearest && nearest.city && nearest.distanceKm <= IP_GEOLOCATION_NEAREST_KM);
-  const countryAr = useNearest ? (nearest.city.countryAr || "") : (parsed.country || "");
-  return {
+  return buildNearestCityLocationRecord({
     lat: parsed.lat,
     lng: parsed.lng,
-    cityAr: useNearest ? nearest.city.cityAr : (parsed.city || formatCoordFallbackLabel(parsed.lat, parsed.lng)),
-    countryAr,
-    tz: (useNearest ? nearest.city.tz : "") || parsed.tz || resolveTimezoneForCoords(parsed.lat, parsed.lng, countryAr),
-    source: "ip"
-  };
+    source: "ip",
+    maxDistanceKm: IP_GEOLOCATION_NEAREST_KM,
+    catalog,
+    fallbackCity: parsed.city,
+    fallbackCountry: parsed.country || "",
+    fallbackTz: parsed.tz
+  });
 }
 
 async function detectLocationByIp(options = {}) {
@@ -282,16 +295,12 @@ async function tryGrantedGpsLocation() {
     if (!Array.isArray(state.cities) || !state.cities.length) {
       await loadCitiesCatalogData();
     }
-    const nearest = findNearestCity(lat, lng, getCitiesCatalog(null));
-    const named = Boolean(nearest && nearest.city && nearest.distanceKm <= 30);
-    const countryAr = named ? (nearest.city.countryAr || "") : "";
-    return {
-      lat, lng,
-      cityAr: named ? nearest.city.cityAr : formatCoordFallbackLabel(lat, lng),
-      countryAr,
-      tz: (named ? nearest.city.tz : "") || resolveTimezoneForCoords(lat, lng, countryAr),
-      source: "gps"
-    };
+    return buildNearestCityLocationRecord({
+      lat,
+      lng,
+      source: "gps",
+      maxDistanceKm: 30
+    });
   } catch {
     return null;
   }

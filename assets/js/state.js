@@ -291,14 +291,17 @@ function notifyBackupDataChanged() {
   } catch {}
 }
 
-function readExcusedPauseActive() {
-  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, { fresh: true });
+function readExcusedPauseFlag(options) {
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, options);
   return raw === "1" || raw === "true";
 }
 
+function readExcusedPauseActive() {
+  return readExcusedPauseFlag({ fresh: true });
+}
+
 function isExcusedPauseActiveCached() {
-  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  return raw === "1" || raw === "true";
+  return readExcusedPauseFlag();
 }
 
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";

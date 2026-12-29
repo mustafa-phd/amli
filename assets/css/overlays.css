@@ -259,14 +259,13 @@
 .tasbih-reset-confirm-text{font:600 0.8438rem/1.6 var(--f);color:var(--c-on-surface)}
 .tasbih-submodal-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:4px}
 .tasbih-custom-field-group,.tasbih-custom-target-group{display:flex;flex-direction:column;align-items:stretch;gap:6px}
-.tasbih-custom-field-group label,.tasbih-custom-target-group label{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface-variant)}
+.tasbih-custom-field-group label,.tasbih-custom-target-group label,.tasbih-custom-stages-title{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface-variant)}
 .tasbih-custom-name-input,.tasbih-custom-target-input{font:600 0.8438rem/1.4 var(--f)}
 .tasbih-custom-name-input,.tasbih-stage-label-input{direction:rtl;text-align:start}
 .tasbih-custom-target-input,.tasbih-stage-target-input{direction:ltr;text-align:center}
 .tasbih-custom-save-btn{padding:0 16px;white-space:nowrap}
 .tasbih-custom-stages-wrap{display:flex;flex-direction:column;gap:8px}
 .tasbih-custom-stages-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.tasbih-custom-stages-title{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface-variant)}
 .tasbih-custom-stages-list{display:flex;flex-direction:column;gap:8px;max-height:min(240px,36dvh);overflow-y:auto;overscroll-behavior:contain}
 .tasbih-stage-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;padding:8px;border-radius:var(--shape-md);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 .tasbih-stage-label-input{grid-column:1 / -1;padding:6px 10px;font:600 0.7813rem/1.4 var(--f)}

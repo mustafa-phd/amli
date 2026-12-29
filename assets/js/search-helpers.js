@@ -15,16 +15,25 @@ const SURAH_KISA_TITLE_RE = /^(?:سورة|(?:ذكر\s+خمس\s+|خمس\s+)?آي�
 const ILLNESS_DUA_TITLE_RE = /(?:الأمراض|الأسقام|لداء|(?:^|\s)لألم|للآلام|للمرض|لضيق النفس|لتيسير الولادة)/;
 const PROTECTION_NEEDS_DUA_TITLE_RE = /(?:دفع\s+(?:الشياطين|وسوسة|الوسوسة|الهول|الوحشة|النسيان|البلاء|البليات)|للأمان\s+من|لل?خلاص من السجن|دعاء الفرج|سريع الإجابة|للخوف من الضرر|لقضاء الحوائج|قضاء\s+الد[\u064b-\u065f]*ين|رقعة الحاجة|المهموم والمبتلى|عند الخروج من المنزل|لمن يبيت وحيداً|عند الوقوع في شدة|في الأمر الشديد|عند الهم والغم|للفرج من الآفات|لحفظ الزراعة من الآفات|عَ?ظُ?مَ?\s+الْ?بَ?لاءُ?|المظلوم|لزيادة الفهم|لكل هول|قبل المطالعة)/;
 
+const STATIC_SHELF_BY_TYPE = Object.freeze({
+  "مناجاة": "المناجاة",
+  "صلوات على المعصومين": "الصلوات على المعصومين",
+  "زيارات وإذن دخول ووداع": "الزيارات",
+  "صلوات ركعتية": "الصلوات المستحبة",
+  "أحراز وعوذات": "الأحراز والعوذات",
+  "تعقيبات": "التعقيبات والأذكار",
+  "تسبيحات وتهليلات واستغفار": "التعقيبات والأذكار",
+  "استخارة وتفاؤل": "الاستخارة والتفاؤل",
+  "أعمال ومناسك": "أعمال ومناسك"
+});
+
 function getCanonicalShelf(it) {
   const category = typeof it?.category === "string" ? it.category.trim() : "";
   if (category && CANONICAL_SHELF_SET.has(category)) return category;
   const main = typeof it?.main === "string" ? it.main.trim() : "";
   const type = typeof it?.type === "string" ? it.type.trim() : "";
   const title = typeof it?.title === "string" ? it.title.trim() : "";
-  if (type === "مناجاة") return "المناجاة";
-  if (type === "صلوات على المعصومين") return "الصلوات على المعصومين";
-  if (type === "زيارات وإذن دخول ووداع") return "الزيارات";
-  if (type === "صلوات ركعتية") return "الصلوات المستحبة";
+  if (Object.hasOwn(STATIC_SHELF_BY_TYPE, type)) return STATIC_SHELF_BY_TYPE[type];
   if (type === "صلاة") {
     if (SURAH_KISA_TITLE_RE.test(title)) return "خواص السور والآيات";
     if (title === "فضيلة صلاة الليل") return "أعمال ومناسك";
@@ -33,10 +42,6 @@ function getCanonicalShelf(it) {
     if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
     return "الأدعية المأثورة";
   }
-  if (type === "أحراز وعوذات") return "الأحراز والعوذات";
-  if (type === "تعقيبات" || type === "تسبيحات وتهليلات واستغفار") return "التعقيبات والأذكار";
-  if (type === "استخارة وتفاؤل") return "الاستخارة والتفاؤل";
-  if (type === "أعمال ومناسك") return "أعمال ومناسك";
   if (type === "آداب وأحكام") {
     if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
     return "تعلم";
@@ -194,31 +199,32 @@ function joinNonEmptySearchParts(a, b, c) {
   return out;
 }
 
+const COMPOSITE_BLEED_MAIN_PHRASES = Object.freeze([
+  "والحمى",
+  "مسجد السهلة وزيد وصعصعة",
+  "ووقت النوم",
+  "الاستيقاظ من النوم",
+  "والعوذات المختصرة",
+  "الأحراز والعوذات",
+  "بعض الأحراز والأدعية الموجزة",
+  "والخوف وغيرها",
+  "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات",
+  "سور العنكبوت والروم والدخان وحديث الكساء",
+  "كيفية زيارة الإمام الحسين والعباس بن علي عليهما السلام",
+  "في فضيلة وأعمال مسجد الكوفة وزيارة مسلم وهانئ",
+  "مسجد براثا والنواب الأربعة في بغداد",
+  "أعمال شهري جمادى الأولى وجمادى الآخرة",
+  "الفصل الثاني: الدعاء عند النوم والاستيقاظ",
+  "الفصل الرابع: أدعية قبل الصلاة وبعدها",
+  "فضيلة وذكر التعقيبات المختصة بصلاة الصبح",
+  "فضيلة وكيفية زيارة الإمام الرضا عليه السلام",
+  "المطلب الثالث: زيارة قبور المؤمنين وإهداء الثواب لهم",
+  "أدعية الصباح والمساء",
+  "الفصل الأول: أعمال ما بين الطلوعين"
+]);
+
 function isCompositeBleedMain(rawMain) {
-  if (typeof rawMain !== "string" || !rawMain) return false;
-  return (
-    rawMain.includes("والحمى") ||
-    rawMain.includes("مسجد السهلة وزيد وصعصعة") ||
-    rawMain.includes("ووقت النوم") ||
-    rawMain.includes("الاستيقاظ من النوم") ||
-    rawMain.includes("والعوذات المختصرة") ||
-    rawMain.includes("الأحراز والعوذات") ||
-    rawMain.includes("بعض الأحراز والأدعية الموجزة") ||
-    rawMain.includes("والخوف وغيرها") ||
-    rawMain.includes("ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات") ||
-    rawMain.includes("سور العنكبوت والروم والدخان وحديث الكساء") ||
-    rawMain.includes("كيفية زيارة الإمام الحسين والعباس بن علي عليهما السلام") ||
-    rawMain.includes("في فضيلة وأعمال مسجد الكوفة وزيارة مسلم وهانئ") ||
-    rawMain.includes("مسجد براثا والنواب الأربعة في بغداد") ||
-    rawMain.includes("أعمال شهري جمادى الأولى وجمادى الآخرة") ||
-    rawMain.includes("الفصل الثاني: الدعاء عند النوم والاستيقاظ") ||
-    rawMain.includes("الفصل الرابع: أدعية قبل الصلاة وبعدها") ||
-    rawMain.includes("فضيلة وذكر التعقيبات المختصة بصلاة الصبح") ||
-    rawMain.includes("فضيلة وكيفية زيارة الإمام الرضا عليه السلام") ||
-    rawMain.includes("المطلب الثالث: زيارة قبور المؤمنين وإهداء الثواب لهم") ||
-    rawMain.includes("أدعية الصباح والمساء") ||
-    rawMain.includes("الفصل الأول: أعمال ما بين الطلوعين")
-  );
+  return typeof rawMain === "string" && Boolean(rawMain) && COMPOSITE_BLEED_MAIN_PHRASES.some(p => rawMain.includes(p));
 }
 
 const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
@@ -816,9 +822,14 @@ const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
   "دعا", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
 ]);
 
-function isGenericDevotionalFormWord(tok) {
+function matchesProcliticTokenSet(tok, tokenSet) {
+  if (!tok) return false;
   const norm = normalizeArQueryProclitic(tok);
-  return GENERIC_DEVOTIONAL_FORM_WORDS.has(norm) || GENERIC_DEVOTIONAL_FORM_WORDS.has(stripDefiniteAl(norm));
+  return tokenSet.has(norm) || tokenSet.has(stripDefiniteAl(norm));
+}
+
+function isGenericDevotionalFormWord(tok) {
+  return matchesProcliticTokenSet(tok, GENERIC_DEVOTIONAL_FORM_WORDS);
 }
 
 function isNonLiteralSynonymKey(canonicalKey) {
@@ -1018,9 +1029,7 @@ const LEADING_DEVOTIONAL_TYPES = new Set([
 ]);
 
 function isLeadingDevotionalTypeToken(tok) {
-  if (!tok) return false;
-  const norm = normalizeArQueryProclitic(tok);
-  return LEADING_DEVOTIONAL_TYPES.has(norm) || LEADING_DEVOTIONAL_TYPES.has(stripDefiniteAl(norm));
+  return matchesProcliticTokenSet(tok, LEADING_DEVOTIONAL_TYPES);
 }
 
 function shouldUseSpecificGlobalHaystack(querySpec) {

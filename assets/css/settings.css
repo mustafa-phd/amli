@@ -7,7 +7,7 @@
 .settings-card[aria-labelledby="settingsAppearanceTitle"],.settings-card[aria-labelledby="settingsFontTitle"]{content-visibility:visible;contain-intrinsic-size:none}
 .settings-card-title{display:inline-flex;align-items:center;gap:6px;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .settings-row,.settings-action-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;border-radius:var(--shape-md);background:var(--c-sc-lowest)}
-.settings-row{cursor:pointer}
+.settings-row,.settings-calc-row{cursor:pointer}
 .settings-row-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .settings-row-label{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
 .settings-row-sub{font:400 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
@@ -40,7 +40,6 @@ html[data-contrast="high"] .settings-font-preview.arabic-box[data-reader-surface
 .offline-pack-progress{width:100%;height:4px;border-radius:2px;background:var(--c-secondary-container);overflow:hidden}
 .offline-pack-bar{height:100%;width:100%;border-radius:2px;background:var(--c-primary);transform-origin:right center;transform:scaleX(0);transition:transform var(--fx-slow)}
 
-.settings-calc-row{cursor:pointer}
 @media (hover:hover){
   .settings-row:hover,.settings-calc-row:hover{background:var(--c-sc)}
 }

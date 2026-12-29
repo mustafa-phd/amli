@@ -10,8 +10,7 @@
 .lib-col-bar.is-overflow-start{mask-image:linear-gradient(to left,transparent,#000 24px)}
 .lib-col-bar.is-overflow-end{mask-image:linear-gradient(to right,transparent,#000 24px)}
 .lib-col-bar.is-overflow-start.is-overflow-end{mask-image:linear-gradient(to left,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
-.lib-col-chip-count,.lib-type-group-count{display:inline-flex;align-items:center;justify-content:center;border-radius:var(--shape-sm);font-variant-numeric:tabular-nums}
-.lib-col-chip-count,.lib-type-group-count{background:var(--c-sc-high);color:var(--c-on-surface-variant)}
+.lib-col-chip-count,.lib-type-group-count{display:inline-flex;align-items:center;justify-content:center;border-radius:var(--shape-sm);font-variant-numeric:tabular-nums;background:var(--c-sc-high);color:var(--c-on-surface-variant)}
 .lib-col-chip-count{min-width:22px;min-height:20px;padding:1px 6px;font:700 0.6563rem/1.333 var(--f)}
 .chip:is(.active,[aria-pressed="true"]) .lib-col-chip-count{background:var(--c-primary);color:var(--c-on-primary)}
 .lib-col-manage{padding:10px 14px;margin-bottom:12px;border-radius:var(--shape-lg);background:var(--c-sc)}

@@ -774,18 +774,18 @@ function commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, d
   return shouldNotifyAppBar;
 }
 
-function readEntryBorderBoxHeight(entry) {
-  if (!entry) return 0;
+export function readEntryBorderBoxHeight(entry, fallback = 0) {
+  if (!entry) return fallback;
   if (entry.borderBoxSize) {
     const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
-    if (box && typeof box.blockSize === "number" && box.blockSize > 0) {
+    if (box && Number.isFinite(box.blockSize) && (box.blockSize > 0 || fallback < 0)) {
       return Math.round(box.blockSize);
     }
   }
-  if (entry.contentRect && typeof entry.contentRect.height === "number" && entry.contentRect.height > 0) {
+  if (entry.contentRect && Number.isFinite(entry.contentRect.height) && (entry.contentRect.height > 0 || fallback < 0)) {
     return Math.round(entry.contentRect.height);
   }
-  return 0;
+  return fallback;
 }
 
 export function getCachedChromeHeights() {
@@ -1034,10 +1034,10 @@ export function schedulePostPaintFrame(fn) {
   };
 }
 
-export function scheduleCloseFocusRestore(candidates, isStillClosed = null) {
+function scheduleGuardedRafFocus(resolveTarget, isStillValid = null, frames = 1) {
   const run = () => {
-    if (typeof isStillClosed === "function" && !isStillClosed()) return false;
-    const el = pickFirstFocusableCandidate(candidates);
+    if (typeof isStillValid === "function" && !isStillValid()) return false;
+    const el = resolveTarget();
     return el ? focusElementSafely(el) : false;
   };
   if (typeof requestAnimationFrame !== "function") {
@@ -1045,10 +1045,16 @@ export function scheduleCloseFocusRestore(candidates, isStillClosed = null) {
     return () => {};
   }
   let cancelled = false;
-  let rafId = requestAnimationFrame(() => {
-    rafId = null;
-    if (!cancelled) run();
-  });
+  let rafId = null;
+  const step = remaining => {
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      if (cancelled) return;
+      if (remaining > 1) step(remaining - 1);
+      else run();
+    });
+  };
+  step(frames);
   return () => {
     cancelled = true;
     cancelRaf(rafId);
@@ -1056,30 +1062,12 @@ export function scheduleCloseFocusRestore(candidates, isStillClosed = null) {
   };
 }
 
+export function scheduleCloseFocusRestore(candidates, isStillClosed = null) {
+  return scheduleGuardedRafFocus(() => pickFirstFocusableCandidate(candidates), isStillClosed, 1);
+}
+
 export function scheduleElementFocus(getTarget, isStillOpen = null) {
-  const run = () => {
-    if (typeof isStillOpen === "function" && !isStillOpen()) return false;
-    const el = typeof getTarget === "function" ? getTarget() : getTarget;
-    return focusElementSafely(el);
-  };
-  if (typeof requestAnimationFrame !== "function") {
-    run();
-    return () => {};
-  }
-  let cancelled = false;
-  let rafId2 = null;
-  const rafId1 = requestAnimationFrame(() => {
-    if (cancelled) return;
-    rafId2 = requestAnimationFrame(() => {
-      rafId2 = null;
-      if (!cancelled) run();
-    });
-  });
-  return () => {
-    cancelled = true;
-    cancelRaf(rafId1);
-    cancelRaf(rafId2);
-  };
+  return scheduleGuardedRafFocus(() => (typeof getTarget === "function" ? getTarget() : getTarget), isStillOpen, 2);
 }
 
 function resolveFocusCandidate(candidate) {
@@ -1383,15 +1371,7 @@ export function reconcileDeedRowList(container, items, options = {}) {
     buildSpecs = null,
     renderHeader = null,
     renderItem = null,
-    initialCount = 10,
-    chunkSize = 10,
-    frameBudgetMs = 0,
-    reconcile = null,
-    cancelTarget = container,
-    cancelProp = "_cancelBatch",
-    useFragmentWhenEmpty = false,
-    onCancel = null,
-    onComplete = null
+    ...frameOptions
   } = options || {};
 
   const existingItems = new Map();
@@ -1410,18 +1390,14 @@ export function reconcileDeedRowList(container, items, options = {}) {
     }
   }
 
-  const takeExistingHeader = key => {
+  const takeFrom = (map, key) => {
     if (!key) return null;
-    const node = existingHeaders.get(key) || null;
-    if (node) existingHeaders.delete(key);
+    const node = map.get(key) || null;
+    if (node) map.delete(key);
     return node;
   };
-  const takeExistingItem = key => {
-    if (!key) return null;
-    const node = existingItems.get(key) || null;
-    if (node) existingItems.delete(key);
-    return node;
-  };
+  const takeExistingHeader = key => takeFrom(existingHeaders, key);
+  const takeExistingItem = key => takeFrom(existingItems, key);
 
   const list = Array.isArray(items) ? items : [];
   const desiredSpecs = typeof buildSpecs === "function"
@@ -1436,16 +1412,8 @@ export function reconcileDeedRowList(container, items, options = {}) {
   };
 
   reconcileNodesInFrames(container, desiredSpecs, {
-    initialCount,
-    chunkSize,
-    frameBudgetMs,
-    renderNode: materialize,
-    reconcile,
-    cancelTarget,
-    cancelProp,
-    useFragmentWhenEmpty,
-    onCancel,
-    onComplete
+    ...frameOptions,
+    renderNode: materialize
   });
 }
 

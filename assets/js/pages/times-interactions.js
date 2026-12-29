@@ -884,63 +884,36 @@ function openAndScrollStationDrawer(candidate, ctx = {}) {
 export function focusDailyDeedsShelfIfReady(ctx = {}) {
   const { worshipBootState, getPendingOccasionFocus, setPendingOccasionFocus } = ctx;
   const pending = getPendingOccasionFocus();
-  if (!pending) return false;
-  if (worshipBootState.barrierActive) return false;
+  if (!pending || worshipBootState.barrierActive) return false;
 
   const { mode, occasionPhase } = pending;
   const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
   const untimed = getUntimedShelfState(ctx);
   const timedCandidate = findOccasionTimedStationWrap(phase);
+  let handled = false;
 
   if (mode === "occasion") {
     if (phase === "eve") {
-      if (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
-        setPendingOccasionFocus(null);
-        return true;
-      }
-      if (state.dataLoaded) {
-        if (untimed.hasOccasionDeeds && expandUntimedShelf({ scroll: true }, ctx)) {
-          setPendingOccasionFocus(null);
-          return true;
-        }
-        setPendingOccasionFocus(null);
-      }
-      return false;
-    }
-
-    // phase === "day" (or occasion without explicit phase)
-    if (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
-      if (untimed.hasOccasionDeeds) {
-        expandUntimedShelf({ scroll: false }, ctx);
-      }
-      setPendingOccasionFocus(null);
-      return true;
-    }
-    if (untimed.ready && (untimed.hasOccasionDeeds || state.dataLoaded)) {
+      handled = Boolean(
+        (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx))
+        || (state.dataLoaded && untimed.hasOccasionDeeds && expandUntimedShelf({ scroll: true }, ctx))
+      );
+    } else if (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
+      if (untimed.hasOccasionDeeds) expandUntimedShelf({ scroll: false }, ctx);
+      handled = true;
+    } else if (untimed.ready && (untimed.hasOccasionDeeds || state.dataLoaded)) {
       expandUntimedShelf({ scroll: true }, ctx);
-      setPendingOccasionFocus(null);
-      return true;
+      handled = true;
     }
-    if (state.dataLoaded) {
-      setPendingOccasionFocus(null);
-    }
-    return false;
+  } else if (untimed.ready) {
+    expandUntimedShelf({ scroll: true }, ctx);
+    handled = true;
+  } else if (state.dataLoaded && timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
+    handled = true;
   }
 
-  // Legacy mode === "daily-deeds"
-  if (untimed.ready) {
-    expandUntimedShelf({ scroll: true }, ctx);
-    setPendingOccasionFocus(null);
-    return true;
-  }
-  if (state.dataLoaded && timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
-    setPendingOccasionFocus(null);
-    return true;
-  }
-  if (state.dataLoaded) {
-    setPendingOccasionFocus(null);
-  }
-  return false;
+  if (handled || state.dataLoaded) setPendingOccasionFocus(null);
+  return handled;
 }
 
 // ---------------------------------------------------------------------------

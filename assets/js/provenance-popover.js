@@ -1051,7 +1051,6 @@ Object.assign(coreHooks, {
 
 Object.assign(lazyHooks, {
   renderProvenanceHtml,
-  hasActSourceMetadata,
   closeDlgSourcePopover,
   invalidateCitationChunks,
   isCitationBucketCached
