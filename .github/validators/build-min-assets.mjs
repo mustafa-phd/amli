@@ -888,25 +888,19 @@ function mangleJsTokens(tokens) {
   const collectRewrites = (scope) => {
     for (const b of scope.bindings.values()) {
       if (!b.mangled) continue;
-      for (const idx of b.declIndices) {
-        rewrites.set(idx, [{ ...tokens[idx], value: b.mangled }]);
+      for (const list of [b.declIndices, b.refIndices]) {
+        for (const idx of list) {
+          rewrites.set(idx, [{ ...tokens[idx], value: b.mangled }]);
+        }
       }
-      for (const idx of b.refIndices) {
-        rewrites.set(idx, [{ ...tokens[idx], value: b.mangled }]);
-      }
-      for (const idx of b.shorthandObjIndices) {
-        rewrites.set(idx, [
-          { ...tokens[idx], value: b.name },
-          { type: "punct", value: ":", nlBefore: false },
-          { type: "ident", value: b.mangled, nlBefore: false }
-        ]);
-      }
-      for (const idx of b.shorthandDestructIndices) {
-        rewrites.set(idx, [
-          { ...tokens[idx], value: b.name },
-          { type: "punct", value: ":", nlBefore: false },
-          { type: "ident", value: b.mangled, nlBefore: false }
-        ]);
+      for (const list of [b.shorthandObjIndices, b.shorthandDestructIndices]) {
+        for (const idx of list) {
+          rewrites.set(idx, [
+            { ...tokens[idx], value: b.name },
+            { type: "punct", value: ":", nlBefore: false },
+            { type: "ident", value: b.mangled, nlBefore: false }
+          ]);
+        }
       }
       for (const idx of b.importNamedIndices) {
         rewrites.set(idx, [
@@ -1333,28 +1327,20 @@ function renderChromeTail(v) {
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>`;
 }
 
+const CHROME_SLOT_SPECS = [
+  { flag: "hasAppBar", re: /<header class="app-bar" id="appBar">[\s\S]*?<\/header>/, missing: "#appBar", render: (cfg, v) => renderChromeAppBar(cfg, v) },
+  { flag: "hasFab", re: /<button type="button" class="tasbih-fab sl" id="tasbihFab"[^>]*>[\s\S]*?<\/button>/, missing: "#tasbihFab", render: (_cfg, v) => renderChromeTasbihFab(v) },
+  { flag: "hasAppBar", re: /<nav class="bottom-nav" id="bottomNav"[^>]*>[\s\S]*?<\/nav>/, missing: "#bottomNav", render: (cfg, v) => renderChromeBottomNav(cfg, v) },
+  { flag: "hasTail", re: /<div class="snack" id="snack"[^>]*>[\s\S]*?<div id="a11yAlert"[^>]*><\/div>/, missing: "#snack/#a11yAlert", render: (_cfg, v) => renderChromeTail(v) }
+];
+
 function syncHtmlChrome(html, cfg, spriteVer) {
   let out = html;
   const missingSlots = [];
-  if (cfg.hasAppBar) {
-    const re = /<header class="app-bar" id="appBar">[\s\S]*?<\/header>/;
-    if (!re.test(out)) missingSlots.push("#appBar");
-    else out = out.replace(re, () => renderChromeAppBar(cfg, spriteVer));
-  }
-  if (cfg.hasFab) {
-    const re = /<button type="button" class="tasbih-fab sl" id="tasbihFab"[^>]*>[\s\S]*?<\/button>/;
-    if (!re.test(out)) missingSlots.push("#tasbihFab");
-    else out = out.replace(re, () => renderChromeTasbihFab(spriteVer));
-  }
-  if (cfg.hasAppBar) {
-    const re = /<nav class="bottom-nav" id="bottomNav"[^>]*>[\s\S]*?<\/nav>/;
-    if (!re.test(out)) missingSlots.push("#bottomNav");
-    else out = out.replace(re, () => renderChromeBottomNav(cfg, spriteVer));
-  }
-  if (cfg.hasTail) {
-    const re = /<div class="snack" id="snack"[^>]*>[\s\S]*?<div id="a11yAlert"[^>]*><\/div>/;
-    if (!re.test(out)) missingSlots.push("#snack/#a11yAlert");
-    else out = out.replace(re, () => renderChromeTail(spriteVer));
+  for (const slot of CHROME_SLOT_SPECS) {
+    if (!cfg[slot.flag]) continue;
+    if (!slot.re.test(out)) missingSlots.push(slot.missing);
+    else out = out.replace(slot.re, () => slot.render(cfg, spriteVer));
   }
   return { html: out, missingSlots };
 }
