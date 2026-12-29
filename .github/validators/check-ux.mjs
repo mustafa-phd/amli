@@ -215,7 +215,7 @@ export async function validateUxCore(datasets) {
     { file: "worshipScheduleJs", mustInclude: ["deedPrayerPhaseCache = new WeakMap()"] },
     { file: "worshipHistoryJs", mustInclude: ["function countFastedDays(", "fastedDays: countFastedDays("] },
     { file: "catalogStoreJs", mustExclude: ["const manifest = await manifestPromise;", "IDB_READ_TIMEOUT_MS", "readCatalogFromIdb", "writeCatalogToIdb"] },
-    { file: "hijriModalJs", mustInclude: ['ic("print", "s18")', "ResizeObserver", "overflowEnd", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
+    { file: "hijriModalJs", mustInclude: ['ic("print", "s18")', "IntersectionObserver", "overflowEnd", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
     { file: "stateJs", mustInclude: ["AR_REMAINING_FORMS", "متبقٍ"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
     { file: "shellDomJs", mustInclude: ["ensureNotifPopover()"], mustExclude: ['id="notifAudioNote"'] },
     { file: "notifUiJs", mustInclude: ['toggleHeaderPopover("notifPopover", "notifBtn")', "/settings?from=", "الإشعارات محظورة"], mustMatch: [/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, /#settingsAlertsCard/] },
@@ -1781,7 +1781,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{", '.imsakiyah-table[data-cols-locked="true"]{table-layout:fixed}', ".imsakiyah-table col{width:auto!important}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/, [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;", [".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]], mustNotMatch: [/td\.imsakiyah-date-cell/] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{", ".imsakiyah-table col{width:auto!important}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/, [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"], [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]], mustExclude: [".tasbih-dropdown-item[aria-selected", '.imsakiyah-table[data-cols-locked="true"]{table-layout:fixed}', ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;", [".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]], mustNotMatch: [/td\.imsakiyah-date-cell/] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1801,7 +1801,7 @@ export function validateA11y() {
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "ShellDomMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
-    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "function lockImsakiyahColumnWidths(", "function unlockImsakiyahColumnWidths(", "function renderMonthlyTimetableRowsInFrames(", "function cancelImsakiyahRowBatch(", "function ensureImsakiyahBeforePrintHook(", "renderMonthlyTimetableBody({ deferRows: true })", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell", "const imsakText = fmtTime(", "tableWrap.scrollTop"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
+    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely", "transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "function disconnectImsakiyahScrollObserver(", "IntersectionObserver", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })", ["buildMonthlyTimetableHeadRowHtml(timeCols)", "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader">التاريخ</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"], ['id="imsakiyahFilterNote"', "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote"]], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "lockImsakiyahColumnWidths", "unlockImsakiyahColumnWidths", "getBoundingClientRect", "scrollLeft", "scrollWidth", "clientWidth", "imsakiyah-day-cell", "const imsakText = fmtTime(", "tableWrap.scrollTop"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/, /el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
     { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"', "<span>معاينة تنبيه الصلاة</span>", "<span>معاينة تنبيه الدعاء</span>"], mustMatch: [/id="settingsBtn"[^>]*aria-current="page"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
     { file: "tracker.html", mustInclude: ['id="trackerHistoryGrid" role="group"'], mustMatch: [/id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/] },
     { file: "aml.html", mustInclude: ['id="readerResumeChip" role="region" aria-label="متابعة القراءة" hidden'], mustExclude: ['id="readerResumeChip" role="status"'], mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
@@ -2184,6 +2184,16 @@ export function validateA11y() {
         openNativeDialog: r => { if (r) r.hidden = false; },
         closeNativeDialog: r => { if (r) r.hidden = true; },
         scheduleElementFocus: () => () => {},
+        scheduleCloseFocusRestore: (candidates, guard) => {
+          if (typeof guard === "function" && !guard()) return () => {};
+          for (const item of candidates || []) {
+            const el = typeof item === "function" ? item() : item;
+            if (!el || el.isConnected === false || el.hidden || el.disabled || el.inert || typeof el.focus !== "function") continue;
+            el.focus();
+            break;
+          }
+          return () => {};
+        },
         cancelPendingNominatimSearch() {},
         resetCalcHubGuard() {},
         clearCalcSettingsDraft() {},
@@ -2669,7 +2679,6 @@ async function validateCalendarUx() {
         mustMatch: [
           [/\.imsakiyah-table\{[^}]*display\s*:\s*table\b/, "assets/css/overlays.css .imsakiyah-table must use native display:table with table-layout:auto"],
           [/\.imsakiyah-table\{[^}]*table-layout\s*:\s*auto\b/, "assets/css/overlays.css .imsakiyah-table must use native display:table with table-layout:auto"],
-          [/\.imsakiyah-table\[data-cols-locked="true"\]\{[^}]*table-layout\s*:\s*fixed\b/, "assets/css/overlays.css .imsakiyah-table[data-cols-locked=\"true\"] must lock to table-layout:fixed"],
           [/\.imsakiyah-fast-badge\{[^}]*max-width\s*:\s*100%/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
           [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*normal\b/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
           [/\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/, "assets/css/overlays.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"]
@@ -4410,6 +4419,150 @@ async function validateHomeDeedSearch(datasets) {
     while (rafQueue.length) rafQueue.shift()();
     assert(syncApi.chromeSyncState.lastStickyClockH === 0, `Expected lastStickyClockH=0 when hidden, got ${syncApi.chromeSyncState.lastStickyClockH}`);
     assert(rectCalls === 0, `Expected 0 getBoundingClientRect() calls during boot and sticky clock toggles when ResizeObserver is active, got ${rectCalls}`);
+  }
+
+  // Runtime check: aml.js ResizeObserver reader height observation (zero scrollHeight reads on boot/update/resize + fallback)
+  {
+    const amlSrc = readText("assets/js/pages/aml.js");
+    const readerMetricsBlock = amlSrc.match(/let cachedReaderMaxScroll = -1;[\s\S]*?function scrollReaderTo\(/)?.[0]?.replace(/function scrollReaderTo\($/, "") || "";
+    const readerProgressBlock = amlSrc.match(/function resetReaderProgressUI\(\)[\s\S]*?function captureReaderScrollRatio\(/)?.[0]?.replace(/function captureReaderScrollRatio\($/, "") || "";
+    assert(readerMetricsBlock && readerProgressBlock, "aml.js must contain reader scroll metrics and progress UI blocks");
+
+    let scrollHeightReads = 0;
+    let mockInnerHeight = 800;
+    let roCallback = null;
+    const roObserved = [];
+    class MockReaderRO {
+      constructor(cb) { roCallback = cb; }
+      observe(el) { roObserved.push(el); }
+    }
+    const barEl = { hidden: true, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    const fillEl = { style: { transform: "" } };
+    const pctEl = { hidden: true, textContent: "0%" };
+    const docEl = {
+      clientHeight: 800,
+      get scrollHeight() { scrollHeightReads++; return 2400; }
+    };
+    const mockState = { activeReader: { item: { id: 51 }, textLength: 1200 } };
+    const { result: roApi } = runInVmSandbox(
+      `${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, resetReaderProgressUI, refreshReaderScrollMetrics, getReaderMaxScroll, syncReaderProgressFromObservedHeight, updateReaderProgressUI });`,
+      {
+        state: mockState,
+        READING_PROGRESS_MIN_CHARS: 400,
+        READER_AUTOSCROLL_TEXT_THROTTLE_MS: 250,
+        readerAutoScrollRunning: false,
+        readerProgressRafId: null,
+        readerScrollRafId: null,
+        lastReaderProgressHidden: null,
+        lastReaderProgressPct: -1,
+        lastReaderProgressTextTs: 0,
+        lastReaderProgressTransform: "",
+        lastReaderScrollTopBtnHidden: null,
+        cancelRaf: () => null,
+        getReaderScrollTop: () => 400,
+        getReaderUiEls: () => ({ bar: barEl, fill: fillEl, pctEl }),
+        $: () => null,
+        document: { documentElement: docEl },
+        window: { get innerHeight() { return mockInnerHeight; } },
+        ResizeObserver: MockReaderRO,
+        requestAnimationFrame: fn => { fn(); return 1; }
+      },
+      { filename: "assets/js/pages/aml.js#reader-resize-observer" }
+    );
+    roApi.resetReaderProgressUI();
+    assert(roApi.ensureReaderResizeObserver() === true && roObserved.length === 1 && roObserved[0] === docEl, "aml.js must attach ResizeObserver to document.documentElement");
+    assert(scrollHeightReads === 0, `aml.js boot with ResizeObserver must perform 0 scrollHeight reads (got ${scrollHeightReads})`);
+    // Long deed post-layout observation
+    roCallback([{ borderBoxSize: [{ blockSize: 2400 }] }]);
+    assert(barEl.hidden === false && pctEl.textContent === "25%", `Long deed ResizeObserver callback must reveal progress bar at 25% (hidden=${barEl.hidden}, pct=${pctEl.textContent})`);
+    // Accordion expand increases height
+    roCallback([{ borderBoxSize: [{ blockSize: 2800 }] }]);
+    assert(pctEl.textContent === "20%", `Accordion ResizeObserver update must recompute progress to 20% (got ${pctEl.textContent})`);
+    // Vertical-only resize recomputes from cached observed height with 0 scrollHeight reads
+    mockInnerHeight = 1200;
+    roApi.refreshReaderScrollMetrics();
+    assert(pctEl.textContent === "25%" && scrollHeightReads === 0, `Vertical resize must recompute cachedReaderMaxScroll without scrollHeight reads (pct=${pctEl.textContent}, reads=${scrollHeightReads})`);
+    // Short deed stays hidden
+    mockState.activeReader = { item: { id: 99 }, textLength: 150 };
+    roApi.resetReaderProgressUI();
+    roCallback([{ borderBoxSize: [{ blockSize: 700 }] }]);
+    assert(barEl.hidden === true && pctEl.hidden === true && scrollHeightReads === 0, "Short deed must keep progress bar hidden with 0 scrollHeight reads");
+
+    // Fallback when ResizeObserver is absent
+    scrollHeightReads = 0;
+    const { result: fbApi } = runInVmSandbox(
+      `${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, refreshReaderScrollMetrics });`,
+      {
+        state: { activeReader: { item: { id: 51 }, textLength: 1200 } },
+        READING_PROGRESS_MIN_CHARS: 400,
+        READER_AUTOSCROLL_TEXT_THROTTLE_MS: 250,
+        readerAutoScrollRunning: false,
+        readerProgressRafId: null,
+        readerScrollRafId: null,
+        lastReaderProgressHidden: null,
+        lastReaderProgressPct: -1,
+        lastReaderProgressTextTs: 0,
+        lastReaderProgressTransform: "",
+        lastReaderScrollTopBtnHidden: null,
+        cancelRaf: () => null,
+        getReaderScrollTop: () => 400,
+        getReaderUiEls: () => ({ bar: barEl, fill: fillEl, pctEl }),
+        $: () => null,
+        document: { documentElement: docEl },
+        window: { innerHeight: 800 },
+        ResizeObserver: undefined,
+        requestAnimationFrame: fn => { fn(); return 1; }
+      },
+      { filename: "assets/js/pages/aml.js#reader-resize-observer-fallback" }
+    );
+    assert(fbApi.ensureReaderResizeObserver() === false, "ensureReaderResizeObserver must return false when ResizeObserver is unavailable");
+    fbApi.refreshReaderScrollMetrics();
+    assert(scrollHeightReads === 1 && barEl.hidden === false, `Fallback path without ResizeObserver must read scrollHeight once and update progress (reads=${scrollHeightReads})`);
+  }
+
+  // Runtime check: schedulePostPaintFrame + scheduleCloseFocusRestore cancellation
+  {
+    const shellSrc = readText("assets/js/shell-dom.js");
+    const helpersBlock = shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?export function scheduleElementFocus\(/)?.[0]?.replace(/export function scheduleElementFocus\($/, "").replace(/export /g, "") || "";
+    assert(helpersBlock, "shell-dom.js must export schedulePostPaintFrame and scheduleCloseFocusRestore");
+    const rafs = new Map();
+    const timers = new Map();
+    let nextId = 1;
+    let focused = null;
+    const { result: frameApi } = runInVmSandbox(
+      `${helpersBlock}\n({ schedulePostPaintFrame, scheduleCloseFocusRestore });`,
+      {
+        process: undefined,
+        document: { hidden: false, visibilityState: "visible" },
+        requestAnimationFrame: fn => { const id = nextId++; rafs.set(id, fn); return id; },
+        cancelRaf: id => { rafs.delete(id); },
+        setTimeout: fn => { const id = nextId++; timers.set(id, fn); return id; },
+        clearTimer: id => { timers.delete(id); return null; },
+        pickFirstFocusableCandidate: list => (list || []).find(Boolean) || null,
+        focusElementSafely: el => { focused = el; return true; }
+      },
+      { filename: "assets/js/shell-dom.js#post-paint-helpers" }
+    );
+    let ranFirst = 0, ranSecond = 0;
+    const cancelFirst = frameApi.schedulePostPaintFrame(() => { ranFirst++; });
+    assert(ranFirst === 0 && rafs.size === 1 && timers.size === 0, "schedulePostPaintFrame must defer onto rAF first when visible");
+    cancelFirst();
+    const cancelSecond = frameApi.schedulePostPaintFrame(() => { ranSecond++; });
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(ranFirst === 0 && ranSecond === 0 && timers.size === 1, "schedulePostPaintFrame must yield from rAF to setTimeout(0) after paint");
+    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    assert(ranFirst === 0 && ranSecond === 1, "Cancelled schedulePostPaintFrame must not run while latest callback runs once");
+    cancelSecond();
+
+    const btn = { id: "locBtn" };
+    const cancelFocus = frameApi.scheduleCloseFocusRestore([btn], () => true);
+    assert(focused === null && rafs.size === 1, "scheduleCloseFocusRestore must defer focus onto rAF");
+    cancelFocus();
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(focused === null, "Cancelled scheduleCloseFocusRestore must not steal focus when modal reopens");
+    frameApi.scheduleCloseFocusRestore([btn], () => true);
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(focused === btn, "Active scheduleCloseFocusRestore must focus trigger on rAF");
   }
 
   return {

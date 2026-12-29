@@ -220,9 +220,54 @@ function getReaderScrollTop() {
 }
 
 let cachedReaderMaxScroll = -1;
+let observedReaderContentHeight = -1;
+let readerResizeObserver = null;
 
 function invalidateReaderScrollMetrics() {
   cachedReaderMaxScroll = -1;
+}
+
+function computeReaderMaxScrollFromHeight(contentHeight) {
+  if (!Number.isFinite(contentHeight) || contentHeight < 0) return -1;
+  const vh = (typeof window !== "undefined" && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
+    ? window.innerHeight
+    : (typeof document !== "undefined" && document.documentElement ? (document.documentElement.clientHeight || 0) : 0);
+  return Math.max(0, Math.round(contentHeight) - vh);
+}
+
+function readResizeEntryBlockSize(entry) {
+  if (!entry) return -1;
+  const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
+  if (box && Number.isFinite(box.blockSize)) return Math.round(box.blockSize);
+  if (entry.contentRect && Number.isFinite(entry.contentRect.height)) return Math.round(entry.contentRect.height);
+  return -1;
+}
+
+function syncReaderProgressFromObservedHeight() {
+  if (observedReaderContentHeight < 0) return false;
+  const nextMax = computeReaderMaxScrollFromHeight(observedReaderContentHeight);
+  if (nextMax < 0) return false;
+  cachedReaderMaxScroll = nextMax;
+  if (state.activeReader && state.activeReader.item) {
+    updateReaderProgressUI(null, nextMax);
+  }
+  return true;
+}
+
+function ensureReaderResizeObserver() {
+  if (readerResizeObserver) return true;
+  if (typeof ResizeObserver !== "function" || typeof document === "undefined") return false;
+  const target = document.documentElement || $("#readerView");
+  if (!target) return false;
+  readerResizeObserver = new ResizeObserver(entries => {
+    if (!entries || !entries.length) return;
+    const blockH = readResizeEntryBlockSize(entries[entries.length - 1]);
+    if (blockH < 0) return;
+    observedReaderContentHeight = blockH;
+    syncReaderProgressFromObservedHeight();
+  });
+  readerResizeObserver.observe(target);
+  return true;
 }
 
 function getReaderMaxScroll({ forceRefresh = false } = {}) {
@@ -565,6 +610,10 @@ function scheduleReaderProgressUI() {
 }
 
 function refreshReaderScrollMetrics() {
+  if (ensureReaderResizeObserver()) {
+    syncReaderProgressFromObservedHeight();
+    return;
+  }
   invalidateReaderScrollMetrics();
   scheduleReaderProgressUI();
 }
@@ -596,6 +645,11 @@ function refreshReaderTextDisplay() {
   const savedRatio = captureReaderScrollRatio();
   if (box) box.innerHTML = renderReaderArabicSegmentsHtml(getDisplayedReaderArabic(item));
   if (afterBox) afterBox.textContent = getDisplayedAfterZiyarah(item);
+  if (ensureReaderResizeObserver()) {
+    if (savedRatio > 0) restoreReaderScrollRatio(savedRatio);
+    syncReaderProgressFromObservedHeight();
+    return;
+  }
   invalidateReaderScrollMetrics();
   restoreReaderScrollRatio(savedRatio);
   scheduleReaderProgressUI();
@@ -1314,7 +1368,11 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const scrollTopBtn = getReaderUiEls().scrollTopBtn;
   if (scrollTopBtn) scrollTopBtn.hidden = true;
   resetReaderProgressUI();
-  scheduleReaderProgressUI();
+  if (ensureReaderResizeObserver()) {
+    syncReaderProgressFromObservedHeight();
+  } else {
+    scheduleReaderProgressUI();
+  }
   showResumeChipIfEligible(merged);
 }
 

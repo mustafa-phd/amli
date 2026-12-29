@@ -10069,7 +10069,7 @@ export async function validateWebPush() {
                 }
               );
 
-              // Regression 1b: Secondary-page syncPageLiveState gates cold unactivated alert sync until first user interaction (while preserving granted-permission scheduling)
+              // Regression 1b: Secondary-page syncPageLiveState gates on resolved location and defers post-interaction alert sync to idle (while preserving granted-permission scheduling)
               await withAlertClientEnv(
                 {
                   storage: false,
@@ -10080,40 +10080,85 @@ export async function validateWebPush() {
                   coreHooks: ["runForegroundAlertCycleFromState"]
                 },
                 async ({ setGlobal, timers }) => {
-                  const runSecondaryBootCase = ({ perm, soundMode, hasBeenActive, fireInteraction = false }) => {
+                  const runSecondaryBootCase = ({ perm, soundMode, hasBeenActive, resolvedLocation = true, fireInteraction = false, cancelBeforeIdle = false }) => {
                     timers.clear();
                     const { doc } = createMockDocument();
                     doc.readyState = "complete";
+                    const idleCbs = new Map();
+                    let nextIdleId = 1;
+                    let cancelledIdleCount = 0;
                     const win = {
                       location: { protocol: "file:", pathname: "/settings.html", href: "file:///settings.html", search: "", hash: "" },
                       addEventListener: () => {},
-                      removeEventListener: () => {}
+                      removeEventListener: () => {},
+                      requestIdleCallback: fn => {
+                        const id = nextIdleId++;
+                        idleCbs.set(id, fn);
+                        return id;
+                      },
+                      cancelIdleCallback: id => {
+                        if (idleCbs.delete(id)) cancelledIdleCount++;
+                      }
                     };
                     setGlobal("document", doc);
                     setGlobal("window", win);
                     installMockNotification({ permission: perm, windowObj: win });
                     setGlobal("navigator", { userActivation: { hasBeenActive } });
+                    if (resolvedLocation) {
+                      state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
+                      state.coords = { lat: 33.3152, lng: 44.3661 };
+                      state.locationStatus = "resolved";
+                    } else {
+                      state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
+                      state.coords = null;
+                      state.locationStatus = "unset";
+                    }
                     state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode, stationSoundModes: {} });
                     let cycleCalls = 0;
                     coreHooks.runForegroundAlertCycleFromState = () => { cycleCalls++; return []; };
                     bootPage({ pageId: "settings", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
                     const callsOnBoot = cycleCalls;
+                    const pointerdownListeners = doc.listenerCount("pointerdown");
+                    let callsBeforeIdle = cycleCalls;
+                    let queuedIdleCount = 0;
                     if (fireInteraction) {
                       timers.clear();
                       doc.dispatch("pointerdown");
                       timers.flushAll();
+                      callsBeforeIdle = cycleCalls;
+                      queuedIdleCount = idleCbs.size;
+                      if (cancelBeforeIdle) {
+                        bootPage({ pageId: "times", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
+                      }
+                      for (const [id, fn] of [...idleCbs.entries()]) {
+                        idleCbs.delete(id);
+                        fn({ didTimeout: false, timeRemaining: () => 20 });
+                      }
                     }
-                    return { callsOnBoot, callsAfterInteraction: cycleCalls };
+                    return { callsOnBoot, pointerdownListeners, callsBeforeIdle, queuedIdleCount, cancelledIdleCount, callsAfterInteraction: cycleCalls };
                   };
 
-                  const coldDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, fireInteraction: true });
-                  assert(coldDefault.callsOnBoot === 0, `Cold unactivated /settings with default permission must skip runForegroundAlertCycleFromState on boot (got ${coldDefault.callsOnBoot})`);
-                  assert(coldDefault.callsAfterInteraction === 1, `Cold /settings must trigger runForegroundAlertCycleFromState once after first user interaction (got ${coldDefault.callsAfterInteraction})`);
+                  const unresolvedCold = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, resolvedLocation: false, fireInteraction: true });
+                  assert(
+                    unresolvedCold.callsOnBoot === 0 && unresolvedCold.pointerdownListeners === 0 && unresolvedCold.callsAfterInteraction === 0,
+                    `Cold unresolved /settings must skip alert sync and interaction listener registration (got ${JSON.stringify(unresolvedCold)})`
+                  );
 
-                  const activeDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: true });
+                  const unresolvedGranted = runSecondaryBootCase({ perm: "granted", soundMode: "off", hasBeenActive: false, resolvedLocation: false });
+                  assert(unresolvedGranted.callsOnBoot === 0, `Unresolved /settings even with granted permission must skip runForegroundAlertCycleFromState (got ${unresolvedGranted.callsOnBoot})`);
+
+                  const coldDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, resolvedLocation: true, fireInteraction: true });
+                  assert(coldDefault.callsOnBoot === 0, `Cold unactivated /settings with default permission must skip runForegroundAlertCycleFromState on boot (got ${coldDefault.callsOnBoot})`);
+                  assert(coldDefault.callsBeforeIdle === 0 && coldDefault.queuedIdleCount === 1, `Cold resolved /settings must defer post-interaction alert sync to idle (got beforeIdle=${coldDefault.callsBeforeIdle}, queuedIdle=${coldDefault.queuedIdleCount})`);
+                  assert(coldDefault.callsAfterInteraction === 1, `Cold resolved /settings must trigger runForegroundAlertCycleFromState once after idle flush (got ${coldDefault.callsAfterInteraction})`);
+
+                  const cancelledIdle = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, resolvedLocation: true, fireInteraction: true, cancelBeforeIdle: true });
+                  assert(cancelledIdle.cancelledIdleCount === 1 && cancelledIdle.callsAfterInteraction === 0, `clearSecAlert must cancel pending post-interaction idle alert sync (got ${JSON.stringify(cancelledIdle)})`);
+
+                  const activeDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: true, resolvedLocation: true });
                   assert(activeDefault.callsOnBoot === 1, `Activated /settings with active audio must run runForegroundAlertCycleFromState on boot (got ${activeDefault.callsOnBoot})`);
 
-                  const coldGranted = runSecondaryBootCase({ perm: "granted", soundMode: "off", hasBeenActive: false });
+                  const coldGranted = runSecondaryBootCase({ perm: "granted", soundMode: "off", hasBeenActive: false, resolvedLocation: true });
                   assert(coldGranted.callsOnBoot === 1, `Cold unactivated /settings with granted permission must still run runForegroundAlertCycleFromState on boot (got ${coldGranted.callsOnBoot})`);
                 }
               );

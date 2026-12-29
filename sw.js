@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v155';
+const CACHE_NAME = 'amli-v156';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -139,7 +139,7 @@ const ROUTE_ASSETS = {
   './aml.html': [
     './assets/css/deed-shared.min.css?v=b62e6a51',
     './assets/css/aml.min.css?v=9ef7ba8c',
-    './assets/js/pages/aml.min.js?v=c5c0ad0e',
+    './assets/js/pages/aml.min.js?v=1761a889',
     './assets/js/tasbih-state.min.js',
     './assets/js/saved-deed-meta.min.js',
     './assets/js/ui-helpers.min.js',
@@ -147,7 +147,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=ffe525e9',
+  './assets/css/overlays.min.css?v=5f8ff2c4',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -172,13 +172,13 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '8699a3ff931da833',
+  './aml.html': '6e51eb522cb15a69',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '7d0f100b792db4e5',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
   './assets/css/deed-shared.min.css': 'b62e6a510ce726e9',
   './assets/css/library.min.css': 'eb3798cc91613b6d',
-  './assets/css/overlays.min.css': 'ffe525e99514c24f',
+  './assets/css/overlays.min.css': '5f8ff2c41c865c27',
   './assets/css/settings.min.css': 'c24194739ac2bf41',
   './assets/css/times.min.css': 'd1af446eed708459',
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
@@ -192,13 +192,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '7da35e6319242a62',
+  './assets/js/core-app.min.js': '3ac6134689c63260',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
-  './assets/js/imsakiyah-modal.min.js': '3c6d253f85ac1782',
-  './assets/js/location-hub.min.js': '39d7e6b8a0d87616',
-  './assets/js/location-ip.min.js': '7f1c47a027e90d93',
+  './assets/js/imsakiyah-modal.min.js': '9414878faee54365',
+  './assets/js/location-hub.min.js': 'a2c2626969fecb86',
+  './assets/js/location-ip.min.js': '313d3f827c22abab',
   './assets/js/notif-ui.min.js': 'f76f7792aa4d9074',
-  './assets/js/pages/aml.min.js': 'c5c0ad0eb62a49bb',
+  './assets/js/pages/aml.min.js': '1761a88948edd70e',
   './assets/js/pages/calendar.min.js': 'f525cbce909efb8d',
   './assets/js/pages/library.min.js': 'a4a6a08ab9988741',
   './assets/js/pages/settings.min.js': 'a0edd650e3d8a12d',
@@ -210,7 +210,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/saved-deed-meta.min.js': '0cfc9c176d85b6df',
   './assets/js/search-helpers.min.js': 'f8529340a9ba677b',
-  './assets/js/shell-dom.min.js': 'b76ca6368952b254',
+  './assets/js/shell-dom.min.js': 'e0c164a6e39fbb5f',
   './assets/js/skeleton-boot.min.js': 'ed0a81d64a7d891d',
   './assets/js/state.min.js': '627ed05fcbe66754',
   './assets/js/tasbih-modal.min.js': 'fb9dd90331ae1f19',

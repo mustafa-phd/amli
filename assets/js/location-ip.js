@@ -138,7 +138,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
   coreHooks.persistLocation(state.location);
 
   const isQuietPostPaint = !wasUnset && (source === "ip" || source === "gps") && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
-  coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferWorshipReflow: isQuietPostPaint });
+  const isInteractivePostPaint = !isQuietPostPaint && (Boolean(options.deferPostPaint) || (Boolean(options.announce) && (source === "catalog" || source === "nominatim" || source === "manual")));
+  coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferWorshipReflow: isQuietPostPaint, deferPostPaint: isInteractivePostPaint });
 
   if (options.announce) {
     const msg = `تم تحديث الموقع إلى ${coreHooks.getLocationPillText(state.location)}`;
