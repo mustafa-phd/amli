@@ -1372,30 +1372,57 @@ function reconcileStorageChangesOnVisible(opts = null) {
   return changed;
 }
 
-let _csa = null, _csaDoc = null, _csaIdle = null;
-const clearSecAlert = () => {
-  if (_csa) { const c = _csa; _csa = _csaDoc = null; c(); }
-  if (_csaIdle) { const c = _csaIdle; _csaIdle = null; c(); }
-};
+let _daS = 0, _daC = null, _daD = null, _daT = null, _daM = Infinity, _daI = null, _daA = 0;
+const _daL = s => !s && typeof lazyHooks.runForegroundAlertCycle === "function";
+const clearDeferredAlertTriggers = () => { if (_daC) { const c = _daC; _daC = _daD = null; c(); } if (_daI) { const c = _daI; _daI = null; _daS = 0; c(); } _daT = clearTimer(_daT); _daM = Infinity; };
+const _dc = clearDeferredAlertTriggers, getDeferredAlertBoundaryMs = () => _daM;
+function _daLoad(syncSw, idle, sec) {
+  _dc();
+  if (_daS || _daL(sec)) return;
+  _daS = 1;
+  const run = () => {
+    _daI = null;
+    if (sec) { _daS = 0; coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw }); return; }
+    loadAlertSyncModule().then(m => { const s = coreHooks._pas?.(), l = s?.allStations?.length ? s.allStations : (s?.coreStations || []); if (l.length) m?.runForegroundAlertCycle?.(new Date(), l, { syncSw }); }).catch(() => {}).finally(() => { _daS = 0; });
+  };
+  if (idle) _daI = scheduleAfterFrameIdleWork(run, 2e3, 800); else run();
+}
+const triggerPassiveAlertBoundaryLoad = sec => _daLoad(false, false, sec);
+function scheduleDeferredAlertSync({ secondary: sec = false } = {}) {
+  if (_daL(sec)) { _dc(); return; }
+  if (_daS) return;
+  if (shouldEagerLoadAlertSync()) { _daLoad(!sec, true, sec); return; }
+  const p = getEffectiveAlertPrefs(), ch = coreHooks, src = !sec && ch._pas?.();
+  if (p.enabled === false || !hasActiveAlertAudio(p) || (!src && !hasResolvedLocation(state.location, state.coords))) { _dc(); return; }
+  if (!src && typeof ch._pab !== "function" && !_daA) {
+    _daA = 1;
+    schedulePostPaintIdleWork(() => { _loadLazy("astro-engine").then(() => { _daA = 0; _ds({ secondary: sec }); }).catch(() => { _daA = 0; }); }, 2e3, 120);
+  }
+  const now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, src ? { src } : { coords: state.coords, calcSettings: state.calcSettings, timeZone: getActiveTimeZone() }) : { catchupDue: false, boundaryMs: Infinity };
+  if (catchupDue) { _daLoad(false, true, sec); return; }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_daC || _daD !== document)) {
+    if (_daC) { _daC(); _daC = _daD = null; }
+    _daD = document;
+    _daC = onFirstUserInteraction(() => { _dc(); if (!_daL(sec) && shouldEagerLoadAlertSync()) _daLoad(!sec, true, sec); }, { quiet: true });
+  }
+  if (Number.isFinite(bm)) {
+    if (_daT !== null && _daM === bm) return;
+    _daT = clearTimer(_daT); _daM = bm;
+    const raw = Math.max(0, bm - now.getTime()), clamped = raw > MAX_TIMEOUT_MS;
+    _daT = setTimeout(() => { _daT = null; if (_daL(sec)) _dc(); else if (clamped && Date.now() < _daM) _ds({ secondary: sec }); else _daLoad(false, false, sec); }, clamped ? MAX_TIMEOUT_MS : raw);
+  } else { _daT = clearTimer(_daT); _daM = Infinity; }
+}
+const _ds = scheduleDeferredAlertSync;
 function syncPageLiveState(page = activePageConfig?.pageId || state.activeTab || getCurrentPageId()) {
   hydrateAdhanLease();
-  if (page === "times" || !hasResolvedLocation(state.location, state.coords)) { clearSecAlert(); return; }
-  const p = getEffectiveAlertPrefs();
-  if (shouldEagerLoadAlertSync(p)) { clearSecAlert(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
-  if (p.enabled !== false && hasActiveAlertAudio(p) && !hasUserActivated()) {
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_csa || _csaDoc !== document)) {
-      clearSecAlert(); _csaDoc = document;
-      _csa = onFirstUserInteraction(() => {
-        _csa = _csaDoc = null;
-        _csaIdle?.();
-        _csaIdle = scheduleAfterFrameIdleWork(() => { _csaIdle = null; syncPageLiveState(); }, 2000, 800);
-      }, { quiet: true });
-    }
-  } else clearSecAlert();
+  if (page === "times") return;
+  if (!hasResolvedLocation(state.location, state.coords)) { _dc(); return; }
+  if (shouldEagerLoadAlertSync()) { _dc(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
+  _ds({ secondary: true });
 }
 
 function bootPage(pageConfig = {}) {
-  clearSecAlert();
+  _dc();
   activePageConfig = pageConfig;
   _paintReady = false; _paintQ = [];
   const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
@@ -1483,21 +1510,23 @@ function bootPage(pageConfig = {}) {
         if (getNotifPermission(true) !== prevNp && hadNp) _onNotifPermChanged();
         reconcileStorageChangesOnVisible({ immediate: true });
         if (page !== "aml") { syncHijriRollover(); scheduleNextSunsetRollover(); }
+        lazyHooks.onForegroundLifecycle?.("visible");
         syncPageLiveState();
         pageConfig?.onVisible?.({ persisted: false });
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) acquireReaderWakeLock();
       } else {
+        lazyHooks.onForegroundLifecycle?.("hidden");
         flushPendingTasbihPersistence(); captureObservedStorageSnapshot();
         pageConfig?.onHidden?.(); pauseReaderAutoScroll("hidden"); releaseReaderWakeLock();
       }
     });
     if (hasWinEvents) {
       bindGestureAudioUnlock(() => { const p = getEffectiveAlertPrefs(); return p.enabled !== false && hasActiveAlertAudio(p); });
-      window.addEventListener("pagehide", () => { if (readAdhanLease()?.tabId === ADHAN_TAB_ID) writeAdhanLease(null); clearSecAlert(); flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
+      window.addEventListener("pagehide", () => { if (readAdhanLease()?.tabId === ADHAN_TAB_ID) writeAdhanLease(null); lazyHooks.onForegroundLifecycle?.("hidden"); clearDeferredAlertTriggers(); flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
-        if (persisted) { reconcileStorageChangesOnVisible({ immediate: true }); syncPageLiveState(); }
+        if (persisted) { reconcileStorageChangesOnVisible({ immediate: true }); lazyHooks.onForegroundLifecycle?.("bfcache"); syncPageLiveState(); }
         if (page !== "aml") { syncHijriRollover(); if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover(); }
         if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
@@ -1529,6 +1558,7 @@ const LAZY_REGISTRY = {
   "notif-ui": { fns: [() => import("./notif-ui.js")], overlayIf: canExpandNotifPopover },
   "collections-prefs": { fns: [() => import("./collections-prefs.js")] },
   "catalog-store": { fns: [() => import("./catalog-store.js")] },
+  "astro-engine": { fns: [() => import("./astro-engine.js")] },
   "worship-history": { fns: [() => import("./worship-history.js")] }
 };
 function _loadLazy(key) {
@@ -1589,71 +1619,30 @@ async function probeDetailCachePathnames() {
   if (typeof caches === "undefined" || !caches || typeof caches.open !== "function") return null;
   try {
     if (typeof caches.has === "function" && !(await caches.has(DETAIL_CACHE_NAME))) return null;
-    const cache = await caches.open(DETAIL_CACHE_NAME);
-    const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
-    const out = new Set();
-    const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
-    for (let i = 0; i < reqs.length; i++) {
-      const u = reqs[i]?.url;
-      if (typeof u !== "string" || !u) continue;
-      try { const p = new URL(u, baseHref).pathname; if (p) out.add(p); } catch { out.add(u.split("?")[0]); }
-    }
+    const c = await caches.open(DETAIL_CACHE_NAME), reqs = c?.keys ? await c.keys() : [], out = new Set(), base = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+    for (const r of reqs) { const u = r?.url; if (typeof u !== "string" || !u) continue; try { const p = new URL(u, base).pathname; if (p) out.add(p); } catch { out.add(u.split("?")[0]); } }
     return out;
   } catch { return null; }
 }
 async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
   const cachedBuckets = new Set(), missingDetailBuckets = [];
   if (!Array.isArray(buckets) || !buckets.length) return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
-  const bucketItems = new Map();
-  if (Array.isArray(state.data)) {
-    for (const it of state.data) {
-      if (!it || typeof it !== "object") continue;
-      const id = Number(it.id);
-      if (!Number.isFinite(id) || id < 0) continue;
-      const b = Math.floor(id / DETAIL_CHUNK_STEP);
-      (bucketItems.get(b) || bucketItems.set(b, []).get(b)).push(String(id));
-    }
-  }
-  const probeIdbKeys = async () => {
-    try {
-      let keys = null;
-      if (typeof coreHooks.readCachedDetailKeysFromIdb === "function") keys = await coreHooks.readCachedDetailKeysFromIdb();
-      else if (safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) === "1") keys = await _loadLazy("catalog-sync").then(m => m.readCachedDetailKeysFromIdb());
-      return Array.isArray(keys) && keys.length ? keys : null;
-    } catch { return null; }
-  };
-  const [rawIdbKeys, cachedPathnames] = await Promise.all([probeIdbKeys(), probeDetailCachePathnames()]);
-  let idbKeySet = null, idbBucketCounts = null;
-  if (rawIdbKeys) {
-    idbKeySet = new Set(rawIdbKeys.map(String));
-    if (!bucketItems.size) {
-      idbBucketCounts = new Map();
-      for (const k of idbKeySet) {
-        const n = Number(k);
-        if (Number.isFinite(n) && n >= 0) { const b = Math.floor(n / DETAIL_CHUNK_STEP); idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1); }
-      }
-    }
-  }
-  const hasPath = suffix => {
-    if (!cachedPathnames || !cachedPathnames.size) return false;
-    if (cachedPathnames.has(suffix)) return true;
-    for (const p of cachedPathnames) if (p.endsWith(suffix)) return true;
-    return false;
-  };
-  for (let i = 0; i < buckets.length; i++) {
-    const b = buckets[i];
-    const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(`details/chunk_${b}.json`);
+  const bItems = new Map();
+  if (Array.isArray(state.data)) for (const it of state.data) { const id = it && typeof it === "object" ? Number(it.id) : -1; if (Number.isFinite(id) && id >= 0) { const b = Math.floor(id / DETAIL_CHUNK_STEP); (bItems.get(b) || bItems.set(b, []).get(b)).push(String(id)); } }
+  const probeIdb = async () => { try { const k = typeof coreHooks.readCachedDetailKeysFromIdb === "function" ? await coreHooks.readCachedDetailKeysFromIdb() : (safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) === "1" ? await _loadLazy("catalog-sync").then(m => m.readCachedDetailKeysFromIdb()) : null); return Array.isArray(k) && k.length ? k : null; } catch { return null; } };
+  const [rawIdb, paths] = await Promise.all([probeIdb(), probeDetailCachePathnames()]);
+  let idbSet = null, idbCnt = null;
+  if (rawIdb) { idbSet = new Set(rawIdb.map(String)); if (!bItems.size) { idbCnt = new Map(); for (const k of idbSet) { const n = Number(k); if (Number.isFinite(n) && n >= 0) { const b = Math.floor(n / DETAIL_CHUNK_STEP); idbCnt.set(b, (idbCnt.get(b) || 0) + 1); } } } }
+  const hasPath = s => Boolean(paths?.size && (paths.has(s) || [...paths].some(p => p.endsWith(s))));
+  const isStale = f => typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(f);
+  for (const b of buckets) {
+    const stale = isStale(`details/chunk_${b}.json`);
     let ok = !stale && Boolean(lazyHooks.hasCachedDetailChunk?.(b));
-    if (!stale && !ok && idbKeySet) {
-      const ids = bucketItems.get(b);
-      if ((ids && ids.length > 0 && ids.every(id => idbKeySet.has(id))) || (idbBucketCounts && (idbBucketCounts.get(b) || 0) > 0)) ok = true;
-    }
+    if (!stale && !ok && idbSet) { const ids = bItems.get(b); if ((ids?.length && ids.every(id => idbSet.has(id))) || (idbCnt?.get(b) || 0) > 0) ok = true; }
     if (!stale && !ok) ok = hasPath(`/data/details/chunk_${b}.json`);
-    if (ok) cachedBuckets.add(b);
-    else missingDetailBuckets.push(b);
+    if (ok) cachedBuckets.add(b); else missingDetailBuckets.push(b);
   }
-  const indexStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale("mafatih_index.json");
-  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached: !indexStale && hasPath("/data/mafatih_index.json") };
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached: !isStale("mafatih_index.json") && hasPath("/data/mafatih_index.json") };
 }
 const { openCalcSettingsModal, ensureCitiesLoaded } = _bindLazy("location-hub", "openCalcSettingsModal ensureCitiesLoaded");
 const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "openTasbihModal openTasbihInTracker");
@@ -1663,20 +1652,15 @@ function stopAdhanPlayback(opts = {}) {
   if (opts?.broadcast !== false) emitAdhanBus({ type: "STOP_ADHAN" });
 }
 const { cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
-const unlockAlertAudio = () => {
-  if (typeof lazyHooks.unlockAlertAudio === "function") return lazyHooks.unlockAlertAudio();
-  const ok = unlockGestureAudio();
-  _loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(() => {});
-  return ok;
-};
-const playAlertChime = (modeOverride, opts = {}) => {
-  if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(modeOverride, opts);
-  if ((modeOverride || getEffectiveAlertPrefs().soundMode) === "off") return false;
-  if (opts && opts.fromUserGesture) unlockGestureAudio({ primeAudio: false });
-  _loadLazy("adhan-audio").then(m => m.playAlertChime(modeOverride, opts)).catch(() => {});
+const unlockAlertAudio = () => typeof lazyHooks.unlockAlertAudio === "function" ? lazyHooks.unlockAlertAudio() : (void _loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(_noop), unlockGestureAudio());
+const playAlertChime = (m, o = {}) => {
+  if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(m, o);
+  if ((m || getEffectiveAlertPrefs().soundMode) === "off") return false;
+  if (o?.fromUserGesture) unlockGestureAudio({ primeAudio: false });
+  _loadLazy("adhan-audio").then(mod => mod.playAlertChime(m, o)).catch(_noop);
   return true;
 };
-const handleAdhanBannerPlayClick = btn => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(btn) : void _loadLazy("adhan-audio").then(m => m.handleAdhanBannerPlayClick(btn)).catch(() => {});
+const handleAdhanBannerPlayClick = b => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(b) : void _loadLazy("adhan-audio").then(m => m.handleAdhanBannerPlayClick(b)).catch(_noop);
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
 const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), ensureOverlaysCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
@@ -1685,64 +1669,55 @@ let _citiesPrefetch = null;
 function prefetchCitiesJson() {
   const stale = Boolean(coreHooks.isManifestFileStale?.("cities.json"));
   if ((state.citiesLoaded && !stale) || state.citiesPromise || typeof fetch !== "function") return null;
-  if (_citiesPrefetch) return _citiesPrefetch;
-  return (_citiesPrefetch = (stale ? fetch("./data/cities.json", { cache: "reload" }) : fetch("./data/cities.json")).then(r => (r && r.ok ? r.json() : null)).catch(() => null));
+  return _citiesPrefetch || (_citiesPrefetch = (stale ? fetch("./data/cities.json", { cache: "reload" }) : fetch("./data/cities.json")).then(r => (r?.ok ? r.json() : null)).catch(() => null));
 }
 const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "imsakiyah-modal", guide: "provenance-popover", backup: "backup" };
 function bindModalWarmup(el, kind) {
-  const boundKey = typeof kind === "function" ? "interactionsWarmupBound" : "warmupBound";
-  if (!el || typeof el.addEventListener !== "function" || el.dataset?.[boundKey]) return;
-  if (el.dataset) el.dataset[boundKey] = "1";
+  const bk = typeof kind === "function" ? "interactionsWarmupBound" : "warmupBound";
+  if (!el || typeof el.addEventListener !== "function" || el.dataset?.[bk]) return;
+  if (el.dataset) el.dataset[bk] = "1";
   let done = false;
   const run = () => {
     if (done || (typeof navigator !== "undefined" && navigator.connection?.saveData)) return;
     done = true;
-    el.removeEventListener("pointerdown", run);
-    el.removeEventListener("pointerenter", run);
-    el.removeEventListener("focusin", run);
-    if (typeof kind === "function") {
-      kind();
-      return;
-    }
+    for (const e of ["pointerdown", "pointerenter", "focusin"]) el.removeEventListener(e, run);
+    if (typeof kind === "function") return void kind();
     ensureOverlaysCss();
     if (kind === "location") prefetchCitiesJson();
     const key = WARMUP_KEY_MAP[kind];
     if (key) _loadLazy(key).catch(_noop);
   };
-  el.addEventListener("pointerdown", run, { passive: true, once: true });
-  el.addEventListener("pointerenter", run, { passive: true, once: true });
-  el.addEventListener("focusin", run, { passive: true, once: true });
+  for (const e of ["pointerdown", "pointerenter", "focusin"]) el.addEventListener(e, run, { passive: true, once: true });
 }
-function openLocationModal(triggerEl, options = {}) {
-  const prefetchedCitiesPromise = prefetchCitiesJson();
-  return _loadLazy("location-hub").then(mod => {
-    if (prefetchedCitiesPromise && _citiesPrefetch === prefetchedCitiesPromise) _citiesPrefetch = null;
-    return mod.openLocationModal(triggerEl, prefetchedCitiesPromise ? { ...options, prefetchedCitiesPromise } : options);
+function openLocationModal(t, o = {}) {
+  const p = prefetchCitiesJson();
+  return _loadLazy("location-hub").then(m => {
+    if (p && _citiesPrefetch === p) _citiesPrefetch = null;
+    return m.openLocationModal(t, p ? { ...o, prefetchedCitiesPromise: p } : o);
   });
 }
 function autoDetectLocationByIpIfUnset(options = {}) {
-  const unset = !hasResolvedLocation(state.location, state.coords);
-  if (!unset && state.location?.source !== "ip") return Promise.resolve(null);
+  if (hasResolvedLocation(state.location, state.coords) && state.location?.source !== "ip") return Promise.resolve(null);
   return _loadLazy("location-ip").then(mod => mod.autoDetectLocationByIpIfUnset(options)).catch(() => {
     if (!hasResolvedLocation(state.location, state.coords)) { state.locationStatus = "failed"; syncLocationUI(); renderWorshipTimes(); }
     return null;
   });
 }
-function openQiblaDialog(opts = {}) {
-  let perm = opts?.permissionPromise || null;
+function openQiblaDialog(o = {}) {
+  let perm = o?.permissionPromise || null;
   if (!perm && isIosDevice() && typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
     try { perm = Promise.resolve(DeviceOrientationEvent.requestPermission()).then(result => ({ ok: true, result }), error => ({ ok: false, error })); }
     catch (error) { perm = Promise.resolve({ ok: false, error }); }
   }
-  return _loadLazy("qibla").then(mod => mod.openQiblaDialog(perm ? { ...opts, permissionPromise: perm } : opts));
+  return _loadLazy("qibla").then(m => m.openQiblaDialog(perm ? { ...o, permissionPromise: perm } : o));
 }
-async function openItemReader(it, opts = {}) {
+async function openItemReader(it, o = {}) {
   const res = resolveCanonicalItem(it) || it, id = res && typeof res === "object" ? res.id : it;
   if (getCurrentPageId() !== "aml") {
     if (id != null && typeof window !== "undefined" && window.location) {
       try { sessionStorage?.setItem?.("mafatih_aml_from_app", "1"); } catch {}
-      const from = typeof opts?.from === "string" && opts.from.trim() ? opts.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
-      const rawDk = (typeof opts?.dayKey === "string" && opts.dayKey) || (opts?.dateObj ? getHijriDateKey(opts.dateObj) : "");
+      const from = typeof o?.from === "string" && o.from.trim() ? o.from.trim() : (getCurrentPageId() === "times" ? "times" : "");
+      const rawDk = (typeof o?.dayKey === "string" && o.dayKey) || (o?.dateObj ? getHijriDateKey(o.dateObj) : "");
       const dk = isValidHijriDateKey(rawDk) ? rawDk : "";
       const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}${dk ? `&dayKey=${encodeURIComponent(dk)}` : ""}`;
       window.location.assign ? window.location.assign(url) : (window.location.href = url);
@@ -1754,20 +1729,17 @@ async function openItemReader(it, opts = {}) {
   if (res && typeof res === "object" && res.id != null && !("guide" in res) && !("arabic_text" in res) && !itemDetailCache.has(res.id)) {
     dc = pendingReaderPrefetchController = new AbortController();
     dp = fetchItemDetail(res.id, dc.signal);
-    dp.catch(() => {});
+    dp.catch(_noop);
   }
   const mod = await loadReaderModule();
   if (dc) {
     if (pendingReaderPrefetchController === dc) pendingReaderPrefetchController = null;
     if (dc.signal.aborted) return;
   }
-  return mod.openItemReader(res, dp ? { ...opts, prefetchedDetailPromise: dp, prefetchedDetailController: dc, prefetchedItemId: res.id } : opts);
+  return mod.openItemReader(res, dp ? { ...o, prefetchedDetailPromise: dp, prefetchedDetailController: dc, prefetchedItemId: res.id } : o);
 }
 const openBackupModal = (t = null, o = {}) => Promise.all([_loadLazy("backup"), _loadLazy("collections-prefs"), _loadLazy("worship-history")]).then(([m]) => m.openBackupModal(t, o));
-const scheduleLinkedBackupAutoSync = () => {
-  if (lazyHooks.scheduleLinkedBackupAutoSync) return lazyHooks.scheduleLinkedBackupAutoSync();
-  if (state.linkedBackupHandle || isLinkedBackupActiveCached()) _loadLazy("backup").then(m => m.scheduleLinkedBackupAutoSync?.()).catch(() => {});
-};
+const scheduleLinkedBackupAutoSync = () => lazyHooks.scheduleLinkedBackupAutoSync ? lazyHooks.scheduleLinkedBackupAutoSync() : (state.linkedBackupHandle || isLinkedBackupActiveCached()) && void _loadLazy("backup").then(m => m.scheduleLinkedBackupAutoSync?.()).catch(_noop);
 
 const _mkLazyAlertHook = (n, fb, skipEmpty = false) => (...a) => {
   if (typeof lazyHooks[n] === "function") return lazyHooks[n](...a);
@@ -1806,5 +1778,5 @@ coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
 if (typeof coreHooks.openGlobalSearchModal !== "function") coreHooks.openGlobalSearchModal = openGlobalSearchModal;
 
 export {
-bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,scheduleAfterFrameIdleWork,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync
+bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,scheduleAfterFrameIdleWork,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync,scheduleDeferredAlertSync,clearDeferredAlertTriggers,triggerPassiveAlertBoundaryLoad,getDeferredAlertBoundaryMs
 };
