@@ -8,7 +8,9 @@ import {
   AR_DEED_FORMS,
   isDesktopViewport,
   cancelRaf,
-  clearTimer
+  clearTimer,
+  lazyHooks,
+  getSharedAudioContext
 } from "./state.js";
 
 function formatFilteredDeedsStatus(count, { query = "", remainingOnly = false, scopeLabel = "" } = {}) {
@@ -1352,6 +1354,68 @@ Object.assign(coreHooks, {
   subscribeDesktopViewport
 });
 
+const SILENT_WAV_BYTES = new Uint8Array([
+  82, 73, 70, 70, 37, 0, 0, 0, 87, 65, 86, 69,
+  102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0,
+  64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0,
+  100, 97, 116, 97, 1, 0, 0, 0, 128
+]);
+
+function unlockGestureAudio({ primeAudio = true } = {}) {
+  const ctx = getSharedAudioContext({ resume: true });
+  let audioPrimed = false;
+  if (primeAudio) {
+    try {
+      const AudioCtor = (typeof window !== "undefined" && window.Audio)
+        || (typeof globalThis !== "undefined" && globalThis.Audio);
+      if (typeof AudioCtor === "function") {
+        const existing = lazyHooks._unlockedAudioEl;
+        if (existing && existing instanceof AudioCtor) {
+          audioPrimed = true;
+        } else if (typeof Blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          const silentUrl = URL.createObjectURL(new Blob([SILENT_WAV_BYTES], { type: "audio/wav" }));
+          const audio = new AudioCtor(silentUrl);
+          audio.muted = true;
+          audio.preload = "auto";
+          lazyHooks._unlockedAudioEl = audio;
+          audioPrimed = true;
+          const finish = () => {
+            if (audio.src === silentUrl) {
+              try { audio.pause?.(); } catch {}
+              try { audio.currentTime = 0; } catch {}
+              try { audio.muted = false; } catch {}
+            }
+            try { URL.revokeObjectURL?.(silentUrl); } catch {}
+          };
+          const playRes = typeof audio.play === "function" ? audio.play() : null;
+          if (playRes && typeof playRes.then === "function") {
+            playRes.then(finish, finish);
+          } else {
+            finish();
+          }
+        }
+      }
+    } catch {}
+  }
+  return Boolean(ctx || audioPrimed);
+}
+
+let gestureAudioUnlockWin = null;
+function bindGestureAudioUnlock(shouldUnlock) {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  if (gestureAudioUnlockWin === window) return;
+  gestureAudioUnlockWin = window;
+  const win = window;
+  const onGesture = () => {
+    try { win.removeEventListener("pointerdown", onGesture, true); } catch {}
+    try { win.removeEventListener("keydown", onGesture, true); } catch {}
+    if (typeof shouldUnlock === "function" && !shouldUnlock()) return;
+    unlockGestureAudio();
+  };
+  win.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
+  win.addEventListener("keydown", onGesture, { capture: true, passive: true });
+}
+
 export {
   BOTTOM_NAV_DOCK_MAX_WIDTH,
   getNowMs,
@@ -1361,5 +1425,7 @@ export {
   isNodeInsideContainer,
   isElementHiddenOrDisabled,
   hasUserActivated,
-  onFirstUserInteraction
+  onFirstUserInteraction,
+  unlockGestureAudio,
+  bindGestureAudioUnlock
 };

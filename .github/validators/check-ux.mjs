@@ -3121,11 +3121,11 @@ async function validateCalendarUx() {
         createDismissibleDropdown
       };
       runInVmSandbox(
-        `${snippet}\nthis.__exports = { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen };`,
+        `${snippet}\nthis.__exports = { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen, searchCatsDropdown };`,
         sandbox,
         "assets/js/pages/calendar.js#deferred-facets"
       );
-      const { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen } = sandbox.__exports;
+      const { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen, searchCatsDropdown } = sandbox.__exports;
       const evalRes = evaluateGlobalSearchState();
       actTypesFacet.refreshSelection(evalRes.actTypeEntries);
       categoriesFacet.refreshSelection(evalRes.categoryEntries);
@@ -3134,6 +3134,11 @@ async function validateCalendarUx() {
 
       setSearchDisclosureOpen("acts", true);
       assert(actsPanel.hidden === false && actsList.children.length === evalRes.actTypeEntries.length, `Opening #searchActsPanel must immediately populate ${evalRes.actTypeEntries.length} facet buttons (got ${actsList.children.length})`);
+      // Clicking #searchCatsToggle invokes searchCatsDropdown.toggle() — must flush deferred category options
+      searchCatsDropdown.toggle();
+      assert(catsPanel.hidden === false && catsToggle.getAttribute("aria-expanded") === "true" && catsList.children.length === evalRes.categoryEntries.length, `Clicking #searchCatsToggle (searchCatsDropdown.toggle) must open #searchCatsPanel and populate ${evalRes.categoryEntries.length} category buttons (hidden=${catsPanel.hidden}, expanded=${catsToggle.getAttribute("aria-expanded")}, count=${catsList.children.length})`);
+      searchCatsDropdown.close();
+      assert(catsPanel.hidden === true && catsToggle.getAttribute("aria-expanded") === "false", `Closing searchCatsDropdown must hide #searchCatsPanel (hidden=${catsPanel.hidden})`);
       setSearchDisclosureOpen("cats", true);
       assert(catsPanel.hidden === false && catsList.children.length === evalRes.categoryEntries.length, `Opening #searchCatsPanel must immediately populate ${evalRes.categoryEntries.length} facet buttons (got ${catsList.children.length})`);
     }

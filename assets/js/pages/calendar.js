@@ -135,9 +135,20 @@ const searchCatsDropdown = createDismissibleDropdown({
   onAfterOpen: () => {
     const { section } = getSearchAccordionElements("cats");
     section?.classList.remove("is-collapsed");
+    section?.classList.add("is-open");
+    if (typeof categoriesFacet === "object" && categoriesFacet) {
+      if (typeof categoriesFacet.flushIfPending === "function") {
+        categoriesFacet.flushIfPending();
+      }
+      const listEl = $("#desktopCatList");
+      if (state.dataLoaded && listEl && (!listEl.children || listEl.children.length === 0)) {
+        categoriesFacet.refreshSelection(evaluateGlobalSearchState().categoryEntries);
+      }
+    }
   },
   onAfterClose: () => {
     const { section } = getSearchAccordionElements("cats");
+    section?.classList.remove("is-open");
     section?.classList.add("is-collapsed");
   },
   focusTrigger: trigger => focusElementSafely(trigger),
