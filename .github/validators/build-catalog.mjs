@@ -220,7 +220,7 @@ export function projectHomeIndexAbout(item) {
 
 export function projectHomeIndexTags(item) {
   const baseTags = Array.isArray(item?.tags) ? item.tags : [];
-  const extra = projectHomeIndexAbout(item) === undefined ? getStrippedHomeAboutKeywords(item) : null;
+  const extra = getStrippedHomeAboutKeywords(item);
   if (!extra || extra.length === 0) {
     return baseTags.length > 0 ? baseTags : undefined;
   }
@@ -320,14 +320,11 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
         if (projectedTags !== undefined) homeRecord.tags = projectedTags;
         continue;
       }
-      const val = item[field];
-      if (val === undefined) continue;
-      if (field === "requires_wudu" && val === false) continue;
-      if (field === "hero_eligible" && val === false) continue;
-      if (field === "schedule_anchor" && val === null) continue;
-      if (field === "content_status" && val === "complete") continue;
-      if (field === "entry_kind" && val === "practice") continue;
-      homeRecord[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
+      if (field === "execution_window") {
+        if (item.execution_window !== undefined) homeRecord.execution_window = compactExecutionWindow(item.execution_window);
+        continue;
+      }
+      projectCompactField(homeRecord, item, field, HOME_INDEX_EXTRA_DEFAULTS);
     }
     mafatihHomeIndex.push(homeRecord);
   }
@@ -754,6 +751,11 @@ const COMPACT_FIELD_DEFAULTS = Object.freeze({
   requires_wudu: false,
   content_status: "complete",
   entry_kind: "practice"
+});
+
+const HOME_INDEX_EXTRA_DEFAULTS = Object.freeze({
+  hero_eligible: false,
+  schedule_anchor: null
 });
 
 const DETAIL_CHUNK_EXTRA_DEFAULTS = Object.freeze({
@@ -1258,6 +1260,36 @@ function isFridayDayEntry(item) {
  * Derive canonical Hijri month, named occasion, and weekday/eve tags strictly from
  * execution_window and calendar_rules.
  */
+const EXACT_DAY_OCCASION_TAGS = [
+  [["1:10"], "عاشوراء"],
+  [["2:20"], "الأربعين"],
+  [["7:27"], "يوم المبعث"],
+  [["8:15"], "النصف من شعبان"],
+  [["9:19", "9:21", "9:23"], "ليلة القدر"],
+  [["10:1"], "عيد الفطر"],
+  [["11:25"], "دحو الأرض"],
+  [["12:9"], "يوم عرفة"],
+  [["12:10"], "عيد الأضحى"],
+  [["12:18"], "عيد الغدير"],
+  [["12:24"], "يوم المباهلة"]
+];
+
+const UNTIMED_TITLE_CALENDAR_TAGS = [
+  [/شهر محرم/, "شهر محرم"],
+  [/شهر صفر/, "شهر صفر"],
+  [/ربيع الاول/, "ربيع الأول"],
+  [/ربيع الاخر/, "ربيع الآخر"],
+  [/جمادي الاولي/, "جمادى الأولى"],
+  [/جمادي الاخره/, "جمادى الآخرة"],
+  [/شهر رجب/, "شهر رجب"],
+  [/شهر شعبان/, "شهر شعبان"],
+  [/شهر رمضان/, "شهر رمضان"],
+  [/شهر شوال/, "شوال"],
+  [/ذ[يو] القعده/, "ذو القعدة"],
+  [/ذ[يو] الحجه/, "ذو الحجة"],
+  [/عاشورا/, "عاشوراء"]
+];
+
 export function deriveCalendarTags(item) {
   const canonical = [];
   const addUnique = (tag) => {
@@ -1272,19 +1304,9 @@ export function deriveCalendarTags(item) {
   }
 
   // Named annual occasions strictly from exact (month, day) metadata
-  if (exactDays.has("1:10")) addUnique("عاشوراء");
-  if (exactDays.has("2:20")) addUnique("الأربعين");
-  if (exactDays.has("7:27")) addUnique("يوم المبعث");
-  if (exactDays.has("8:15")) addUnique("النصف من شعبان");
-  if (exactDays.has("9:19") || exactDays.has("9:21") || exactDays.has("9:23")) {
-    addUnique("ليلة القدر");
+  for (const [keys, tag] of EXACT_DAY_OCCASION_TAGS) {
+    if (keys.some(k => exactDays.has(k))) addUnique(tag);
   }
-  if (exactDays.has("10:1")) addUnique("عيد الفطر");
-  if (exactDays.has("11:25")) addUnique("دحو الأرض");
-  if (exactDays.has("12:9")) addUnique("يوم عرفة");
-  if (exactDays.has("12:10")) addUnique("عيد الأضحى");
-  if (exactDays.has("12:18")) addUnique("عيد الغدير");
-  if (exactDays.has("12:24")) addUnique("يوم المباهلة");
 
   // Weekday / Eve tags strictly from structured weekday rules
   if (isFridayEveEntry(item)) addUnique("ليلة الجمعة");
@@ -1296,19 +1318,9 @@ export function deriveCalendarTags(item) {
   const titleNorm = normArSearch(item?.title || "");
   if (!hasSolarRule && titleNorm) {
     if (isUntimedOrRef) {
-      if (/شهر محرم/.test(titleNorm)) addUnique("شهر محرم");
-      if (/شهر صفر/.test(titleNorm)) addUnique("شهر صفر");
-      if (/ربيع الاول/.test(titleNorm)) addUnique("ربيع الأول");
-      if (/ربيع الاخر/.test(titleNorm)) addUnique("ربيع الآخر");
-      if (/جمادي الاولي/.test(titleNorm)) addUnique("جمادى الأولى");
-      if (/جمادي الاخره/.test(titleNorm)) addUnique("جمادى الآخرة");
-      if (/شهر رجب/.test(titleNorm)) addUnique("شهر رجب");
-      if (/شهر شعبان/.test(titleNorm)) addUnique("شهر شعبان");
-      if (/شهر رمضان/.test(titleNorm)) addUnique("شهر رمضان");
-      if (/شهر شوال/.test(titleNorm)) addUnique("شوال");
-      if (/ذ[يو] القعده/.test(titleNorm)) addUnique("ذو القعدة");
-      if (/ذ[يو] الحجه/.test(titleNorm)) addUnique("ذو الحجة");
-      if (/عاشورا/.test(titleNorm)) addUnique("عاشوراء");
+      for (const [re, tag] of UNTIMED_TITLE_CALENDAR_TAGS) {
+        if (re.test(titleNorm)) addUnique(tag);
+      }
       if (/ليله ويوم الجمعه/.test(titleNorm)) {
         addUnique("ليلة الجمعة");
         addUnique("يوم الجمعة");

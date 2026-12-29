@@ -1138,26 +1138,28 @@ export async function validateTracker() {
 
         // Round 67: Shared civil-day schedule context — legal-midnight Qada deferral, offset>=2 reconciliation, DST spring-forward checklist times, and legalMidnight refresh scheduling
         {
-          const savedCoords = state.coords;
-          const savedLocation = state.location;
-          const savedCalc = state.calcSettings;
-          const savedOffset = state.hijriOffset;
-          const savedShowAsr = state.showAsrFadila;
-          const savedShowIsha = state.showIshaOpt;
-          const savedHist = state.worshipHistory;
-          const savedLedger = state.qadaLedger;
-          const savedSelected = state.trackerSelectedDateKey;
-          const savedStations = state.stations;
-          try {
-            const lmStorage = createMockStorage();
-            const { byId: lmById, doc: lmDoc } = createMockDocument({ presets: ["tracker"] });
-            withMockEnv({ dom: { doc: lmDoc }, storage: lmStorage }, () => {
-              state.calcSettings = { ...DEFAULT_CALC_SETTINGS };
-              state.hijriOffset = 0;
-              state.showAsrFadila = false;
-              state.showIshaOpt = false;
-              state.trackerSelectedDateKey = null;
-
+          const lmStorage = createMockStorage();
+          const { byId: lmById, doc: lmDoc } = createMockDocument({ presets: ["tracker"] });
+          const makeDoneDayEntry = (stationIds = ["subh", "dhuhr", "asr"]) => ({
+            stations: Object.fromEntries(stationIds.map(id => [id, { done: true, steps: [] }])),
+            dhikrTotal: 0,
+            tasbihSessions: 0
+          });
+          withMockEnv(
+            {
+              presets: ["tracker"],
+              dom: { doc: lmDoc },
+              storage: lmStorage,
+              state: {
+                calcSettings: { ...DEFAULT_CALC_SETTINGS },
+                hijriOffset: 0,
+                showAsrFadila: false,
+                showIshaOpt: false,
+                trackerSelectedDateKey: null
+              },
+              cleanup: () => coreHooks.invalidateWorshipCache?.()
+            },
+            () => {
               const lateMidnightCases = [
                 { label: "Madrid summer", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", beforeNow: new Date("2026-06-20T22:15:00Z") },
                 { label: "Casablanca summer", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", beforeNow: new Date("2026-06-20T23:15:00Z") },
@@ -1180,17 +1182,7 @@ export async function validateTracker() {
 
                 const todayHijri = resolveCivilHijriDate(tc.beforeNow);
                 const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
-                const hist = {
-                  [yesterdayKey]: {
-                    stations: {
-                      subh: { done: true, steps: [] },
-                      dhuhr: { done: true, steps: [] },
-                      asr: { done: true, steps: [] }
-                    },
-                    dhikrTotal: 0,
-                    tasbihSessions: 0
-                  }
-                };
+                const hist = { [yesterdayKey]: makeDoneDayEntry() };
                 const enabledLedger = normalizeQadaLedger({ autoAccrualEnabled: true });
                 const pendingBefore = getPendingQadaAccrual(hist, enabledLedger, tc.beforeNow);
                 assert(
@@ -1266,13 +1258,7 @@ export async function validateTracker() {
               const parityNow = new Date("2026-06-20T22:15:00Z");
               const parityTodayHijri = resolveCivilHijriDate(parityNow);
               const parityYesterdayKey = getHijriDateKey(addHijriDays(parityTodayHijri, -1));
-              const parityHist = {
-                [parityYesterdayKey]: {
-                  stations: { subh: { done: true, steps: [] }, dhuhr: { done: true, steps: [] }, asr: { done: true, steps: [] } },
-                  dhikrTotal: 0,
-                  tasbihSessions: 0
-                }
-              };
+              const parityHist = { [parityYesterdayKey]: makeDoneDayEntry() };
               const parityLedger = normalizeQadaLedger({ autoAccrualEnabled: true });
               for (const [showAsr, showIsha] of [[false, false], [true, true]]) {
                 state.showAsrFadila = showAsr;
@@ -1347,25 +1333,8 @@ export async function validateTracker() {
               const madridYesterday = getHijriDateKey(addHijriDays(madridToday, -1));
               const madridMinus2 = getHijriDateKey(addHijriDays(madridToday, -2));
               const multiDayHist = {
-                [madridMinus2]: {
-                  stations: {
-                    subh: { done: true, steps: [] },
-                    dhuhr: { done: true, steps: [] },
-                    asr: { done: true, steps: [] },
-                    maghrib: { done: true, steps: [] }
-                  },
-                  dhikrTotal: 0,
-                  tasbihSessions: 0
-                },
-                [madridYesterday]: {
-                  stations: {
-                    subh: { done: true, steps: [] },
-                    dhuhr: { done: true, steps: [] },
-                    asr: { done: true, steps: [] }
-                  },
-                  dhikrTotal: 0,
-                  tasbihSessions: 0
-                }
+                [madridMinus2]: makeDoneDayEntry(["subh", "dhuhr", "asr", "maghrib"]),
+                [madridYesterday]: makeDoneDayEntry()
               };
               for (const action of ["confirm", "dismiss"]) {
                 lmStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(normalizeQadaLedger({ autoAccrualEnabled: true })));
@@ -1411,20 +1380,8 @@ export async function validateTracker() {
                 !renderedMaghribHtml.includes(carriedMaghribTime),
                 `Madrid DST checklist must show today's civil Maghrib (${expectedCivilMaghrib}) instead of carried-over (${carriedMaghribTime}); got "${renderedMaghribHtml}"`
               );
-            });
-          } finally {
-            state.coords = savedCoords;
-            state.location = savedLocation;
-            state.calcSettings = savedCalc;
-            state.hijriOffset = savedOffset;
-            state.showAsrFadila = savedShowAsr;
-            state.showIshaOpt = savedShowIsha;
-            state.worshipHistory = savedHist;
-            state.qadaLedger = savedLedger;
-            state.trackerSelectedDateKey = savedSelected;
-            state.stations = savedStations;
-            coreHooks.invalidateWorshipCache?.();
-          }
+            }
+          );
         }
       }
     );

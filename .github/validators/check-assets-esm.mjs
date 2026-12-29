@@ -3650,20 +3650,16 @@ function validateTasbihTapPerf() {
   const origComputeStreaks = coreHooks.computeWorshipStreaks;
   const { doc, byId } = buildMockDom();
   const mockStorage = createMockStorage();
-  const timerScheduler = createFakeTimerScheduler();
   let streakScanCalls = 0;
 
   withMockEnv(
     {
       storage: mockStorage,
       dom: { doc },
-      globals: {
-        setTimeout: timerScheduler.setTimeout,
-        clearTimeout: timerScheduler.clearTimeout
-      },
+      timers: true,
       coreHooks: ["computeWorshipStreaks"]
     },
-    () => {
+    ({ timers: timerScheduler }) => {
 
     coreHooks.computeWorshipStreaks = (...args) => {
       streakScanCalls += 1;
@@ -3914,31 +3910,25 @@ async function validateLocationHubPerf() {
   await withMockEnv(
     {
       presets: ["browserTimers", "location"],
+      storage: true,
+      dom: createLocationHubMockDom(),
+      frames: true,
+      timers: true,
       globalKeys: ["fetch"],
       state: [
         "cities", "citiesLoaded", "citiesPromise",
         "locationStatus", "locationDialogOpen",
         "calcDialogOpen", "calcSettingsDraft",
         "onlineGeocodingEnabled"
-      ]
+      ],
+      cleanup: () => lazyHooks.cancelPendingNominatimSearch?.()
     },
-    async ({ setGlobal }) => {
-      const ls = createMockStorage();
-      const { byId, dynamicEls, doc } = createLocationHubMockDom();
-      const frameScheduler = createFakeFrameScheduler();
+    async ({ setGlobal, dom: { byId, dynamicEls }, frames: frameScheduler, timers: timerScheduler }) => {
       const { canceledIds: canceledRafIds, flush: flushRafs } = frameScheduler;
       const flushNextRaf = () => {
         for (const entry of frameScheduler.queue.splice(0, frameScheduler.queue.length)) entry.cb();
       };
-      const timerScheduler = createFakeTimerScheduler();
       const { timers, canceledIds: canceledTimerIds, flushUpTo: flushTimersUpTo } = timerScheduler;
-
-      setGlobal("localStorage", ls);
-      setGlobal("document", doc);
-      setGlobal("requestAnimationFrame", frameScheduler.requestAnimationFrame);
-      setGlobal("cancelAnimationFrame", frameScheduler.cancelAnimationFrame);
-      setGlobal("setTimeout", timerScheduler.setTimeout);
-      setGlobal("clearTimeout", timerScheduler.clearTimeout);
 
       const origNormArSearch = coreHooks.normArSearch;
       const origGetBaseTimes = coreHooks.getBaseTimes;
@@ -3949,7 +3939,6 @@ async function validateLocationHubPerf() {
         normArSearch: origNormArSearch,
         getBaseTimes: origGetBaseTimes
       }, async () => {
-        try {
           // 2a. Guarded manifest hooks allow ensureCitiesLoaded() to succeed on settings.html
           state.cities = [];
           state.citiesLoaded = false;
@@ -4234,9 +4223,6 @@ async function validateLocationHubPerf() {
           coreHooks.syncLocationUI();
           assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"), "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows");
           assert(unresolvedStatus.hidden === true && unresolvedStatus.textContent === "", `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
-        } finally {
-          lazyHooks.cancelPendingNominatimSearch?.();
-        }
       });
     }
   );

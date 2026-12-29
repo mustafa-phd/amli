@@ -1463,16 +1463,15 @@ async function validateDevotionalTimingAccuracy(datasets) {
         assert(typeof completeBtn.onclick === "function", "Fix 11: #readerCompleteBtn.onclick must be bound when opened with from=times");
 
         // 11a. Foreground syncHijriRollover refreshes active reader dateKey when opened without from=times
-        const prevSearch = globalThis.window.location.search;
-        globalThis.window.location.search = "?id=9901";
-        globalThis.location.search = "?id=9901";
-        await openItemReader(sampleItem, { dateObj: state.hijri });
-        assert(state.activeReader?.dateKey === "1447-10-01", `Fix 11a: non-times reader initial dateKey must be 1447-10-01 (got ${state.activeReader?.dateKey})`);
-        const rolled = syncHijriRollover(new Date("2026-03-22T12:00:00+03:00"));
-        const rolledKey = getHijriDateKey(state.hijri);
-        assert(rolled === true && state.activeReader?.dateKey === rolledKey, `Fix 11a: foreground syncHijriRollover must refresh state.activeReader.dateKey to ${rolledKey} (got ${state.activeReader?.dateKey})`);
-        globalThis.window.location.search = prevSearch;
-        globalThis.location.search = prevSearch;
+        await withPatched(globalThis.window.location, { search: "?id=9901" }, () =>
+          withPatched(globalThis.location, { search: "?id=9901" }, async () => {
+            await openItemReader(sampleItem, { dateObj: state.hijri });
+            assert(state.activeReader?.dateKey === "1447-10-01", `Fix 11a: non-times reader initial dateKey must be 1447-10-01 (got ${state.activeReader?.dateKey})`);
+            const rolled = syncHijriRollover(new Date("2026-03-22T12:00:00+03:00"));
+            const rolledKey = getHijriDateKey(state.hijri);
+            assert(rolled === true && state.activeReader?.dateKey === rolledKey, `Fix 11a: foreground syncHijriRollover must refresh state.activeReader.dateKey to ${rolledKey} (got ${state.activeReader?.dateKey})`);
+          })
+        );
         await openItemReader(sampleItem, { dateObj: state.hijri });
 
         // 11b. In-page setHijriOffset refreshes active reader civil dateKey on ?from=times
@@ -1515,15 +1514,16 @@ async function validateDevotionalTimingAccuracy(datasets) {
         const retryItem = { id: 9903, title: "دعاء إعادة المحاولة", main: "أدعية يومية" };
         let retryBtnEl = null;
         const prevQs = doc.querySelector;
-        doc.querySelector = sel => {
-          if (sel === "#readerRetryBtn" && String(readerBody.innerHTML || "").includes('id="readerRetryBtn"')) {
-            if (!retryBtnEl) retryBtnEl = { onclick: null };
-            return retryBtnEl;
-          }
-          return prevQs(sel);
-        };
         let fetchAttempts = 0;
-        await withPatched(coreHooks, {
+        await withPatched(doc, {
+          querySelector: sel => {
+            if (sel === "#readerRetryBtn" && String(readerBody.innerHTML || "").includes('id="readerRetryBtn"')) {
+              if (!retryBtnEl) retryBtnEl = { onclick: null };
+              return retryBtnEl;
+            }
+            return prevQs(sel);
+          }
+        }, () => withPatched(coreHooks, {
           fetchItemDetail: async () => {
             fetchAttempts++;
             if (fetchAttempts === 1) throw new Error("Network error");
@@ -1535,8 +1535,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
           assert(typeof retryBtnEl?.onclick === "function", "Fix 11f: retryBtn.onclick must be bound on fetch failure");
           await retryBtnEl.onclick();
           assert(state.activeReader?.dateKey === "1448-01-05" && state.activeReader?.explicitDayKey === "1448-01-05", `Fix 11f: retry must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
-        });
-        doc.querySelector = prevQs;
+        }));
       }
     );
 
@@ -3243,29 +3242,29 @@ function validateOccasionNotificationRouting(datasets) {
       assert(routedCount === 18, `Expected 18 verified occasions, got ${routedCount}`);
 
       // 5. Verify all 16 dual-phase all-day occasions route to anytimeDeeds during daytime (0 leaks into morning_deeds/standalone_timed/shuruq) and eve_deeds/sahar at night
-      const prevShowShuruq = state.showShuruq;
-      const dayNow = new Date("2026-07-01T07:00:00Z"); // 10:00 Baghdad (Wednesday daytime)
-      const eveNow = new Date("2026-07-01T16:30:00Z"); // 19:30 Baghdad (after Maghrib)
-      for (const tc of DUAL_PHASE_ALL_DAY_CASES) {
-        for (const showShuruq of [false, true]) {
-          const { grouped, standaloneTimed, anytime } = buildSlice(dayNow, { hijri: tc.hijri, showShuruq });
-          const inAnytime = anytime.some(d => Number(d?.rawItem?.id) === tc.id);
-          const leakedTimedStations = [];
-          for (const [stationId, list] of grouped.entries()) {
-            if (Array.isArray(list) && list.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push(stationId);
+      withPatched(state, { showShuruq: state.showShuruq }, () => {
+        const dayNow = new Date("2026-07-01T07:00:00Z"); // 10:00 Baghdad (Wednesday daytime)
+        const eveNow = new Date("2026-07-01T16:30:00Z"); // 19:30 Baghdad (after Maghrib)
+        for (const tc of DUAL_PHASE_ALL_DAY_CASES) {
+          for (const showShuruq of [false, true]) {
+            const { grouped, standaloneTimed, anytime } = buildSlice(dayNow, { hijri: tc.hijri, showShuruq });
+            const inAnytime = anytime.some(d => Number(d?.rawItem?.id) === tc.id);
+            const leakedTimedStations = [];
+            for (const [stationId, list] of grouped.entries()) {
+              if (Array.isArray(list) && list.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push(stationId);
+            }
+            if (standaloneTimed.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push("standalone_timed");
+            assert(inAnytime && leakedTimedStations.length === 0, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}, showShuruq=${showShuruq}) daytime: expected anytimeDeeds only, got inAnytime=${inAnytime} timed=[${leakedTimedStations.join(", ")}]`);
           }
-          if (standaloneTimed.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push("standalone_timed");
-          assert(inAnytime && leakedTimedStations.length === 0, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}, showShuruq=${showShuruq}) daytime: expected anytimeDeeds only, got inAnytime=${inAnytime} timed=[${leakedTimedStations.join(", ")}]`);
-        }
 
-        const { grouped: eveGrouped, anytime: eveAnytime } = buildSlice(eveNow, { hijri: addHijriDays(tc.hijri, -1), showShuruq: false });
-        const inEveTimed =
-          (eveGrouped.get("eve_deeds") || []).some(d => Number(d?.rawItem?.id) === tc.id) ||
-          (eveGrouped.get("sahar") || []).some(d => Number(d?.rawItem?.id) === tc.id);
-        const inEveAnytime = eveAnytime.some(d => Number(d?.rawItem?.id) === tc.id);
-        assert(inEveTimed && !inEveAnytime, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}) eve: expected eve_deeds/sahar timed station only, got inEveTimed=${inEveTimed} inEveAnytime=${inEveAnytime}`);
-      }
-      state.showShuruq = prevShowShuruq;
+          const { grouped: eveGrouped, anytime: eveAnytime } = buildSlice(eveNow, { hijri: addHijriDays(tc.hijri, -1), showShuruq: false });
+          const inEveTimed =
+            (eveGrouped.get("eve_deeds") || []).some(d => Number(d?.rawItem?.id) === tc.id) ||
+            (eveGrouped.get("sahar") || []).some(d => Number(d?.rawItem?.id) === tc.id);
+          const inEveAnytime = eveAnytime.some(d => Number(d?.rawItem?.id) === tc.id);
+          assert(inEveTimed && !inEveAnytime, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}) eve: expected eve_deeds/sahar timed station only, got inEveTimed=${inEveTimed} inEveAnytime=${inEveAnytime}`);
+        }
+      });
     }
   );
 
@@ -4594,8 +4593,12 @@ function validateDynamicStationAttachment(datasets) {
       );
 
       // 24. Unconditional daily-base phase expiry boundaries (Iftar grace, twilight, midnight catchup) & post-midnight Maghrib/Iftar grace
-      withPatched(state, { calcSettings: state.calcSettings, hijri: state.hijri }, () => {
-        try {
+      withMockEnv(
+        {
+          state: ["calcSettings", "hijri", "coords", "cityTimeZone", "location", "alertPrefs", "timerFilters", "hijriDayBuckets", "calendarSchedule"],
+          cleanup: () => coreHooks.invalidateWorshipCache()
+        },
+        () => {
           const IFTAR_GRACE_MS = 20 * 60000;
           const sunEveningProbe = new Date("2026-05-03T18:00:00Z");
           for (const [label, settings] of [
@@ -4631,15 +4634,7 @@ function validateDynamicStationAttachment(datasets) {
           const prevLocation = state.location;
           const prevBuckets = state.hijriDayBuckets;
           const prevSchedule = state.calendarSchedule;
-          withPatched(state, {
-            coords: state.coords,
-            cityTimeZone: state.cityTimeZone,
-            location: prevLocation,
-            alertPrefs: state.alertPrefs,
-            timerFilters: state.timerFilters,
-            hijriDayBuckets: prevBuckets,
-            calendarSchedule: prevSchedule
-          }, () => {
+          {
             const madridCoords = { lat: 40.4168, lng: -3.7038 };
             state.coords = madridCoords; state.cityTimeZone = "Europe/Madrid"; state.calcSettings = PrayerTiming.DEFAULT_TIMING_SETTINGS; state.hijri = null;
             coreHooks.invalidateWorshipCache();
@@ -4717,11 +4712,9 @@ function validateDynamicStationAttachment(datasets) {
               assert(Boolean(prevDayCall) && prevDayCall[5] === 6 && prevDayCall[6] === 22, "Reykjavik bucketed twilight: lookupDayBucketIds must receive Day D civil date 6-22");
               assert(!buildWorshipStations(reykAfterMag).some(s => s.rawItem && Number(s.rawItem.id) === 182), "Reykjavik bucketed twilight: ID 182 must expire after Maghrib+1ms");
             });
-          });
-        } finally {
-          coreHooks.invalidateWorshipCache();
+          }
         }
-      });
+      );
     }
   );
 
@@ -5116,41 +5109,40 @@ async function validateNightDeedsAndDayBoundaries(ds) {
       }
 
       // Round 63: Madrid summer ongoing evening prayer past 00:00 (2026-06-18 22:30 -> 2026-06-19 00:15 -> 2026-06-19 22:30)
-      {
-        const MADRID_COORDS = { lat: 40.4168, lng: -3.7038 };
-        const MADRID_LOC = { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" };
-        const tMad2230 = new Date("2026-06-18T20:30:00Z"); // 22:30 Europe/Madrid (UTC+2)
-        const tMad0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid (before ~01:22 legal midnight)
-        const tMadNext2230 = new Date("2026-06-19T20:30:00Z"); // 22:30 Europe/Madrid next evening
-        const prevCoords = state.coords;
-        const prevLoc = state.location;
-        state.coords = { ...MADRID_COORDS };
-        state.location = { ...MADRID_LOC };
-        state.hijriOffset = 0;
+      withMockEnv(
+        {
+          state: {
+            coords: { lat: 40.4168, lng: -3.7038 },
+            location: { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" },
+            hijriOffset: 0
+          },
+          cleanup: invalidateWorshipCache
+        },
+        () => {
+          const tMad2230 = new Date("2026-06-18T20:30:00Z"); // 22:30 Europe/Madrid (UTC+2)
+          const tMad0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid (before ~01:22 legal midnight)
+          const tMadNext2230 = new Date("2026-06-19T20:30:00Z"); // 22:30 Europe/Madrid next evening
 
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tMad2230);
-        buildWorshipStations(tMad2230);
-        const isha2230 = worshipCache.coreStations.find(s => s.id === "isha");
+          invalidateWorshipCache();
+          state.hijri = computeAutoHijriDate(tMad2230);
+          buildWorshipStations(tMad2230);
+          const isha2230 = worshipCache.coreStations.find(s => s.id === "isha");
 
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tMad0015);
-        buildWorshipStations(tMad0015);
-        const isha0015 = worshipCache.coreStations.find(s => s.id === "isha");
-        const maghrib0015 = worshipCache.coreStations.find(s => s.id === "maghrib");
-        assert(Boolean(isha2230?.completionDayKey) && isha0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over isha must retain 22:30 key ${isha2230?.completionDayKey} (got ${isha0015?.completionDayKey})`);
-        assert(maghrib0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over maghrib must retain previous civil key ${isha2230?.completionDayKey} (got ${maghrib0015?.completionDayKey})`);
+          invalidateWorshipCache();
+          state.hijri = computeAutoHijriDate(tMad0015);
+          buildWorshipStations(tMad0015);
+          const isha0015 = worshipCache.coreStations.find(s => s.id === "isha");
+          const maghrib0015 = worshipCache.coreStations.find(s => s.id === "maghrib");
+          assert(Boolean(isha2230?.completionDayKey) && isha0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over isha must retain 22:30 key ${isha2230?.completionDayKey} (got ${isha0015?.completionDayKey})`);
+          assert(maghrib0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over maghrib must retain previous civil key ${isha2230?.completionDayKey} (got ${maghrib0015?.completionDayKey})`);
 
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tMadNext2230);
-        buildWorshipStations(tMadNext2230);
-        const ishaNext2230 = worshipCache.coreStations.find(s => s.id === "isha");
-        assert(ishaNext2230?.completionDayKey !== isha0015.completionDayKey, `Madrid next evening 22:30 isha must advance key beyond ${isha0015?.completionDayKey} (got ${ishaNext2230?.completionDayKey})`);
-
-        state.coords = prevCoords;
-        state.location = prevLoc;
-        invalidateWorshipCache();
-      }
+          invalidateWorshipCache();
+          state.hijri = computeAutoHijriDate(tMadNext2230);
+          buildWorshipStations(tMadNext2230);
+          const ishaNext2230 = worshipCache.coreStations.find(s => s.id === "isha");
+          assert(ishaNext2230?.completionDayKey !== isha0015.completionDayKey, `Madrid next evening 22:30 isha must advance key beyond ${isha0015?.completionDayKey} (got ${ishaNext2230?.completionDayKey})`);
+        }
+      );
     }
 
     // 6. Civil-midnight cache bounds, DST midnight boundaries, and unified rollover coordinator

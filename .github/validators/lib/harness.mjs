@@ -102,41 +102,52 @@ export function createAssert() {
   return { errors, assert, check };
 }
 
-export function withPatched(target, patches, fn) {
-  const saved = [];
+function runWithRestore(fn, restore) {
   let restored = false;
-  const restore = () => {
+  const runRestore = () => {
     if (restored) return;
     restored = true;
-    for (let i = saved.length - 1; i >= 0; i--) {
-      const [key, orig] = saved[i];
-      if (orig !== undefined) Object.defineProperty(target, key, orig);
-      else delete target[key];
-    }
+    restore();
   };
   try {
-    for (const [key, val] of Object.entries(patches)) {
-      const orig = Object.getOwnPropertyDescriptor(target, key);
-      saved.push([key, orig]);
-      if (orig && (!orig.writable || "get" in orig || "set" in orig)) {
-        Object.defineProperty(target, key, {
-          value: val,
-          configurable: true,
-          writable: true,
-          enumerable: orig.enumerable
-        });
-      } else {
-        target[key] = val;
-      }
-    }
     const res = fn();
-    if (res && typeof res.then === "function") return res.finally(restore);
-    restore();
+    if (res && typeof res.then === "function") return res.finally(runRestore);
+    runRestore();
     return res;
   } catch (err) {
-    restore();
+    runRestore();
     throw err;
   }
+}
+
+export function withPatched(target, patches, fn) {
+  const saved = [];
+  return runWithRestore(
+    () => {
+      for (const [key, val] of Object.entries(patches)) {
+        const orig = Object.getOwnPropertyDescriptor(target, key);
+        saved.push([key, orig]);
+        if (orig && (!orig.writable || "get" in orig || "set" in orig)) {
+          Object.defineProperty(target, key, {
+            value: val,
+            configurable: true,
+            writable: true,
+            enumerable: orig.enumerable
+          });
+        } else {
+          target[key] = val;
+        }
+      }
+      return fn();
+    },
+    () => {
+      for (let i = saved.length - 1; i >= 0; i--) {
+        const [key, orig] = saved[i];
+        if (orig !== undefined) Object.defineProperty(target, key, orig);
+        else delete target[key];
+      }
+    }
+  );
 }
 
 export function repoPath(...segments) {
@@ -666,6 +677,10 @@ export function tokenizeJs(src, { unquoteStrings = false } = {}) {
   const scanTemplatePart = (isHead) => {
     const start = i;
     const startLine = line;
+    const pushTemplateToken = (type) => {
+      tokens.push({ type, value: src.slice(start, i), nlBefore: isHead ? nlBefore : false, line: startLine });
+      if (isHead) nlBefore = false;
+    };
     i++; // skip opening ` or closing }
     while (i < len) {
       const ch = src[i];
@@ -676,37 +691,19 @@ export function tokenizeJs(src, { unquoteStrings = false } = {}) {
       }
       if (ch === "`") {
         i++;
-        tokens.push({
-          type: isHead ? "template" : "template_tail",
-          value: src.slice(start, i),
-          nlBefore: isHead ? nlBefore : false,
-          line: startLine
-        });
-        if (isHead) nlBefore = false;
+        pushTemplateToken(isHead ? "template" : "template_tail");
         return;
       }
       if (ch === "$" && src[i + 1] === "{") {
         i += 2;
-        tokens.push({
-          type: isHead ? "template_head" : "template_middle",
-          value: src.slice(start, i),
-          nlBefore: isHead ? nlBefore : false,
-          line: startLine
-        });
-        if (isHead) nlBefore = false;
+        pushTemplateToken(isHead ? "template_head" : "template_middle");
         templateBraceDepths.push(0);
         return;
       }
       if (ch === "\n") line++;
       i++;
     }
-    tokens.push({
-      type: isHead ? "template" : "template_tail",
-      value: src.slice(start, i),
-      nlBefore: isHead ? nlBefore : false,
-      line: startLine
-    });
-    if (isHead) nlBefore = false;
+    pushTemplateToken(isHead ? "template" : "template_tail");
   };
 
   while (i < len) {
@@ -1357,35 +1354,25 @@ export function withMockEnv(config = {}, fn) {
     ? Boolean(config.clearAlertSchedule)
     : activePresets.some(p => p.clearAlertSchedule);
 
-  let restored = false;
-  const restore = () => {
-    if (restored) return;
-    restored = true;
-    try {
-      if (typeof config.cleanup === "function") config.cleanup();
-      if (shouldClearAlertSchedule && typeof coreHooksObj.scheduleNextStationAlert === "function") {
-        try { coreHooksObj.scheduleNextStationAlert(new Date(), [], []); } catch {}
+  return runWithRestore(
+    () => fn({ setGlobal, deleteGlobal, storage, dom, timers, frames, notif }),
+    () => {
+      try {
+        if (typeof config.cleanup === "function") config.cleanup();
+        if (shouldClearAlertSchedule && typeof coreHooksObj.scheduleNextStationAlert === "function") {
+          try { coreHooksObj.scheduleNextStationAlert(new Date(), [], []); } catch {}
+        }
+      } finally {
+        for (const [key, desc] of savedGlobals.entries()) {
+          if (desc !== undefined) Object.defineProperty(globalThis, key, desc);
+          else delete globalThis[key];
+        }
+        for (const [key, val] of savedState.entries()) stateObj[key] = val;
+        restoreHooks(coreHooksObj, savedCoreHooks);
+        restoreHooks(lazyHooksObj, savedLazyHooks);
       }
-    } finally {
-      for (const [key, desc] of savedGlobals.entries()) {
-        if (desc !== undefined) Object.defineProperty(globalThis, key, desc);
-        else delete globalThis[key];
-      }
-      for (const [key, val] of savedState.entries()) stateObj[key] = val;
-      restoreHooks(coreHooksObj, savedCoreHooks);
-      restoreHooks(lazyHooksObj, savedLazyHooks);
     }
-  };
-
-  try {
-    const res = fn({ setGlobal, deleteGlobal, storage, dom, timers, frames, notif });
-    if (res && typeof res.then === "function") return res.finally(restore);
-    restore();
-    return res;
-  } catch (err) {
-    restore();
-    throw err;
-  }
+  );
 }
 
 // --- Web Storage mock (from mock-storage.mjs) ---
@@ -2586,7 +2573,7 @@ export function createMockDocument(options = {}) {
   const byId = new Map();
   const bySelector = new Map();
   const dynamicEls = new Map();
-  const listeners = new Map();
+  const eventTarget = createMockEventTarget();
   const baseElOpts = options.elementOptions || {};
 
   const make = (tagName = "div", id = "", elOpts = {}) => {
@@ -2687,27 +2674,10 @@ export function createMockDocument(options = {}) {
     createElement(tag) { return createMockElement(tag, "", baseElOpts); },
     createTextNode(txt) { return createMockTextNode(txt); },
     createDocumentFragment() { return createDocumentFragment(); },
-    addEventListener(type, fn, opts) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push({ fn, opts });
-    },
-    removeEventListener(type, fn) {
-      const list = listeners.get(type);
-      const idx = list ? list.findIndex(entry => entry.fn === fn) : -1;
-      if (idx >= 0) list.splice(idx, 1);
-    },
-    dispatch(type, ev = {}) {
-      for (const entry of [...(listeners.get(type) || [])]) {
-        if (entry.opts?.once) this.removeEventListener(type, entry.fn);
-        entry.fn(ev);
-      }
-    },
-    listenerCount(type) {
-      if (type) return (listeners.get(type) || []).length;
-      let total = 0;
-      for (const list of listeners.values()) total += list.length;
-      return total;
-    }
+    addEventListener(type, fn, opts) { eventTarget.addEventListener(type, fn, opts); },
+    removeEventListener(type, fn) { eventTarget.removeEventListener(type, fn); },
+    dispatch(type, ev = {}) { eventTarget.dispatch(type, ev); },
+    listenerCount(type) { return eventTarget.listenerCount(type); }
   };
 
   return { doc, byId, bySelector, docEl, body, dynamicEls, make };
@@ -2797,10 +2767,16 @@ export function createMockEventTarget(props = {}) {
       if (list.length === 0) listeners.delete(type);
     },
     dispatch(type, event) {
-      for (const entry of [...(listeners.get(type) || [])]) entry.fn(event);
+      for (const entry of [...(listeners.get(type) || [])]) {
+        if (entry.opts?.once) this.removeEventListener(type, entry.fn);
+        entry.fn(event);
+      }
     },
     listenerCount(type) {
-      return (listeners.get(type) || []).length;
+      if (type !== undefined) return (listeners.get(type) || []).length;
+      let total = 0;
+      for (const list of listeners.values()) total += list.length;
+      return total;
     }
   };
   return Object.defineProperties(target, Object.getOwnPropertyDescriptors(props));

@@ -4628,29 +4628,31 @@ async function validateHomeDeedSearch(datasets) {
       get scrollHeight() { scrollHeightReads++; return 2400; }
     };
     const mockState = { activeReader: { item: { id: 51 }, textLength: 1200 } };
+    const makeReaderRoGlobals = (overrides = {}) => ({
+      state: mockState,
+      READING_PROGRESS_MIN_CHARS: 400,
+      READER_AUTOSCROLL_TEXT_THROTTLE_MS: 250,
+      readerAutoScrollRunning: false,
+      readerProgressRafId: null,
+      readerScrollRafId: null,
+      lastReaderProgressHidden: null,
+      lastReaderProgressPct: -1,
+      lastReaderProgressTextTs: 0,
+      lastReaderProgressTransform: "",
+      lastReaderScrollTopBtnHidden: null,
+      cancelRaf: () => null,
+      getReaderScrollTop: () => 400,
+      getReaderUiEls: () => ({ bar: barEl, fill: fillEl, pctEl }),
+      $: () => null,
+      document: { documentElement: docEl },
+      window: { get innerHeight() { return mockInnerHeight; } },
+      ResizeObserver: MockReaderRO,
+      requestAnimationFrame: fn => { fn(); return 1; },
+      ...overrides
+    });
     const { result: roApi } = runInVmSandbox(
       `${borderBoxHelper}\n${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, resetReaderProgressUI, refreshReaderScrollMetrics, getReaderMaxScroll, syncReaderProgressFromObservedHeight, updateReaderProgressUI });`,
-      {
-        state: mockState,
-        READING_PROGRESS_MIN_CHARS: 400,
-        READER_AUTOSCROLL_TEXT_THROTTLE_MS: 250,
-        readerAutoScrollRunning: false,
-        readerProgressRafId: null,
-        readerScrollRafId: null,
-        lastReaderProgressHidden: null,
-        lastReaderProgressPct: -1,
-        lastReaderProgressTextTs: 0,
-        lastReaderProgressTransform: "",
-        lastReaderScrollTopBtnHidden: null,
-        cancelRaf: () => null,
-        getReaderScrollTop: () => 400,
-        getReaderUiEls: () => ({ bar: barEl, fill: fillEl, pctEl }),
-        $: () => null,
-        document: { documentElement: docEl },
-        window: { get innerHeight() { return mockInnerHeight; } },
-        ResizeObserver: MockReaderRO,
-        requestAnimationFrame: fn => { fn(); return 1; }
-      },
+      makeReaderRoGlobals(),
       { filename: "assets/js/pages/aml.js#reader-resize-observer" }
     );
     roApi.resetReaderProgressUI();
@@ -4676,27 +4678,11 @@ async function validateHomeDeedSearch(datasets) {
     scrollHeightReads = 0;
     const { result: fbApi } = runInVmSandbox(
       `${borderBoxHelper}\n${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, refreshReaderScrollMetrics });`,
-      {
+      makeReaderRoGlobals({
         state: { activeReader: { item: { id: 51 }, textLength: 1200 } },
-        READING_PROGRESS_MIN_CHARS: 400,
-        READER_AUTOSCROLL_TEXT_THROTTLE_MS: 250,
-        readerAutoScrollRunning: false,
-        readerProgressRafId: null,
-        readerScrollRafId: null,
-        lastReaderProgressHidden: null,
-        lastReaderProgressPct: -1,
-        lastReaderProgressTextTs: 0,
-        lastReaderProgressTransform: "",
-        lastReaderScrollTopBtnHidden: null,
-        cancelRaf: () => null,
-        getReaderScrollTop: () => 400,
-        getReaderUiEls: () => ({ bar: barEl, fill: fillEl, pctEl }),
-        $: () => null,
-        document: { documentElement: docEl },
         window: { innerHeight: 800 },
-        ResizeObserver: undefined,
-        requestAnimationFrame: fn => { fn(); return 1; }
-      },
+        ResizeObserver: undefined
+      }),
       { filename: "assets/js/pages/aml.js#reader-resize-observer-fallback" }
     );
     assert(fbApi.ensureReaderResizeObserver() === false, "ensureReaderResizeObserver must return false when ResizeObserver is unavailable");
@@ -4709,19 +4695,18 @@ async function validateHomeDeedSearch(datasets) {
     const shellSrc = readText("assets/js/shell-dom.js");
     const helpersBlock = shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?function resolveFocusCandidate\(/)?.[0]?.replace(/function resolveFocusCandidate\($/, "").replace(/export /g, "") || "";
     assert(helpersBlock, "shell-dom.js must export schedulePostPaintFrame, scheduleCloseFocusRestore, and scheduleElementFocus");
-    const rafs = new Map();
-    const timers = new Map();
-    let nextId = 1;
+    const frames = createFakeFrameScheduler();
+    const timers = createFakeTimerScheduler();
     let focused = null;
     const { result: frameApi } = runInVmSandbox(
       `${helpersBlock}\n({ schedulePostPaintFrame, scheduleCloseFocusRestore, scheduleElementFocus });`,
       {
         process: undefined,
         document: { hidden: false, visibilityState: "visible" },
-        requestAnimationFrame: fn => { const id = nextId++; rafs.set(id, fn); return id; },
-        cancelRaf: id => { rafs.delete(id); },
-        setTimeout: fn => { const id = nextId++; timers.set(id, fn); return id; },
-        clearTimer: id => { timers.delete(id); return null; },
+        requestAnimationFrame: frames.requestAnimationFrame,
+        cancelRaf: id => { frames.cancelAnimationFrame(id); },
+        setTimeout: timers.setTimeout,
+        clearTimer: id => { timers.clearTimeout(id); return null; },
         pickFirstFocusableCandidate: list => (list || []).find(Boolean) || null,
         focusElementSafely: el => { focused = el; return true; }
       },
@@ -4729,37 +4714,37 @@ async function validateHomeDeedSearch(datasets) {
     );
     let ranFirst = 0, ranSecond = 0;
     const cancelFirst = frameApi.schedulePostPaintFrame(() => { ranFirst++; });
-    assert(ranFirst === 0 && rafs.size === 1 && timers.size === 0, "schedulePostPaintFrame must defer onto rAF first when visible");
+    assert(ranFirst === 0 && frames.getPendingCount() === 1 && timers.timers.size === 0, "schedulePostPaintFrame must defer onto rAF first when visible");
     cancelFirst();
     const cancelSecond = frameApi.schedulePostPaintFrame(() => { ranSecond++; });
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
-    assert(ranFirst === 0 && ranSecond === 0 && timers.size === 1, "schedulePostPaintFrame must yield from rAF to setTimeout(0) after paint");
-    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    frames.flushNext();
+    assert(ranFirst === 0 && ranSecond === 0 && timers.timers.size === 1, "schedulePostPaintFrame must yield from rAF to setTimeout(0) after paint");
+    timers.flushAll();
     assert(ranFirst === 0 && ranSecond === 1, "Cancelled schedulePostPaintFrame must not run while latest callback runs once");
     cancelSecond();
 
     const btn = { id: "locBtn" };
     const cancelFocus = frameApi.scheduleCloseFocusRestore([btn], () => true);
-    assert(focused === null && rafs.size === 1, "scheduleCloseFocusRestore must defer focus onto rAF");
+    assert(focused === null && frames.getPendingCount() === 1, "scheduleCloseFocusRestore must defer focus onto rAF");
     cancelFocus();
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    frames.flushNext();
     assert(focused === null, "Cancelled scheduleCloseFocusRestore must not steal focus when modal reopens");
     frameApi.scheduleCloseFocusRestore([btn], () => true);
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    frames.flushNext();
     assert(focused === btn, "Active scheduleCloseFocusRestore must focus trigger on rAF");
 
     focused = null;
     const targetBtn = { id: "dlgCloseBtn" };
     const cancelElFocus = frameApi.scheduleElementFocus(() => targetBtn, () => true);
-    assert(focused === null && rafs.size === 1, "scheduleElementFocus must schedule first rAF frame");
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
-    assert(focused === null && rafs.size === 1, "scheduleElementFocus must wait for second rAF frame");
+    assert(focused === null && frames.getPendingCount() === 1, "scheduleElementFocus must schedule first rAF frame");
+    frames.flushNext();
+    assert(focused === null && frames.getPendingCount() === 1, "scheduleElementFocus must wait for second rAF frame");
     cancelElFocus();
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    frames.flushNext();
     assert(focused === null, "Cancelled scheduleElementFocus must not focus on second rAF");
     frameApi.scheduleElementFocus(() => targetBtn, () => true);
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
-    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    frames.flushNext();
+    frames.flushNext();
     assert(focused === targetBtn, "Active scheduleElementFocus must focus target on second rAF");
   }
 
