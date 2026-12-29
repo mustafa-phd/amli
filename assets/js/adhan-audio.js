@@ -3,8 +3,8 @@
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
 import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio } from "./shell-dom.js";
-import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, getSharedAudioContext } from "./state.js";
-import { PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
+import { announceStatus, $, el, state, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, getSharedAudioContext, isExcusedPauseActiveCached } from "./state.js";
+import { PUSH_STATIONS, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
 const TONAL_NOTES = [
   { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
@@ -621,6 +621,14 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
   if (gen === null) return { played: false, reason: "cancelled" };
   const prefs = coreHooks.getEffectiveAlertPrefs();
   if (prefs?.enabled === false) return { played: false, reason: "muted" };
+  const rawId = typeof prayerId === "string" ? prayerId.trim().toLowerCase() : "";
+  const prefKey = rawId === "fajr"
+    ? "fajr"
+    : (Object.hasOwn(DIRECT_ALERT_PREF_MAP, rawId) ? DIRECT_ALERT_PREF_MAP[rawId] : "");
+  if (prefKey && prefs?.[prefKey] === false) return { played: false, reason: "muted" };
+  if (rawId && EXCUSED_MUTE_STATION_IDS.has(rawId) && (state.excusedPauseActive || isExcusedPauseActiveCached())) {
+    return { played: false, reason: "muted" };
+  }
   const triggerOpts = {
     fastingType: typeof opts?.fastingType === "string" ? opts.fastingType : "",
     alertKind: typeof opts?.alertKind === "string" ? opts.alertKind : ""

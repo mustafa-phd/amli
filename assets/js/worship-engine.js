@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeImsakStart, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits } from "./state.js";
 import AstroEngine, {
   computeNightBoundaries,
@@ -867,7 +867,8 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
   const reason = fasting.reason || (fasting.isWeekly ? "صيام الاثنين والخميس" : "");
   const dayAnchorField = isValidDateObj(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
   const out = [];
-  if (isValidDateObj(dayPt.fajr)) {
+  const imsakStart = computeImsakStart(dayPt);
+  if (imsakStart) {
     out.push({
       id: "imsak",
       name: "الإمساك",
@@ -876,7 +877,7 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
       fastingType: fasting.type,
       fastingReason: reason,
       isCore: true,
-      time: addMins(dayPt.fajr, -10),
+      time: imsakStart,
       endTime: dayPt.fajr,
       ...dayAnchorField,
       stepCount: 2

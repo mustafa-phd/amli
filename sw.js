@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v165';
+const CACHE_NAME = 'amli-v166';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -184,16 +184,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '5604393d91e4b35b',
   './assets/css/tracker.min.css': '1ecb66cce130c436',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '2a2c813d1825f502',
+  './assets/js/adhan-audio.min.js': 'f758b1536edfe9ba',
   './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
   './assets/js/alert-sync.min.js': '4488d5c10f09e131',
-  './assets/js/astro-engine.min.js': '8fdcfb4501a9c104',
+  './assets/js/astro-engine.min.js': 'f5c86a10876a3e78',
   './assets/js/backup.min.js': 'ee40947dacab364a',
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '3ddb0dd3abedd18a',
+  './assets/js/core-app.min.js': 'b0e9dfcad5cb7460',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
   './assets/js/imsakiyah-modal.min.js': 'a32a72f9f2848414',
   './assets/js/location-hub.min.js': 'a2c2626969fecb86',
@@ -217,9 +217,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/tasbih-modal.min.js': '6b2c689691232ebb',
   './assets/js/tasbih-state.min.js': '601b22991a759390',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': '9b2d57e5ce6b798b',
+  './assets/js/tz-calc.min.js': 'afa8ef8c2a5a21a0',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',
-  './assets/js/worship-engine.min.js': 'd2c79f8669ea3d14',
+  './assets/js/worship-engine.min.js': '16b3ed7e0c2c77fe',
   './assets/js/worship-history.min.js': '0b7df1b99d11db8c',
   './calendar.html': '5b608b8845203438',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
@@ -1405,6 +1405,25 @@ async function displaySwNotification(title, {
   }
 }
 
+function sanitizeSuppressedClickUrl(rawUrl) {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) return '/';
+  try {
+    const parsed = new URL(trimmed, self.location.href);
+    if (parsed.origin !== self.location.origin) return '/';
+    if (parsed.searchParams.has('playAdhan')) {
+      parsed.searchParams.delete('playAdhan');
+      parsed.searchParams.delete('fastingType');
+      parsed.searchParams.delete('alertKind');
+    }
+    const pathname = parsed.pathname === '/index.html' ? '/' : parsed.pathname;
+    const search = parsed.searchParams.toString();
+    return `${pathname}${search ? `?${search}` : ''}${parsed.hash || ''}`;
+  } catch {
+    return '/';
+  }
+}
+
 function unpackNotificationAlertMeta(rawData = {}) {
   const d = rawData && typeof rawData === 'object' ? rawData : {};
   const stationId = typeof d.stationId === 'string' ? d.stationId : '';
@@ -1413,8 +1432,17 @@ function unpackNotificationAlertMeta(rawData = {}) {
   const alertKind = typeof d.alertKind === 'string' ? d.alertKind : '';
   const isPreAlert = Boolean(d.isPreAlert);
   const isHijriOccasion = Boolean(d.isHijriOccasion);
-  const { isAdhanStation, url } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
-  return { stationId, stationName, fastingType, alertKind, isPreAlert, isHijriOccasion, isAdhanStation, url };
+  const isSuppressed = Boolean(
+    d.coalesced ||
+    d.prefMuted ||
+    d.excusedMuted ||
+    d.fastRecommendedMuted ||
+    d.removedStationMuted
+  );
+  const { isAdhanStation, url } = isSuppressed
+    ? { isAdhanStation: false, url: '/' }
+    : resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+  return { stationId, stationName, fastingType, alertKind, isPreAlert, isHijriOccasion, isSuppressed, isAdhanStation, url };
 }
 
 async function showSwAlertNotification({
@@ -1498,7 +1526,7 @@ function showSilentCoalescedNotification({
     silent: true,
     renotify: false,
     data: {
-      url: (typeof url === 'string' && url.trim()) ? url.trim() : '/',
+      url: sanitizeSuppressedClickUrl(url),
       stationId,
       stationName,
       alertKind,
@@ -1673,7 +1701,8 @@ function resolvePushMuteReason({
     return { body: 'تحديث تنبيهات الصلاة', tag: `${fallbackDatePrefix}-pre-alert-muted`, extraData: { prefMuted: true } };
   }
 
-  if ((isScheduleExcusedPaused(schedule) || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)) && baseStationId && EXCUSED_MUTE_STATION_IDS.has(baseStationId)) {
+  const normalizedBaseId = typeof baseStationId === 'string' ? baseStationId.trim().toLowerCase() : '';
+  if ((isScheduleExcusedPaused(schedule) || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)) && normalizedBaseId && EXCUSED_MUTE_STATION_IDS.has(normalizedBaseId)) {
     return { body: 'تم كتم تنبيهات الأذان لوضع العذر الشرعي', tag: `${fallbackDatePrefix}-excused-muted`, extraData: { excusedMuted: true } };
   }
 
@@ -1887,6 +1916,37 @@ function urlBase64ToUint8ArraySw(base64String) {
 
 const MAX_SW_ROTATION_SYNC_PASSES = 3;
 
+function canonicalizePushField(val) {
+  if (val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(canonicalizePushField);
+  const out = {};
+  for (const key of Object.keys(val).sort()) {
+    if (val[key] !== undefined) out[key] = canonicalizePushField(val[key]);
+  }
+  return out;
+}
+
+function buildPushContextDriftSnapshot(c) {
+  const src = c && typeof c === 'object' ? c : {};
+  return JSON.stringify(canonicalizePushField({
+    sig: typeof src.sig === 'string' ? src.sig : '',
+    coords: src.coords ?? null,
+    timezone: typeof src.timezone === 'string' ? src.timezone : '',
+    cityLabel: typeof src.cityLabel === 'string' ? src.cityLabel : '',
+    hijriOffset: Number.isInteger(src.hijriOffset) ? src.hijriOffset : 0,
+    calcSettings: src.calcSettings ?? null,
+    alertPrefs: src.alertPrefs ?? null,
+    excusedMuted: Boolean(src.excusedMuted),
+    fastRecommended: Boolean(src.fastRecommended),
+    showAsrFadila: Boolean(src.showAsrFadila),
+    showIshaOpt: Boolean(src.showIshaOpt)
+  }));
+}
+
+function hasPushContextDrifted(prevCtx, liveCtx) {
+  return buildPushContextDriftSnapshot(prevCtx) !== buildPushContextDriftSnapshot(liveCtx);
+}
+
 async function handlePushSubscriptionChange(event) {
   const ctx = await readAlertCacheJson(PUSH_CONTEXT_KEY);
   if (!ctx || typeof ctx !== 'object' || !ctx.coords || ctx.alertPrefs?.enabled === false) {
@@ -1947,7 +2007,9 @@ async function handlePushSubscriptionChange(event) {
         readAlertCacheJson(PUSH_CONTEXT_KEY),
         readAlertCacheJson(ALERT_SCHEDULE_KEY)
       ]);
-      if (!liveCtx || liveSchedule?.enabled === false) {
+      const resolvedBucketId = (typeof bucketId === 'string' && bucketId) ? bucketId : (typeof liveCtx?.bucketId === 'string' ? liveCtx.bucketId : '');
+      const resolvedBucketProof = (typeof bucketProof === 'string' && bucketProof) ? bucketProof : (typeof liveCtx?.bucketProof === 'string' ? liveCtx.bucketProof : '');
+      if (!liveCtx || typeof liveCtx !== 'object' || liveSchedule?.enabled === false || liveCtx.alertPrefs?.enabled === false) {
         if (fcmToken) {
           try {
             const unsubUrl = new URL('/api/push/unsubscribe', self.location.href).href;
@@ -1958,42 +2020,46 @@ async function handlePushSubscriptionChange(event) {
               body: JSON.stringify({
                 fcmToken,
                 topics: Array.isArray(topics) ? topics : [],
-                bucketId: bucketId || '',
-                bucketProof: bucketProof || ''
+                bucketId: resolvedBucketId,
+                bucketProof: resolvedBucketProof
               })
             }).catch(() => {});
           } catch {}
         }
         return false;
       }
+      const drifted = hasPushContextDrifted(ctx, liveCtx);
+      const effectiveSyncComplete = syncComplete !== false && !drifted;
+      const effectiveSig = effectiveSyncComplete ? (typeof sig === 'string' ? sig : '') : '';
+      const effectiveUpdatedAt = effectiveSyncComplete ? (Number(updatedAt) || Date.now()) : 0;
       const rotatedFields = {
         fcmToken,
-        bucketId,
-        ...(bucketProof ? { bucketProof } : {}),
+        bucketId: resolvedBucketId,
+        ...(resolvedBucketProof ? { bucketProof: resolvedBucketProof } : {}),
         topics,
         endpoint: subJson.endpoint,
-        updatedAt,
-        syncComplete
+        updatedAt: effectiveUpdatedAt,
+        syncComplete: effectiveSyncComplete
       };
       await writePushContextIfChanged({
-        ...ctx,
+        ...liveCtx,
         ...rotatedFields,
-        sig,
+        sig: effectiveSig,
         ...(vapidPublicKey ? { vapidPublicKey } : {})
       });
       await broadcastToWindowClients({
         type: 'PUSH_SUBSCRIPTION_ROTATED',
         ...rotatedFields,
-        ...(syncComplete === false ? { appliedTopics: topics } : {}),
+        ...(effectiveSyncComplete === false ? { appliedTopics: topics } : {}),
         vapidPublicKey,
-        sig
+        sig: effectiveSig
       });
       return true;
     });
-  const persistPartialFailure = (fcmToken, topics) => persistAndBroadcast({
+  const persistPartialFailure = (fcmToken, topics, bucketId = '', bucketProof = '') => persistAndBroadcast({
     fcmToken,
-    bucketId: ctx.bucketId || '',
-    bucketProof: typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '',
+    bucketId,
+    bucketProof,
     topics,
     sig: '',
     updatedAt: 0,
@@ -2001,6 +2067,8 @@ async function handlePushSubscriptionChange(event) {
   });
 
   let currentToken = '';
+  let currentBucketId = '';
+  let currentBucketProof = '';
   let lastAppliedTopics = [];
   let pendingRemoveTopics = [];
   let pendingBestEffortRemoveTopics = [];
@@ -2024,7 +2092,7 @@ async function handlePushSubscriptionChange(event) {
       });
     } catch {
       if (currentToken) {
-        await persistPartialFailure(currentToken, lastAppliedTopics);
+        await persistPartialFailure(currentToken, lastAppliedTopics, currentBucketId, currentBucketProof);
       }
       return false;
     }
@@ -2032,14 +2100,18 @@ async function handlePushSubscriptionChange(event) {
       const errData = res ? await res.json().catch(() => null) : null;
       const errApplied = filterStrings(errData?.appliedTopics);
       const partialToken = (typeof errData?.fcmToken === 'string' && errData.fcmToken) || currentToken;
+      const partialBucketId = (typeof errData?.bucketId === 'string' && errData.bucketId) || currentBucketId;
+      const partialBucketProof = (typeof errData?.bucketProof === 'string' && errData.bucketProof) || currentBucketProof;
       if (partialToken && (errData?.appliedTopics || lastAppliedTopics.length > 0)) {
-        await persistPartialFailure(partialToken, errData?.appliedTopics ? errApplied : lastAppliedTopics);
+        await persistPartialFailure(partialToken, errData?.appliedTopics ? errApplied : lastAppliedTopics, partialBucketId, partialBucketProof);
       }
       return false;
     }
     const data = await res.json().catch(() => null);
     if (!data?.ok || !data.fcmToken) return false;
     currentToken = data.fcmToken;
+    if (typeof data.bucketId === 'string' && data.bucketId) currentBucketId = data.bucketId;
+    if (typeof data.bucketProof === 'string' && data.bucketProof) currentBucketProof = data.bucketProof;
 
     if (data.syncComplete === false) {
       lastAppliedTopics = filterStrings(data.appliedTopics);
@@ -2049,14 +2121,10 @@ async function handlePushSubscriptionChange(event) {
     }
 
     const nextTopics = filterStrings(data.topics);
-    const nextBucketId = data.bucketId || ctx.bucketId || '';
-    const nextBucketProof = typeof data.bucketProof === 'string' && data.bucketProof
-      ? data.bucketProof
-      : (typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '');
     return await persistAndBroadcast({
       fcmToken: currentToken,
-      bucketId: nextBucketId,
-      bucketProof: nextBucketProof,
+      bucketId: currentBucketId,
+      bucketProof: currentBucketProof,
       topics: nextTopics,
       sig: typeof ctx.sig === 'string' ? ctx.sig : '',
       updatedAt: Date.now(),
@@ -2065,7 +2133,7 @@ async function handlePushSubscriptionChange(event) {
   }
 
   if (currentToken) {
-    await persistPartialFailure(currentToken, lastAppliedTopics);
+    await persistPartialFailure(currentToken, lastAppliedTopics, currentBucketId, currentBucketProof);
   }
   return false;
 }
@@ -2134,8 +2202,9 @@ self.addEventListener('notificationclick', e => {
     return;
   }
   const data = e.notification?.data || {};
-  const { stationId, stationName, fastingType, alertKind, isHijriOccasion, isAdhanStation, url: defaultUrl } = unpackNotificationAlertMeta(data);
-  const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
+  const { stationId, stationName, fastingType, alertKind, isHijriOccasion, isSuppressed, isAdhanStation, url: defaultUrl } = unpackNotificationAlertMeta(data);
+  const clickTarget = isSuppressed ? sanitizeSuppressedClickUrl(data.url || defaultUrl) : (data.url || defaultUrl);
+  const resolvedUrl = new URL(clickTarget, self.location.href).href;
   const targetRoute = normalizeRouteForMatch(resolvedUrl, { stripHomeActionParams: true });
   const targetPathname = targetRoute.pathname;
   const resolvedHasPlayAdhan = (() => {
