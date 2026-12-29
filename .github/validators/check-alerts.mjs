@@ -133,6 +133,7 @@ import {
   serializeDeedSlotChunks
 } from "../../worker/precompute.js";
 import * as workerEntryModule from "../../worker/index.js";
+import { STANDALONE_TIMED_DEEDS } from "../../assets/js/timed-deeds-manifest.js";
 import { PUSH_STATE_STORAGE_KEY, getStoredWebPushState } from "../../assets/js/alert-prefs.js";
 import { ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease } from "../../assets/js/state.js";
 import {
@@ -145,6 +146,7 @@ import {
   fetchPushConfig,
   hydrateFiredAlertsFromSwCache,
   handleForegroundVisibilityChange,
+  onForegroundLifecycle,
   reconcileRotatedPushSubscription,
   rehydrateFiredAlertsFromStorage,
   resetForegroundHydrationState,
@@ -720,8 +722,8 @@ async function validateAlertsAudio() {
               clearScheduledAlert();
             }
 
-            // 0d-2. Unactivated cold tab during ALERT_CATCHUP_MS (prayer or non-core timed deed) must NOT eager-load alert-sync.js;
-            //       instead it arms interaction listener + next future boundary timer.
+            // 0d-2. Unactivated cold tab during ALERT_CATCHUP_MS (prayer or non-core timed deed) must schedule
+            //       a single post-paint idle passive load (syncSw:false) so catchup is not missed.
             {
               const { idleTasks, doc: catchupDoc } = prepBoot({
                 stations: [
@@ -732,7 +734,7 @@ async function validateAlertsAudio() {
                 prefs: mkPrefs({ enabled: true, soundMode: "soft", extraStations: true, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
-              assert(idleTasks.length === 0 && catchupDoc.listenerCount() > 0 && activeTimers.size === 1, `Unactivated cold tab inside ALERT_CATCHUP_MS must defer alert-sync.js until interaction or future boundary (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`);
+              assert(idleTasks.length === 1 && catchupDoc.listenerCount() === 0 && activeTimers.size === 0, `Unactivated cold tab inside ALERT_CATCHUP_MS must schedule post-paint idle passive catchup (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`);
               clearScheduledAlert();
             }
 
@@ -743,7 +745,7 @@ async function validateAlertsAudio() {
                 prefs: mkPrefs({ enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
-              assert(preIdle.length === 0 && preDoc.listenerCount() > 0 && activeTimers.size === 1, "Unactivated preAlertMinutes offset inside ALERT_CATCHUP_MS must defer to interaction or future boundary timer");
+              assert(preIdle.length === 1 && preDoc.listenerCount() === 0 && activeTimers.size === 0, `Unactivated preAlertMinutes offset inside ALERT_CATCHUP_MS must schedule post-paint idle passive catchup (idle=${preIdle.length}, listeners=${preDoc.listenerCount()}, timers=${activeTimers.size})`);
               clearScheduledAlert();
 
               // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m) & nextTransitionMs fallback
@@ -9270,7 +9272,7 @@ export async function validateWebPush() {
               state.coords = BAGHDAD_COORDS;
               state.cityTimeZone = BAGHDAD_TZ;
               state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
-              state.alertPrefs = normalizeAlertPrefs({ enabled: true, dhuhr: true, soundMode: "off" });
+              state.alertPrefs = normalizeAlertPrefs({ enabled: true, dhuhr: true, extraStations: false, soundMode: "off" });
               state.firedToday = {};
               storage.removeItem(FIRED_ALERTS_KEY);
               invalidateStorageCacheKey(FIRED_ALERTS_KEY);
@@ -9574,8 +9576,16 @@ export async function validateWebPush() {
                 return jsonResponse({ rel: { topics: { amli_abc_subh: { addDate: "2026-12-01" }, "invalid topic!": {} } } });
               });
               assert(parsedSet instanceof Set && parsedSet.size === 1 && parsedSet.has("amli_abc_subh"), "fetchFcmTokenTopics must return validated Set of topics");
-              const emptySet = await fetchFcmTokenTopics("tok-empty", "ya29.u", async () => jsonResponse({ rel: {} }));
-              assert(emptySet instanceof Set && emptySet.size === 0, "fetchFcmTokenTopics must return empty Set when rel.topics is absent");
+              const absentTopics = await fetchFcmTokenTopics("tok-empty", "ya29.u", async () => jsonResponse({ rel: {} }));
+              assert(absentTopics === null, "fetchFcmTokenTopics must return null when rel.topics is absent so warm sync falls back to stale-topic sweep");
+              const nullTopics = await fetchFcmTokenTopics("tok-null", "ya29.u", async () => jsonResponse({ rel: { topics: null } }));
+              assert(nullTopics === null, "fetchFcmTokenTopics must return null when rel.topics is null");
+              const arrayTopics = await fetchFcmTokenTopics("tok-arr", "ya29.u", async () => jsonResponse({ rel: { topics: [] } }));
+              assert(arrayTopics === null, "fetchFcmTokenTopics must return null when rel.topics is an array");
+              const primTopics = await fetchFcmTokenTopics("tok-prim", "ya29.u", async () => jsonResponse({ rel: { topics: "bad" } }));
+              assert(primTopics === null, "fetchFcmTokenTopics must return null when rel.topics is a primitive");
+              const emptyObjTopics = await fetchFcmTokenTopics("tok-empty-obj", "ya29.u", async () => jsonResponse({ rel: { topics: {} } }));
+              assert(emptyObjTopics instanceof Set && emptyObjTopics.size === 0, "fetchFcmTokenTopics must return empty Set when rel.topics is an explicit empty object {}");
               const missingRel = await fetchFcmTokenTopics("tok-norel", "ya29.u", async () => jsonResponse({ applicationVersion: "1" }));
               assert(missingRel === null, "fetchFcmTokenTopics must return null when rel is omitted");
               let err404 = null;
@@ -10695,12 +10705,14 @@ export async function validateWebPush() {
                     }, day10)).json();
                     assert(
                       forgedRes.ok &&
+                      rotFix.db.buckets.get(bId)?.subscriber_count === 2 &&
                       rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length === 2,
-                      `Forged previousFcmToken/previousBucketProof must not delete existing subscriber row (rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
+                      `Forged previousFcmToken/previousBucketProof must not delete existing subscriber row and must increment subscriber_count for the new subscriber (count=${rotFix.db.buckets.get(bId)?.subscriber_count}, rows=${rotFix.db.bucketSubscribers.filter(r => r.bucket_id === bId).length})`
                     );
-                    // Clean up the extra forged subscriber row before Day 55/61 check
+                    // Clean up the extra forged subscriber row and restore subscriber_count before Day 55/61 check
                     const forgedHash = await hashSubscriberToken(serviceAccountObj.private_key, forgedRes.fcmToken);
                     rotFix.db.db.prepare("DELETE FROM push_bucket_subscribers WHERE bucket_id = ? AND subscriber_hash = ?").run(bId, forgedHash);
+                    rotFix.db.db.prepare("UPDATE push_buckets SET subscriber_count = 1 WHERE bucket_id = ?").run(bId);
 
                     // Day 55: routine refresh updates live subscriber row; also insert a legacy Day-0 orphaned row to test floor
                     const r55 = await (await postAt({
@@ -11320,6 +11332,318 @@ export async function validateWebPush() {
                       notification: { data: { stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan", coalesced: true } }
                     });
                     assert(coalActions.length === 0, `notificationclose with data.coalesced===true must NOT broadcast STOP_ADHAN (actions=${JSON.stringify(coalActions)})`);
+                  }
+
+                  // (9) Notification & Adhan Reliability: Solutions 1, 2, 3 regression suite
+                  {
+                    // (9a) Sol 1: Same-bucket re-subscribe after Day-60 prune increments subscriber_count; 2nd subscriber unsubscribe does not wipe bucket schedules
+                    const s1Fix = await createWorkerD1Fixture({ useRawServiceAccount: true, initSchema: true });
+                    resetFcmTokenCache();
+                    let s1TokSeq = 0;
+                    const s1ReqBase = {
+                      coords: BAGHDAD_COORDS,
+                      timezone: BAGHDAD_TZ,
+                      calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                      hijriOffset: 0,
+                      alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: false, asr: false, maghrib: false, isha: false }),
+                      subscription: s1Fix.makeSub("s1-a", { keys: { p256dh: "p", auth: "a" } })
+                    };
+                    let subA, subB;
+                    await s1Fix.withFcmFetch(
+                      {
+                        strictThis: false,
+                        accessToken: "ya29.s1",
+                        onFcmReg: () => jsonResponse({ token: `tok-s1-${++s1TokSeq}` })
+                      },
+                      async () => {
+                        subA = await (await s1Fix.postSubscribe(s1ReqBase)).json();
+                        subB = await (await s1Fix.postSubscribe({
+                          ...s1ReqBase,
+                          subscription: s1Fix.makeSub("s1-b", { keys: { p256dh: "p2", auth: "a2" } })
+                        })).json();
+                        assert(
+                          subA.ok && subB.ok && subA.bucketId === subB.bucketId && s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count === 2,
+                          `Two subscribers in same bucket must yield subscriber_count=2 (got ${s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count})`
+                        );
+                        // Simulate Day-60 prune of subA's row while subB stays active (count drops to 1)
+                        const hashA = await hashSubscriberToken(serviceAccountObj.private_key, subA.fcmToken);
+                        s1Fix.db.db.prepare("DELETE FROM push_bucket_subscribers WHERE bucket_id = ? AND subscriber_hash = ?").run(subA.bucketId, hashA);
+                        s1Fix.db.db.prepare("UPDATE push_buckets SET subscriber_count = 1 WHERE bucket_id = ?").run(subA.bucketId);
+                        // subA returns with previousBucketId === bucketId (same-bucket re-subscribe after prune)
+                        const subARe = await (await s1Fix.postSubscribe({
+                          ...s1ReqBase,
+                          fcmToken: subA.fcmToken,
+                          previousBucketId: subA.bucketId,
+                          previousBucketProof: subA.bucketProof,
+                          previousTopics: subA.topics
+                        })).json();
+                        assert(
+                          subARe.ok && s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count === 2,
+                          `Same-bucket re-subscribe after Day-60 prune must increment subscriber_count back to 2 (got ${s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count})`
+                        );
+                        // Now subB unsubscribes -> subscriber_count must drop to 1 (NOT 0) and pending schedules must survive!
+                        const unsubB = await (await s1Fix.postUnsubscribe({
+                          fcmToken: subB.fcmToken,
+                          bucketId: subB.bucketId,
+                          bucketProof: subB.bucketProof,
+                          topics: subB.topics
+                        })).json();
+                        const remainingPending = Number(s1Fix.db.db.prepare("SELECT COUNT(*) AS cnt FROM push_schedules WHERE bucket_id = ? AND status = 'pending'").get(subA.bucketId)?.cnt || 0);
+                        assert(
+                          unsubB.ok && s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count === 1 && remainingPending > 0,
+                          `Unsubscribing subB after subA same-bucket recovery must keep subscriber_count=1 and preserve pending schedules (count=${s1Fix.db.buckets.get(subA.bucketId)?.subscriber_count}, pending=${remainingPending})`
+                        );
+                      }
+                    );
+                    // Warm topic sync with malformed rel.topics (absent) must fall back to stale-topic sweep
+                    resetFcmTokenCache();
+                    const staleFallbackRemoved = [];
+                    await s1Fix.withFcmFetch(
+                      {
+                        strictThis: false,
+                        accessToken: "ya29.s1-stale",
+                        onIidInfo: () => jsonResponse({ rel: {} }),
+                        onBatchRemove: (_u, body) => { staleFallbackRemoved.push(body.to); return jsonResponse({ results: [{}] }); }
+                      },
+                      async () => {
+                        const staleRes = await (await s1Fix.postSubscribe({
+                          ...s1ReqBase,
+                          fcmToken: subA.fcmToken,
+                          previousBucketId: subA.bucketId,
+                          previousBucketProof: subA.bucketProof,
+                          previousTopics: [],
+                          forceTopicSync: true
+                        })).json();
+                        assert(
+                          staleRes.ok && staleFallbackRemoved.length > 0,
+                          `Malformed IID rel.topics (absent) during warm sync must fall back to stale-topic sweep (removed=${staleFallbackRemoved.length})`
+                        );
+                      }
+                    );
+
+                    // (9b) Sol 1: SW handlePushSubscriptionChange sends previousFcmToken, aborts & unsubscribes on concurrent CLEAR_PUSH_CONTEXT, and persists partial failure on network throw
+                    {
+                      const seenBodies = [];
+                      const unsubCalls = [];
+                      const swRotRace = createSwPushScenario({
+                        clientIds: ["c-race"],
+                        evalSuffix: ";handlePushSubscriptionChange;",
+                        fetchImpl: async (url, init) => {
+                          const u = String(url);
+                          const body = JSON.parse(init.body || "{}");
+                          if (u.endsWith("/api/push/subscribe")) {
+                            seenBodies.push(body);
+                            // Simulate user muting push concurrently via CLEAR_PUSH_CONTEXT while pass 0 is in flight
+                            await swRotRace.dispatchEvent("message", { data: { type: "CLEAR_PUSH_CONTEXT" } });
+                            return jsonResponse({
+                              ok: true,
+                              fcmToken: "tok-rot-muted-new",
+                              bucketId: "b-rot-race",
+                              bucketProof: "proof-rot-race",
+                              topics: ["amli_b-rot-race_subh"],
+                              syncComplete: true
+                            });
+                          }
+                          if (u.endsWith("/api/push/unsubscribe")) {
+                            unsubCalls.push(body);
+                            return jsonResponse({ ok: true });
+                          }
+                          return jsonResponse({ ok: false }, 404);
+                        }
+                      });
+                      const raceCache = await swRotRace.store.caches.open("amli-alerts-v2");
+                      await raceCache.put("https://amli.example/__push_context__.json", jsonResponse({
+                        fcmToken: "tok-rot-prev",
+                        bucketId: "b-rot-race",
+                        bucketProof: "proof-prev",
+                        topics: ["amli_b-rot-race_subh"],
+                        coords: BAGHDAD_COORDS,
+                        tz: BAGHDAD_TZ,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true })
+                      }));
+                      await swRotRace.result({
+                        newSubscription: {
+                          endpoint: "https://fcm.googleapis.com/fcm/send/race-new",
+                          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/race-new", keys: { p256dh: "p", auth: "a" } })
+                        },
+                        oldSubscription: null
+                      });
+                      const postRaceCtx = await raceCache.match("https://amli.example/__push_context__.json");
+                      const raceMsgs = swRotRace.clientMsgs.get("c-race") || [];
+                      assert(
+                        seenBodies.length === 1 && seenBodies[0].previousFcmToken === "tok-rot-prev",
+                        `SW handlePushSubscriptionChange must send previousFcmToken on pass 0 (got ${JSON.stringify(seenBodies[0])})`
+                      );
+                      assert(
+                        !postRaceCtx && !raceMsgs.some(m => m.type === "PUSH_SUBSCRIPTION_ROTATED") &&
+                        unsubCalls.length === 1 && unsubCalls[0].fcmToken === "tok-rot-muted-new",
+                        `Concurrent CLEAR_PUSH_CONTEXT during SW rotation must block persistence/broadcast and best-effort unsubscribe rotated token (ctx=${Boolean(postRaceCtx)}, msgs=${JSON.stringify(raceMsgs)}, unsubs=${JSON.stringify(unsubCalls)})`
+                      );
+                    }
+                    {
+                      let passIdx = 0;
+                      const swRotNetFail = createSwPushScenario({
+                        clientIds: ["c-net"],
+                        evalSuffix: ";handlePushSubscriptionChange;",
+                        fetchImpl: async (url) => {
+                          const u = String(url);
+                          if (u.endsWith("/api/push/subscribe")) {
+                            passIdx++;
+                            if (passIdx === 1) {
+                              return jsonResponse({
+                                ok: true,
+                                fcmToken: "tok-rot-net",
+                                bucketId: "b-rot-net",
+                                bucketProof: "proof-net",
+                                appliedTopics: ["t-1"],
+                                pendingAddTopics: ["t-2"],
+                                syncComplete: false
+                              });
+                            }
+                            throw new Error("Simulated offline network rejection");
+                          }
+                          return jsonResponse({ ok: false }, 404);
+                        }
+                      });
+                      const netCache = await swRotNetFail.store.caches.open("amli-alerts-v2");
+                      await netCache.put("https://amli.example/__push_context__.json", jsonResponse({
+                        fcmToken: "tok-rot-net-old",
+                        bucketId: "b-rot-net",
+                        bucketProof: "proof-net-old",
+                        topics: ["t-old"],
+                        coords: BAGHDAD_COORDS,
+                        tz: BAGHDAD_TZ,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true })
+                      }));
+                      await swRotNetFail.result({
+                        newSubscription: {
+                          endpoint: "https://fcm.googleapis.com/fcm/send/net-new",
+                          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/net-new", keys: { p256dh: "p", auth: "a" } })
+                        },
+                        oldSubscription: null
+                      });
+                      const netSavedResp = await netCache.match("https://amli.example/__push_context__.json");
+                      const netSaved = netSavedResp ? await netSavedResp.json() : null;
+                      assert(
+                        netSaved && netSaved.fcmToken === "tok-rot-net" && netSaved.syncComplete === false && Array.isArray(netSaved.topics) && netSaved.topics[0] === "t-1",
+                        `Network rejection on SW rotation continuation pass must persist partial failure state (got ${JSON.stringify(netSaved)})`
+                      );
+                    }
+
+                    // (9c) Sol 2: Hidden-tab resume & BFCache restore barrier against Cache Storage; preserves PR #793 unfired timed deed delivery & generation guard
+                    {
+                      const resumeShown = [];
+                      const resumeNow = new Date("2026-12-25T05:43:00+03:00");
+                      const swTag = "2026-12-25-dhuhr";
+                      let cacheReadCount = 0;
+                      let releaseCacheRead = null;
+                      const deferredCache = {
+                        match: async (key) => {
+                          if (!String(key).includes("__prayer_fired__.json")) return null;
+                          cacheReadCount++;
+                          if (releaseCacheRead) {
+                            const wait = releaseCacheRead;
+                            releaseCacheRead = null;
+                            await wait;
+                          }
+                          return jsonResponse({ [swTag]: true });
+                        }
+                      };
+                      await withMockEnv(
+                        {
+                          globals: { caches: { open: async () => deferredCache } },
+                          notification: {
+                            permission: "granted",
+                            onConstruct: (title, opts) => { resumeShown.push({ title, opts }); },
+                            windowObj: globalThis.window ? { ...globalThis.window } : undefined
+                          },
+                          cleanup: resetForegroundHydrationState
+                        },
+                        async () => {
+                          state.firedToday = {};
+                          resetForegroundHydrationState();
+                          // 1. Tab hidden -> visible while SW fired dhuhr 90s ago (between 12s and 5m) and postMessage dropped
+                          onForegroundLifecycle("hidden", resumeNow);
+                          let unlockRead;
+                          releaseCacheRead = new Promise(r => { unlockRead = r; });
+                          onForegroundLifecycle("visible", resumeNow);
+                          const dhuhrSwFired = { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-12-25T05:41:30+03:00") };
+                          const unfiredDeed = { id: "deed_9", deedId: 9, slotKey: "0541", name: "دعاء الصباح", time: new Date("2026-12-25T05:41:30+03:00"), alertKind: "dua", url: "/aml?id=9", isDeedAlert: true };
+                          checkStationNotifications(resumeNow, [], [dhuhrSwFired, unfiredDeed], { isColdHydration: false });
+                          // Before Cache Storage resolves, neither must fire prematurely
+                          assert(resumeShown.length === 0, `checkStationNotifications must wait for resume SW cache hydration barrier (shown=${resumeShown.length})`);
+                          unlockRead();
+                          await new Promise(r => setTimeout(r, 25));
+                          assert(
+                            resumeShown.length === 1 &&
+                            resumeShown[0].opts?.tag === "2026-12-25-deed-9-0541" &&
+                            state.firedToday[swTag] === true,
+                            `Resume hydration barrier must suppress SW-fired dhuhr (0 dupes) while still delivering unfired timed deed past 12s (PR #793) (shown=${JSON.stringify(resumeShown.map(n => n.opts?.tag))})`
+                          );
+
+                          // 2. BFCache restore ("bfcache") must also hydrate SW cache before firing
+                          resumeShown.length = 0;
+                          state.firedToday = {};
+                          onForegroundLifecycle("bfcache", resumeNow);
+                          checkStationNotifications(resumeNow, [], [dhuhrSwFired], { isColdHydration: false });
+                          await new Promise(r => setTimeout(r, 25));
+                          assert(
+                            resumeShown.length === 0 && state.firedToday[swTag] === true,
+                            `BFCache restore must gate checkStationNotifications on SW cache hydration and emit 0 duplicates (shown=${resumeShown.length})`
+                          );
+
+                          // 3. Rapid hide-show generation guard discards stale in-flight hydration callback (must not dispatch queued notification)
+                          resumeShown.length = 0;
+                          state.firedToday = {};
+                          onForegroundLifecycle("hidden", resumeNow);
+                          let unlockStale;
+                          releaseCacheRead = new Promise(r => { unlockStale = r; });
+                          onForegroundLifecycle("visible", resumeNow);
+                          checkStationNotifications(resumeNow, [], [unfiredDeed], { isColdHydration: false });
+                          onForegroundLifecycle("hidden", resumeNow);
+                          unlockStale();
+                          await new Promise(r => setTimeout(r, 20));
+                          assert(
+                            resumeShown.length === 0,
+                            `Stale in-flight resume hydration discarded after rapid hide must not fire queued notification (shown=${resumeShown.length})`
+                          );
+                        }
+                      );
+                    }
+
+                    // (9d) Sol 3: assets/js/timed-deeds-manifest.js parity, import isolation, and empty state.data includesTimedDeeds:true
+                    {
+                      const workerTimedManifest = JSON.parse(readText("worker/timed-deeds-manifest.json"));
+                      assert(
+                        Object.isFrozen(STANDALONE_TIMED_DEEDS) &&
+                        STANDALONE_TIMED_DEEDS.length === workerTimedManifest.length &&
+                        STANDALONE_TIMED_DEEDS.every((it, idx) => Number(it.id) === Number(workerTimedManifest[idx].id)),
+                        `assets/js/timed-deeds-manifest.js must export frozen ${workerTimedManifest.length}-item STANDALONE_TIMED_DEEDS matching worker/timed-deeds-manifest.json (got ${STANDALONE_TIMED_DEEDS.length})`
+                      );
+                      assert(
+                        !readText("assets/js/core-app.js").includes("timed-deeds-manifest") &&
+                        !readText("assets/js/astro-engine.js").includes("timed-deeds-manifest") &&
+                        readText("assets/js/alert-sync.js").includes("timed-deeds-manifest.js") &&
+                        SW_SOURCE.includes("./assets/js/timed-deeds-manifest.min.js"),
+                        "timed-deeds-manifest.js must be imported ONLY by lazy alert-sync.js and precached in sw.js"
+                      );
+                      await withPatched(state, {
+                        data: [],
+                        coords: BAGHDAD_COORDS,
+                        location: { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, tz: BAGHDAD_TZ, name: "بغداد" },
+                        alertPrefs: normalizeAlertPrefs({ enabled: true, extraStations: true, nawafil: true, nightPrayer: true })
+                      }, () => {
+                        const sched = AstroEngine.computeDaySchedule(new Date("2026-12-25T10:00:00+03:00"), BAGHDAD_COORDS, BAGHDAD_TZ, PrayerTiming.DEFAULT_TIMING_SETTINGS, 0);
+                        const swPayload = buildSwSchedulePayload(new Date("2026-12-25T10:00:00+03:00"), sched.stations);
+                        const hasStandaloneDeed = swPayload.stations.some(s => s.alertKind === "dua" && String(s.id || "").startsWith("deed_"));
+                        assert(
+                          swPayload.includesTimedDeeds === true && hasStandaloneDeed,
+                          `buildSwSchedulePayload with empty state.data must resolve standalone timed deeds from timed-deeds-manifest.js and set includesTimedDeeds:true (includes=${swPayload.includesTimedDeeds}, hasDeed=${hasStandaloneDeed})`
+                        );
+                      });
+                    }
                   }
                 }
               }

@@ -787,7 +787,7 @@ async function handlePushSubscribe(request, env, {
     const needsPrecompute = !existing || offsetsChanged || needsSchemaUpgrade || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
 
     const stmts = [];
-    const incrementAllowed = prevBucketId === bucketId ? 0 : 1;
+    const sameBucketRotFlag = hasVerifiedSameBucketRotation ? 1 : 0;
     const persistedCalcSettings = (bucketInput.showAsrFadila || bucketInput.showIshaOpt)
       ? {
           ...bucketInput.calcSettings,
@@ -819,12 +819,26 @@ async function handlePushSubscribe(request, env, {
           subscriber_count = MAX(
             1,
             push_buckets.subscriber_count + CASE
-              WHEN ? = 1 AND NOT EXISTS (
+              WHEN NOT EXISTS (
                 SELECT 1 FROM push_bucket_subscribers
                 WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
+              ) AND NOT (
+                ? = 1 AND EXISTS (
+                  SELECT 1 FROM push_bucket_subscribers
+                  WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
+                )
               ) THEN 1
               ELSE 0
-            END
+            END,
+            (SELECT COUNT(*) FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)
+            + CASE WHEN NOT EXISTS (
+                SELECT 1 FROM push_bucket_subscribers
+                WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
+              ) THEN 1 ELSE 0 END
+            - CASE WHEN ? = 1 AND EXISTS (
+                SELECT 1 FROM push_bucket_subscribers
+                WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
+              ) THEN 1 ELSE 0 END
           ),
           updated_at_utc = excluded.updated_at_utc,
           last_active_utc = excluded.last_active_utc,
@@ -841,8 +855,12 @@ async function handlePushSubscribe(request, env, {
         nowSec,
         nowSec,
         bucketInput.hijriOffset,
-        incrementAllowed,
-        subscriberHash
+        subscriberHash,
+        sameBucketRotFlag,
+        prevSubscriberHash,
+        subscriberHash,
+        sameBucketRotFlag,
+        prevSubscriberHash
       ),
       buildUpsertBucketSubscriberStatement(db, bucketId, subscriberHash, nowSec)
     );

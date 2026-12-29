@@ -3,7 +3,7 @@
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
 import TzDate, { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS, DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts } from "./tz-calc.js";
-import { DAY_MS, coreHooks } from "./state.js";
+import { DAY_MS, ALERT_CATCHUP_MS, coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -725,10 +725,75 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
   return 9;
 }
 
+function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, calcSettings = null, timeZone = "" } = {}) {
+  const nowMs = TzDate.isValidDateObj(now) ? now.getTime() : Date.now();
+  if (!Number.isFinite(nowMs)) return { catchupDue: false, boundaryMs: Infinity };
+  const preMs = Math.max(0, Number(prefs?.preAlertMinutes) || 0) * MS_MIN;
+  let catchupDue = false;
+  let boundaryMs = Infinity;
+  const addMs = (ts, allowCatchup = true) => {
+    if (!Number.isFinite(ts)) return;
+    const elapsed = nowMs - ts;
+    if (allowCatchup && elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) catchupDue = true;
+    else if (ts > nowMs && ts < boundaryMs) boundaryMs = ts;
+  };
+  const addDt = (dt, includePre = true, allowCatchup = true) => {
+    if (!TzDate.isValidDateObj(dt)) return;
+    const ts = dt.getTime();
+    addMs(ts, allowCatchup);
+    if (includePre && preMs > 0) addMs(ts - preMs, allowCatchup);
+  };
+  const addPt = (pt, sunnah) => {
+    if (pt && typeof pt === "object") {
+      for (const dt of Object.values(pt)) addDt(dt, true);
+    }
+    if (sunnah?.nightPrayer && prefs?.nightPrayer === true) addDt(sunnah.nightPrayer, true);
+  };
+  let pts = null;
+  if (src) {
+    for (const st of src.coreStations || []) addDt(st?.time, true);
+    if (prefs && (prefs.extraStations !== false || prefs.nawafil === true || prefs.nightPrayer === true)) {
+      for (const st of src.allStations || []) {
+        if (st && !st.isCore) addDt(st.time, false, false);
+      }
+    }
+    if (src.alertSpecials && typeof src.alertSpecials === "object") {
+      for (const st of Object.values(src.alertSpecials)) addDt(st?.time, true);
+    }
+    if (src.nextBase) addPt(src.nextBase.pt, src.nextBase.sunnah);
+    pts = [src.prevPt, src.basePt, src.nextBase?.pt];
+  } else if (coords) {
+    const base = computeDaySchedule(coords, now, calcSettings, { timeZone });
+    const next = TzDate.isValidDateObj(base?.pt?.sunset) && now >= base.pt.sunset
+      ? computeDaySchedule(coords, TzDate.shiftCalendarDate(now, 1, timeZone), calcSettings, { timeZone })
+      : null;
+    if (base) {
+      addPt(base.pt, base.sunnah);
+      addDt(base.nextFajr, true);
+    }
+    if (next) addPt(next.pt, next.sunnah);
+    pts = [base?.pt, next?.pt];
+  }
+  if (prefs && prefs.hijriOccasions !== false && pts) {
+    for (const pt of pts) {
+      if (!pt || typeof pt !== "object") continue;
+      if (TzDate.isValidDateObj(pt.sunrise)) addMs(pt.sunrise.getTime() + 30 * MS_MIN);
+      else if (TzDate.isValidDateObj(pt.fajr)) addMs(pt.fajr.getTime() + 60 * MS_MIN);
+      if (TzDate.isValidDateObj(pt.maghrib)) addMs(pt.maghrib.getTime() + 15 * MS_MIN);
+    }
+  }
+  if (!Number.isFinite(boundaryMs) && src && Number.isFinite(src.nextTransitionMs) && src.nextTransitionMs > nowMs) {
+    boundaryMs = src.nextTransitionMs;
+  }
+  return { catchupDue, boundaryMs };
+}
+
 Object.assign(coreHooks, {
   getSunsetBoundaries,
   getNextSunsetBoundary,
-  invalidateSunsetBoundaryCache
+  invalidateSunsetBoundaryCache,
+  computeDaySchedule,
+  _pab: computePassiveAlertBoundary
 });
 
 const AstroEngine = {

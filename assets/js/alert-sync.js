@@ -17,6 +17,7 @@ import {
   getNotifPermission
 } from "./core-app.js";
 import WorshipSchedule, { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, resolveCurrentScheduleTimeContext, buildWorshipStations } from "./worship-engine.js";
+import STANDALONE_TIMED_DEEDS from "./timed-deeds-manifest.js";
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -475,6 +476,12 @@ function getAlertSpecialStations(now) {
   return WorshipSchedule.buildAlertSpecialStations(scheduleCtx.dayPt);
 }
 
+function getStandaloneTimedDeedItems() {
+  return Array.isArray(state.data) && state.data.length > 0
+    ? state.data.filter(isClockStandaloneTimedDeed)
+    : STANDALONE_TIMED_DEEDS;
+}
+
 function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
   if (prefs.enabled === false) return [];
@@ -501,6 +508,19 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     isStationExcused: st => isAlertStationExcusedMuted(st, now),
     ...hijriCtx
   });
+  if (hasAnyTimedDeedAlertPref(prefs) && (!Array.isArray(state.data) || state.data.length === 0)) {
+    const baseTimes = getCachedBaseTimes(now)?.baseTimes || getBaseTimes(now, undefined, tz);
+    if (baseTimes?.pt && baseTimes.sunnah) {
+      const seenKeys = new Set(result.filter(st => st?.isDeedAlert && st.id).map(st => st.id));
+      appendClockTimedDeedsForDay(result, {
+        baseTimes,
+        ...hijriCtx,
+        civilDow: TzDate.getCivilDate(now, tz).dow,
+        prefs,
+        seenKeys
+      });
+    }
+  }
   let validUntilMs = Infinity;
   if (prefs.hijriOccasions === true) {
     const prevEveAlerts = buildCarriedOverEveHijriOccasionAlerts(now, prefs, tz);
@@ -525,10 +545,12 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   return result;
 }
 
-function appendClockTimedDeedsForDay(target, { baseTimes, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen, nightOnly = false, prefs }) {
-  if (!hasAnyTimedDeedAlertPref(prefs) || !Array.isArray(state.data) || state.data.length === 0) return;
+function appendClockTimedDeedsForDay(target, { baseTimes, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen, nightOnly = false, prefs, seenKeys = null }) {
+  if (!hasAnyTimedDeedAlertPref(prefs)) return;
+  const items = getStandaloneTimedDeedItems();
+  if (!items.length) return;
   const deedInstances = resolveTimedDeedInstancesForDay({
-    items: state.data.filter(isClockStandaloneTimedDeed),
+    items,
     schedule: baseTimes,
     dayHijri,
     nextNightHijri,
@@ -536,7 +558,7 @@ function appendClockTimedDeedsForDay(target, { baseTimes, dayHijri, nextNightHij
     dayMonthLen,
     nightMonthLen
   });
-  appendTimedDeedAlertStations(target, new Set(), deedInstances, {
+  appendTimedDeedAlertStations(target, seenKeys instanceof Set ? seenKeys : new Set(), deedInstances, {
     dayAnchor: baseTimes.pt?.dhuhr || null,
     nightStart: baseTimes.pt?.sunset || null,
     nightOnly,
@@ -610,7 +632,7 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
       isStationExcused: st => isAlertStationExcusedMuted(st, now)
     });
   }
-  if (!hasAnyTimedDeedAlertPref(prefs) || !Array.isArray(state.data) || state.data.length === 0) return [];
+  if (!hasAnyTimedDeedAlertPref(prefs)) return [];
   const targetNightHijri = computeShiftedHijriDate(now, 1, tz);
   if (!targetNightHijri) return [];
   const out = [];
@@ -814,8 +836,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     stations: items
   });
   const includesTimedDeeds = Boolean(
-    (baseSchedule.extraStationsEnabled || baseSchedule.nawafilEnabled || baseSchedule.nightPrayerEnabled) &&
-    Array.isArray(state.data) && state.data.length > 0
+    baseSchedule.extraStationsEnabled || baseSchedule.nawafilEnabled || baseSchedule.nightPrayerEnabled
   );
   const contextFingerprint = `${timezone}|${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}|${getCalcSettingsKey(state.calcSettings)}|${getHijriOffset()}`;
   return {
@@ -950,6 +971,10 @@ let foregroundHydrationGen = 0;
 let pendingColdHydration = false;
 let swFiredCacheHydrationPromise = null;
 let swFiredCacheHydratedDayKey = null;
+let swCacheStale = false;
+let swResumeHydrationGen = 0;
+let swResumeHydrationPromise = null;
+let pendingResumeCycle = null;
 
 function resetForegroundHydrationState() {
   foregroundHydrationGen++;
@@ -957,6 +982,10 @@ function resetForegroundHydrationState() {
   pendingColdHydration = false;
   swFiredCacheHydrationPromise = null;
   swFiredCacheHydratedDayKey = null;
+  swCacheStale = false;
+  swResumeHydrationGen++;
+  swResumeHydrationPromise = null;
+  pendingResumeCycle = null;
   foregroundCycleGuard = null;
 }
 
@@ -1089,15 +1118,67 @@ async function hydrateFiredAlertsFromSwCache(now = new Date()) {
   }
 }
 
-function handleForegroundVisibilityChange(now = new Date()) {
+function startResumeSwCacheHydration(now = new Date()) {
+  if (typeof caches === "undefined" || typeof caches.open !== "function") {
+    swCacheStale = false;
+    swResumeHydrationPromise = null;
+    return null;
+  }
+  const gen = ++swResumeHydrationGen;
+  swCacheStale = true;
+  const p = hydrateFiredAlertsFromSwCache(now)
+    .catch(() => 0)
+    .finally(() => {
+      if (gen !== swResumeHydrationGen) return;
+      swCacheStale = false;
+      if (swResumeHydrationPromise === p) swResumeHydrationPromise = null;
+      const queued = pendingResumeCycle;
+      pendingResumeCycle = null;
+      if (!queued) return;
+      const { now: qNow, coreStations, alertStations, syncSw } = queued;
+      checkStationNotifications(qNow, coreStations, alertStations, { isColdHydration: false, _swCacheHydrated: true });
+      scheduleNextStationAlert(qNow, coreStations, alertStations);
+      let swSynced = false;
+      if (syncSw) {
+        swSynced = syncScheduleToServiceWorker(qNow, coreStations, false, alertStations) !== null;
+      }
+      const qNowMs = TzDate.isValidDateObj(qNow) ? qNow.getTime() : NaN;
+      if (Number.isFinite(qNowMs)) {
+        const tz = getActiveTimeZone();
+        foregroundCycleGuard = {
+          ...captureForegroundCycleSnapshot(coreStations, buildExcusedStateSignature(qNow)),
+          lastNowMs: qNowMs,
+          nextBoundaryMs: computeNextForegroundBoundaryMs(qNow, qNowMs, alertStations, tz),
+          swSynced,
+          alertStations
+        };
+      }
+    });
+  swResumeHydrationPromise = p;
+  return p;
+}
+
+function onForegroundLifecycle(phase, now = new Date()) {
   foregroundCycleGuard = null;
-  if (typeof document !== "undefined" && !document.hidden) {
-    hydrateFiredAlertsFromSwCache(now).catch(() => {});
+  if (phase === "hidden") {
+    swCacheStale = true;
+    swResumeHydrationGen++;
+    swResumeHydrationPromise = null;
+    pendingResumeCycle = null;
+    return;
+  }
+  if (phase === "visible" || phase === "bfcache") {
+    pendingResumeCycle = null;
+    startResumeSwCacheHydration(now);
   }
 }
 
-if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("visibilitychange", () => handleForegroundVisibilityChange());
+function handleForegroundVisibilityChange(now = new Date()) {
+  if (typeof document !== "undefined" && document.hidden) {
+    onForegroundLifecycle("hidden", now);
+  } else {
+    onForegroundLifecycle("visible", now);
+  }
 }
 
 const FOREGROUND_PUSH_DEFER_MS = 12_000;
@@ -1313,11 +1394,16 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     }).nextDayAlerts;
     if (nextOnly.length) alertStations = [...baseAlertStations, ...nextOnly];
   }
-  if (effectiveColdHydration && !_swCacheHydrated && typeof caches !== "undefined" && typeof caches.open === "function") {
-    hydrateFiredAlertsFromSwCache(now)
+  const needsResumeBarrier = !effectiveColdHydration && (swCacheStale || swResumeHydrationPromise !== null);
+  if ((effectiveColdHydration || needsResumeBarrier) && !_swCacheHydrated && typeof caches !== "undefined" && typeof caches.open === "function") {
+    const gen = swResumeHydrationGen;
+    const barrier = swResumeHydrationPromise || hydrateFiredAlertsFromSwCache(now);
+    barrier
       .catch(() => 0)
       .finally(() => {
-        checkStationNotifications(now, stations, alertStations, { isColdHydration: true, _swCacheHydrated: true });
+        if (!effectiveColdHydration && gen !== swResumeHydrationGen) return;
+        swCacheStale = false;
+        checkStationNotifications(now, stations, alertStations, { isColdHydration: effectiveColdHydration, _swCacheHydrated: true });
       });
     return;
   }
@@ -1563,6 +1649,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
         .finally(() => {
           if (gen !== foregroundHydrationGen) return;
           foregroundHydrationState = "done";
+          swCacheStale = false;
           checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration: true, _swCacheHydrated: true });
           scheduleNextStationAlert(now, coreStations, coldAlertStations);
         });
@@ -1570,6 +1657,15 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
     }
     foregroundHydrationState = "done";
     pendingColdHydration = true;
+  }
+  if ((swCacheStale || swResumeHydrationPromise !== null) && typeof caches !== "undefined" && typeof caches.open === "function") {
+    foregroundCycleGuard = null;
+    const resumeAlertStations = buildAlertStations(now, coreStations);
+    pendingResumeCycle = { now, coreStations, alertStations: resumeAlertStations, syncSw };
+    if (!swResumeHydrationPromise) {
+      startResumeSwCacheHydration(now);
+    }
+    return resumeAlertStations;
   }
   const alertStations = buildAlertStations(now, coreStations);
   checkStationNotifications(now, coreStations, alertStations);
@@ -2214,6 +2310,7 @@ Object.assign(lazyHooks, {
   syncScheduleToServiceWorker,
   runForegroundAlertCycle,
   runForegroundAlertCycleFromState,
+  onForegroundLifecycle,
   mergeFiredAlertTags,
   rehydrateFiredAlertsFromStorage,
   reconcileRotatedPushSubscription
@@ -2238,6 +2335,7 @@ export {
   rehydrateFiredAlertsFromStorage,
   mergeFiredAlertTags,
   hydrateFiredAlertsFromSwCache,
+  onForegroundLifecycle,
   handleForegroundVisibilityChange,
   resetForegroundHydrationState,
   resetPushClientSessionCache,

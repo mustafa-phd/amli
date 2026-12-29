@@ -707,12 +707,13 @@ async function fetchFcmTokenTopics(fcmToken, accessToken, fetchFn = defaultFetch
   if (!data || typeof data !== "object" || !data.rel || typeof data.rel !== "object") {
     return null;
   }
-  const liveTopics = new Set();
   const topicsObj = data.rel.topics;
-  if (topicsObj && typeof topicsObj === "object") {
-    for (const topic of Object.keys(topicsObj)) {
-      if (isValidFcmTopic(topic)) liveTopics.add(topic);
-    }
+  if (!topicsObj || typeof topicsObj !== "object" || Array.isArray(topicsObj)) {
+    return null;
+  }
+  const liveTopics = new Set();
+  for (const topic of Object.keys(topicsObj)) {
+    if (isValidFcmTopic(topic)) liveTopics.add(topic);
   }
   return liveTopics;
 }

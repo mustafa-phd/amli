@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v161';
+const CACHE_NAME = 'amli-v162';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -89,7 +89,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=d1af446e',
-    './assets/js/pages/times.min.js?v=3f6be228',
+    './assets/js/pages/times.min.js?v=1f796f23',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -161,6 +161,7 @@ const OVERLAY_WARMUP_ASSETS = [
   './assets/js/catalog-sync.min.js',
   './assets/js/pages/times-interactions.min.js',
   './assets/js/alert-sync.min.js',
+  './assets/js/timed-deeds-manifest.min.js',
   './assets/js/cross-tab-sync.min.js'
 ];
 const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
@@ -186,13 +187,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/adhan-audio.min.js': '2a2c813d1825f502',
   './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
-  './assets/js/alert-sync.min.js': 'f69392c4dc25b314',
-  './assets/js/astro-engine.min.js': '3e20f4e94d4ccdfe',
+  './assets/js/alert-sync.min.js': '4488d5c10f09e131',
+  './assets/js/astro-engine.min.js': '8fdcfb4501a9c104',
   './assets/js/backup.min.js': 'ee40947dacab364a',
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '0ebae8222362d5e4',
+  './assets/js/core-app.min.js': 'b5a4f98c0fa8d133',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
   './assets/js/imsakiyah-modal.min.js': '9414878faee54365',
   './assets/js/location-hub.min.js': 'a2c2626969fecb86',
@@ -203,7 +204,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/library.min.js': '0051cc11dd582023',
   './assets/js/pages/settings.min.js': 'a0edd650e3d8a12d',
   './assets/js/pages/times-interactions.min.js': '7de78f2e2b20f90c',
-  './assets/js/pages/times.min.js': '3f6be2288ab326d8',
+  './assets/js/pages/times.min.js': '1f796f236b14669a',
   './assets/js/pages/tracker.min.js': '57406e66b7e59b08',
   './assets/js/provenance-popover.min.js': '3b53618117fa86ea',
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
@@ -215,6 +216,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/state.min.js': 'd9ad832fa6e1adfd',
   './assets/js/tasbih-modal.min.js': 'fb9dd90331ae1f19',
   './assets/js/tasbih-state.min.js': '601b22991a759390',
+  './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
   './assets/js/tz-calc.min.js': '9b2d57e5ce6b798b',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',
   './assets/js/worship-engine.min.js': '1c14fc29c5b5614d',
@@ -224,7 +226,7 @@ const PRECACHE_HASHES = Object.freeze({
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '78a1b912a0bd9b79',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '044e1132886ece0b',
+  './index.html': 'a8aff098993ee413',
   './library.html': '228bf6b17838bbe9',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '0b9a640d8785fe09',
@@ -1926,6 +1928,7 @@ async function handlePushSubscriptionChange(event) {
   const basePayload = {
     previousBucketId: ctx.bucketId || undefined,
     previousBucketProof: ctx.bucketProof || undefined,
+    previousFcmToken: ctx.fcmToken || undefined,
     coords: ctx.coords,
     timezone: ctx.timezone,
     cityLabel: ctx.cityLabel || '',
@@ -1938,30 +1941,55 @@ async function handlePushSubscriptionChange(event) {
     showIshaOpt: Boolean(ctx.showIshaOpt)
   };
   const filterStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === 'string' && t) : []);
-  const persistAndBroadcast = async ({ fcmToken, bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) => {
-    const rotatedFields = {
-      fcmToken,
-      bucketId,
-      ...(bucketProof ? { bucketProof } : {}),
-      topics,
-      endpoint: subJson.endpoint,
-      updatedAt,
-      syncComplete
-    };
-    await writePushContextIfChanged({
-      ...ctx,
-      ...rotatedFields,
-      sig,
-      ...(vapidPublicKey ? { vapidPublicKey } : {})
+  const persistAndBroadcast = ({ fcmToken, bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) =>
+    enqueueFiredCacheOp(async () => {
+      const [liveCtx, liveSchedule] = await Promise.all([
+        readAlertCacheJson(PUSH_CONTEXT_KEY),
+        readAlertCacheJson(ALERT_SCHEDULE_KEY)
+      ]);
+      if (!liveCtx || liveSchedule?.enabled === false) {
+        if (fcmToken) {
+          try {
+            const unsubUrl = new URL('/api/push/unsubscribe', self.location.href).href;
+            await fetch(unsubUrl, {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json', accept: 'application/json' },
+              body: JSON.stringify({
+                fcmToken,
+                topics: Array.isArray(topics) ? topics : [],
+                bucketId: bucketId || '',
+                bucketProof: bucketProof || ''
+              })
+            }).catch(() => {});
+          } catch {}
+        }
+        return false;
+      }
+      const rotatedFields = {
+        fcmToken,
+        bucketId,
+        ...(bucketProof ? { bucketProof } : {}),
+        topics,
+        endpoint: subJson.endpoint,
+        updatedAt,
+        syncComplete
+      };
+      await writePushContextIfChanged({
+        ...ctx,
+        ...rotatedFields,
+        sig,
+        ...(vapidPublicKey ? { vapidPublicKey } : {})
+      });
+      await broadcastToWindowClients({
+        type: 'PUSH_SUBSCRIPTION_ROTATED',
+        ...rotatedFields,
+        ...(syncComplete === false ? { appliedTopics: topics } : {}),
+        vapidPublicKey,
+        sig
+      });
+      return true;
     });
-    await broadcastToWindowClients({
-      type: 'PUSH_SUBSCRIPTION_ROTATED',
-      ...rotatedFields,
-      ...(syncComplete === false ? { appliedTopics: topics } : {}),
-      vapidPublicKey,
-      sig
-    });
-  };
   const persistPartialFailure = (fcmToken, topics) => persistAndBroadcast({
     fcmToken,
     bucketId: ctx.bucketId || '',
@@ -1986,12 +2014,20 @@ async function handlePushSubscriptionChange(event) {
           previousTopics: Array.from(new Set([...lastAppliedTopics, ...pendingRemoveTopics])),
           ...(pendingBestEffortRemoveTopics.length ? { bestEffortRemoveTopics: pendingBestEffortRemoveTopics } : {})
         };
-    const res = await fetch(subscribeUrl, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(reqBody)
-    });
+    let res;
+    try {
+      res = await fetch(subscribeUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(reqBody)
+      });
+    } catch {
+      if (currentToken) {
+        await persistPartialFailure(currentToken, lastAppliedTopics);
+      }
+      return false;
+    }
     if (!res || !res.ok) {
       const errData = res ? await res.json().catch(() => null) : null;
       const errApplied = filterStrings(errData?.appliedTopics);
@@ -2017,7 +2053,7 @@ async function handlePushSubscriptionChange(event) {
     const nextBucketProof = typeof data.bucketProof === 'string' && data.bucketProof
       ? data.bucketProof
       : (typeof ctx.bucketProof === 'string' ? ctx.bucketProof : '');
-    await persistAndBroadcast({
+    return await persistAndBroadcast({
       fcmToken: currentToken,
       bucketId: nextBucketId,
       bucketProof: nextBucketProof,
@@ -2026,7 +2062,6 @@ async function handlePushSubscriptionChange(event) {
       updatedAt: Date.now(),
       syncComplete: true
     });
-    return true;
   }
 
   if (currentToken) {

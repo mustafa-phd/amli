@@ -4,7 +4,7 @@ import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
 
 const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange } = ShellDomMod;
-const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, SHELF_FILTER_KEY } = StateMod;
+const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   bootPage,
   fmtTimeWithSeconds,
@@ -25,15 +25,15 @@ const {
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
-  loadAlertSyncModule,
   syncLocationUI,
   renderTrackerChecklist,
   getItemProgress,
   normArSearch,
-  getEffectiveAlertPrefs,
-  hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
-  scheduleAfterFrameIdleWork
+  scheduleDeferredAlertSync,
+  clearDeferredAlertTriggers,
+  triggerPassiveAlertBoundaryLoad,
+  getDeferredAlertBoundaryMs
 } = CoreAppMod;
 
 import "../catalog-store.js";
@@ -2022,196 +2022,15 @@ function refreshWorshipProgressUI() {
   runWithTimesInteractions((mod, ctx) => mod.refreshWorshipProgressUI(ctx));
 }
 
-let deferredAlertSyncScheduled = false;
-let cancelDeferredAlertInteraction = null;
-let deferredAlertInteractionDoc = null;
-let deferredAlertBoundaryTimer = null;
-let deferredAlertBoundaryMs = Infinity;
-
-function clearDeferredAlertBoundaryTimer() {
-  deferredAlertBoundaryTimer = clearTimer(deferredAlertBoundaryTimer);
-}
-
-function clearDeferredAlertTriggers() {
-  if (cancelDeferredAlertInteraction) {
-    const cancel = cancelDeferredAlertInteraction;
-    cancelDeferredAlertInteraction = null;
-    deferredAlertInteractionDoc = null;
-    cancel();
-  }
-  clearDeferredAlertBoundaryTimer();
-  deferredAlertBoundaryMs = Infinity;
-}
-
-function computeNextPassiveAlertBoundary(now, prefs) {
-  const nowMs = now instanceof Date ? now.getTime() : Date.now();
-  if (!Number.isFinite(nowMs)) return { catchupDue: false, boundaryMs: Infinity };
-  const preMins = Number(prefs && prefs.preAlertMinutes) || 0;
-  const preOffsetMs = preMins > 0 ? preMins * 60000 : 0;
-  let catchupDue = false;
-  let nextBoundaryMs = Infinity;
-
-  const considerMs = (ts, allowCatchup = true) => {
-    if (!Number.isFinite(ts)) return;
-    const elapsed = nowMs - ts;
-    if (allowCatchup && elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) {
-      catchupDue = true;
-    } else if (ts > nowMs && ts < nextBoundaryMs) {
-      nextBoundaryMs = ts;
-    }
-  };
-  const considerDate = (dt, includePre = true, allowCatchup = true) => {
-    if (!(dt instanceof Date)) return;
-    const ts = dt.getTime();
-    if (!Number.isFinite(ts)) return;
-    considerMs(ts, allowCatchup);
-    if (includePre && preOffsetMs > 0) considerMs(ts - preOffsetMs, allowCatchup);
-  };
-
-  const coreStations = getCoreStations();
-  for (let i = 0; i < coreStations.length; i++) {
-    considerDate(coreStations[i]?.time, true);
-  }
-  if (prefs && (prefs.extraStations !== false || prefs.nawafil === true || prefs.nightPrayer === true)) {
-    const allStations = worshipCache.stations || state.stations || [];
-    for (let i = 0; i < allStations.length; i++) {
-      const st = allStations[i];
-      if (st && !st.isCore && st.time instanceof Date) considerDate(st.time, false, false);
-    }
-  }
-  if (worshipCache.alertSpecials && typeof worshipCache.alertSpecials === "object") {
-    for (const st of Object.values(worshipCache.alertSpecials)) {
-      considerDate(st?.time, true);
-    }
-  }
-  if (worshipCache.nextBaseTimes && typeof worshipCache.nextBaseTimes === "object") {
-    const nextPt = worshipCache.nextBaseTimes.pt;
-    if (nextPt && typeof nextPt === "object") {
-      for (const dt of Object.values(nextPt)) {
-        considerDate(dt, true);
-      }
-    }
-    const nextSunnah = worshipCache.nextBaseTimes.sunnah;
-    if (nextSunnah && typeof nextSunnah === "object" && prefs?.nightPrayer === true) {
-      considerDate(nextSunnah.nightPrayer, true);
-    }
-  }
-  if (prefs && prefs.hijriOccasions !== false) {
-    const ptList = [
-      worshipCache.prevBaseTimes?.pt,
-      worshipCache.baseTimes?.pt,
-      worshipCache.nextBaseTimes?.pt
-    ];
-    for (let i = 0; i < ptList.length; i++) {
-      const pt = ptList[i];
-      if (!pt || typeof pt !== "object") continue;
-      if (pt.sunrise instanceof Date && Number.isFinite(pt.sunrise.getTime())) {
-        considerMs(pt.sunrise.getTime() + 30 * 60000);
-      } else if (pt.fajr instanceof Date && Number.isFinite(pt.fajr.getTime())) {
-        considerMs(pt.fajr.getTime() + 60 * 60000);
-      }
-      if (pt.maghrib instanceof Date && Number.isFinite(pt.maghrib.getTime())) {
-        considerMs(pt.maghrib.getTime() + 15 * 60000);
-      }
-    }
-  }
-  if (!Number.isFinite(nextBoundaryMs)) {
-    if (Number.isFinite(worshipCache.nextTransitionMs) && worshipCache.nextTransitionMs > nowMs) {
-      nextBoundaryMs = worshipCache.nextTransitionMs;
-    }
-  }
-  return { catchupDue, boundaryMs: nextBoundaryMs };
-}
-
-function runDeferredAlertSyncLoad({ syncSw, idle = false }) {
-  clearDeferredAlertTriggers();
-  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
-  deferredAlertSyncScheduled = true;
-  const run = () => {
-    loadAlertSyncModule()
-      .then(mod => {
-        if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
-        const alertSource = worshipCache.stations || state.stations || getCoreStations();
-        if (alertSource.length) {
-          mod.runForegroundAlertCycle(new Date(), alertSource, { syncSw });
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        deferredAlertSyncScheduled = false;
-      });
-  };
-  if (idle) scheduleAfterFrameIdleWork(run, 2000, 800);
-  else run();
-}
-
-function triggerPassiveAlertBoundaryLoad() {
-  runDeferredAlertSyncLoad({ syncSw: false });
-}
-
-function scheduleAlertSyncIdleRun() {
-  runDeferredAlertSyncLoad({ syncSw: true, idle: true });
-}
-
-function scheduleDeferredAlertSync() {
-  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-    clearDeferredAlertTriggers();
-    return;
-  }
-  if (deferredAlertSyncScheduled) return;
-  if (shouldEagerLoadAlertSync()) {
-    scheduleAlertSyncIdleRun();
-    return;
-  }
-  const prefs = getEffectiveAlertPrefs(state.alertPrefs);
-  if (prefs.enabled === false || !hasActiveAlertAudio(prefs)) {
-    clearDeferredAlertTriggers();
-    return;
-  }
-  const now = new Date();
-  const { catchupDue, boundaryMs } = computeNextPassiveAlertBoundary(now, prefs);
-  if (catchupDue && shouldEagerLoadAlertSync()) {
-    scheduleAlertSyncIdleRun();
-    return;
-  }
-  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-    if (!cancelDeferredAlertInteraction || deferredAlertInteractionDoc !== document) {
-      if (cancelDeferredAlertInteraction) {
-        cancelDeferredAlertInteraction();
-        cancelDeferredAlertInteraction = null;
-        deferredAlertInteractionDoc = null;
-      }
-      deferredAlertInteractionDoc = document;
-      cancelDeferredAlertInteraction = onFirstUserInteraction(() => {
-        clearDeferredAlertTriggers();
-        if (typeof lazyHooks.runForegroundAlertCycle === "function") return;
-        if (!shouldEagerLoadAlertSync()) return;
-        scheduleAlertSyncIdleRun();
-      }, { quiet: true });
-    }
-  }
-  if (Number.isFinite(boundaryMs)) {
-    if (deferredAlertBoundaryTimer !== null && deferredAlertBoundaryMs === boundaryMs) return;
-    clearDeferredAlertBoundaryTimer();
-    deferredAlertBoundaryMs = boundaryMs;
-    const delay = Math.min(Math.max(0, boundaryMs - now.getTime()), MAX_TIMEOUT_MS);
-    deferredAlertBoundaryTimer = setTimeout(() => {
-      deferredAlertBoundaryTimer = null;
-      if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-        clearDeferredAlertTriggers();
-        return;
-      }
-      if (Date.now() < deferredAlertBoundaryMs) {
-        scheduleDeferredAlertSync();
-        return;
-      }
-      triggerPassiveAlertBoundaryLoad();
-    }, delay);
-  } else {
-    clearDeferredAlertBoundaryTimer();
-    deferredAlertBoundaryMs = Infinity;
-  }
-}
+coreHooks._pas = () => ({
+  coreStations: getCoreStations(),
+  allStations: worshipCache.stations || state.stations || [],
+  alertSpecials: worshipCache.alertSpecials,
+  prevPt: worshipCache.prevBaseTimes?.pt,
+  basePt: worshipCache.baseTimes?.pt,
+  nextBase: worshipCache.nextBaseTimes,
+  nextTransitionMs: worshipCache.nextTransitionMs
+});
 
 function dispatchForegroundAlertCycle(now, coreStations, { syncSw = false, passiveNowMs = null, clearOnEmpty = false } = {}) {
   const alertSource = worshipCache.stations || state.stations || coreStations;
@@ -2224,7 +2043,7 @@ function dispatchForegroundAlertCycle(now, coreStations, { syncSw = false, passi
     } else if (clearOnEmpty) {
       clearDeferredAlertTriggers();
     }
-  } else if (passiveNowMs !== null && passiveNowMs >= deferredAlertBoundaryMs) {
+  } else if (passiveNowMs !== null && passiveNowMs >= getDeferredAlertBoundaryMs()) {
     triggerPassiveAlertBoundaryLoad();
   }
 }

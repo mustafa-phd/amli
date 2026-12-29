@@ -3748,10 +3748,10 @@ async function runAsyncTzSyncChecks(assert) {
             globals: {
               Date: FixedPostMaghribDate,
               process: undefined,
-              setTimeout: fn => {
+              setTimeout: (fn, delay) => {
                 if (typeof fn === "function") {
                   if (fn.toString().includes("syncHijriRollover")) rolloverTimerArmed = true;
-                  else deferredIdleTimers.push(fn);
+                  else if (!(Number(delay) > 5000)) deferredIdleTimers.push(fn);
                 }
                 return deferredIdleTimers.length + 1;
               },
