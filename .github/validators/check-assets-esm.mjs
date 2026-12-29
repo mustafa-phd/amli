@@ -15,7 +15,7 @@ import {
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
-import { lookupDayBucketIds, cloneDefaultCalcSettings, resolveCombinedPrayerStarts } from "../../assets/js/tz-calc.js";
+import { lookupDayBucketIds, cloneDefaultCalcSettings, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext } from "../../assets/js/tz-calc.js";
 import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
 import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/js/alert-rules.js";
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
@@ -3372,7 +3372,9 @@ function loadWorshipScheduleInVm() {
     getFastingDayInfo: () => null,
     normalizeUiDigits: s => String(s ?? ""),
     lookupDayBucketIds,
+    CARRIED_EVENING_COMPLETION_STATION_IDS,
     resolveCombinedPrayerStarts,
+    buildCivilDayScheduleContext,
     NAWAFIL_ALERT_STATION_IDS,
     NAWAFIL_TIMED_DEED_IDS,
     normAr,

@@ -914,7 +914,6 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
     input.addEventListener("focus", () => { if (typeof input.select === "function") input.select(); }, { once: true });
   }
   showModal(triggerEl, {
-    extraCss: ensureDeedSharedCss,
     initialFocusEl: input,
     fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")
   });

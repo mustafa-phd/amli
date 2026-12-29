@@ -1736,11 +1736,18 @@ export function createFakeTimerScheduler({ fallbackClearTimeout = null, fallback
     return due.length;
   };
 
+  const flushImmediate = (maxMs = 16) => flushUpTo(maxMs);
+
   const flushAll = () => {
     const pending = Array.from(timers.entries());
     timers.clear();
     for (const [, t] of pending) t.fn();
     return pending.length;
+  };
+
+  const reset = () => {
+    timers.clear();
+    canceledIds.length = 0;
   };
 
   return {
@@ -1751,7 +1758,9 @@ export function createFakeTimerScheduler({ fallbackClearTimeout = null, fallback
     setInterval,
     clearInterval,
     flushUpTo,
+    flushImmediate,
     flushAll,
+    reset,
     clear: () => timers.clear()
   };
 }
