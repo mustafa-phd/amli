@@ -1398,7 +1398,7 @@ function scheduleDeferredAlertSync({ secondary: sec = false } = {}) {
     _daA = 1;
     schedulePostPaintIdleWork(() => { _loadLazy("astro-engine").then(() => { _daA = 0; _ds({ secondary: sec }); }).catch(() => { _daA = 0; }); }, 2e3, 120);
   }
-  const now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, src ? { src } : { coords: state.coords, calcSettings: state.calcSettings, timeZone: getActiveTimeZone() }) : { catchupDue: false, boundaryMs: Infinity };
+  const { coords, calcSettings, showAsrFadila, showIshaOpt } = state, now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, { ...(src ? { src } : { coords, calcSettings, timeZone: getActiveTimeZone() }), showAsrFadila, showIshaOpt }) : { catchupDue: false, boundaryMs: Infinity };
   if (catchupDue) { _daLoad(false, true, sec); return; }
   if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_daC || _daD !== document)) {
     if (_daC) { _daC(); _daC = _daD = null; }

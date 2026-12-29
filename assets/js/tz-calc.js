@@ -871,6 +871,11 @@ function gregorianKeyToHijriKey(gregKey, offset = 0) {
   return getHijriDateKey(eff ? addHijriDays(base, eff) : base);
 }
 
+function computeImsakStart(dayPt) {
+  if (!dayPt || !isValidDateObj(dayPt.fajr)) return null;
+  return new Date(dayPt.fajr.getTime() - 10 * 60000);
+}
+
 function computeShuruqStart(dayPt) {
   if (!dayPt || !isValidDateObj(dayPt.sunrise)) return null;
   const raw = new Date(dayPt.sunrise.getTime() + 15 * 60000);
@@ -995,6 +1000,50 @@ function computeNafilahStartTimes({
     watira = spanOffsetDate(ishaStartMs, endOfNightMs, Math.max(0, endOfNightMs - ishaStartMs), 14, 14, 0.35);
   }
   return { nafila_fajr, nafila_dhuhr, nafila_asr, nafila_maghrib, ghufayla, watira };
+}
+
+function collectPassiveAlertTimestamps({
+  pt = null,
+  sunnah = null,
+  nextFajr = null,
+  prefs = null,
+  showAsrFadila = false,
+  showIshaOpt = false,
+  includeOccasions = true,
+  occasionsOnly = false
+} = {}) {
+  const out = [];
+  const pushDate = (dt, includePre = true, allowCatchup = true) => {
+    if (isValidDateObj(dt)) out.push({ ts: dt.getTime(), includePre, allowCatchup });
+  };
+  if (!occasionsOnly) {
+    if (pt && typeof pt === "object") {
+      for (const dt of Object.values(pt)) pushDate(dt, true, true);
+      if (prefs?.imsak !== false) pushDate(computeImsakStart(pt), true, true);
+      if (prefs?.shuruq === true) pushDate(computeShuruqStart(pt), true, true);
+      if (prefs?.nawafil === true) {
+        const nawafil = computeNafilahStartTimes({
+          dayPt: pt,
+          eveningPt: pt,
+          eveningSunnah: sunnah,
+          showAsrFadila: Boolean(showAsrFadila),
+          showIshaOpt: Boolean(showIshaOpt)
+        });
+        for (const dt of Object.values(nawafil)) pushDate(dt, false, false);
+      }
+    }
+    if (sunnah?.nightPrayer && prefs?.nightPrayer === true) pushDate(sunnah.nightPrayer, true, true);
+    if (isValidDateObj(nextFajr)) {
+      pushDate(nextFajr, true, true);
+      if (prefs?.imsak !== false) pushDate(computeImsakStart({ fajr: nextFajr }), true, true);
+    }
+  }
+  if (includeOccasions && pt && typeof pt === "object" && prefs && prefs.hijriOccasions !== false) {
+    if (isValidDateObj(pt.sunrise)) out.push({ ts: pt.sunrise.getTime() + 30 * 60000, includePre: false, allowCatchup: true });
+    else if (isValidDateObj(pt.fajr)) out.push({ ts: pt.fajr.getTime() + 60 * 60000, includePre: false, allowCatchup: true });
+    if (isValidDateObj(pt.maghrib)) out.push({ ts: pt.maghrib.getTime() + 15 * 60000, includePre: false, allowCatchup: true });
+  }
+  return out;
 }
 
 function resolveBaseAnchorDate(anchor, pt, sunnah) {
@@ -1291,11 +1340,13 @@ export {
   resolveHijriCivilDate,
   resolveShiftedHijriCivilDate,
   gregorianKeyToHijriKey,
+  computeImsakStart,
   computeShuruqStart,
   CARRIED_EVENING_COMPLETION_STATION_IDS,
   resolveCombinedPrayerStarts,
   buildCivilDayScheduleContext,
   computeNafilahStartTimes,
+  collectPassiveAlertTimestamps,
   resolveBaseAnchorDate,
   resolvePrayerTriggerStartOffset,
   isNightPrayerTrigger,

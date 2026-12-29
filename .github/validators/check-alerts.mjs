@@ -12,7 +12,7 @@ import TzDate from "../../assets/js/tz-calc.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
-import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/tz-calc.js";
+import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeImsakStart, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs } from "../../assets/js/alert-prefs.js";
 import { onFirstUserInteraction } from "../../assets/js/shell-dom.js";
 import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
@@ -11664,6 +11664,347 @@ export async function validateWebPush() {
                           `buildSwSchedulePayload with empty state.data must resolve standalone timed deeds from timed-deeds-manifest.js and set includesTimedDeeds:true (includes=${swPayload.includesTimedDeeds}, hasDeed=${hasStandaloneDeed})`
                         );
                       });
+                    }
+
+                    // (9e) Round 70: SW rotation liveCtx merge/drift, silent coalesced click & mute guards, and passive alert boundaries
+                    {
+                      // 1. Rotation drift on HTTP 200 preserves liveCtx, signals syncComplete:false + appliedTopics, and post-rotation handleIncomingPush uses live fastRecommended
+                      const driftSw = createSwPushScenario({
+                        clientIds: ["c-drift"],
+                        evalSuffix: ";({ handlePushSubscriptionChange, handleIncomingPush });",
+                        fetchImpl: async (url) => {
+                          if (String(url).endsWith("/api/push/subscribe")) {
+                            await driftSw.dispatchEvent("message", {
+                              data: {
+                                type: "SYNC_PUSH_CONTEXT",
+                                context: {
+                                  fcmToken: "tok-old",
+                                  bucketId: "b-live",
+                                  bucketProof: "proof-live",
+                                  sig: "sig-live-new",
+                                  coords: { lat: 32.0, lng: 44.33 },
+                                  timezone: BAGHDAD_TZ,
+                                  cityLabel: "النجف",
+                                  hijriOffset: 0,
+                                  calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                                  alertPrefs: normalizeAlertPrefs({ enabled: true }),
+                                  fastRecommended: true
+                                }
+                              }
+                            });
+                            return jsonResponse({
+                              ok: true,
+                              fcmToken: "tok-rot-drifted",
+                              bucketId: "b-old",
+                              bucketProof: "proof-old",
+                              topics: ["amli_b-old_subh"],
+                              syncComplete: true
+                            });
+                          }
+                          return jsonResponse({ ok: false }, 404);
+                        }
+                      });
+                      const driftCache = await driftSw.store.caches.open("amli-alerts-v2");
+                      await driftCache.put("https://amli.example/__push_context__.json", jsonResponse({
+                        fcmToken: "tok-old",
+                        bucketId: "b-old",
+                        bucketProof: "proof-old",
+                        sig: "sig-pre",
+                        coords: BAGHDAD_COORDS,
+                        timezone: BAGHDAD_TZ,
+                        cityLabel: "بغداد",
+                        hijriOffset: 0,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true }),
+                        fastRecommended: false
+                      }));
+                      await driftSw.result.handlePushSubscriptionChange({
+                        newSubscription: { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/drift-new", keys: { p256dh: "p", auth: "a" } }) }
+                      });
+                      const driftSaved = await (await driftCache.match("https://amli.example/__push_context__.json")).json();
+                      const driftMsg = (driftSw.clientMsgs.get("c-drift") || []).find(m => m.type === "PUSH_SUBSCRIPTION_ROTATED");
+                      assert(
+                        driftSaved.cityLabel === "النجف" && driftSaved.fastRecommended === true &&
+                        driftSaved.fcmToken === "tok-rot-drifted" && driftSaved.syncComplete === false &&
+                        driftSaved.sig === "" && driftSaved.updatedAt === 0 &&
+                        driftMsg?.syncComplete === false && driftMsg?.sig === "" && driftMsg?.updatedAt === 0 &&
+                        Array.isArray(driftMsg?.appliedTopics) && driftMsg.appliedTopics[0] === "amli_b-old_subh",
+                        `Drifted SW rotation must preserve liveCtx and signal syncComplete:false with appliedTopics (saved=${JSON.stringify(driftSaved)}, msg=${JSON.stringify(driftMsg)})`
+                      );
+                      const recShown = await driftSw.result.handleIncomingPush({
+                        json: () => ({
+                          stationId: "imsak",
+                          stationName: "الإمساك",
+                          fastingType: "recommended",
+                          fireAtUtc: Date.now(),
+                          tag: "2027-02-09-imsak-rec-drift"
+                        })
+                      });
+                      assert(
+                        recShown === true,
+                        `Post-rotation handleIncomingPush must honor live fastRecommended:true instead of stale false (shown=${recShown})`
+                      );
+
+                      // 1b. HTTP 502 partial failure preserves liveCtx settings & live bucket metadata
+                      const partial502Sw = createSwPushScenario({
+                        clientIds: ["c-502"],
+                        evalSuffix: ";handlePushSubscriptionChange;",
+                        fetchImpl: async (url) => {
+                          if (String(url).endsWith("/api/push/subscribe")) {
+                            await partial502Sw.dispatchEvent("message", {
+                              data: {
+                                type: "SYNC_PUSH_CONTEXT",
+                                context: {
+                                  fcmToken: "tok-502-old",
+                                  bucketId: "b-live-502",
+                                  bucketProof: "proof-live-502",
+                                  sig: "sig-502-live",
+                                  coords: { lat: 32.0, lng: 44.33 },
+                                  timezone: BAGHDAD_TZ,
+                                  cityLabel: "كربلاء",
+                                  calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                                  alertPrefs: normalizeAlertPrefs({ enabled: true, asr: false }),
+                                  fastRecommended: true
+                                }
+                              }
+                            });
+                            return jsonResponse({ ok: false, fcmToken: "tok-502-partial", appliedTopics: ["t-502-a"] }, 502);
+                          }
+                          return jsonResponse({ ok: false }, 404);
+                        }
+                      });
+                      const cache502 = await partial502Sw.store.caches.open("amli-alerts-v2");
+                      await cache502.put("https://amli.example/__push_context__.json", jsonResponse({
+                        fcmToken: "tok-502-old",
+                        bucketId: "b-stale-502",
+                        bucketProof: "proof-stale-502",
+                        sig: "sig-502-stale",
+                        coords: BAGHDAD_COORDS,
+                        timezone: BAGHDAD_TZ,
+                        cityLabel: "بغداد",
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true, asr: true }),
+                        fastRecommended: false
+                      }));
+                      await partial502Sw.result({
+                        newSubscription: { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/502-new", keys: { p256dh: "p", auth: "a" } }) }
+                      });
+                      const saved502 = await (await cache502.match("https://amli.example/__push_context__.json")).json();
+                      assert(
+                        saved502.cityLabel === "كربلاء" && saved502.alertPrefs?.asr === false &&
+                        saved502.bucketId === "b-live-502" && saved502.bucketProof === "proof-live-502" &&
+                        saved502.fcmToken === "tok-502-partial" && saved502.syncComplete === false && saved502.topics?.[0] === "t-502-a",
+                        `HTTP 502 partial rotation failure must preserve liveCtx user fields and live bucket metadata (saved=${JSON.stringify(saved502)})`
+                      );
+
+                      // 1c. Concurrent alertPrefs.enabled:false aborts rotation and unsubscribes rotated token; no-drift rotation keeps syncComplete:true
+                      const unsubDisabled = [];
+                      const disabledSw = createSwPushScenario({
+                        clientIds: ["c-dis"],
+                        evalSuffix: ";handlePushSubscriptionChange;",
+                        fetchImpl: async (url, init) => {
+                          if (String(url).endsWith("/api/push/subscribe")) {
+                            await disabledSw.dispatchEvent("message", {
+                              data: {
+                                type: "SYNC_PUSH_CONTEXT",
+                                context: {
+                                  coords: BAGHDAD_COORDS,
+                                  timezone: BAGHDAD_TZ,
+                                  alertPrefs: normalizeAlertPrefs({ enabled: false })
+                                }
+                              }
+                            });
+                            return jsonResponse({ ok: true, fcmToken: "tok-dis-new", bucketId: "b-dis", bucketProof: "p-dis", topics: ["t-dis"], syncComplete: true });
+                          }
+                          if (String(url).endsWith("/api/push/unsubscribe")) {
+                            unsubDisabled.push(JSON.parse(init.body || "{}"));
+                            return jsonResponse({ ok: true });
+                          }
+                          return jsonResponse({ ok: false }, 404);
+                        }
+                      });
+                      const disCache = await disabledSw.store.caches.open("amli-alerts-v2");
+                      await disCache.put("https://amli.example/__push_context__.json", jsonResponse({
+                        coords: BAGHDAD_COORDS,
+                        timezone: BAGHDAD_TZ,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true })
+                      }));
+                      const disRes = await disabledSw.result({
+                        newSubscription: { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/dis-new", keys: { p256dh: "p", auth: "a" } }) }
+                      });
+                      assert(
+                        disRes === false && unsubDisabled.length === 1 && unsubDisabled[0].fcmToken === "tok-dis-new" &&
+                        (disabledSw.clientMsgs.get("c-dis") || []).length === 0,
+                        `Concurrent alertPrefs.enabled:false during rotation must abort and unsubscribe rotated token (res=${disRes}, unsub=${JSON.stringify(unsubDisabled)})`
+                      );
+
+                      // 2. Silent coalesced click guards, mixed-case excused muting, client handlePlayAdhanTrigger guards, and live Adhan click parity
+                      const openedUrls = [];
+                      const navUrls = [];
+                      const clickSw = createSwPushScenario({
+                        clientIds: [{ id: "c-click", url: "https://amli.example/settings", navigate: async (u) => { navUrls.push(u); return null; } }],
+                        openWindow: async (u) => { openedUrls.push(u); },
+                        evalSuffix: ";({ handleIncomingPush, resolvePushMuteReason });"
+                      });
+                      const clickCache = await clickSw.store.caches.open("amli-alerts-v2");
+                      await clickCache.put("https://amli.example/__prayer_schedule__.json", jsonResponse({
+                        enabled: true,
+                        excusedPauseActive: true,
+                        alertPrefs: normalizeAlertPrefs({ enabled: true, asr: false })
+                      }));
+                      const mixedExcused = clickSw.result.resolvePushMuteReason({
+                        stationId: "Dhuhr",
+                        baseStationId: "Dhuhr",
+                        isPreAlert: false,
+                        isHijriOccasion: false,
+                        preAlertMinutes: 0,
+                        fastingType: "",
+                        targetTimeMs: Date.now(),
+                        fallbackDatePrefix: "2027-02-09",
+                        hasDeedsPayload: false,
+                        schedule: { enabled: true, excusedPauseActive: true, alertPrefs: normalizeAlertPrefs({ enabled: true }) },
+                        pushCtx: null
+                      });
+                      assert(
+                        mixedExcused?.extraData?.excusedMuted === true,
+                        `resolvePushMuteReason must normalize mixed-case baseStationId "Dhuhr" for EXCUSED_MUTE_STATION_IDS (got ${JSON.stringify(mixedExcused)})`
+                      );
+                      const clickMsgs = clickSw.clientMsgs.get("c-click") || [];
+                      for (const suppressedData of [
+                        { stationId: "dhuhr", stationName: "صلاة الظهر", coalesced: true, excusedMuted: true, url: "/?playAdhan=dhuhr" },
+                        { stationId: "asr", stationName: "صلاة العصر", coalesced: true, prefMuted: true, url: "/?playAdhan=asr" },
+                        { stationId: "maghrib", stationName: "صلاة المغرب", coalesced: true, url: "/?playAdhan=maghrib" }
+                      ]) {
+                        navUrls.length = 0;
+                        await clickSw.dispatchEvent("notificationclick", {
+                          action: "",
+                          notification: { data: suppressedData, close() {} }
+                        });
+                        assert(
+                          !clickMsgs.some(m => m.type === "PLAY_ADHAN") &&
+                          navUrls.length === 1 && !navUrls[0].includes("playAdhan"),
+                          `Suppressed coalesced click must post zero PLAY_ADHAN and strip playAdhan from URL (data=${JSON.stringify(suppressedData)}, nav=${JSON.stringify(navUrls)}, msgs=${JSON.stringify(clickMsgs)})`
+                        );
+                      }
+                      navUrls.length = 0;
+                      await clickSw.dispatchEvent("notificationclick", {
+                        action: "",
+                        notification: { data: { stationId: "deed_42", coalesced: true, isDeedAlert: true, url: "/aml?id=42" }, close() {} }
+                      });
+                      assert(
+                        navUrls.length === 1 && navUrls[0].endsWith("/aml?id=42"),
+                        `Coalesced deed notification click must preserve /aml?id=42 route (nav=${JSON.stringify(navUrls)})`
+                      );
+                      // Live unmuted obligatory prayer click still posts PLAY_ADHAN with fromUserGesture:true
+                      const liveClickSw = createSwPushScenario({
+                        clientIds: [{ id: "c-live", url: "https://amli.example/" }]
+                      });
+                      await liveClickSw.dispatchEvent("notificationclick", {
+                        action: "",
+                        notification: { data: { stationId: "dhuhr", stationName: "صلاة الظهر", alertKind: "adhan", url: "/?playAdhan=dhuhr" }, close() {} }
+                      });
+                      const liveClickMsgs = liveClickSw.clientMsgs.get("c-live") || [];
+                      assert(
+                        liveClickMsgs.some(m => m.type === "PLAY_ADHAN" && m.prayerId === "dhuhr" && m.fromUserGesture === true),
+                        `Live unmuted Dhuhr click must still post PLAY_ADHAN with fromUserGesture:true (msgs=${JSON.stringify(liveClickMsgs)})`
+                      );
+                      // Client handlePlayAdhanTrigger per-prayer mute & excused pause guards
+                      await withPatched(state, {
+                        alertPrefs: normalizeAlertPrefs({ enabled: true, asr: false, dhuhr: true, soundMode: "soft" }),
+                        excusedPauseActive: false
+                      }, async () => {
+                        const asrMuted = await handlePlayAdhanTrigger("asr", "صلاة العصر", { fromUserGesture: true });
+                        await withPatched(coreHooks, {
+                          getEffectiveAlertPrefs: () => ({ ...normalizeAlertPrefs({ enabled: true, asr: false, soundMode: "soft" }), fajr: false })
+                        }, async () => {
+                          const subhMuted = await handlePlayAdhanTrigger("subh", "صلاة الصبح", { fromUserGesture: true });
+                          const fajrMuted = await handlePlayAdhanTrigger("fajr", "صلاة الفجر", { fromUserGesture: true });
+                          assert(
+                            subhMuted.played === false && subhMuted.reason === "muted" &&
+                            fajrMuted.played === false && fajrMuted.reason === "muted" &&
+                            asrMuted.played === false && asrMuted.reason === "muted",
+                            `handlePlayAdhanTrigger must block per-prayer muted subh/fajr/asr (got ${JSON.stringify({ subhMuted, fajrMuted, asrMuted })})`
+                          );
+                        });
+                      });
+                      await withPatched(state, {
+                        alertPrefs: normalizeAlertPrefs({ enabled: true, dhuhr: true, imsak: true, soundMode: "soft" }),
+                        excusedPauseActive: true
+                      }, async () => {
+                        const dhuhrExc = await handlePlayAdhanTrigger("Dhuhr", "صلاة الظهر", { fromUserGesture: true });
+                        const imsakExc = await handlePlayAdhanTrigger("imsak", "الإمساك", { fastingType: "obligatory", fromUserGesture: true });
+                        assert(
+                          dhuhrExc.played === false && dhuhrExc.reason === "muted" &&
+                          imsakExc.played === false && imsakExc.reason === "muted",
+                          `handlePlayAdhanTrigger must block excused-muted stations when excusedPauseActive is true (got ${JSON.stringify({ dhuhrExc, imsakExc })})`
+                        );
+                      });
+
+                      // 3. Passive alert boundary collector: Baghdad Ramadan Imsak (2027-02-09), Shuruq, Nawafil (default + showAsrFadila/showIshaOpt), base.nextFajr, src.nextBase
+                      const ramadanDay = new Date("2027-02-09T03:00:00+03:00");
+                      const bagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, ramadanDay, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+                      const expectedImsak = computeImsakStart(bagSched.pt);
+                      const imsakPab = coreHooks._pab(new Date(bagSched.pt.fajr.getTime() - 20 * 60000), normalizeAlertPrefs({ enabled: true, imsak: true, preAlertMinutes: 0 }), {
+                        coords: BAGHDAD_COORDS,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        timeZone: BAGHDAD_TZ
+                      });
+                      assert(
+                        imsakPab.boundaryMs === expectedImsak.getTime(),
+                        `Passive boundary at fajr-20m must wake at Imsak (${expectedImsak.toISOString()}), got ${new Date(imsakPab.boundaryMs).toISOString()}`
+                      );
+                      const expectedShuruq = computeShuruqStart(bagSched.pt);
+                      const shuruqPab = coreHooks._pab(new Date(bagSched.pt.sunrise.getTime() + 6 * 60000), normalizeAlertPrefs({ enabled: true, shuruq: true, preAlertMinutes: 0 }), {
+                        coords: BAGHDAD_COORDS,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        timeZone: BAGHDAD_TZ
+                      });
+                      assert(
+                        shuruqPab.boundaryMs === expectedShuruq.getTime(),
+                        `Passive boundary at sunrise+6m with shuruq:true must wake at computeShuruqStart (${expectedShuruq.toISOString()}), got ${new Date(shuruqPab.boundaryMs).toISOString()}`
+                      );
+                      const nawafilPrefs = normalizeAlertPrefs({ enabled: true, nawafil: true, hijriOccasions: false, preAlertMinutes: 0 });
+                      for (const [showAsrFadila, showIshaOpt] of [[false, false], [true, true]]) {
+                        const expectedN = computeNafilahStartTimes({
+                          dayPt: bagSched.pt,
+                          eveningPt: bagSched.pt,
+                          eveningSunnah: bagSched.sunnah,
+                          showAsrFadila,
+                          showIshaOpt
+                        });
+                        for (const key of ["nafila_fajr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"]) {
+                          const targetDt = expectedN[key];
+                          const probe = coreHooks._pab(new Date(targetDt.getTime() - 60000), nawafilPrefs, {
+                            coords: BAGHDAD_COORDS,
+                            calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                            timeZone: BAGHDAD_TZ,
+                            showAsrFadila,
+                            showIshaOpt
+                          });
+                          assert(
+                            probe.boundaryMs === targetDt.getTime(),
+                            `Passive boundary for ${key} (asrFadila=${showAsrFadila}, ishaOpt=${showIshaOpt}) must match computeNafilahStartTimes (${targetDt.toISOString()}, got ${new Date(probe.boundaryMs).toISOString()})`
+                          );
+                        }
+                      }
+                      // Overnight base.nextFajr and src.nextBase must wake at tomorrow's Imsak (nextFajr - 10m)
+                      const nextBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, TzDate.shiftCalendarDate(ramadanDay, 1, BAGHDAD_TZ), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
+                      const expectedNextImsak = computeImsakStart(nextBagSched.pt);
+                      const overnightNow = new Date(nextBagSched.pt.fajr.getTime() - 30 * 60000);
+                      const overnightPrefs = normalizeAlertPrefs({ enabled: true, imsak: true, nightPrayer: false, hijriOccasions: false, preAlertMinutes: 0 });
+                      const nextBasePab = coreHooks._pab(overnightNow, overnightPrefs, {
+                        src: { coreStations: [], allStations: [], alertSpecials: {}, nextBase: nextBagSched }
+                      });
+                      const nextFajrPab = coreHooks._pab(new Date(bagSched.nextFajr.getTime() - 30 * 60000), overnightPrefs, {
+                        coords: BAGHDAD_COORDS,
+                        calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                        timeZone: BAGHDAD_TZ
+                      });
+                      assert(
+                        nextBasePab.boundaryMs === expectedNextImsak.getTime() &&
+                        nextFajrPab.boundaryMs === computeImsakStart({ fajr: bagSched.nextFajr }).getTime(),
+                        `Overnight src.nextBase and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`
+                      );
                     }
                   }
                 }
