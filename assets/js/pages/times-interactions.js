@@ -350,6 +350,22 @@ export function matchesHomeDeedQuery(deed, compiledQuery, surface = "drawer") {
   return true;
 }
 
+export function sortHomeDeedMatches(deeds, compiledQuery) {
+  if (!Array.isArray(deeds) || deeds.length < 2 || !compiledQuery || !compiledQuery.spec) return deeds;
+  const searchHelpersMod = searchHelpersLoader.get();
+  if (!searchHelpersMod || typeof searchHelpersMod.sortSearchMatches !== "function") return deeds;
+  const computeFields = typeof searchHelpersMod.computeItemSearchFields === "function"
+    ? searchHelpersMod.computeItemSearchFields
+    : null;
+  return searchHelpersMod.sortSearchMatches(deeds, compiledQuery.spec, deed => {
+    if (computeFields && deed?.rawItem && typeof deed.rawItem === "object") {
+      const sf = computeFields(deed.rawItem);
+      if (sf && sf._sTitle) return sf._sTitle;
+    }
+    return normArSearch(deed?.name || "");
+  });
+}
+
 export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
   toolbar = null,
   extraClass = "",
@@ -470,6 +486,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     queryScope: "drawer",
     compileQuery: compileHomeDeedQuery,
     matchDeed: matchesHomeDeedQuery,
+    sortDeeds: sortHomeDeedMatches,
     onUpgrade: compiledQuery => {
       const stillOpen = !stationId || !ctx.worshipRenderState?.openDrawers || ctx.worshipRenderState.openDrawers.has(stationId);
       if (!stillOpen) return;
@@ -496,7 +513,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
           query: nq,
           scopeLabel: filterOpts.scopeLabel,
           emptyRemainingMsg: filterOpts.emptyRemainingMsg,
-          matchesDeed: compiled ? (deed => matchesHomeDeedQuery(deed, compiled, "drawer")) : null
+          matchesDeed: compiled ? (deed => matchesHomeDeedQuery(deed, compiled, "drawer")) : null,
+          sortDeeds: compiled ? (matched => sortHomeDeedMatches(matched, compiled)) : null
         })
       };
     })();

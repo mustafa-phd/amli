@@ -229,41 +229,64 @@ export const HOME_INDEX_OMITTED_FIELDS = [
   "calendar_rules"
 ];
 
-const HOME_ABOUT_BOILERPLATE_PREFIXES = new Set([
-  "مجموعة أعمال وأذكار مأثورة",
-  "دعاء مأثور من مفاتيح الجنان",
-  "صلاة مستحبة مأثورة في مفاتيح الجنان",
-  "زيارة مأثورة من مفاتيح الجنان",
-  "تعقيب وذكر مأثور بعد الصلاة",
-  "ذكر وتسبيح مأثور من مفاتيح الجنان",
-  "صلوات مأثورة على المعصومين عليهم السلام",
-  "بيان الفضائل والثواب المأثور",
-  "تلاوة ومروية مأثورة من مفاتيح الجنان",
-  "آداب وأحكام عبادية مأثورة"
+const HOME_ABOUT_BOILERPLATE_KEYWORDS = new Map([
+  ["مجموعة أعمال وأذكار مأثورة", ["أعمال", "أذكار"]],
+  ["دعاء مأثور من مفاتيح الجنان", ["دعاء"]],
+  ["صلاة مستحبة مأثورة في مفاتيح الجنان", ["صلاة"]],
+  ["زيارة مأثورة من مفاتيح الجنان", ["زيارة"]],
+  ["تعقيب وذكر مأثور بعد الصلاة", ["تعقيب", "ذكر", "بعد الصلاة"]],
+  ["ذكر وتسبيح مأثور من مفاتيح الجنان", ["ذكر", "تسبيح"]],
+  ["صلوات مأثورة على المعصومين عليهم السلام", ["صلوات"]],
+  ["بيان الفضائل والثواب المأثور", ["فضائل", "ثواب"]],
+  ["تلاوة ومروية مأثورة من مفاتيح الجنان", ["تلاوة", "مروية"]],
+  ["آداب وأحكام عبادية مأثورة", ["آداب", "أحكام"]]
 ]);
+
+function getStrippedHomeAboutKeywords(item) {
+  const about = typeof item?.about === "string" ? item.about.trim() : "";
+  if (!about) return null;
+  const title = typeof item?.title === "string" ? item.title.trim() : "";
+  if (!title) return null;
+  const suffix = `: ${title}.`;
+  if (!about.endsWith(suffix)) return null;
+  const prefix = about.slice(0, -suffix.length).trim();
+  const staticKeywords = HOME_ABOUT_BOILERPLATE_KEYWORDS.get(prefix);
+  if (staticKeywords) return staticKeywords;
+  const main = typeof item?.main === "string" ? item.main.trim() : "";
+  const type = typeof item?.type === "string" ? item.type.trim() : "";
+  if (main) {
+    if (type === "أدعية" && (prefix === `دعاء مأثور ${main}` || prefix === `دعاء مأثور في ${main}`)) {
+      return ["دعاء"];
+    }
+    if (type === "صلوات ركعتية" && prefix === `صلاة مستحبة مأثورة في ${main}`) {
+      return ["صلاة"];
+    }
+  }
+  return null;
+}
 
 export function projectHomeIndexAbout(item) {
   const about = typeof item?.about === "string" ? item.about.trim() : "";
   if (!about) return undefined;
-  const title = typeof item?.title === "string" ? item.title.trim() : "";
-  if (title) {
-    const suffix = `: ${title}.`;
-    if (about.endsWith(suffix)) {
-      const prefix = about.slice(0, -suffix.length).trim();
-      if (HOME_ABOUT_BOILERPLATE_PREFIXES.has(prefix)) return undefined;
-      const main = typeof item?.main === "string" ? item.main.trim() : "";
-      const type = typeof item?.type === "string" ? item.type.trim() : "";
-      if (main) {
-        if (type === "أدعية" && (prefix === `دعاء مأثور ${main}` || prefix === `دعاء مأثور في ${main}`)) {
-          return undefined;
-        }
-        if (type === "صلوات ركعتية" && prefix === `صلاة مستحبة مأثورة في ${main}`) {
-          return undefined;
-        }
-      }
+  if (getStrippedHomeAboutKeywords(item)) return undefined;
+  return about;
+}
+
+export function projectHomeIndexTags(item) {
+  const baseTags = Array.isArray(item?.tags) ? item.tags : [];
+  const extra = projectHomeIndexAbout(item) === undefined ? getStrippedHomeAboutKeywords(item) : null;
+  if (!extra || extra.length === 0) {
+    return baseTags.length > 0 ? baseTags : undefined;
+  }
+  const seen = new Set(baseTags);
+  const merged = [...baseTags];
+  for (const kw of extra) {
+    if (!seen.has(kw)) {
+      seen.add(kw);
+      merged.push(kw);
     }
   }
-  return about;
+  return merged.length > 0 ? merged : undefined;
 }
 
 const DAILY_OR_WEEKLY_TEMPORALS = new Set([
@@ -346,6 +369,11 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
         if (projectedAbout !== undefined) homeRecord.about = projectedAbout;
         continue;
       }
+      if (field === "tags") {
+        const projectedTags = projectHomeIndexTags(item);
+        if (projectedTags !== undefined) homeRecord.tags = projectedTags;
+        continue;
+      }
       const val = item[field];
       if (val === undefined) continue;
       if (field === "requires_wudu" && val === false) continue;
@@ -353,7 +381,6 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
       if (field === "schedule_anchor" && val === null) continue;
       if (field === "content_status" && val === "complete") continue;
       if (field === "entry_kind" && val === "practice") continue;
-      if (field === "tags" && (!Array.isArray(val) || val.length === 0)) continue;
       homeRecord[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
     }
     mafatihHomeIndex.push(homeRecord);
@@ -1334,7 +1361,7 @@ export function deriveCalendarTags(item) {
       if (/شهر شوال/.test(titleNorm)) addUnique("شوال");
       if (/ذ[يو] القعده/.test(titleNorm)) addUnique("ذو القعدة");
       if (/ذ[يو] الحجه/.test(titleNorm)) addUnique("ذو الحجة");
-      if (/عاشوراء/.test(titleNorm)) addUnique("عاشوراء");
+      if (/عاشورا/.test(titleNorm)) addUnique("عاشوراء");
       if (/ليله ويوم الجمعه/.test(titleNorm)) {
         addUnique("ليلة الجمعة");
         addUnique("يوم الجمعة");
@@ -1396,7 +1423,7 @@ const IMAM_PATTERNS = [
   {
     tags: ["النبي محمد", "أمير المؤمنين", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
     patterns: [
-      /حديث الكساء/g
+      /حديث الكسا/g
     ]
   },
   {
@@ -1505,13 +1532,13 @@ const IMAM_PATTERNS = [
     patterns: [
       /ابي عبد الله الحسين/g,
       /ابو عبد الله الحسين/g,
-      /سيد الشهداء/g,
+      /سيد الشهدا/g,
       /(?:ال|لل)امام الحسين/g,
       /زياره الحسين/g,
       /زياره وارث/g,
-      /زياره عاشوراء/g,
+      /زياره عاشورا/g,
       /زياره الاربعين/g,
-      /يوم عاشوراء/g,
+      /يوم عاشورا/g,
       /يوم الاربعين/g,
       /الحسين عليه السلام/g,
       /والحسين عليهما السلام/g
@@ -1542,29 +1569,29 @@ const IMAM_PATTERNS = [
       /(?:(?:ال|لل)امام )?المنتظر/g,
       /ولي الامر المنتظر/g,
       /زياره ال يس/g,
-      /دعاء الندبه/g,
-      /دعاء عظم البلاء/g,
-      /دعاء عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g,
+      /دعا الندبه/g,
+      /دعا عظم البلا/g,
+      /دعا عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g,
       /مولانا القايم/g,
-      /دعاء في زمن الغيبه/g,
+      /دعا في زمن الغيبه/g,
       /النواب الاربعه/g
     ]
   },
   {
     tag: "فاطمة الزهراء",
     patterns: [
-      /(?:(?:السيده |للسيده |بالسيده ))?فاطمه الزهراء/g,
+      /(?:(?:السيده |للسيده |بالسيده ))?فاطمه الزهرا/g,
       /(?:السيده |للسيده |بالسيده )فاطمه/g,
-      /(?:السيده |للسيده |بالسيده )الزهراء/g,
+      /(?:السيده |للسيده |بالسيده )الزهرا/g,
       /فاطمه عليها السلام/g,
-      /تسبيح الزهراء/g,
-      /الزهراء/g
+      /تسبيح الزهرا/g,
+      /الزهرا/g
     ]
   },
   {
     tag: "النبي محمد",
     patterns: [
-      /خاتم الانبياء/g,
+      /خاتم الانبيا/g,
       /رسول الله/g,
       /(?:ال|لل)نبي الاكرم/g,
       /(?:ال|لل)نبي محمد/g,
@@ -1633,6 +1660,10 @@ export function deriveImamTags(item) {
     matchedSet.add("الإمام السجاد");
     matched.push("الإمام السجاد");
   }
+  if (item?.id === 67 && !matchedSet.has("فاطمة الزهراء")) {
+    matchedSet.add("فاطمة الزهراء");
+    matched.push("فاطمة الزهراء");
+  }
 
   return matched;
 }
@@ -1654,6 +1685,7 @@ export function isDeathTopicEntry(item) {
  * strictly from `category`, `title`, and `about` (never `book`, `main`, or `citations`).
  */
 export function isFeverTopicEntry(item) {
+  if (item?.id === 67) return true;
   const text = normArSearch(`${item?.category || ""} ${item?.title || ""} ${item?.about || ""}`);
   return /(?:^|\s)[وبلكف]?(?:الحمي|حمي)(?:\s|$)/.test(text);
 }
@@ -1680,9 +1712,9 @@ function hasArWord(text, alternation) {
 const PROTECTION_AND_NEEDS_RULES = Object.freeze([
   { field: "metaText", words: "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق", tags: ["الحسد", "التحصين", "الحفظ"] },
   { field: "evilEyeText", words: "العين|عين الحاسد", tags: ["العين", "التحصين", "الحفظ"] },
-  { cat: "الأحراز والعوذات", words: "حرز|الحرز|عوذه|العوذه|تعويذ|التعويذ|تعويذه|التعويذه|حجاب|تحصين|التحصين|حفظ|الحفظ|امان|الامان|الشياطين|اللصوص|العقرب|وسوسه|الخوف|ابليس|الشيطان", re: /دفع البلاء/, tags: ["التحصين", "الحفظ", "الأمان"] },
-  { words: "بليات|بليه|مصيبه|افات|مبتلي|المبتلي", re: /دفع البلاء|عظم البلاء|والبلاء/, tags: ["دفع البلاء"] },
-  { field: "topicalText", words: "الدين|الديون", re: /قضاء الدين|اداء الدين/, tags: ["قضاء الدين", "الفرج"] },
+  { cat: "الأحراز والعوذات", words: "حرز|الحرز|عوذه|العوذه|تعويذ|التعويذ|تعويذه|التعويذه|حجاب|تحصين|التحصين|حفظ|الحفظ|امان|الامان|الشياطين|اللصوص|العقرب|وسوسه|الخوف|ابليس|الشيطان", re: /دفع البلا/, tags: ["التحصين", "الحفظ", "الأمان"] },
+  { words: "بليات|بليه|مصيبه|افات|مبتلي|المبتلي", re: /دفع البلا|عظم البلا|والبلا/, tags: ["دفع البلاء"] },
+  { field: "topicalText", words: "الدين|الديون", re: /قضا الدين|ادا الدين/, tags: ["قضاء الدين", "الفرج"] },
   { field: "topicalText", words: "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه", re: /زياده\s+(?:العلم\s+و)?المال/, tags: ["الرزق"] },
   { field: "distressText", words: "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|شده|الشده|عسره|العسره|ظلم|الظلم|بلاء|البلاء|فرج|الفرج|مهموم|المهموم|مبتلي|المبتلي", tags: ["الهم والغم", "الفرج"] },
   { field: "topicalText", cat: "أدعية الحوائج والفرج", words: "حوايج|الحوايج|حاجه|الحاجه|مهمات|المهمات|تيسير|الاستجابه", tags: ["قضاء الحوائج", "الفرج"] }
@@ -1778,7 +1810,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
       topicalText,
       metaText,
       evilEyeText: titleAbout.replace(/(?:^|[\s،.:؛()«»\-/])[وبلكف]?الم العين(?=$|[\s،.:؛()«»\-/])/g, " "),
-      distressText: topicalText.replace(/ر[ؤو]يه اهل البلاء|كلمات الفرج/g, " ")
+      distressText: topicalText.replace(/ر[ؤو]يه اهل البلا|كلمات الفرج/g, " ")
     },
     cat,
     item,
@@ -1819,9 +1851,9 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const hasFajrToSunriseSpan = ew?.start_anchor === "fajr" && ew?.end_anchor === "sunrise" && ewTriggers.length === 0;
   const hasFajrOrFajrMaghribTriggers = ewTriggers.length > 0 && ewTriggers.includes("fajr") && ewTriggers.every(p => p === "fajr" || p === "maghrib");
   if (
-    /الصباح والمساء|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) ||
+    /الصباح والمسا|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) ||
     hasArWord(topicalText, "الصباح|المساء") ||
-    /الصباح والمساء|بعد صلاه الصبح|بعد صلاه الفجر|بين الطلوعين/.test(ewLabelNorm) ||
+    /الصباح والمسا|بعد صلاه الصبح|بعد صلاه الفجر|بين الطلوعين/.test(ewLabelNorm) ||
     hasFajrToSunriseSpan ||
     hasFajrOrFajrMaghribTriggers
   ) {
@@ -1867,9 +1899,9 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
       [hasAnyImam("الإمام الكاظم", "الإمام الجواد"), ["الكاظمية"]],
       [imamSet.has("الإمام الرضا"), ["مشهد"]],
       [/السيده المعصومه|فاطمه المعصومه/.test(titleAbout), ["فاطمة المعصومة", "قم"]],
-      [hasAnyImam("الإمام الهادي", "الإمام العسكري") || /سامراء|سرداب|السرداب/.test(topicalText), ["سامراء"]],
+      [hasAnyImam("الإمام الهادي", "الإمام العسكري") || /سامرا|سرداب|السرداب/.test(topicalText), ["سامراء"]],
       [hasAnyImam("الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق") || /البقيع|ابراهيم بن رسول الله|فاطمه بنت اسد/.test(titleAbout), ["البقيع", "المدينة المنورة"]],
-      [imamSet.has("فاطمة الزهراء") || (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه|المبعث/.test(titleAbout)) || /السيد حمزه|شهداء احد/.test(titleAbout), ["المدينة المنورة"]]
+      [imamSet.has("فاطمة الزهراء") || (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه|المبعث/.test(titleAbout)) || /السيد حمزه|شهدا احد/.test(titleAbout), ["المدينة المنورة"]]
     ];
     for (const [cond, shrineTags] of shrineRules) {
       if (cond) tags.push(...shrineTags);
@@ -1901,7 +1933,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   if (
     cat !== "أدعية الآلام والأسقام" &&
     cat !== "آداب وأدعية الموت" &&
-    !/بيت الخلاء|الختان/.test(titleAbout) &&
+    !/بيت الخلا|الختان/.test(titleAbout) &&
     hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")
   ) {
     tags.push("الأخلاق والآداب");

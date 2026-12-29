@@ -1174,7 +1174,17 @@ function renderSourcesAccordionHtml(merged) {
   `;
 }
 
-function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false } = {}) {
+function resolveReaderDateKey({ explicitDayKey = "", dateObj = null } = {}) {
+  if (typeof explicitDayKey === "string" && isValidHijriDateKey(explicitDayKey)) {
+    return explicitDayKey;
+  }
+  if (isOpenedFromTimesPage()) {
+    return getCivilWorshipDayKey();
+  }
+  return getHijriDateKey(dateObj || state.hijri) || "";
+}
+
+function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false, explicitDayKey = "" } = {}) {
   const hadScrollOffset = !preservePosition && getReaderScrollTop() > 0;
   if (!preservePosition) readerPrepCheckedSteps.clear();
   const merged = detail
@@ -1209,8 +1219,10 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
 
   const textLength = getItemReadingTextLength(merged);
 
+  const validExplicitDayKey = typeof explicitDayKey === "string" && isValidHijriDateKey(explicitDayKey) ? explicitDayKey : "";
   const readerCtx = {
     dateKey,
+    explicitDayKey: validExplicitDayKey,
     itemId,
     title: it.title,
     item: merged,
@@ -1320,7 +1332,10 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
       completeBtn.onclick = () => {
-        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey || getCivilWorshipDayKey();
+        const liveDateKey = resolveReaderDateKey({
+          explicitDayKey: state.activeReader?.explicitDayKey || validExplicitDayKey,
+          dateObj: state.hijri
+        }) || state.activeReader?.dateKey || dateKey || getCivilWorshipDayKey();
         if (state.activeReader && state.activeReader.dateKey !== liveDateKey) {
           state.activeReader.dateKey = liveDateKey;
         }
@@ -1380,8 +1395,8 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
   const active = state.activeReader;
   const rv = $("#readerView");
   if (!active || !active.item || !rv || rv.hidden) return false;
-  const resolvedHijriKey = getHijriDateKey(dateObj || state.hijri);
-  const nextDateKey = resolvedHijriKey || active.dateKey;
+  const explicitDayKey = active.explicitDayKey || "";
+  const nextDateKey = resolveReaderDateKey({ explicitDayKey, dateObj }) || active.dateKey;
   const item = active.item;
   const nonActionable = isNonActionable(item);
 
@@ -1416,7 +1431,8 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
     () => {
       renderReaderItemContent(item, null, nextDateKey, {
         preservePosition: true,
-        preserveSourcesOpen: sourcesWasOpen
+        preserveSourcesOpen: sourcesWasOpen,
+        explicitDayKey
       });
     },
     {
@@ -1469,7 +1485,7 @@ async function openItemReader(
   }
 
   const validDayKey = typeof dayKey === "string" && isValidHijriDateKey(dayKey) ? dayKey : "";
-  const dateKey = validDayKey || getHijriDateKey(dateObj || state.hijri) || (isOpenedFromTimesPage() ? getCivilWorshipDayKey() : "");
+  const dateKey = resolveReaderDateKey({ explicitDayKey: validDayKey, dateObj });
   if (state.readerSepia) rv.setAttribute("data-reader-surface", "sepia");
   else rv.removeAttribute("data-reader-surface");
   const titleEl = $("#readerTitle");
@@ -1477,7 +1493,7 @@ async function openItemReader(
   if (typeof document !== "undefined" && it.title) {
     document.title = `${normalizeUiDigits(it.title)} — إعمالي`;
   }
-  state.activeReader = { dateKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
+  state.activeReader = { dateKey, explicitDayKey: validDayKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
   syncReaderSaveButton(it);
   hideResumeChip();
 
@@ -1489,14 +1505,14 @@ async function openItemReader(
 
   if ("guide" in it || "arabic_text" in it) {
     if (canAdoptPrefetch) prefetchedDetailController.abort();
-    renderReaderItemContent(it, null, dateKey);
+    renderReaderItemContent(it, null, dateKey, { explicitDayKey: validDayKey });
     return;
   }
 
   const cached = itemDetailCache.get(it.id);
   if (cached) {
     if (canAdoptPrefetch) prefetchedDetailController.abort();
-    renderReaderItemContent(it, cached, dateKey);
+    renderReaderItemContent(it, cached, dateKey, { explicitDayKey: validDayKey });
     return;
   }
 
@@ -1515,15 +1531,16 @@ async function openItemReader(
 
   const controller = canAdoptPrefetch ? prefetchedDetailController : new AbortController();
   sharedRefs.modalAbortController = controller;
-  const initialHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
 
   try {
     const detail = await (canAdoptPrefetch ? prefetchedDetailPromise : fetchItemDetail(it.id, controller.signal));
     itemDetailCache.set(it.id, detail);
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
-    const currentHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
-    const renderDateKey = (currentHijriKey && currentHijriKey !== initialHijriKey) ? currentHijriKey : dateKey;
-    renderReaderItemContent(it, detail, renderDateKey);
+    const renderDateKey = resolveReaderDateKey({
+      explicitDayKey: validDayKey,
+      dateObj: state.hijri || dateObj
+    }) || dateKey;
+    renderReaderItemContent(it, detail, renderDateKey, { explicitDayKey: validDayKey });
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
@@ -1538,7 +1555,7 @@ async function openItemReader(
       </div>
     `;
     const retryBtn = $("#readerRetryBtn");
-    if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj });
+    if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj, dayKey: validDayKey });
   } finally {
     if (sharedRefs.modalAbortController === controller) sharedRefs.modalAbortController = null;
   }

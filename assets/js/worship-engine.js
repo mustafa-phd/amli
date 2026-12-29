@@ -1441,7 +1441,8 @@ const WORSHIP_CACHE_DEFAULTS = {
   standaloneTimedDeeds: null,
   alertSpecials: null,
   groupedMafatih: null,
-  anytimeDeeds: null
+  anytimeDeeds: null,
+  activeCompletionDayKeys: null
 };
 
 const worshipCache = { ...WORSHIP_CACHE_DEFAULTS, revision: 0 };
@@ -1886,14 +1887,14 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
 }
 
 const WORSHIP_SLOT_RULES = [
-  { slot: "sunset", words: ["مساء", "غروب"], phrases: ["اصفرار الشمس"] },
+  { slot: "sunset", words: ["مسا", "غروب"], phrases: ["اصفرار الشمس"] },
   { slot: "sahar", words: ["سحر", "اسحار"], requiresSahar: true },
   { slot: "layl", words: ["وتر", "تهجد", "ليل"], phrases: ["صلاه الليل", "جوف الليل", "منتصف الليل", "نصف الليل", "اخر الليل"] },
   { slot: "fajr", words: ["عهد", "صباح", "فجر", "صبح"], phrases: ["بين الطلوعين", "قبل طلوع الشمس"] },
   { slot: "asr", words: ["عصر"] },
   { slot: "dhuhr", words: ["ظهر", "زوال"] },
   { slot: "maghrib", words: ["مغرب", "غفيله"] },
-  { slot: "isha", words: ["عشاء", "وتيره"] },
+  { slot: "isha", words: ["عشا", "وتيره"] },
   { slot: "sunrise", words: ["شروق", "ضحي"], phrases: ["طلوع الشمس"] }
 ];
 
@@ -2804,6 +2805,15 @@ function buildWorshipStations(now = new Date()) {
   ));
   const coreWithFasting = fastingStations.length ? [...base, ...fastingStations] : base;
   const stations = [...coreWithFasting, ...sortedMafatihTimed, ...mafatihUntimed];
+  const activeCompletionDayKeys = new Set();
+  if (civilDayKey) activeCompletionDayKeys.add(civilDayKey);
+  if (nightDayKey) activeCompletionDayKeys.add(nightDayKey);
+  for (const list of [coreWithFasting, sortedStandaloneTimed, stations]) {
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i]?.completionDayKey;
+      if (k) activeCompletionDayKeys.add(k);
+    }
+  }
   worshipCache.key = cacheKey;
   worshipCache.validFromMs = depBoundaries.getValidFrom();
   worshipCache.nextTransitionMs = depBoundaries.getNextTransition();
@@ -2814,7 +2824,17 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.alertSpecials = dailyBase.alertSpecials;
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
+  worshipCache.activeCompletionDayKeys = activeCompletionDayKeys;
   return stations;
+}
+
+function isActiveScheduleCompletionDayKey(dateKey) {
+  if (!dateKey) return false;
+  const active = worshipCache.activeCompletionDayKeys;
+  if (active instanceof Set && active.size > 0) {
+    return active.has(dateKey);
+  }
+  return dateKey === getCivilWorshipDayKey() || dateKey === getHijriDateKey(state.hijri);
 }
 
 function warmWorshipCatalogIndexes() {
@@ -2851,6 +2871,7 @@ Object.assign(coreHooks, {
   getCachedBaseTimes,
   invalidateWorshipCache,
   isWorshipCacheValid,
+  isActiveScheduleCompletionDayKey,
   resolveCivilDayScheduleContext,
   buildWorshipStations,
   warmWorshipCatalogIndexes,
@@ -2863,6 +2884,7 @@ export {
   getCachedBaseTimes,
   getWorshipCacheKey,
   isWorshipCacheValid,
+  isActiveScheduleCompletionDayKey,
   resolveExecutionWindow,
   classifyWorshipItem,
   resolveCurrentScheduleTimeContext,
