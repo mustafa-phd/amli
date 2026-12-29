@@ -76,6 +76,7 @@ import {
 } from "../../assets/js/adhan-audio.js";
 import {
   CLOCK_STANDALONE_DEED_IDS,
+  CURRENT_SCHEDULE_SCHEMA_VERSION,
   D1_BULK_INSERT_MAX_BYTES,
   D1_BULK_INSERT_MAX_ROWS,
   D1_REPLENISH_BATCH_STMTS,
@@ -3345,7 +3346,8 @@ const D1_MIGRATION_FILES = Object.freeze([
   "migrations/0004_push_schedules_covering_index.sql",
   "migrations/0005_push_buckets_last_active_index.sql",
   "migrations/0006_push_bucket_subscribers.sql",
-  "migrations/0007_prune_legacy_deeds_slot.sql"
+  "migrations/0007_prune_legacy_deeds_slot.sql",
+  "migrations/0008_push_buckets_schedule_schema_version.sql"
 ]);
 
 function createMockD1(options = {}) {
@@ -3420,14 +3422,14 @@ function createMockD1(options = {}) {
       "bucket_id", "lat", "lng", "timezone", "city_label", "calc_settings_json",
       "pre_offsets_json", "subscriber_count", "schedule_through_utc",
       "created_at_utc", "updated_at_utc", "last_active_utc",
-      ...(hasHijri ? ["hijri_offset"] : [])
+      ...(hasHijri ? ["hijri_offset", "schedule_schema_version"] : [])
     ];
     const vals = [
       rec.bucket_id, rec.lat ?? 33.3, rec.lng ?? 44.4, rec.timezone ?? "Asia/Baghdad",
       rec.city_label ?? "Baghdad", rec.calc_settings_json ?? "{}", rec.pre_offsets_json ?? "[]",
       rec.subscriber_count ?? 1, rec.schedule_through_utc ?? null,
       rec.created_at_utc ?? nowSec, rec.updated_at_utc ?? nowSec, rec.last_active_utc ?? nowSec,
-      ...(hasHijri ? [rec.hijri_offset ?? 0] : [])
+      ...(hasHijri ? [rec.hijri_offset ?? 0, rec.schedule_schema_version ?? CURRENT_SCHEDULE_SCHEMA_VERSION] : [])
     ];
     db.prepare(`${verb} INTO push_buckets (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...vals);
     return rec;
@@ -4976,18 +4978,19 @@ export async function validateWebPush() {
       const fresherStillOld = Array.from({ length: 10 }, (_, idx) => scaleDb.buckets.get(idx.toString(16).padStart(16, "0"))?.schedule_through_utc)
         .every(v => v === "2027-01-14");
       assert(nullBucketUpdated && nullBucketUpdated >= "2027-01-21" && fresherStillOld, `Due-bucket replenishment must prioritize stalest/null schedule_through_utc first (nullBucket=${nullBucketUpdated}, fresherStillOld=${fresherStillOld})`);
-      // Verify every write batch respects D1_REPLENISH_BATCH_STMTS and any UPDATE push_buckets only appears as the trailing statement of a batch
+      // Verify every write batch respects D1_REPLENISH_BATCH_STMTS and any bulk UPDATE push_buckets only appears as the trailing statement of a batch
+      const isBulkBucketUpdateSql = s => s.startsWith("UPDATE push_buckets") && s.includes("FROM json_each(?)");
       const writeBatches = scaleDb.stats.batchSqls.slice(1);
-      const bucketUpdatesCount = writeBatches.reduce((acc, sqlList) => acc + sqlList.filter(s => s.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")).length, 0);
+      const bucketUpdatesCount = writeBatches.reduce((acc, sqlList) => acc + sqlList.filter(isBulkBucketUpdateSql).length, 0);
       const atomicBucketsOk = writeBatches.every(sqlList =>
         sqlList.length > 0 &&
         sqlList.length <= D1_REPLENISH_BATCH_STMTS &&
         (
-          sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?") ||
+          isBulkBucketUpdateSql(sqlList[sqlList.length - 1]) ||
           sqlList.every(s => s.startsWith("INSERT INTO push_schedules"))
         )
       );
-      assert(atomicBucketsOk && bucketUpdatesCount === 200 && writeBatches.length >= 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with pure INSERT chunks or trailing schedule_through_utc UPDATE (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
+      assert(atomicBucketsOk && bucketUpdatesCount >= 1 && bucketUpdatesCount < 200 && writeBatches.length < 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with coalesced INSERT chunks and trailing bulk UPDATE push_buckets (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
       assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/core.js");
       assert(typeof buildBudgetedBucketScheduleStatements === "function", "buildBudgetedBucketScheduleStatements must be exported from worker/core.js");
 
@@ -5226,17 +5229,18 @@ export async function validateWebPush() {
       const resMulti = await fixMulti.runReplenish({ now: budgetNow, maxBucketDays: 30, maxRows: Infinity });
       const stalestBid = (0x1000 + 4).toString(16).padStart(16, "0");
       const stalestThrough = dbMulti.buckets.get(stalestBid)?.schedule_through_utc;
+      const isBulkBucketUpdateSql = s => s.startsWith("UPDATE push_buckets") && s.includes("FROM json_each(?)");
       const multiWriteBatches = dbMulti.stats.batchSqls.slice(1);
-      const multiUpdatesCount = multiWriteBatches.reduce((acc, sqlList) => acc + sqlList.filter(s => s.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")).length, 0);
-      const multiAtomicOk = multiWriteBatches.length > 0 && multiUpdatesCount === 2 && multiWriteBatches.every(sqlList =>
+      const multiUpdatesCount = multiWriteBatches.reduce((acc, sqlList) => acc + sqlList.filter(isBulkBucketUpdateSql).length, 0);
+      const multiAtomicOk = multiWriteBatches.length > 0 && multiUpdatesCount === 1 && multiWriteBatches.every(sqlList =>
         sqlList.length > 0 &&
         sqlList.length <= D1_REPLENISH_BATCH_STMTS &&
         (
-          sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?") ||
+          isBulkBucketUpdateSql(sqlList[sqlList.length - 1]) ||
           sqlList.every(s => s.startsWith("INSERT INTO push_schedules"))
         )
       );
-      assert(resMulti.replenishedBuckets === 2 && resMulti.stoppedEarly === true && resMulti.computedBucketDays === 30 && stalestThrough && stalestThrough >= "2027-01-21" && multiAtomicOk, `Deterministic bucket-day cap must never exceed cap (30) while committing each bucket immediately (res=${JSON.stringify(resMulti)}, stalestThrough=${stalestThrough}, updates=${multiUpdatesCount})`);
+      assert(resMulti.replenishedBuckets === 2 && resMulti.stoppedEarly === true && resMulti.computedBucketDays === 30 && stalestThrough && stalestThrough >= "2027-01-21" && multiAtomicOk, `Deterministic bucket-day cap must never exceed cap (30) while committing coalesced buckets atomically (res=${JSON.stringify(resMulti)}, stalestThrough=${stalestThrough}, updates=${multiUpdatesCount})`);
 
       // Always processes and commits at least one due bucket even when maxRows=1
       const fixZero = await seedBudgetFix(3);
@@ -5298,7 +5302,18 @@ export async function validateWebPush() {
       assert(missingTags.length === 0, `Incremental replenishment in ${tz} dropped rows vs full 21-day recompute: ${missingTags.slice(0, 5).join(", ")}`);
     }
   }
-  assert(DAILY_REPLENISH_CRON === "15 2 * * *", "DAILY_REPLENISH_CRON must match wrangler.jsonc");
+  assert(DAILY_REPLENISH_CRON === "15 2,6,10,14,18,22 * * *", `DAILY_REPLENISH_CRON must match wrangler.jsonc (got ${DAILY_REPLENISH_CRON})`);
+  const wranglerConfig = JSON.parse(readText("wrangler.jsonc"));
+  assert(
+    Array.isArray(wranglerConfig?.triggers?.crons) &&
+    wranglerConfig.triggers.crons.length === 2 &&
+    wranglerConfig.triggers.crons.includes("* * * * *") &&
+    wranglerConfig.triggers.crons.includes(DAILY_REPLENISH_CRON) &&
+    Array.isArray(wranglerConfig?.assets?.run_worker_first) &&
+    wranglerConfig.assets.run_worker_first.length === 1 &&
+    wranglerConfig.assets.run_worker_first[0] === "/api/push/*",
+    `wrangler.jsonc must preserve run_worker_first=["/api/push/*"] and 2 cron triggers including ${DAILY_REPLENISH_CRON}`
+  );
   const workerExportKeys = Object.keys(workerEntryModule);
   assert(workerExportKeys.length === 1 && workerExportKeys[0] === "default" && workerEntryModule.default && typeof workerEntryModule.default.fetch === "function", `worker/index.js must export default workerHandler as its sole export (found: ${workerExportKeys.join(", ")})`);
 
@@ -5562,11 +5577,12 @@ export async function validateWebPush() {
 
       // Hoisted/parameterized daily bucket seeder reused across backfill & quiet-window tests
       const dailyStationIds = ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha", "layl"];
-      const seedDailyBucket = (targetDb, refDate, { includeDeedSlot = true, includeNawafilSlot = true, stationIds = dailyStationIds, customRows = [] } = {}) => {
+      const seedDailyBucket = (targetDb, refDate, { includeDeedSlot = true, includeNawafilSlot = true, stationIds = dailyStationIds, customRows = [], scheduleSchemaVersion = CURRENT_SCHEDULE_SCHEMA_VERSION } = {}) => {
         const refSec = Math.floor(refDate.getTime() / 1000);
         const throughIso = new Date((refSec + 20 * 86400) * 1000).toISOString().slice(0, 10);
         seedBucket(targetDb, {
           schedule_through_utc: throughIso,
+          schedule_schema_version: scheduleSchemaVersion,
           created_at_utc: refSec - 86400,
           updated_at_utc: refSec - 86400,
           last_active_utc: refSec - 3600
@@ -5617,7 +5633,7 @@ export async function validateWebPush() {
         for (const [rowId, row] of customRows) targetDb.insertSchedule({ ...row, id: rowId });
       };
 
-      // Table-driven D1 backfill matrix: missing deed slots, upcoming Hijri occasions, quiet Hijri window, and quiet-window missing deed slots
+      // Table-driven D1 version-upgrade & warm-skip matrix
       const backfillNowDate = new Date();
       const backfillNowSec = Math.floor(backfillNowDate.getTime() / 1000);
       const occBackfillPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 };
@@ -5629,6 +5645,7 @@ export async function validateWebPush() {
           useWaitUntilCtx: true,
           alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, preAlertMinutes: 0 },
           seedOpts: {
+            scheduleSchemaVersion: 0,
             includeDeedSlot: false,
             stationIds: [],
             customRows: [[99999, makeBaghdadRow({
@@ -5646,36 +5663,39 @@ export async function validateWebPush() {
           check: (res, json, targetDb, stationIds) => assert(
             res.status === 200 && json.ok === true && json.precomputedRows > 0 &&
             Array.from(stationIds).some(id => id.startsWith("deeds_slot_")) &&
-            targetDb.schedules.get(99999)?.tag === "2099-01-01-subh",
-            `Existing bucket missing deed slots must backfill immediately while preserving existing rows (status=${res.status}, precomputedRows=${json.precomputedRows}, stations=${JSON.stringify([...stationIds].slice(0, 15))})`
+            targetDb.schedules.get(99999)?.tag === "2099-01-01-subh" &&
+            targetDb.buckets.get(baghdadBucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+            `Legacy version=0 bucket must upgrade immediately while preserving existing rows and stamping schema version (status=${res.status}, precomputedRows=${json.precomputedRows}, ver=${targetDb.buckets.get(baghdadBucketId)?.schedule_schema_version})`
           )
         },
         {
           date: occBackfillDate,
           alertPrefs: occBackfillPrefs,
-          seedOpts: {},
-          check: (res, json, _db, stationIds) => assert(
-            res.status === 200 && json.ok === true && json.precomputedRows > 0 && stationIds.has("hijri_occ_7_27"),
-            `Existing bucket with 8 daily stations + deed slot and 0 Hijri rows must backfill upcoming Hijri occasions (precomputedRows=${json.precomputedRows})`
+          seedOpts: { scheduleSchemaVersion: 0 },
+          check: (res, json, targetDb, stationIds) => assert(
+            res.status === 200 && json.ok === true && json.precomputedRows > 0 && stationIds.has("hijri_occ_7_27") &&
+            targetDb.buckets.get(baghdadBucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+            `Legacy version=0 bucket must backfill upcoming Hijri occasions and stamp schema version (precomputedRows=${json.precomputedRows})`
           )
         },
         {
           date: quietDate,
           alertPrefs: occBackfillPrefs,
-          seedOpts: { includeDeedSlot: true },
+          seedOpts: { includeDeedSlot: true, scheduleSchemaVersion: CURRENT_SCHEDULE_SCHEMA_VERSION },
           check: (res, json) => assert(
             res.status === 200 && json.ok === true && json.precomputedRows === 0,
-            `Existing bucket with all 8 daily stations + deed slot and no Hijri occasion in next 21 days must NOT falsely backfill (precomputedRows=${json.precomputedRows})`
+            `Up-to-date bucket at CURRENT_SCHEDULE_SCHEMA_VERSION must skip recompute on warm subscribe (precomputedRows=${json.precomputedRows})`
           )
         },
         {
           date: quietDate,
           alertPrefs: occBackfillPrefs,
-          seedOpts: { includeDeedSlot: false },
+          seedOpts: { includeDeedSlot: false, scheduleSchemaVersion: 0 },
           check: (res, json, targetDb) => assert(
             res.status === 200 && json.ok === true && json.precomputedRows > 0 &&
-            getSchedules(targetDb).some(r => r.station_id.startsWith("deeds_slot_")),
-            `Existing bucket missing deeds_slot_* rows must backfill per-deed slots (precomputedRows=${json.precomputedRows})`
+            getSchedules(targetDb).some(r => r.station_id.startsWith("deeds_slot_")) &&
+            targetDb.buckets.get(baghdadBucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+            `Legacy version=0 bucket in quiet window must upgrade and backfill per-deed slots (precomputedRows=${json.precomputedRows})`
           )
         }
       ];
@@ -7564,8 +7584,8 @@ export async function validateWebPush() {
         });
         const subJson = await subRes.json();
         assert(
-          subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 2 && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1,
-          `Legacy D1 schema must auto-migrate hijri_offset & fasting_type on subscribe (status=${subRes.status}, body=${JSON.stringify(subJson)}, alters=${JSON.stringify(legacyDb.stats.alterSqls)})`
+          subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.bucketColumns.has("schedule_schema_version") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 3 && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1 && legacyDb.buckets.get(subJson.bucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+          `Legacy D1 schema must auto-migrate hijri_offset, schedule_schema_version & fasting_type on subscribe (status=${subRes.status}, body=${JSON.stringify(subJson)}, alters=${JSON.stringify(legacyDb.stats.alterSqls)})`
         );
 
         const schemaBatchesAfterSub = legacyDb.stats.schemaBatchCalls;
@@ -7611,12 +7631,12 @@ export async function validateWebPush() {
     const raceDb = createMockD1({ legacySchema: true, failAlterWithDuplicate: true });
     await ensureD1Schema(raceDb);
     assert(
-      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.alterSqls.length === 2 && raceDb.bucketColumns.has("hijri_offset") && raceDb.scheduleColumns.has("fasting_type"),
+      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.alterSqls.length === 3 && raceDb.bucketColumns.has("hijri_offset") && raceDb.bucketColumns.has("schedule_schema_version") && raceDb.scheduleColumns.has("fasting_type"),
       `Racing isolates hitting duplicate column name must succeed idempotently (batches=${raceDb.stats.schemaBatchCalls}, alters=${raceDb.stats.alterSqls.length})`
     );
     await ensureD1Schema(raceDb);
     assert(
-      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.schemaDirectCalls === 2,
+      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.schemaDirectCalls === 3,
       "Post-race cached db instance must execute 0 extra schema queries"
     );
 
@@ -7850,7 +7870,13 @@ export async function validateWebPush() {
       "worker/precompute.js must export serializeDeedSlotChunks instead of removed chunkDeedsForSlot"
     );
 
-    // 13b. Subscribe query covering-index, empty-bucket delete, & migration 0004/0005 SQLite plan regression guards
+    const coreExports = await import("../../worker/core.js");
+    assert(
+      !("isValidFcmTopic" in coreExports) && typeof coreExports.CURRENT_SCHEDULE_SCHEMA_VERSION === "number" && coreExports.CURRENT_SCHEDULE_SCHEMA_VERSION >= 1,
+      "worker/core.js must export CURRENT_SCHEDULE_SCHEMA_VERSION and keep isValidFcmTopic private"
+    );
+
+    // 13b. Subscribe PK lookup (schedule_schema_version), empty-bucket delete, & migration 0004/0005/0008 SQLite plan regression guards
     const mig0004Src = readText("migrations/0004_push_schedules_covering_index.sql");
     assert(
       mig0004Src.includes("idx_push_schedules_bucket_station") &&
@@ -7858,11 +7884,18 @@ export async function validateWebPush() {
       mig0004Src.includes("DROP INDEX IF EXISTS idx_push_schedules_bucket"),
       "migrations/0004_push_schedules_covering_index.sql must create covering index and drop superseded idx_push_schedules_bucket"
     );
+    const mig0008Src = readText("migrations/0008_push_buckets_schedule_schema_version.sql");
     assert(
-      workerIndexSrc.includes("fire_at_utc >= ? AND fire_at_utc < ?") &&
-      workerIndexSrc.includes("EXISTS (SELECT 1 FROM push_schedules") &&
-      !workerIndexSrc.includes("SELECT COUNT(1) FROM push_schedules"),
-      "handlePushSubscribe must use 48h window bound and EXISTS checks instead of full-horizon COUNT(1) scans"
+      mig0008Src.includes("ALTER TABLE push_buckets ADD COLUMN schedule_schema_version INTEGER NOT NULL DEFAULT 0"),
+      "migrations/0008_push_buckets_schedule_schema_version.sql must add schedule_schema_version column with DEFAULT 0"
+    );
+    assert(
+      workerIndexSrc.includes("SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = ?") &&
+      !workerIndexSrc.includes("scheduled_station_count") &&
+      !workerIndexSrc.includes("scheduled_deeds_count") &&
+      !workerIndexSrc.includes("scheduled_nawafil_count") &&
+      !workerIndexSrc.includes("scheduled_hijri_count"),
+      "handlePushSubscribe must read schedule_schema_version directly from push_buckets with zero correlated push_schedules subqueries"
     );
 
     const withMigrationPlanDb = async (opts, fn) => {
@@ -7881,7 +7914,7 @@ export async function validateWebPush() {
       }
     };
 
-    // 13b-i. Empty-bucket delete (+status = 'pending') & handlePushSubscribe freshness plans on D1_SCHEMA_INIT_SQL without ANALYZE
+    // 13b-i. Empty-bucket delete (+status = 'pending') & handlePushSubscribe PK lookup plans on D1_SCHEMA_INIT_SQL without ANALYZE
     {
       const emptyDeleteMatch = workerIndexSrc.match(
         /function buildDeleteEmptyBucketPendingSchedulesStatement\([^)]*\)\s*\{\s*return db\.prepare\(\s*`([^`]+)`/
@@ -7894,9 +7927,9 @@ export async function validateWebPush() {
       );
 
       const subscribeFreshnessMatch = workerIndexSrc.match(
-        /`(SELECT bucket_id, pre_offsets_json, schedule_through_utc,[\s\S]*?FROM push_buckets WHERE bucket_id = \?)`/
+        /`(SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = \?)`/
       );
-      assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe freshness SELECT SQL in worker/index.js");
+      assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe PK lookup SQL in worker/index.js");
       const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
 
       await withMigrationPlanDb("init", (planMockDb, sqliteDb) => {
@@ -7909,13 +7942,12 @@ export async function validateWebPush() {
           );
         }, { analyze: false });
 
-        assertQueryPlan(sqliteDb, subscribeFreshnessSql, [1_800_000_000, 1_800_172_800, 1_800_000_000, 1_800_000_000, "b_empty"], freshnessPlanDetails => {
-          const coveringMatches = freshnessPlanDetails.filter(d =>
-            d.includes("COVERING INDEX idx_push_schedules_bucket_station")
-          );
+        assertQueryPlan(sqliteDb, subscribeFreshnessSql, ["b_empty"], freshnessPlanDetails => {
           assert(
-            coveringMatches.length === 3,
-            `handlePushSubscribe freshness lookup must use COVERING INDEX idx_push_schedules_bucket_station for all 3 subqueries (got ${coveringMatches.length}): ${JSON.stringify(freshnessPlanDetails)}`
+            freshnessPlanDetails.length === 1 &&
+            freshnessPlanDetails[0].includes("SEARCH push_buckets USING INDEX sqlite_autoindex_push_buckets_1 (bucket_id=?)") &&
+            freshnessPlanDetails.every(d => !d.includes("push_schedules")),
+            `handlePushSubscribe lookup must be a single PK search on push_buckets with zero push_schedules scans: ${JSON.stringify(freshnessPlanDetails)}`
           );
         }, { analyze: false });
 
@@ -7947,6 +7979,97 @@ export async function validateWebPush() {
           `Unexpected remaining schedules after empty-bucket delete: ${JSON.stringify(remainingTags)}`
         );
       });
+
+      // Verify version=0 legacy bucket upgrades once on subscribe, skips recompute on next warm subscribe, never stamps when trimmed, and upgrades on replenish
+      {
+        const upgDate = new Date("2026-12-25T09:00:00Z");
+        const upgSec = Math.floor(upgDate.getTime() / 1000);
+        const upgFix = await createWorkerD1Fixture({
+          d1Opts: { schemaMode: "migrations" },
+          buckets: [{
+            bucket_id: baghdadBucketId,
+            schedule_through_utc: "2027-01-14",
+            schedule_schema_version: 0,
+            created_at_utc: upgSec - 86400,
+            updated_at_utc: upgSec - 86400,
+            last_active_utc: upgSec - 3600
+          }]
+        });
+        await upgFix.withFcmFetch({ accessToken: "ya29.upg" }, async () => {
+          resetFcmTokenCache();
+          const firstSub = await upgFix.postSubscribe({
+            fcmToken: "upg-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            alertPrefs: { enabled: true, fajr: true, preAlertMinutes: 0 }
+          }, { now: upgDate });
+          const firstJson = await firstSub.json();
+          assert(
+            firstSub.status === 200 && firstJson.precomputedRows > 0 &&
+            upgFix.db.buckets.get(baghdadBucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+            `Legacy version=0 bucket must recompute on subscribe and stamp version ${CURRENT_SCHEDULE_SCHEMA_VERSION} (rows=${firstJson.precomputedRows}, ver=${upgFix.db.buckets.get(baghdadBucketId)?.schedule_schema_version})`
+          );
+          const secondSub = await upgFix.postSubscribe({
+            fcmToken: "upg-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            alertPrefs: { enabled: true, fajr: true, preAlertMinutes: 0 }
+          }, { now: upgDate });
+          const secondJson = await secondSub.json();
+          assert(
+            secondSub.status === 200 && secondJson.precomputedRows === 0,
+            `Upgraded bucket must skip recomputation on subsequent warm subscribe (rows=${secondJson.precomputedRows})`
+          );
+        });
+
+        // Trimmed buildBudgetedBucketScheduleStatements must NOT stamp schedule_schema_version
+        const trimCaptureDb = { prepare: sql => ({ bind: (...params) => ({ sql, params }) }) };
+        const fakeRows = Array.from({ length: 450 }, (_, idx) => ({
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_subh`,
+          station_id: "subh",
+          station_name: "الفجر",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "05:00",
+          tag: `2027-01-${String(1 + Math.floor(idx / 150)).padStart(2, "0")}-subh-${idx}`,
+          fire_at_utc: upgSec + idx,
+          fasting_type: ""
+        }));
+        const trimmedStmtsRes = buildBudgetedBucketScheduleStatements(
+          trimCaptureDb,
+          baghdadBucketId,
+          fakeRows,
+          "2027-01-03",
+          2,
+          upgSec,
+          { scheduleSchemaVersion: CURRENT_SCHEDULE_SCHEMA_VERSION }
+        );
+        const trimmedUpdateSql = trimmedStmtsRes.stmts[trimmedStmtsRes.stmts.length - 1]?.sql || "";
+        assert(
+          trimmedStmtsRes.trimmed === true && !trimmedUpdateSql.includes("schedule_schema_version"),
+          `Trimmed buildBudgetedBucketScheduleStatements must NOT stamp schedule_schema_version (sql=${trimmedUpdateSql})`
+        );
+
+        // replenishAndCleanupSchedules must auto-upgrade active version=0 bucket even when schedule_through_utc >= threshold
+        const repUpgFix = await createWorkerD1Fixture({
+          buckets: [{
+            bucket_id: baghdadBucketId,
+            schedule_through_utc: "2027-01-20",
+            schedule_schema_version: 0,
+            created_at_utc: upgSec - 86400,
+            updated_at_utc: upgSec - 86400,
+            last_active_utc: upgSec
+          }]
+        });
+        const repUpgRes = await repUpgFix.runReplenish({ now: upgDate });
+        assert(
+          repUpgRes.replenishedBuckets === 1 &&
+          repUpgRes.computedBucketDays === REPLENISH_MAX_BUCKET_DAYS_PER_RUN &&
+          repUpgFix.db.buckets.get(baghdadBucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+          `replenishAndCleanupSchedules must upgrade active version=0 buckets from day 0 (res=${JSON.stringify(repUpgRes)}, ver=${repUpgFix.db.buckets.get(baghdadBucketId)?.schedule_schema_version})`
+        );
+      }
     }
 
     // 13b-ii. Migration 0005 covering index & factored pruneBucketsStmt regression guard on full migration schema
@@ -8530,10 +8653,13 @@ export async function validateWebPush() {
       );
     }
 
-    // 13f. Per-bucket immediate flush in replenishAndCleanupSchedules (no cross-bucket pendingStmts buffering)
+    // 13f. Coalesced multi-bucket D1 writes, 4-hour replenishment windows, and 02:15 UTC cleanup gating
     {
       const flushNow = new Date("2027-01-01T02:15:00Z");
       const flushSec = Math.floor(flushNow.getTime() / 1000);
+      const isBulkBucketUpdateSql = s => s.startsWith("UPDATE push_buckets") && s.includes("FROM json_each(?)");
+
+      // (i) 3 buckets capped at 18 bucket-days coalesce into 1 write batch with 1 trailing bulk UPDATE
       const flushFix = await createWorkerD1Fixture({
         buckets: Array.from({ length: 3 }, (_, i) => ({
           bucket_id: (0x2000 + i).toString(16).padStart(16, "0"),
@@ -8550,16 +8676,131 @@ export async function validateWebPush() {
       const { db: flushDb } = flushFix;
       const flushRes = await flushFix.runReplenish({ now: flushNow, maxBucketDays: 18, maxRows: 1000 });
       const writeBatches = flushDb.stats.batchSqls.slice(1);
-      const updatesPerBatch = writeBatches.map(list => list.filter(s => s.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")).length);
+      const bulkUpdatesCount = writeBatches.reduce((acc, list) => acc + list.filter(isBulkBucketUpdateSql).length, 0);
       assert(
         flushRes.replenishedBuckets === 3 &&
         flushRes.computedBucketDays === 18 &&
         flushRes.stoppedEarly === true &&
-        writeBatches.length >= 3 &&
-        updatesPerBatch.every(c => c <= 1) &&
-        updatesPerBatch.reduce((a, b) => a + b, 0) === 3,
-        `replenishAndCleanupSchedules must flush each bucket immediately without cross-bucket buffering and cap at 18 bucket-days (res=${JSON.stringify(flushRes)}, updatesPerBatch=${JSON.stringify(updatesPerBatch)})`
+        writeBatches.length === 1 &&
+        bulkUpdatesCount === 1 &&
+        isBulkBucketUpdateSql(writeBatches[0][writeBatches[0].length - 1]),
+        `replenishAndCleanupSchedules must coalesce 3 buckets into 1 write batch with 1 trailing bulk UPDATE (res=${JSON.stringify(flushRes)}, writeBatches=${writeBatches.length}, bulkUpdates=${bulkUpdatesCount})`
       );
+
+      // (ii) Coalesced multi-bucket statement/round-trip budget for runCleanup=true vs runCleanup=false, plus 50-bucket-day scale within MAX_D1_QUERIES_PER_INVOCATION
+      const refill50Fix = await createWorkerD1Fixture({
+        buckets: Array.from({ length: 50 }, (_, i) => ({
+          bucket_id: (0x4000 + i).toString(16).padStart(16, "0"),
+          lat: 33.3,
+          lng: 44.4,
+          city_label: `Scale50-${i}`,
+          pre_offsets_json: "[]",
+          schedule_through_utc: "2027-01-14",
+          created_at_utc: flushSec - 86400,
+          updated_at_utc: flushSec - 86400,
+          last_active_utc: flushSec
+        }))
+      });
+      const refill50Res = await refill50Fix.runReplenish({
+        now: flushNow,
+        maxBucketDays: 18,
+        maxRows: 1000,
+        runCleanup: true
+      });
+      assert(
+        refill50Res.replenishedBuckets === 3 &&
+        refill50Res.computedBucketDays === 18 &&
+        refill50Fix.db.stats.batchCalls === 2 &&
+        refill50Fix.db.stats.totalStatements <= 11,
+        `Coalesced replenishment with runCleanup=true must finish in 2 round-trips and <=11 D1 statements (batches=${refill50Fix.db.stats.batchCalls}, stmts=${refill50Fix.db.stats.totalStatements})`
+      );
+
+      const refill50UncappedFix = await createWorkerD1Fixture({
+        buckets: Array.from({ length: 10 }, (_, i) => ({
+          bucket_id: (0x4500 + i).toString(16).padStart(16, "0"),
+          lat: 33.3,
+          lng: 44.4,
+          city_label: `Uncapped-${i}`,
+          pre_offsets_json: "[]",
+          schedule_through_utc: "2027-01-14",
+          created_at_utc: flushSec - 86400,
+          updated_at_utc: flushSec - 86400,
+          last_active_utc: flushSec
+        }))
+      });
+      const refill50UncappedRes = await refill50UncappedFix.runReplenish({
+        now: flushNow,
+        maxBucketDays: 50,
+        maxRows: Infinity,
+        maxD1Queries: MAX_D1_QUERIES_PER_INVOCATION,
+        runCleanup: true
+      });
+      assert(
+        refill50UncappedRes.computedBucketDays === 50 &&
+        refill50UncappedFix.db.stats.totalStatements <= MAX_D1_QUERIES_PER_INVOCATION,
+        `50 bucket-days coalesced refill must stay within MAX_D1_QUERIES_PER_INVOCATION=${MAX_D1_QUERIES_PER_INVOCATION} (days=${refill50UncappedRes.computedBucketDays}, stmts=${refill50UncappedFix.db.stats.totalStatements})`
+      );
+
+      const refillNoCleanupFix = await createWorkerD1Fixture({
+        buckets: Array.from({ length: 25 }, (_, i) => ({
+          bucket_id: (0x5000 + i).toString(16).padStart(16, "0"),
+          lat: 33.3,
+          lng: 44.4,
+          city_label: `NoClean-${i}`,
+          pre_offsets_json: "[]",
+          schedule_through_utc: "2027-01-14",
+          created_at_utc: flushSec - 86400,
+          updated_at_utc: flushSec - 86400,
+          last_active_utc: flushSec
+        }))
+      });
+      const refillNoCleanupRes = await refillNoCleanupFix.runReplenish({
+        now: new Date("2027-01-01T06:15:00Z"),
+        maxBucketDays: 18,
+        maxRows: 1000,
+        runCleanup: false
+      });
+      assert(
+        refillNoCleanupRes.replenishedBuckets === 3 &&
+        refillNoCleanupRes.computedBucketDays === 18 &&
+        refillNoCleanupFix.db.stats.batchCalls === 2 &&
+        refillNoCleanupFix.db.stats.totalStatements <= 7 &&
+        refillNoCleanupFix.db.stats.batchSqls[0].length === 1,
+        `Coalesced replenishment with runCleanup=false must skip cleanup statements and finish in 2 round-trips and <=7 D1 statements (batches=${refillNoCleanupFix.db.stats.batchCalls}, stmts=${refillNoCleanupFix.db.stats.totalStatements}, initStmts=${refillNoCleanupFix.db.stats.batchSqls[0].length})`
+      );
+
+      // (iii) Scheduled cron cleanup gating across all six 4-hour UTC windows
+      for (const hour of [2, 6, 10, 14, 18, 22]) {
+        const winDate = new Date(`2027-01-01T${String(hour).padStart(2, "0")}:15:00Z`);
+        const winSec = Math.floor(winDate.getTime() / 1000);
+        const winFix = await createWorkerD1Fixture({
+          buckets: [{
+            bucket_id: baghdadBucketId,
+            schedule_through_utc: "2027-01-14",
+            created_at_utc: winSec - 86400,
+            updated_at_utc: winSec - 86400,
+            last_active_utc: winSec
+          }]
+        });
+        winFix.db.insertSchedule(makeBaghdadRow({
+          tag: "2026-12-20-subh-expired",
+          fire_at_utc: winSec - 5 * 86400,
+          status: "sent"
+        }));
+        const winRes = await workerHandler.scheduled(
+          { cron: DAILY_REPLENISH_CRON, scheduledTime: winDate.getTime() },
+          winFix.env,
+          null
+        );
+        const expectCleanup = hour === 2;
+        assert(
+          winRes.configured === true &&
+          winRes.replenishedBuckets === 1 &&
+          winFix.db.stats.batchSqls[0].length === (expectCleanup ? 5 : 1) &&
+          winRes.prunedRows === (expectCleanup ? 1 : 0),
+          `Scheduled replenishment at ${String(hour).padStart(2, "0")}:15 UTC must ${expectCleanup ? "run" : "skip"} cleanup (initStmts=${winFix.db.stats.batchSqls[0].length}, prunedRows=${winRes.prunedRows})`
+        );
+      }
     }
 
     // 13g. Lazy D1 schema recovery on cold isolates (0 eager DDL batches on migrated DB; auto-migrates legacy DB on schema error)

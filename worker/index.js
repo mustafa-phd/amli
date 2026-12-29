@@ -11,13 +11,13 @@
  * - POST /api/push/unsubscribe  -> Remove FCM topic subscriptions & decrement bucket counter
  *
  * Worker Cron triggers:
- * - `* * * * *`  -> Fast indexed D1 lookup + second-level precision FCM topic dispatch
- * - `15 2 * * *` -> Daily 21-day schedule replenishment & expired row cleanup
+ * - `* * * * *`               -> Fast indexed D1 lookup + second-level precision FCM topic dispatch
+ * - `15 2,6,10,14,18,22 * * *` -> 4-hour 21-day schedule replenishment & daily (02:15 UTC) expired row cleanup
  */
 import {
   DAILY_REPLENISH_CRON,
+  CURRENT_SCHEDULE_SCHEMA_VERSION,
   PRECOMPUTE_HORIZON_DAYS,
-  DAILY_PUSH_STATION_COUNT,
   D1_REPLENISH_BATCH_STMTS,
   MAX_SUBREQUESTS_PER_INVOCATION,
   buildBudgetedBucketScheduleStatements,
@@ -31,7 +31,6 @@ import {
   fetchFcmTokenTopics,
   getFcmAccessToken,
   hashSubscriberToken,
-  hasUpcomingHijriOccasionInHorizon,
   normalizeBucketInput,
   normalizePreOffsetsList,
   parsePreOffsetsJson,
@@ -51,7 +50,6 @@ import {
 const IMMEDIATE_SUBSCRIBE_HORIZON_DAYS = 2; // dayOffset -1..1 (3 civil days) written synchronously when ctx.waitUntil is available
 const DEFERRED_SUBSCRIBE_TAIL_DAYS = 7; // bounded tail chunk (7 additional days) so subscribe + waitUntil stay under 10ms CPU; daily replenish extends to 21d
 const SUBSCRIBE_MIN_HORIZON_DAYS = 5; // warm subscribes skip precompute when bucket already covers >= 5 days; daily replenish extends to 21d
-const SUBSCRIBE_DAILY_WINDOW_SEC = 48 * 3600; // 48-hour window covers all 8 daily stations across any timezone and DST boundary
 
 function settleAsync(fn) {
   return Promise.resolve().then(fn).then(
@@ -174,6 +172,31 @@ function buildTopicSyncResult({
     pendingBestEffortRemoveTopics,
     failedAdds,
     failedRemoves
+  };
+}
+
+function buildTopicSyncFailureOutcome({
+  topicSync,
+  fcmToken,
+  bucketId,
+  allow410 = false,
+  fallbackMessage = "Unknown error"
+}) {
+  return {
+    ok: false,
+    topicSync,
+    response: errorResponse(
+      `FCM topic sync failed: ${topicSync.error?.message || fallbackMessage}`,
+      allow410 && topicSync.tokenInvalid ? 410 : 502,
+      {
+        ...(topicSync.tokenInvalid ? { tokenInvalid: true } : {}),
+        fcmToken,
+        bucketId,
+        appliedTopics: topicSync.appliedTopics,
+        failedAdds: topicSync.failedAdds,
+        failedRemoves: topicSync.failedRemoves
+      }
+    )
   };
 }
 
@@ -384,22 +407,7 @@ async function syncTopicsOrError({
   if (topicSync.ok) {
     return { ok: true, topicSync };
   }
-  return {
-    ok: false,
-    topicSync,
-    response: errorResponse(
-      `FCM topic sync failed: ${topicSync.error?.message || "Unknown error"}`,
-      allow410 && topicSync.tokenInvalid ? 410 : 502,
-      {
-        ...(topicSync.tokenInvalid ? { tokenInvalid: true } : {}),
-        fcmToken,
-        bucketId,
-        appliedTopics: topicSync.appliedTopics,
-        failedAdds: topicSync.failedAdds,
-        failedRemoves: topicSync.failedRemoves
-      }
-    )
-  };
+  return buildTopicSyncFailureOutcome({ topicSync, fcmToken, bucketId, allow410 });
 }
 
 async function handlePushConfig(env) {
@@ -509,13 +517,12 @@ async function handlePushSubscribe(request, env, {
 
   const db = cfg.db;
   const nowSec = Math.floor(now.getTime() / 1000);
-  const dailyWindowEndSec = nowSec + SUBSCRIBE_DAILY_WINDOW_SEC;
   const readExistingBucket = () => settleAsync(() =>
     withD1SchemaRecovery(db, () => {
       d1Budget.record(1);
       return db.prepare(
-        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND fire_at_utc < ? AND station_id NOT LIKE 'hijri_occ_%' AND station_id NOT LIKE 'deeds_slot_%' AND station_id NOT IN ('midnight', 'ghufayla')) AS scheduled_station_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'deeds_slot_%') AS scheduled_deeds_count, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND topic LIKE '%_nawafil') AS scheduled_nawafil_count FROM push_buckets WHERE bucket_id = ?`
-      ).bind(nowSec, dailyWindowEndSec, nowSec, nowSec, nowSec, bucketId).first();
+        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = ?`
+      ).bind(bucketId).first();
     }, { d1Budget })
   );
   const existingBucketPromise = skipInitialD1Read ? Promise.resolve(null) : readExistingBucket();
@@ -578,18 +585,23 @@ async function handlePushSubscribe(request, env, {
     existingRes = bucketRes;
   } else {
     const runWarmTopicSync = async () => {
+      const runStandardSync = plan => {
+        if (plan.addTopics.length + plan.removeTopics.length + plan.bestEffortRemoveTopics.length === 0) {
+          return { ok: true };
+        }
+        return syncTopics({
+          fcmToken,
+          addTopics: plan.addTopics,
+          removeTopics: plan.removeTopics,
+          bestEffortRemoveTopics: plan.bestEffortRemoveTopics,
+          previousTopics: prevTopics,
+          useProbe: true,
+          allow410: true
+        });
+      };
+
       if (!useLiveTopicLookup) {
-        return needsTopicSync
-          ? syncTopics({
-              fcmToken,
-              addTopics,
-              removeTopics,
-              bestEffortRemoveTopics,
-              previousTopics: prevTopics,
-              useProbe: true,
-              allow410: true
-            })
-          : { ok: true };
+        return runStandardSync({ addTopics, removeTopics, bestEffortRemoveTopics });
       }
 
       let liveTopicSet = null;
@@ -613,8 +625,7 @@ async function handlePushSubscribe(request, env, {
       }
 
       if (lookupTokenInvalidErr) {
-        return {
-          ok: false,
+        return buildTopicSyncFailureOutcome({
           topicSync: buildTopicSyncResult({
             ok: false,
             error: lookupTokenInvalidErr,
@@ -622,19 +633,11 @@ async function handlePushSubscribe(request, env, {
             syncComplete: false,
             appliedTopics: [...prevTopics]
           }),
-          response: errorResponse(
-            `FCM topic sync failed: ${lookupTokenInvalidErr.message || "Invalid FCM token"}`,
-            410,
-            {
-              tokenInvalid: true,
-              fcmToken,
-              bucketId,
-              appliedTopics: prevTopics,
-              failedAdds: [],
-              failedRemoves: []
-            }
-          )
-        };
+          fcmToken,
+          bucketId,
+          allow410: true,
+          fallbackMessage: "Invalid FCM token"
+        });
       }
 
       if (liveTopicSet instanceof Set) {
@@ -642,17 +645,16 @@ async function handlePushSubscribe(request, env, {
         const liveRemoveTopics = prevTopics.filter(t => !nextTopicSet.has(t) && liveTopicSet.has(t));
         const liveRequiredRemoveSet = new Set(liveRemoveTopics);
         const liveBestEffortRemoveTopics = [];
+        const liveAmliPrevious = [];
         for (const t of liveTopicSet) {
-          if (t.startsWith("amli_") && !nextTopicSet.has(t) && !liveRequiredRemoveSet.has(t)) {
+          if (!t.startsWith("amli_")) continue;
+          liveAmliPrevious.push(t);
+          if (!nextTopicSet.has(t) && !liveRequiredRemoveSet.has(t)) {
             liveBestEffortRemoveTopics.push(t);
           }
         }
         if (liveAddTopics.length === 0 && liveRemoveTopics.length === 0 && liveBestEffortRemoveTopics.length === 0) {
           return { ok: true };
-        }
-        const liveAmliPrevious = [];
-        for (const t of liveTopicSet) {
-          if (t.startsWith("amli_")) liveAmliPrevious.push(t);
         }
         return syncTopics({
           fcmToken,
@@ -666,21 +668,7 @@ async function handlePushSubscribe(request, env, {
       }
 
       // Fallback when iid/info fails (non-auth, non-invalid-token) or omits `rel`.
-      const fallbackPlan = buildStandardTopicPlan({ includeStaleSweep: true });
-      const fallbackOps =
-        fallbackPlan.addTopics.length +
-        fallbackPlan.removeTopics.length +
-        fallbackPlan.bestEffortRemoveTopics.length;
-      if (fallbackOps === 0) return { ok: true };
-      return syncTopics({
-        fcmToken,
-        addTopics: fallbackPlan.addTopics,
-        removeTopics: fallbackPlan.removeTopics,
-        bestEffortRemoveTopics: fallbackPlan.bestEffortRemoveTopics,
-        previousTopics: prevTopics,
-        useProbe: true,
-        allow410: true
-      });
+      return runStandardSync(buildStandardTopicPlan({ includeStaleSweep: true }));
     };
 
     // Warm Wave 1: overlap FCM topic lookup/sync (and OAuth2 if cold) with read-only D1 bucket lookup.
@@ -759,6 +747,7 @@ async function handlePushSubscribe(request, env, {
 
   let precomputedRows = 0;
   let deferredTailStartOffset = null;
+  let canStampSchemaVersion = false;
   let mergedOffsets = [];
   let precomputeModulePromise = null;
   const loadPrecompute = () => precomputeModulePromise || (precomputeModulePromise = import("./precompute.js"));
@@ -791,27 +780,11 @@ async function handlePushSubscribe(request, env, {
       ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
     ]);
     const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
-    const missingDailyStations = Boolean(
-      existing && (Number(existing.scheduled_station_count) || 0) < DAILY_PUSH_STATION_COUNT
-    );
-    const missingDeedSlots = Boolean(
-      existing && (Number(existing.scheduled_deeds_count) || 0) === 0
-    );
-    const missingNawafilTopics = Boolean(
-      existing && (Number(existing.scheduled_nawafil_count) || 0) === 0
-    );
-    const coveredHorizonDays = existing
-      ? Math.min(PRECOMPUTE_HORIZON_DAYS, computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone))
-      : 0;
-    const missingHijriOccasions = Boolean(
-      existing &&
-      (Number(existing.scheduled_hijri_count) || 0) === 0 &&
-      coveredHorizonDays > 0 &&
-      hasUpcomingHijriOccasionInHorizon(now, bucketInput.timezone, coveredHorizonDays, bucketInput.hijriOffset)
-    );
-    const missingStations = missingDailyStations || missingDeedSlots || missingNawafilTopics || missingHijriOccasions;
+    const existingSchemaVersion = existing ? (Number(existing.schedule_schema_version) || 0) : 0;
+    const needsSchemaUpgrade = Boolean(existing) && existingSchemaVersion < CURRENT_SCHEDULE_SCHEMA_VERSION;
+    canStampSchemaVersion = Boolean(existing) && existingSchemaVersion >= CURRENT_SCHEDULE_SCHEMA_VERSION;
     const subscribeThresholdIso = new Date(now.getTime() + SUBSCRIBE_MIN_HORIZON_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
+    const needsPrecompute = !existing || offsetsChanged || needsSchemaUpgrade || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
 
     const stmts = [];
     const incrementAllowed = prevBucketId === bucketId ? 0 : 1;
@@ -881,7 +854,7 @@ async function handlePushSubscribe(request, env, {
     }
 
     if (needsPrecompute && topics.length > 0) {
-      const startDayOffset = (!existing || offsetsChanged || missingStations)
+      const startDayOffset = (!existing || offsetsChanged || needsSchemaUpgrade)
         ? 0
         : computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone);
 
@@ -889,9 +862,21 @@ async function handlePushSubscribe(request, env, {
         const horizonDays = hasWaitUntil ? IMMEDIATE_SUBSCRIBE_HORIZON_DAYS : PRECOMPUTE_HORIZON_DAYS;
         if (startDayOffset < horizonDays) {
           const computed = await computeBucketWindow(startDayOffset, horizonDays);
-          const budgeted = buildBudgetedBucketScheduleStatements(db, bucketId, computed.rows, computed.scheduleThroughUtc, d1Budget.remaining() - stmts.length, nowSec);
+          const stampVersion = (startDayOffset === 0 || canStampSchemaVersion) ? CURRENT_SCHEDULE_SCHEMA_VERSION : null;
+          const budgeted = buildBudgetedBucketScheduleStatements(
+            db,
+            bucketId,
+            computed.rows,
+            computed.scheduleThroughUtc,
+            d1Budget.remaining() - stmts.length,
+            nowSec,
+            { scheduleSchemaVersion: stampVersion }
+          );
           stmts.push(...budgeted.stmts);
           precomputedRows = budgeted.rows.length;
+          if (stampVersion !== null && budgeted.stmts.length > 0 && !budgeted.trimmed) {
+            canStampSchemaVersion = true;
+          }
         }
         if (hasWaitUntil) {
           deferredTailStartOffset = Math.max(startDayOffset, IMMEDIATE_SUBSCRIBE_HORIZON_DAYS);
@@ -917,7 +902,15 @@ async function handlePushSubscribe(request, env, {
         .then(() => computeBucketWindow(deferredTailStartOffset, tailHorizonDays))
         .then(({ rows, scheduleThroughUtc }) => {
           if (d1Budget.remaining() < 2) return;
-          const budgeted = buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, d1Budget.remaining(), nowSec);
+          const budgeted = buildBudgetedBucketScheduleStatements(
+            db,
+            bucketId,
+            rows,
+            scheduleThroughUtc,
+            d1Budget.remaining(),
+            nowSec,
+            { scheduleSchemaVersion: canStampSchemaVersion ? CURRENT_SCHEDULE_SCHEMA_VERSION : null }
+          );
           if (!budgeted.stmts.length) return;
           return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
         })
@@ -1030,12 +1023,18 @@ const workerHandler = {
   },
 
   async scheduled(controller, env, ctx) {
-    const isDailyReplenish = controller?.cron === DAILY_REPLENISH_CRON;
+    const isReplenish = controller?.cron === DAILY_REPLENISH_CRON;
+    const scheduledTimeMs = controller?.scheduledTime || Date.now();
     const task = (async () => {
       try {
-        return isDailyReplenish
-          ? await replenishAndCleanupSchedules(env, { now: new Date(controller?.scheduledTime || Date.now()) })
-          : await dispatchDueSchedules(env, { scheduledTimeMs: controller?.scheduledTime || Date.now() });
+        if (isReplenish) {
+          const now = new Date(scheduledTimeMs);
+          return await replenishAndCleanupSchedules(env, {
+            now,
+            runCleanup: now.getUTCHours() === 2
+          });
+        }
+        return await dispatchDueSchedules(env, { scheduledTimeMs });
       } catch (err) {
         console.error("[amli-worker] scheduled error:", err);
         return { ok: false, error: err?.message || "Scheduled task failed" };

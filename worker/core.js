@@ -41,7 +41,8 @@ const CLOCK_STANDALONE_DEED_IDS_SQL = Array.from(CLOCK_STANDALONE_DEED_IDS).join
 const CLOCK_STANDALONE_DEEDS_MATCH_SQL = `json_valid(station_name) AND json_type(station_name) = 'array' AND EXISTS (SELECT 1 FROM json_each(station_name) WHERE json_type(value) = 'object' AND CAST(json_extract(value, '$.id') AS INTEGER) IN (${CLOCK_STANDALONE_DEED_IDS_SQL}) AND json_extract(value, '$.id') + 0 = CAST(json_extract(value, '$.id') AS INTEGER))`;
 const utf8Encoder = new TextEncoder();
 
-const DAILY_REPLENISH_CRON = "15 2 * * *";
+const DAILY_REPLENISH_CRON = "15 2,6,10,14,18,22 * * *";
+const CURRENT_SCHEDULE_SCHEMA_VERSION = 1;
 const PRECOMPUTE_HORIZON_DAYS = 21;
 const REPLENISH_THRESHOLD_DAYS = 14;
 const CLEANUP_RETENTION_SEC = 3 * 24 * 3600;
@@ -150,7 +151,8 @@ const D1_SCHEMA_INIT_SQL = Object.freeze([
     created_at_utc INTEGER NOT NULL,
     updated_at_utc INTEGER NOT NULL,
     last_active_utc INTEGER NOT NULL,
-    hijri_offset INTEGER NOT NULL DEFAULT 0
+    hijri_offset INTEGER NOT NULL DEFAULT 0,
+    schedule_schema_version INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE TABLE IF NOT EXISTS push_schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -198,6 +200,10 @@ const D1_REQUIRED_COLUMNS = Object.freeze([
       {
         name: "hijri_offset",
         alterSql: "ALTER TABLE push_buckets ADD COLUMN hijri_offset INTEGER NOT NULL DEFAULT 0"
+      },
+      {
+        name: "schedule_schema_version",
+        alterSql: "ALTER TABLE push_buckets ADD COLUMN schedule_schema_version INTEGER NOT NULL DEFAULT 0"
       }
     ])
   }),
@@ -637,11 +643,32 @@ function isValidFcmTopic(topic) {
   return typeof topic === "string" && VALID_TOPIC_RE.test(topic);
 }
 
+function assertValidFcmTopic(topic, label = "Invalid FCM topic") {
+  if (!isValidFcmTopic(topic)) {
+    const err = new Error(`${label}: ${topic}`);
+    err.isValidationError = true;
+    throw err;
+  }
+}
+
 function uniqueValidTopics(topics) {
   return Array.isArray(topics) ? Array.from(new Set(topics.filter(isValidFcmTopic))) : [];
 }
 
 const INVALID_IID_TOKEN_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "UNREGISTERED"]);
+
+function createIidError(message, { status = 0, rawErr = "" } = {}) {
+  const err = new Error(message);
+  if (status) err.status = status;
+  if (rawErr) {
+    err.iidError = rawErr;
+    err.code = rawErr;
+  }
+  if (status === 404 || (rawErr && INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase()))) {
+    err.isInvalidToken = true;
+  }
+  return err;
+}
 
 /**
  * Queries live FCM topic memberships for `fcmToken` via the IID info endpoint
@@ -667,27 +694,15 @@ async function fetchFcmTokenTopics(fcmToken, accessToken, fetchFn = defaultFetch
       const parsed = JSON.parse(errText);
       if (typeof parsed?.error === "string") rawErr = parsed.error.trim();
     } catch {}
-    const err = new Error(`FCM IID info failed (${res.status}): ${errText.slice(0, 200)}`);
-    err.status = res.status;
-    if (rawErr) {
-      err.iidError = rawErr;
-      err.code = rawErr;
-    }
-    if (res.status === 404 || (rawErr && INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase()))) {
-      err.isInvalidToken = true;
-    }
-    throw err;
+    throw createIidError(`FCM IID info failed (${res.status}): ${errText.slice(0, 200)}`, {
+      status: res.status,
+      rawErr
+    });
   }
   const data = await res.json();
   const rawErr = typeof data?.error === "string" ? data.error.trim() : "";
   if (rawErr) {
-    const err = new Error(`FCM IID info error (${rawErr})`);
-    err.iidError = rawErr;
-    err.code = rawErr;
-    if (INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase())) {
-      err.isInvalidToken = true;
-    }
-    throw err;
+    throw createIidError(`FCM IID info error (${rawErr})`, { rawErr });
   }
   if (!data || typeof data !== "object" || !data.rel || typeof data.rel !== "object") {
     return null;
@@ -709,11 +724,7 @@ async function mutateFcmTopicMembership({
   accessToken,
   fetchImpl = defaultFetch
 }) {
-  if (!isValidFcmTopic(topic)) {
-    const err = new Error(`Invalid FCM topic name: ${topic}`);
-    err.isValidationError = true;
-    throw err;
-  }
+  assertValidFcmTopic(topic, "Invalid FCM topic name");
   const data = await fetchJsonOrThrow(
     url,
     {
@@ -734,13 +745,7 @@ async function mutateFcmTopicMembership({
     for (let i = 0; i < data.results.length; i++) {
       const rawErr = typeof data.results[i]?.error === "string" ? data.results[i].error.trim() : "";
       if (rawErr) {
-        const err = new Error(`FCM topic update error (${rawErr}) for ${topic}`);
-        err.iidError = rawErr;
-        err.code = rawErr;
-        if (INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase())) {
-          err.isInvalidToken = true;
-        }
-        throw err;
+        throw createIidError(`FCM topic update error (${rawErr}) for ${topic}`, { rawErr });
       }
     }
   }
@@ -886,11 +891,7 @@ async function sendFcmTopicMessage({
   payload,
   fetchImpl = defaultFetch
 }) {
-  if (!isValidFcmTopic(topic)) {
-    const err = new Error(`Invalid FCM topic: ${topic}`);
-    err.isValidationError = true;
-    throw err;
-  }
+  assertValidFcmTopic(topic);
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
   const body = buildFcmTopicMessageBody(topic, payload);
   return fetchJsonOrThrow(
@@ -1271,6 +1272,20 @@ FROM (
 ) AS o
 WHERE push_schedules.id = o.id`;
 
+const BUCKET_SCHEDULE_BULK_UPDATE_SQL = `UPDATE push_buckets
+SET schedule_through_utc = u.schedule_through_utc,
+    schedule_schema_version = COALESCE(u.schedule_schema_version, push_buckets.schedule_schema_version),
+    updated_at_utc = u.updated_at_utc
+FROM (
+  SELECT
+    json_extract(value, '$[0]') AS bucket_id,
+    json_extract(value, '$[1]') AS schedule_through_utc,
+    CASE WHEN json_extract(value, '$[2]') IS NULL THEN NULL ELSE CAST(json_extract(value, '$[2]') AS INTEGER) END AS schedule_schema_version,
+    CAST(json_extract(value, '$[3]') AS INTEGER) AS updated_at_utc
+  FROM json_each(?)
+) AS u
+WHERE push_buckets.bucket_id = u.bucket_id`;
+
 function serializeScheduleBulkRow(r) {
   return JSON.stringify([
     r.bucket_id,
@@ -1380,10 +1395,14 @@ function emptyBudgetedStatementsResult() {
  * only if an out-of-order day key reappears), serializes each row at most once in O(R)
  * time with per-day rollback, and returns `{ rows, jsonChunks, scheduleThroughUtc, committedDays, trimmed }`.
  */
-function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
-  if (!Array.isArray(rows) || !rows.length) return emptyTrimmedBudgetResult(false);
+function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null, seedBytes = 2 } = {}) {
+  const hasSeed = Array.isArray(seedRows);
+  const withSeedMeta = res => hasSeed
+    ? { ...res, closedJsonChunks: [], openSerializedRows: seedRows, openBytes: seedBytes }
+    : res;
+  if (!Array.isArray(rows) || !rows.length) return withSeedMeta(emptyTrimmedBudgetResult(false));
   const limit = normalizeBudgetLimit(availableInsertStmts);
-  if (limit <= 0) return emptyTrimmedBudgetResult(true);
+  if (limit <= 0) return withSeedMeta(emptyTrimmedBudgetResult(true));
 
   const runs = [];
   const seenDays = new Set();
@@ -1429,11 +1448,11 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
 
   const keptRows = outOfOrder ? [] : null;
   let keptCount = 0;
-  const serializedRows = [];
+  const serializedRows = hasSeed ? [...seedRows] : [];
   const closedRanges = [];
   let openStart = 0;
-  let openRows = 0;
-  let openBytes = 2; // "[]"
+  let openRows = hasSeed ? seedRows.length : 0;
+  let openBytes = hasSeed && openRows > 0 ? seedBytes : 2; // "[]"
   let lastDayKey = null;
   let committedDays = 0;
   let trimmed = false;
@@ -1486,15 +1505,25 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
     if (dayKey) lastDayKey = dayKey;
     committedDays++;
   }
-  const chunkCount = closedRanges.length + (openRows > 0 ? 1 : 0);
-  const jsonChunks = new Array(chunkCount);
+  const closedJsonChunks = new Array(closedRanges.length);
   for (let i = 0; i < closedRanges.length; i++) {
     const [start, end] = closedRanges[i];
-    jsonChunks[i] = `[${serializedRows.slice(start, end).join(",")}]`;
+    closedJsonChunks[i] = `[${serializedRows.slice(start, end).join(",")}]`;
   }
-  if (openRows > 0) {
-    jsonChunks[closedRanges.length] = `[${serializedRows.slice(openStart).join(",")}]`;
+  if (hasSeed) {
+    return {
+      rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
+      closedJsonChunks,
+      openSerializedRows: openRows > 0 ? serializedRows.slice(openStart) : [],
+      openBytes: openRows > 0 ? openBytes : 2,
+      scheduleThroughUtc: lastDayKey,
+      committedDays,
+      trimmed
+    };
   }
+  const jsonChunks = openRows > 0
+    ? [...closedJsonChunks, `[${serializedRows.slice(openStart).join(",")}]`]
+    : closedJsonChunks;
   return {
     rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
     jsonChunks,
@@ -1504,17 +1533,32 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts) {
   };
 }
 
-function buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
+function buildBucketScheduleStatementsFromChunks(
+  db,
+  bucketId,
+  jsonChunks,
+  scheduleThroughUtc,
+  nowSec = Math.floor(Date.now() / 1000),
+  { scheduleSchemaVersion = null } = {}
+) {
   const stmts = [];
   for (let i = 0; i < jsonChunks.length; i++) {
     stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(jsonChunks[i]));
   }
 
-  stmts.push(
-    db.prepare(
-      `UPDATE push_buckets SET schedule_through_utc = ?, updated_at_utc = ? WHERE bucket_id = ?`
-    ).bind(scheduleThroughUtc, nowSec, bucketId)
-  );
+  if (Number.isInteger(scheduleSchemaVersion)) {
+    stmts.push(
+      db.prepare(
+        `UPDATE push_buckets SET schedule_through_utc = ?, schedule_schema_version = ?, updated_at_utc = ? WHERE bucket_id = ?`
+      ).bind(scheduleThroughUtc, scheduleSchemaVersion, nowSec, bucketId)
+    );
+  } else {
+    stmts.push(
+      db.prepare(
+        `UPDATE push_buckets SET schedule_through_utc = ?, updated_at_utc = ? WHERE bucket_id = ?`
+      ).bind(scheduleThroughUtc, nowSec, bucketId)
+    );
+  }
 
   return stmts;
 }
@@ -1522,22 +1566,45 @@ function buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, sched
 /**
  * Builds set-based `json_each` D1 prepared statements to upsert precomputed schedule rows
  * (chunked by <= 200 rows and <= 64 KB per statement, 1 bound param each) and update
- * `push_buckets.schedule_through_utc`.
+ * `push_buckets.schedule_through_utc` (and optionally `schedule_schema_version`).
  */
-function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
+function buildBucketScheduleStatements(
+  db,
+  bucketId,
+  rows,
+  scheduleThroughUtc,
+  nowSec = Math.floor(Date.now() / 1000),
+  opts = {}
+) {
   return buildBucketScheduleStatementsFromChunks(
     db,
     bucketId,
     chunkJsonArrayRows(rows, serializeScheduleBulkRow),
     scheduleThroughUtc,
-    nowSec
+    nowSec,
+    opts
   );
 }
 
-function buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, availableStmts, nowSec = Math.floor(Date.now() / 1000)) {
+function buildBudgetedBucketScheduleStatements(
+  db,
+  bucketId,
+  rows,
+  scheduleThroughUtc,
+  availableStmts,
+  nowSec = Math.floor(Date.now() / 1000),
+  { scheduleSchemaVersion = null } = {}
+) {
   const limit = normalizeBudgetLimit(availableStmts);
   const buildResult = (jsonChunks, keptRows, throughUtc, committedDays, trimmed) => ({
-    stmts: buildBucketScheduleStatementsFromChunks(db, bucketId, jsonChunks, throughUtc, nowSec),
+    stmts: buildBucketScheduleStatementsFromChunks(
+      db,
+      bucketId,
+      jsonChunks,
+      throughUtc,
+      nowSec,
+      { scheduleSchemaVersion: trimmed ? null : scheduleSchemaVersion }
+    ),
     rows: keptRows,
     scheduleThroughUtc: throughUtc,
     committedDays,
@@ -1576,8 +1643,15 @@ async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS,
  * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch)
  * using set-based `json_each` bulk statements.
  */
-async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000), { d1Budget = null } = {}) {
-  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
+async function persistBucketSchedules(
+  db,
+  bucketId,
+  rows,
+  scheduleThroughUtc,
+  nowSec = Math.floor(Date.now() / 1000),
+  { d1Budget = null, scheduleSchemaVersion = null } = {}
+) {
+  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec, { scheduleSchemaVersion });
   await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
   return rows.length;
 }
@@ -1952,23 +2026,27 @@ async function dispatchDueSchedules(env, {
 }
 
 /**
- * Daily replenishment & cleanup Cron (`15 2 * * *`).
- * - Prunes old schedule rows (> 3 days past fire_at_utc) via covering index `idx_push_schedules_fire_at`.
- * - Prunes stale per-subscriber membership rows (> 60 days) via `idx_push_bucket_subscribers_updated_at`
- *   and decrements affected `push_buckets.subscriber_count` accurately.
- * - Prunes inactive zero-subscriber buckets (> 30 days) and stale active buckets (> 60 days)
- *   via covering index `idx_push_buckets_last_active`.
+ * 4-hour schedule replenishment & daily cleanup Cron (`15 2,6,10,14,18,22 * * *`).
+ * - When `runCleanup` is true (default; invoked during the `02:15 UTC` window):
+ *   - Prunes old schedule rows (> 3 days past fire_at_utc) via covering index `idx_push_schedules_fire_at`.
+ *   - Prunes stale per-subscriber membership rows (> 60 days) via `idx_push_bucket_subscribers_updated_at`
+ *     and decrements affected `push_buckets.subscriber_count` accurately.
+ *   - Prunes inactive zero-subscriber buckets (> 30 days) and stale active buckets (> 60 days)
+ *     via covering index `idx_push_buckets_last_active`.
  * - Incrementally computes uncovered civil days for active buckets whose `schedule_through_utc`
- *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`,
- *   bounded deterministically by bucket-days (`REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18`), row
- *   (`REPLENISH_MAX_ROWS_PER_RUN = 1000`), and invocation-level D1 query (`MAX_D1_QUERIES_PER_INVOCATION = 45`)
- *   caps per run, flushing each bucket to D1 immediately.
+ *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead (or whose `schedule_schema_version`
+ *   is below `CURRENT_SCHEDULE_SCHEMA_VERSION`, starting from day offset `0`), bounded deterministically
+ *   by bucket-days (`REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18`), row (`REPLENISH_MAX_ROWS_PER_RUN = 1000`),
+ *   and invocation-level D1 query (`MAX_D1_QUERIES_PER_INVOCATION = 45`) caps per run, coalescing
+ *   multi-bucket schedule rows into shared `SCHEDULE_BULK_UPSERT_SQL` chunks and a trailing bulk
+ *   `BUCKET_SCHEDULE_BULK_UPDATE_SQL` per atomic `db.batch()` flush.
  */
 async function replenishAndCleanupSchedules(env, {
   now = new Date(),
   maxBucketDays = REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
   maxRows = REPLENISH_MAX_ROWS_PER_RUN,
-  maxD1Queries = MAX_D1_QUERIES_PER_INVOCATION
+  maxD1Queries = MAX_D1_QUERIES_PER_INVOCATION,
+  runCleanup = true
 } = {}) {
   const db = env?.DB;
   if (!db) {
@@ -1990,60 +2068,60 @@ async function replenishAndCleanupSchedules(env, {
   const thresholdIso = getReplenishThresholdIso(now);
   const d1Budget = createD1QueryBudget(maxD1Queries);
 
-  const [pruneRowsRes, , , pruneBucketsRes, dueBucketsRes] = await withD1SchemaRecovery(db, () => {
-    const pruneRowsStmt = db.prepare(
-      `DELETE FROM push_schedules WHERE fire_at_utc < ?`
-    ).bind(cleanupCutoffSec);
-
-    const decrementStaleSubscribersStmt = db.prepare(`
-      UPDATE push_buckets
-      SET subscriber_count = MAX(
-            0,
-            subscriber_count - stale.stale_count,
-            (
-              SELECT COUNT(*)
-              FROM push_bucket_subscribers
-              WHERE bucket_id = push_buckets.bucket_id
-                AND updated_at_utc >= ?
-            )
-          ),
-          updated_at_utc = ?
-      FROM (
-        SELECT bucket_id, COUNT(*) AS stale_count
-        FROM push_bucket_subscribers
-        WHERE updated_at_utc < ?
-        GROUP BY +bucket_id
-      ) AS stale
-      WHERE push_buckets.bucket_id = stale.bucket_id
-    `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec);
-
-    const pruneStaleSubscribersStmt = db.prepare(
-      `DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`
-    ).bind(staleBucketCutoffSec);
-
-    const pruneBucketsStmt = db.prepare(
-      `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
-    ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec);
-
+  let pruneRowsRes = null;
+  let pruneBucketsRes = null;
+  let dueBucketsRes = null;
+  const initialResults = await withD1SchemaRecovery(db, () => {
     const dueBucketsStmt = db.prepare(`
-      SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset
+      SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
       FROM push_buckets
       WHERE subscriber_count > 0
-        AND COALESCE(schedule_through_utc, '') < ?
+        AND (COALESCE(schedule_through_utc, '') < ? OR schedule_schema_version < ?)
       ORDER BY COALESCE(schedule_through_utc, '') ASC
       LIMIT ?
-    `).bind(thresholdIso, REPLENISH_BUCKET_LIMIT);
+    `).bind(thresholdIso, CURRENT_SCHEDULE_SCHEMA_VERSION, REPLENISH_BUCKET_LIMIT);
 
-    const initialBatch = [
-      pruneRowsStmt,
-      decrementStaleSubscribersStmt,
-      pruneStaleSubscribersStmt,
-      pruneBucketsStmt,
-      dueBucketsStmt
-    ];
+    const initialBatch = runCleanup
+      ? [
+          db.prepare(`DELETE FROM push_schedules WHERE fire_at_utc < ?`).bind(cleanupCutoffSec),
+          db.prepare(`
+            UPDATE push_buckets
+            SET subscriber_count = MAX(
+                  0,
+                  subscriber_count - stale.stale_count,
+                  (
+                    SELECT COUNT(*)
+                    FROM push_bucket_subscribers
+                    WHERE bucket_id = push_buckets.bucket_id
+                      AND updated_at_utc >= ?
+                  )
+                ),
+                updated_at_utc = ?
+            FROM (
+              SELECT bucket_id, COUNT(*) AS stale_count
+              FROM push_bucket_subscribers
+              WHERE updated_at_utc < ?
+              GROUP BY +bucket_id
+            ) AS stale
+            WHERE push_buckets.bucket_id = stale.bucket_id
+          `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec),
+          db.prepare(`DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`).bind(staleBucketCutoffSec),
+          db.prepare(
+            `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
+          ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec),
+          dueBucketsStmt
+        ]
+      : [dueBucketsStmt];
+
     d1Budget.record(initialBatch.length);
     return db.batch(initialBatch);
   }, { d1Budget });
+
+  if (runCleanup) {
+    [pruneRowsRes, , , pruneBucketsRes, dueBucketsRes] = initialResults;
+  } else {
+    [dueBucketsRes] = initialResults;
+  }
 
   const buckets = Array.isArray(dueBucketsRes?.results) ? dueBucketsRes.results : [];
   const bucketDayCap = Number.isFinite(maxBucketDays) ? Math.max(0, maxBucketDays) : Infinity;
@@ -2054,8 +2132,49 @@ async function replenishAndCleanupSchedules(env, {
   let stoppedEarly = false;
   let precomputeFn = null;
 
+  const pendingChunks = [];
+  let openRows = [];
+  let openBytes = 2;
+  let pendingBucketUpdates = [];
+
+  const pendingTotalStmtCount = () =>
+    pendingChunks.length + (openRows.length > 0 ? 1 : 0) + (pendingBucketUpdates.length > 0 ? 1 : 0);
+
+  const flushPending = async () => {
+    if (openRows.length > 0) {
+      pendingChunks.push(`[${openRows.join(",")}]`);
+      openRows = [];
+      openBytes = 2;
+    }
+    if (!pendingChunks.length && !pendingBucketUpdates.length) return;
+    const stmts = [];
+    for (let i = 0; i < pendingChunks.length; i++) {
+      stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(pendingChunks[i]));
+    }
+    if (pendingBucketUpdates.length > 0) {
+      const updateChunks = chunkJsonArrayRows(pendingBucketUpdates, item => JSON.stringify(item));
+      for (let i = 0; i < updateChunks.length; i++) {
+        stmts.push(db.prepare(BUCKET_SCHEDULE_BULK_UPDATE_SQL).bind(updateChunks[i]));
+      }
+    }
+    pendingChunks.length = 0;
+    pendingBucketUpdates = [];
+    await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+  };
+
   for (const b of buckets) {
-    if (computedBucketDays >= bucketDayCap || (replenishedBuckets > 0 && insertedRows >= rowCap) || d1Budget.remaining() < 2) {
+    if (pendingBucketUpdates.length >= D1_BULK_INSERT_MAX_ROWS || pendingTotalStmtCount() >= D1_REPLENISH_BATCH_STMTS) {
+      await flushPending();
+    }
+
+    const availableForInsertChunks = d1Budget.remaining() === Infinity
+      ? Infinity
+      : d1Budget.remaining() - pendingChunks.length - 1;
+    if (
+      computedBucketDays >= bucketDayCap ||
+      (replenishedBuckets > 0 && insertedRows >= rowCap) ||
+      (pendingBucketUpdates.length === 0 ? d1Budget.remaining() < 2 : availableForInsertChunks < (openRows.length > 0 ? 1 : 0))
+    ) {
       stoppedEarly = true;
       break;
     }
@@ -2063,7 +2182,10 @@ async function replenishAndCleanupSchedules(env, {
     let calcSettings = {};
     try { calcSettings = JSON.parse(b.calc_settings_json || "{}"); } catch {}
     const preOffsets = parsePreOffsetsJson(b.pre_offsets_json);
-    const startDayOffset = computeIncrementalStartDayOffset(b.schedule_through_utc, now, b.timezone);
+    const needsSchemaUpgrade = (Number(b.schedule_schema_version) || 0) < CURRENT_SCHEDULE_SCHEMA_VERSION;
+    const startDayOffset = needsSchemaUpgrade
+      ? 0
+      : computeIncrementalStartDayOffset(b.schedule_through_utc, now, b.timezone);
     if (startDayOffset >= PRECOMPUTE_HORIZON_DAYS) {
       continue;
     }
@@ -2099,23 +2221,60 @@ async function replenishAndCleanupSchedules(env, {
       horizonDays: effectiveHorizonDays
     });
 
-    const budgeted = buildBudgetedBucketScheduleStatements(db, b.bucket_id, computed.rows, computed.scheduleThroughUtc, d1Budget.remaining(), nowSec);
-    if (!budgeted.stmts.length) {
+    let keptRows = computed.rows;
+    let throughUtc = computed.scheduleThroughUtc;
+    let committedDays = effectiveDays;
+    let trimmed = false;
+
+    if (computed.rows.length > 0) {
+      if (availableForInsertChunks < 1) {
+        stoppedEarly = true;
+        break;
+      }
+      const budgeted = trimRowsToCivilDayBudget(computed.rows, availableForInsertChunks, {
+        seedRows: openRows,
+        seedBytes: openBytes
+      });
+      if (budgeted.trimmed && (!budgeted.rows.length || !budgeted.scheduleThroughUtc)) {
+        stoppedEarly = true;
+        break;
+      }
+      if (budgeted.closedJsonChunks.length > 0) {
+        pendingChunks.push(...budgeted.closedJsonChunks);
+      }
+      openRows = budgeted.openSerializedRows;
+      openBytes = budgeted.openBytes;
+      keptRows = budgeted.rows;
+      if (budgeted.trimmed) {
+        throughUtc = budgeted.scheduleThroughUtc;
+        committedDays = Math.min(effectiveDays, budgeted.committedDays);
+        trimmed = true;
+      }
+    } else if (d1Budget.remaining() - pendingChunks.length - (openRows.length > 0 ? 1 : 0) < 1) {
       stoppedEarly = true;
       break;
     }
 
-    await executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+    const stampVersion = (!trimmed && (startDayOffset === 0 || !needsSchemaUpgrade))
+      ? CURRENT_SCHEDULE_SCHEMA_VERSION
+      : null;
+    pendingBucketUpdates.push([b.bucket_id, throughUtc, stampVersion, nowSec]);
 
-    computedBucketDays += budgeted.trimmed ? Math.min(effectiveDays, budgeted.committedDays) : effectiveDays;
-    insertedRows += budgeted.rows.length;
+    computedBucketDays += committedDays;
+    insertedRows += keptRows.length;
     replenishedBuckets++;
 
-    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || budgeted.trimmed) {
+    if (pendingBucketUpdates.length >= D1_BULK_INSERT_MAX_ROWS || pendingTotalStmtCount() >= D1_REPLENISH_BATCH_STMTS) {
+      await flushPending();
+    }
+
+    if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || trimmed) {
       stoppedEarly = true;
       break;
     }
   }
+
+  await flushPending();
 
   return {
     configured: true,
@@ -2130,6 +2289,7 @@ async function replenishAndCleanupSchedules(env, {
 
 export {
   DAILY_REPLENISH_CRON,
+  CURRENT_SCHEDULE_SCHEMA_VERSION,
   PRECOMPUTE_HORIZON_DAYS,
   DAILY_PUSH_STATION_COUNT,
   CLOCK_STANDALONE_DEED_IDS,
@@ -2159,7 +2319,6 @@ export {
   getFcmAccessToken,
   resetFcmTokenCache,
   registerWebPushForFcmToken,
-  isValidFcmTopic,
   uniqueValidTopics,
   fetchFcmTokenTopics,
   mutateFcmTopicMembership,
