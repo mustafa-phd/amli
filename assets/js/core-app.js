@@ -1,6 +1,6 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, applyHijriMonthsTable, utcDayToLocalDate, compareHijriDates, diffHijriDays, getHijriDateKey as getHijriDateKeyPure, parseHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, addHijriDateKeyDays, resolveHijriCivilDate, gregorianKeyToHijriKey as gregorianKeyToHijriKeyPure } from "./tz-calc.js";
-import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, schedulePostPaintFrame, scheduleCloseFocusRestore, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, hasUserActivated, onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock, prewarmStylesheet } from "./shell-dom.js";
-import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, buildLocationPayload, buildUnifiedLocationSettingsRecord, writeUnifiedLocationSettings, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, STATE_ARABIC_LETTER_RE, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, applyHijriMonthsTable, utcDayToLocalDate, compareHijriDates, diffHijriDays, getHijriDateKey as getHijriDateKeyPure, parseHijriDateKey, isValidHijriDateKey, addHijriDateKeyDays, resolveHijriCivilDate, gregorianKeyToHijriKey as gregorianKeyToHijriKeyPure, formatApproxCoords, fmtCountdown, CALC_METHODS, getCalcMethodMeta } from "./tz-calc.js";
+import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, schedulePostPaintFrame, scheduleCloseFocusRestore, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, hasUserActivated, onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock, prewarmStylesheet, toast, dismissToast, canLoadStylesheets, createStylesheetLoader, buildAccessibleButtonLabel, scheduleIdleWork, scheduleAfterFrameIdleWork, debounce, escapeHtml, shouldIncludeWuduForItem, shouldIncludeWuduForStation, getAccordionItems, clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight, normalizeReaderAutoScrollSpeed, isWakeLockSupported, saveReaderPrefsToStorage, applyReaderPrefs, rehydrateReaderPrefsFromStorage, loadReaderPrefs } from "./shell-dom.js";
+import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_MONTHS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, buildLocationPayload, buildUnifiedLocationSettingsRecord, writeUnifiedLocationSettings, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, clearTimer, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, STATE_ARABIC_LETTER_RE, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -8,8 +8,7 @@ const dayMatchCache = new Map();
 const _bindCh = ks => Object.fromEntries(ks.split(" ").map(k => [k, (...a) => coreHooks[k]?.(...a)]));
 const _bindChf = m => Object.fromEntries(Object.entries(m).map(([k, fb]) => [k, (...a) => (typeof coreHooks[k] === "function" ? coreHooks[k](...a) : fb(...a))]));
 const _bindLh = ks => Object.fromEntries(ks.split(" ").map(k => [k, (...a) => lazyHooks[k]?.(...a)]));
-const invalidateWorshipCache = (...a) => { coreHooks.invalidateSunsetBoundaryCache?.(); state.stations = []; state.stationsDayKey = null; return coreHooks.invalidateWorshipCache?.(...a); };
-const { renderWorshipTimes, refreshWorshipProgressUI, renderLibraryTab, renderOfflineLibraryCard, refreshOfflinePackStatus, saveWorshipHistory, resetWorshipHistory, syncStationToWorshipHistory, recordWorshipDhikr, setWorshipDayExcused, precomputeSearchFields, syncDlgSourceButton } = _bindCh("renderWorshipTimes refreshWorshipProgressUI renderLibraryTab renderOfflineLibraryCard refreshOfflinePackStatus saveWorshipHistory resetWorshipHistory syncStationToWorshipHistory recordWorshipDhikr setWorshipDayExcused precomputeSearchFields syncDlgSourceButton");
+const { invalidateWorshipCache, renderWorshipTimes, refreshWorshipProgressUI, renderLibraryTab, renderOfflineLibraryCard, refreshOfflinePackStatus, saveWorshipHistory, resetWorshipHistory, syncStationToWorshipHistory, recordWorshipDhikr, setWorshipDayExcused, precomputeSearchFields, syncDlgSourceButton } = _bindCh("invalidateWorshipCache renderWorshipTimes refreshWorshipProgressUI renderLibraryTab renderOfflineLibraryCard refreshOfflinePackStatus saveWorshipHistory resetWorshipHistory syncStationToWorshipHistory recordWorshipDhikr setWorshipDayExcused precomputeSearchFields syncDlgSourceButton");
 function openGlobalSearchModal(triggerEl = null) {
   if (typeof coreHooks.openGlobalSearchModal === "function" && coreHooks.openGlobalSearchModal !== openGlobalSearchModal) return coreHooks.openGlobalSearchModal(triggerEl);
   closeHeaderPopovers(); dismissToast();
@@ -26,45 +25,6 @@ function shouldEagerLoadAlertSync(o) {
 }
 
 ensureSharedShell();
-
-function resetToastAction(btn) {
-  if (!btn) return;
-  btn.hidden = true; btn.textContent = ""; btn.onclick = null;
-}
-function cancelPendingToastPopover() {
-  cancelRaf(toast._raf);
-  toast._raf = null;
-}
-function dismissToast() {
-  cancelPendingToastPopover();
-  toast._t = clearTimer(toast._t);
-  const el = $("#snack"); if (el) hideTopLayerPopover(el);
-  resetToastAction($("#snackActionBtn"));
-}
-
-function toast(msg, variantOrOptions = "success") {
-  const snack = $("#snack"), snackMsg = $("#snackMsg");
-  if (!snack || !snackMsg) return;
-  const opts = variantOrOptions && typeof variantOrOptions === "object" ? variantOrOptions : { variant: variantOrOptions };
-  const variant = opts.variant || "success";
-  const snackIcon = $("#snackIcon");
-  if (snackIcon) setSvgIcon(snackIcon, (variant === "error" || variant === "warn") ? "error" : variant === "info" ? "info" : "check_circle");
-  snackMsg.textContent = msg;
-  const actionBtn = $("#snackActionBtn"), hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
-  if (actionBtn) {
-    if (hasAction) { actionBtn.textContent = opts.actionLabel; actionBtn.hidden = false; actionBtn.onclick = () => { const cb = opts.onAction; dismissToast(); cb(); }; }
-    else resetToastAction(actionBtn);
-  }
-  cancelPendingToastPopover();
-  if ((typeof snack.matches === "function" && snack.matches(":popover-open")) || typeof requestAnimationFrame !== "function") showTopLayerPopover(snack);
-  else { snack.hidden = false; toast._raf = requestAnimationFrame(() => { toast._raf = null; if (!snack.hidden) showTopLayerPopover(snack); }); }
-  toast._t = clearTimer(toast._t);
-  toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
-  if (opts.announce !== false) {
-    const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
-    if (announceMsg) announceStatus(announceMsg, { politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite" });
-  }
-}
 
 function applyTheme(t, persist = true) {
   const mode = t === "dark" ? "dark" : "light", root = document.documentElement;
@@ -99,32 +59,8 @@ const SIGNED_INT_RE = /^[+-]?\d+$/;
 const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=4b10dda0";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=a3e08af0";
 
-function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
-function loadStylesheetOnce(href, sel, key) {
-  const ex = typeof document.querySelector === "function" ? document.querySelector(sel) : null;
-  if (ex && (ex.sheet || !key)) return Promise.resolve(true);
-  return new Promise(res => {
-    const lk = ex || document.createElement("link");
-    lk.rel = "stylesheet"; lk.href = href;
-    if (key && lk.dataset) lk.dataset[key] = "1";
-    if (typeof lk.addEventListener !== "function") { if (!ex) document.head.appendChild(lk); res(true); return; }
-    lk.addEventListener("load", () => res(true), { once: true });
-    lk.addEventListener("error", () => res(false), { once: true });
-    if (!ex) document.head.appendChild(lk);
-  });
-}
-function _mkCss(href, sel = `link[href^="${href.split("?")[0]}"]`, key = "") {
-  let p = null;
-  const fn = () => {
-    if (fn._ok) return Promise.resolve(true);
-    if (!canLoadStylesheets()) { fn._ok = true; return Promise.resolve(true); }
-    return p || (p = loadStylesheetOnce(href, sel, key).then(ok => (ok ? (fn._ok = true) : (p = null), ok)));
-  };
-  fn._ok = false;
-  return fn;
-}
-const _overlaysCss = _mkCss(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
-const ensureDeedSharedCss = _mkCss(DEED_SHARED_CSS_HREF);
+const _overlaysCss = createStylesheetLoader(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
+const ensureDeedSharedCss = createStylesheetLoader(DEED_SHARED_CSS_HREF);
 function ensureOverlaysCss() { return _overlaysCss(); }
 function runWithOverlaysCss(fn) {
   if (_overlaysCss._ok || !canLoadStylesheets()) fn();
@@ -543,13 +479,6 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = nul
   return "";
 }
 
-function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
-  const list = Array.isArray(visibleParts) ? visibleParts : (visibleParts == null ? [] : [visibleParts]);
-  const visible = list.filter(p => p != null).map(p => String(p).replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
-  const suffix = contextSuffix == null ? "" : String(contextSuffix).replace(/\s+/g, " ").trim();
-  return visible && suffix ? `${visible} — ${suffix}` : (visible || suffix);
-}
-
 function getIslamicDayKey(now) {
   const h = resolveHijriDate(now);
   const hk = h ? getHijriDateKey(h) : "";
@@ -726,10 +655,6 @@ function getLocationPillText(loc = state.location) {
 
 const LOCATION_SOURCE_LABELS = Object.freeze({ gps: "GPS", ip: "موقع تقريبي (IP)", nominatim: "بحث عبر الإنترنت", catalog: "من القائمة", manual: "إحداثيات يدوية", unset: "غير محدد" });
 const getLocationSourceLabel = source => LOCATION_SOURCE_LABELS[source] || "غير محدد";
-function formatApproxCoords(lat, lng) {
-  const la = Number(lat), ln = Number(lng);
-  return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
-}
 function persistLocation(loc) {
   const payload = buildLocationPayload(loc);
   try {
@@ -834,28 +759,6 @@ function formatClockTime(d, tzOverride, withSeconds = false) {
 }
 const fmtTime = (d, tz) => formatClockTime(d, tz, false);
 const fmtTimeWithSeconds = (d, tz) => formatClockTime(d, tz, true);
-function fmtCountdown(ms) {
-  const p = ms > 0 ? ms : ms + DAY_MS;
-  return `${String(Math.floor(p / 3600000)).padStart(2, "0")}:${String(Math.floor((p % 3600000) / 60000)).padStart(2, "0")}:${String(Math.floor((p % 60000) / 1000)).padStart(2, "0")}`;
-}
-
-const CALC_METHOD_LABELS = Object.freeze({
-  Jafari: { labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري" },
-  Tehran: { labelAr: "معهد الجيوفيزياء بطهران", shortAr: "طهران" },
-  MuslimWorldLeague: { labelAr: "رابطة العالم الإسلامي", shortAr: "رابطة العالم الإسلامي" },
-  Egyptian: { labelAr: "الهيئة المصرية العامة للمساحة", shortAr: "الهيئة المصرية" },
-  Karachi: { labelAr: "جامعة العلوم الإسلامية بكراتشي", shortAr: "كراتشي" },
-  UmmAlQura: { labelAr: "أم القرى (مكة المكرمة)", shortAr: "أم القرى" },
-  Dubai: { labelAr: "دبي", shortAr: "دبي" },
-  MoonsightingCommittee: { labelAr: "لجنة رؤية الهلال", shortAr: "لجنة رؤية الهلال" },
-  NorthAmerica: { labelAr: "أمريكا الشمالية (ISNA)", shortAr: "أمريكا الشمالية (ISNA)" },
-  Kuwait: { labelAr: "الكويت", shortAr: "الكويت" },
-  Qatar: { labelAr: "قطر", shortAr: "قطر" },
-  Singapore: { labelAr: "سنغافورة", shortAr: "سنغافورة" },
-  Turkey: { labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا" },
-  Other: { labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص" }
-});
-const CALC_METHODS = CALC_METHOD_IDS.map(id => ({ id, ...CALC_METHOD_LABELS[id] }));
 
 function readCalcSettings() {
   if (typeof localStorage === "undefined") return cloneDefaultCalcSettings();
@@ -874,7 +777,6 @@ function persistCalcSettings(settings) {
   notifyBackupDataChanged();
   return n;
 }
-const getCalcMethodMeta = id => CALC_METHODS.find(m => m.id === id) || CALC_METHODS[0];
 const getCalcSettingsKey = serializeCalcSettingsKey;
 const _fbPendingPractice = it => Boolean(it && (!it.entry_kind || it.entry_kind === "practice") && it.content_status === "pending_text");
 const _fbCanonicalShelf = it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة";
@@ -927,24 +829,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   return normalized;
 }
 
-function scheduleIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
-  if (typeof fn !== "function") return null;
-  const useWin = typeof window !== "undefined" && typeof window.requestIdleCallback === "function";
-  if (useWin || typeof requestIdleCallback === "function") {
-    const id = (useWin ? window.requestIdleCallback : requestIdleCallback)(d => fn(d), { timeout: timeoutMs });
-    return () => { if (useWin && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id); else if (typeof cancelIdleCallback === "function") cancelIdleCallback(id); };
-  }
-  const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), fallbackDelayMs);
-  return () => clearTimer(tid);
-}
-function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
-  if (typeof fn !== "function") return null;
-  let off = false, raf = null, stop = null;
-  const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs, fallbackDelayMs); };
-  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) raf = requestAnimationFrame(() => { raf = null; run(); });
-  else run();
-  return () => { off = true; cancelRaf(raf); stop?.(); };
-}
 let _paintReady = false, _paintQ = [];
 function markFirstPaintReady() { if (_paintReady) return; _paintReady = true; for (const f of _paintQ.splice(0)) f(); }
 function schedulePostPaintIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
@@ -963,31 +847,7 @@ const { isPublishablePractice, getCanonicalShelf, normArSearch, getItemTemporalL
   normArSearch: _fbNormArSearch, getItemTemporalLabel: () => "مطلق", getItemSearchFields: () => null
 });
 
-function debounce(fn, ms) {
-  let t = null;
-  const d = (...a) => { t = clearTimer(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
-  d.cancel = () => { t = clearTimer(t); };
-  return d;
-}
 const itemDetailCache = new Map();
-const HTML_ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = str => String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
-const PRAYER_STATION_IDS = new Set(["nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"]);
-function shouldIncludeWuduForItem(it) {
-  return Boolean(it && it.requires_wudu === true);
-}
-const shouldIncludeWuduForStation = st => Boolean(st && (st.rawItem ? shouldIncludeWuduForItem(st.rawItem) : (st.category === "prayer" || PRAYER_STATION_IDS.has(st.id))));
-function getAccordionItems(steps, opts = {}) {
-  if (!Array.isArray(steps) || !steps.length) return [];
-  const mapped = steps.map((st, i) => ({ title: st.title, icon: i === 0 ? "accessibility_new" : (i === steps.length - 1 ? "task_alt" : "menu_book"), body: `<p>${st.text}</p>` }));
-  if (opts.includeWudu === false) return mapped;
-  const wuduItem = { title: "الوضوء الكامل خطوة بخطوة", icon: "water_drop", body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>` };
-  if (opts.wuduFirst) { mapped.unshift(wuduItem); return mapped; }
-  const wIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
-  const nIdx = wIdx !== -1 ? wIdx + 1 : steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النية"));
-  mapped.splice(wIdx !== -1 ? wIdx + 1 : (nIdx !== -1 ? nIdx : Math.min(1, mapped.length)), 0, wuduItem);
-  return mapped;
-}
 function getItemAccordionCount(it) {
   if (!it || isStructuralNote(it) || isReferenceNote(it)) return 0;
   const c = itemDetailCache.get(it.id), m = c ? { ...it, ...c } : it, g = m.guide || {};
@@ -1137,68 +997,6 @@ function openConfirmModal(o = {}) {
   return true;
 }
 if ($("#modalRoot")) ensureModalDomReady();
-const clampReaderFontSize = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(n))) : READER_FONT_DEFAULT; };
-const computeAppFontSizePx = s => Math.max(12, Math.min(16, Math.round((13 + (clampReaderFontSize(s) - READER_FONT_DEFAULT) * 0.25) * 10) / 10));
-const computeUiFontScale = s => Math.round((computeAppFontSizePx(s) / 13) * 10000) / 10000;
-function pickNearestOption(v, opts, fb) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return fb;
-  let best = fb, bd = Infinity;
-  for (const o of opts) { const d = Math.abs(o - n); if (d < bd) { bd = d; best = o; } }
-  return best;
-}
-const normalizeReaderLineHeight = v => pickNearestOption(v, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT);
-const normalizeReaderAutoScrollSpeed = v => pickNearestOption(v, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT);
-const isWakeLockSupported = () => typeof navigator !== "undefined" && Boolean(navigator.wakeLock && typeof navigator.wakeLock.request === "function");
-
-function saveReaderPrefsToStorage() {
-  writeLocalStorageJson(READER_PREFS_KEY, {
-    fontSize: state.readerFontSize, lineHeight: state.readerLineHeight, sepia: Boolean(state.readerSepia),
-    showTashkeel: state.readerShowTashkeel !== false,
-    keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
-    autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
-  });
-  safeSetStorageItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
-  notifyBackupDataChanged();
-}
-
-function applyReaderPrefs(p = {}, persist = false) {
-  const fontSize = clampReaderFontSize(p.fontSize ?? state.readerFontSize), lineHeight = normalizeReaderLineHeight(p.lineHeight ?? state.readerLineHeight);
-  const sepia = typeof p.sepia === "boolean" ? p.sepia : Boolean(state.readerSepia), showTashkeel = typeof p.showTashkeel === "boolean" ? p.showTashkeel : state.readerShowTashkeel !== false;
-  const tashkeelChanged = state.readerShowTashkeel !== showTashkeel;
-  const keepAwake = typeof p.keepAwake === "boolean" ? p.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
-  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed ?? state.readerAutoScrollSpeed);
-  const next = { fontSize, lineHeight, sepia, showTashkeel, keepAwake, autoScrollSpeed };
-  Object.assign(state, { readerFontSize: fontSize, readerLineHeight: lineHeight, readerSepia: sepia, readerShowTashkeel: showTashkeel, readerKeepAwake: keepAwake, readerAutoScrollSpeed: autoScrollSpeed });
-  const rs = typeof document !== "undefined" ? document.documentElement?.style : null;
-  if (rs) { rs.setProperty("--reader-font-size", `${fontSize}px`); rs.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize))); rs.setProperty("--reader-line-height", String(lineHeight)); }
-  if (persist) saveReaderPrefsToStorage();
-  lazyHooks.syncTypographyControlsUI?.();
-  if (tashkeelChanged) lazyHooks.refreshReaderTextDisplay?.();
-  syncReciteDockUI();
-  return next;
-}
-
-let _hRdrSt = null, _hRdrRaw, _hRdrFont;
-function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
-  const st = typeof localStorage !== "undefined" ? localStorage : null, raw = safeGetStorageItem(READER_PREFS_KEY), rf = raw ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
-  if (skipIfUnchanged && _hRdrSt === st && _hRdrRaw === raw && _hRdrFont === rf) return;
-  const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
-  try {
-    if (raw) {
-      const p = readLocalStorageJson(READER_PREFS_KEY, null, { plainObject: true });
-      if (p) {
-        if (p.fontSize != null) next.fontSize = clampReaderFontSize(p.fontSize);
-        if (p.lineHeight != null) next.lineHeight = normalizeReaderLineHeight(p.lineHeight);
-        for (const k of ["sepia", "showTashkeel", "keepAwake"]) if (typeof p[k] === "boolean") next[k] = p[k];
-        if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
-      }
-    } else if (rf !== null && rf !== "") next.fontSize = clampReaderFontSize(Number(rf));
-  } catch {}
-  applyReaderPrefs(next, false);
-  _hRdrSt = st; _hRdrRaw = raw; _hRdrFont = rf;
-}
-function loadReaderPrefs({ force = false } = {}) { rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force }); lazyHooks.reloadCollectionsFromStorage?.({ force }); }
 
 function matchesSearchShortcut(e, letter, code) {
   const key = String(e.key || "").toLowerCase();
@@ -1653,7 +1451,7 @@ function stopAdhanPlayback(opts = {}) {
   if (typeof lazyHooks.stopAdhanPlayback === "function") return lazyHooks.stopAdhanPlayback(opts);
   if (opts?.broadcast !== false) emitAdhanBus({ type: "STOP_ADHAN" });
 }
-const { cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
+const { cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
 const unlockAlertAudio = () => typeof lazyHooks.unlockAlertAudio === "function" ? lazyHooks.unlockAlertAudio() : (void _loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(_noop), unlockGestureAudio());
 const playAlertChime = (m, o = {}) => {
   if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(m, o);
@@ -1754,10 +1552,10 @@ Object.assign(coreHooks, {
   toast, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel,
   persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded,
   showModal, resetSharedModalState, openConfirmModal,
-  getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
-  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, fetchItemDetailFromNetwork,
+  getHijriDateKey, resolveCanonicalItemId, getCurrentPageId,
+  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, markFirstPaintReady, fetchItemDetailFromNetwork,
   isAnyOverlayOpen, cancelModalRequest, fetchItemDetail,
-  openLocationModal, addHijriDateKeyDays, parseHijriDateKey, isLegacyGregorianDateKey,
+  openLocationModal, parseHijriDateKey,
   isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule,
@@ -1780,5 +1578,5 @@ coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
 if (typeof coreHooks.openGlobalSearchModal !== "function") coreHooks.openGlobalSearchModal = openGlobalSearchModal;
 
 export {
-bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,scheduleAfterFrameIdleWork,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync,scheduleDeferredAlertSync,clearDeferredAlertTriggers,triggerPassiveAlertBoundaryLoad,getDeferredAlertBoundaryMs
+bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync,scheduleDeferredAlertSync,clearDeferredAlertTriggers,triggerPassiveAlertBoundaryLoad,getDeferredAlertBoundaryMs
 };

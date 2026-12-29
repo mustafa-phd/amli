@@ -1,5 +1,6 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter, getSharedAudioContext } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
+import { getSharedAudioContext } from "./shell-dom.js";
 import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
 const TASBIH_PRESET_CATALOG = [

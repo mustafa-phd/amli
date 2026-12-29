@@ -2,8 +2,8 @@
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
-import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio } from "./shell-dom.js";
-import { announceStatus, $, el, state, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, getSharedAudioContext, isExcusedPauseActiveCached } from "./state.js";
+import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio, getSharedAudioContext } from "./shell-dom.js";
+import { announceStatus, $, el, state, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, isExcusedPauseActiveCached } from "./state.js";
 import { PUSH_STATIONS, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
 const TONAL_NOTES = [

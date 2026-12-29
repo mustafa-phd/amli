@@ -1322,6 +1322,33 @@ function resolveTimedDeedPhaseMatch(ew, { dayHijri = null, nextNightHijri = null
   return { matchDay: (mask & 1) !== 0, matchNight: (mask & 2) !== 0 };
 }
 
+function formatApproxCoords(lat, lng) {
+  const la = Number(lat), ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
+}
+function fmtCountdown(ms) {
+  const p = ms > 0 ? ms : ms + DAY_MS;
+  return `${String(Math.floor(p / 3600000)).padStart(2, "0")}:${String(Math.floor((p % 3600000) / 60000)).padStart(2, "0")}:${String(Math.floor((p % 60000) / 1000)).padStart(2, "0")}`;
+}
+const CALC_METHOD_LABELS = Object.freeze({
+  Jafari: { labelAr: "الجعفري (الافتراضي)", shortAr: "الجعفري" },
+  Tehran: { labelAr: "معهد الجيوفيزياء بطهران", shortAr: "طهران" },
+  MuslimWorldLeague: { labelAr: "رابطة العالم الإسلامي", shortAr: "رابطة العالم الإسلامي" },
+  Egyptian: { labelAr: "الهيئة المصرية العامة للمساحة", shortAr: "الهيئة المصرية" },
+  Karachi: { labelAr: "جامعة العلوم الإسلامية بكراتشي", shortAr: "كراتشي" },
+  UmmAlQura: { labelAr: "أم القرى (مكة المكرمة)", shortAr: "أم القرى" },
+  Dubai: { labelAr: "دبي", shortAr: "دبي" },
+  MoonsightingCommittee: { labelAr: "لجنة رؤية الهلال", shortAr: "لجنة رؤية الهلال" },
+  NorthAmerica: { labelAr: "أمريكا الشمالية (ISNA)", shortAr: "أمريكا الشمالية (ISNA)" },
+  Kuwait: { labelAr: "الكويت", shortAr: "الكويت" },
+  Qatar: { labelAr: "قطر", shortAr: "قطر" },
+  Singapore: { labelAr: "سنغافورة", shortAr: "سنغافورة" },
+  Turkey: { labelAr: "رئاسة الشؤون الدينية التركية", shortAr: "تركيا" },
+  Other: { labelAr: "مخصص (زوايا مخصصة)", shortAr: "مخصص" }
+});
+const CALC_METHODS = CALC_METHOD_IDS.map(id => ({ id, ...CALC_METHOD_LABELS[id] }));
+const getCalcMethodMeta = id => CALC_METHODS.find(m => m.id === id) || CALC_METHODS[0];
+
 export {
   isValidHijriObj,
   HIJRI_INTL,
@@ -1352,5 +1379,10 @@ export {
   isNightPrayerTrigger,
   resolveMonthLengths,
   resolveTimedDeedPhaseMask,
-  resolveTimedDeedPhaseMatch
+  resolveTimedDeedPhaseMatch,
+  formatApproxCoords,
+  fmtCountdown,
+  CALC_METHOD_LABELS,
+  CALC_METHODS,
+  getCalcMethodMeta
 };

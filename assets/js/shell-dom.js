@@ -2,6 +2,8 @@
 import {
   $,
   ic,
+  setSvgIcon,
+  state,
   coreHooks,
   announceStatus,
   formatArCount,
@@ -10,7 +12,21 @@ import {
   cancelRaf,
   clearTimer,
   lazyHooks,
-  getSharedAudioContext
+  notifyBackupDataChanged,
+  readLocalStorageJson,
+  writeLocalStorageJson,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  READER_FONT_SIZE_KEY,
+  READER_PREFS_KEY,
+  READER_FONT_MIN,
+  READER_FONT_MAX,
+  READER_FONT_DEFAULT,
+  READER_LINE_HEIGHTS,
+  READER_LINE_HEIGHT_DEFAULT,
+  READER_KEEP_AWAKE_DEFAULT,
+  READER_AUTO_SCROLL_SPEEDS,
+  READER_AUTO_SCROLL_SPEED_DEFAULT
 } from "./state.js";
 
 function formatFilteredDeedsStatus(count, { query = "", remainingOnly = false, scopeLabel = "" } = {}) {
@@ -1599,6 +1615,213 @@ function bindGestureAudioUnlock(shouldUnlock) {
   win.addEventListener("keydown", onGesture, { capture: true, passive: true });
 }
 
+const WUDU_STEPS = [
+  "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
+  "غسل الوجه: غسل ما بين قصاص الشعر إلى الذقن طولاً، وما دارت عليه الإبهام والوسطى عرضاً من الأعلى إلى الأسفل.",
+  "غسل اليد اليمنى: من المرفق إلى أطراف الأصابع مع إدخال المرفق.",
+  "غسل اليد اليسرى: من المرفق إلى أطراف الأصابع كذلك.",
+  "مسح الرأس: مسح مقدم الرأس ببلل الوضوء الباقي في اليد اليمنى من الأعلى إلى الأسفل.",
+  "مسح القدم اليمنى: مسح ظاهر القدم اليمنى من أطراف الأصابع إلى الكعبين ببلل اليد.",
+  "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
+];
+
+function getSharedAudioContext({ resume = false } = {}) {
+  try {
+    const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
+      || (typeof globalThis !== "undefined" && globalThis.AudioContext);
+    if (typeof AudioCtx !== "function") return null;
+    let ctx = lazyHooks._sharedAudioCtx;
+    if (!ctx || ctx.state === "closed" || !(ctx instanceof AudioCtx)) {
+      ctx = new AudioCtx();
+      lazyHooks._sharedAudioCtx = ctx;
+    }
+    if (resume && ctx.state === "suspended" && typeof ctx.resume === "function") {
+      Promise.resolve(ctx.resume()).catch(() => {});
+    }
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+function resetToastAction(btn) {
+  if (!btn) return;
+  btn.hidden = true; btn.textContent = ""; btn.onclick = null;
+}
+function cancelPendingToastPopover() {
+  cancelRaf(toast._raf);
+  toast._raf = null;
+}
+function dismissToast() {
+  cancelPendingToastPopover();
+  toast._t = clearTimer(toast._t);
+  const el = $("#snack"); if (el) hideTopLayerPopover(el);
+  resetToastAction($("#snackActionBtn"));
+}
+function toast(msg, variantOrOptions = "success") {
+  const snack = $("#snack"), snackMsg = $("#snackMsg");
+  if (!snack || !snackMsg) return;
+  const opts = variantOrOptions && typeof variantOrOptions === "object" ? variantOrOptions : { variant: variantOrOptions };
+  const variant = opts.variant || "success";
+  const snackIcon = $("#snackIcon");
+  if (snackIcon) setSvgIcon(snackIcon, (variant === "error" || variant === "warn") ? "error" : variant === "info" ? "info" : "check_circle");
+  snackMsg.textContent = msg;
+  const actionBtn = $("#snackActionBtn"), hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+  if (actionBtn) {
+    if (hasAction) { actionBtn.textContent = opts.actionLabel; actionBtn.hidden = false; actionBtn.onclick = () => { const cb = opts.onAction; dismissToast(); cb(); }; }
+    else resetToastAction(actionBtn);
+  }
+  cancelPendingToastPopover();
+  if ((typeof snack.matches === "function" && snack.matches(":popover-open")) || typeof requestAnimationFrame !== "function") showTopLayerPopover(snack);
+  else { snack.hidden = false; toast._raf = requestAnimationFrame(() => { toast._raf = null; if (!snack.hidden) showTopLayerPopover(snack); }); }
+  toast._t = clearTimer(toast._t);
+  toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
+  if (opts.announce !== false) {
+    const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
+    if (announceMsg) announceStatus(announceMsg, { politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite" });
+  }
+}
+
+function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
+function loadStylesheetOnce(href, sel, key) {
+  const ex = typeof document.querySelector === "function" ? document.querySelector(sel) : null;
+  if (ex && (ex.sheet || !key)) return Promise.resolve(true);
+  return new Promise(res => {
+    const lk = ex || document.createElement("link");
+    lk.rel = "stylesheet"; lk.href = href;
+    if (key && lk.dataset) lk.dataset[key] = "1";
+    if (typeof lk.addEventListener !== "function") { if (!ex) document.head.appendChild(lk); res(true); return; }
+    lk.addEventListener("load", () => res(true), { once: true });
+    lk.addEventListener("error", () => res(false), { once: true });
+    if (!ex) document.head.appendChild(lk);
+  });
+}
+function createStylesheetLoader(href, sel = `link[href^="${href.split("?")[0]}"]`, key = "") {
+  let p = null;
+  const fn = () => {
+    if (fn._ok) return Promise.resolve(true);
+    if (!canLoadStylesheets()) { fn._ok = true; return Promise.resolve(true); }
+    return p || (p = loadStylesheetOnce(href, sel, key).then(ok => (ok ? (fn._ok = true) : (p = null), ok)));
+  };
+  fn._ok = false;
+  return fn;
+}
+
+function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
+  const list = Array.isArray(visibleParts) ? visibleParts : (visibleParts == null ? [] : [visibleParts]);
+  const visible = list.filter(p => p != null).map(p => String(p).replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+  const suffix = contextSuffix == null ? "" : String(contextSuffix).replace(/\s+/g, " ").trim();
+  return visible && suffix ? `${visible} — ${suffix}` : (visible || suffix);
+}
+
+function scheduleIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
+  if (typeof fn !== "function") return null;
+  const useWin = typeof window !== "undefined" && typeof window.requestIdleCallback === "function";
+  if (useWin || typeof requestIdleCallback === "function") {
+    const id = (useWin ? window.requestIdleCallback : requestIdleCallback)(d => fn(d), { timeout: timeoutMs });
+    return () => { if (useWin && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id); else if (typeof cancelIdleCallback === "function") cancelIdleCallback(id); };
+  }
+  const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), fallbackDelayMs);
+  return () => clearTimer(tid);
+}
+function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
+  if (typeof fn !== "function") return null;
+  let off = false, raf = null, stop = null;
+  const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs, fallbackDelayMs); };
+  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) raf = requestAnimationFrame(() => { raf = null; run(); });
+  else run();
+  return () => { off = true; cancelRaf(raf); stop?.(); };
+}
+
+function debounce(fn, ms) {
+  let t = null;
+  const d = (...a) => { t = clearTimer(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
+  d.cancel = () => { t = clearTimer(t); };
+  return d;
+}
+const HTML_ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = str => String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
+
+const PRAYER_STATION_IDS = new Set(["nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"]);
+function shouldIncludeWuduForItem(it) {
+  return Boolean(it && it.requires_wudu === true);
+}
+const shouldIncludeWuduForStation = st => Boolean(st && (st.rawItem ? shouldIncludeWuduForItem(st.rawItem) : (st.category === "prayer" || PRAYER_STATION_IDS.has(st.id))));
+function getAccordionItems(steps, opts = {}) {
+  if (!Array.isArray(steps) || !steps.length) return [];
+  const mapped = steps.map((st, i) => ({ title: st.title, icon: i === 0 ? "accessibility_new" : (i === steps.length - 1 ? "task_alt" : "menu_book"), body: `<p>${st.text}</p>` }));
+  if (opts.includeWudu === false) return mapped;
+  const wuduItem = { title: "الوضوء الكامل خطوة بخطوة", icon: "water_drop", body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>` };
+  if (opts.wuduFirst) { mapped.unshift(wuduItem); return mapped; }
+  const wIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
+  const nIdx = wIdx !== -1 ? wIdx + 1 : steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النية"));
+  mapped.splice(wIdx !== -1 ? wIdx + 1 : (nIdx !== -1 ? nIdx : Math.min(1, mapped.length)), 0, wuduItem);
+  return mapped;
+}
+
+const clampReaderFontSize = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(n))) : READER_FONT_DEFAULT; };
+const computeAppFontSizePx = s => Math.max(12, Math.min(16, Math.round((13 + (clampReaderFontSize(s) - READER_FONT_DEFAULT) * 0.25) * 10) / 10));
+const computeUiFontScale = s => Math.round((computeAppFontSizePx(s) / 13) * 10000) / 10000;
+function pickNearestOption(v, opts, fb) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fb;
+  let best = fb, bd = Infinity;
+  for (const o of opts) { const d = Math.abs(o - n); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+const normalizeReaderLineHeight = v => pickNearestOption(v, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT);
+const normalizeReaderAutoScrollSpeed = v => pickNearestOption(v, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT);
+const isWakeLockSupported = () => typeof navigator !== "undefined" && Boolean(navigator.wakeLock && typeof navigator.wakeLock.request === "function");
+
+function saveReaderPrefsToStorage() {
+  writeLocalStorageJson(READER_PREFS_KEY, {
+    fontSize: state.readerFontSize, lineHeight: state.readerLineHeight, sepia: Boolean(state.readerSepia),
+    showTashkeel: state.readerShowTashkeel !== false,
+    keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
+    autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
+  });
+  safeSetStorageItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
+  notifyBackupDataChanged();
+}
+
+function applyReaderPrefs(p = {}, persist = false) {
+  const fontSize = clampReaderFontSize(p.fontSize ?? state.readerFontSize), lineHeight = normalizeReaderLineHeight(p.lineHeight ?? state.readerLineHeight);
+  const sepia = typeof p.sepia === "boolean" ? p.sepia : Boolean(state.readerSepia), showTashkeel = typeof p.showTashkeel === "boolean" ? p.showTashkeel : state.readerShowTashkeel !== false;
+  const tashkeelChanged = state.readerShowTashkeel !== showTashkeel;
+  const keepAwake = typeof p.keepAwake === "boolean" ? p.keepAwake : (typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT);
+  const autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed ?? state.readerAutoScrollSpeed);
+  const next = { fontSize, lineHeight, sepia, showTashkeel, keepAwake, autoScrollSpeed };
+  Object.assign(state, { readerFontSize: fontSize, readerLineHeight: lineHeight, readerSepia: sepia, readerShowTashkeel: showTashkeel, readerKeepAwake: keepAwake, readerAutoScrollSpeed: autoScrollSpeed });
+  const rs = typeof document !== "undefined" ? document.documentElement?.style : null;
+  if (rs) { rs.setProperty("--reader-font-size", `${fontSize}px`); rs.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize))); rs.setProperty("--reader-line-height", String(lineHeight)); }
+  if (persist) saveReaderPrefsToStorage();
+  lazyHooks.syncTypographyControlsUI?.();
+  if (tashkeelChanged) lazyHooks.refreshReaderTextDisplay?.();
+  lazyHooks.syncReciteDockUI?.();
+  return next;
+}
+
+let _hRdrSt = null, _hRdrRaw, _hRdrFont;
+function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
+  const st = typeof localStorage !== "undefined" ? localStorage : null, raw = safeGetStorageItem(READER_PREFS_KEY), rf = raw ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
+  if (skipIfUnchanged && _hRdrSt === st && _hRdrRaw === raw && _hRdrFont === rf) return;
+  const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
+  try {
+    if (raw) {
+      const p = readLocalStorageJson(READER_PREFS_KEY, null, { plainObject: true });
+      if (p) {
+        if (p.fontSize != null) next.fontSize = clampReaderFontSize(p.fontSize);
+        if (p.lineHeight != null) next.lineHeight = normalizeReaderLineHeight(p.lineHeight);
+        for (const k of ["sepia", "showTashkeel", "keepAwake"]) if (typeof p[k] === "boolean") next[k] = p[k];
+        if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
+      }
+    } else if (rf !== null && rf !== "") next.fontSize = clampReaderFontSize(Number(rf));
+  } catch {}
+  applyReaderPrefs(next, false);
+  _hRdrSt = st; _hRdrRaw = raw; _hRdrFont = rf;
+}
+function loadReaderPrefs({ force = false } = {}) { rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force }); lazyHooks.reloadCollectionsFromStorage?.({ force }); }
+
 export {
   BOTTOM_NAV_DOCK_MAX_WIDTH,
   getNowMs,
@@ -1610,5 +1833,28 @@ export {
   hasUserActivated,
   onFirstUserInteraction,
   unlockGestureAudio,
-  bindGestureAudioUnlock
+  bindGestureAudioUnlock,
+  WUDU_STEPS,
+  getSharedAudioContext,
+  toast,
+  dismissToast,
+  canLoadStylesheets,
+  createStylesheetLoader,
+  buildAccessibleButtonLabel,
+  scheduleIdleWork,
+  scheduleAfterFrameIdleWork,
+  debounce,
+  escapeHtml,
+  shouldIncludeWuduForItem,
+  shouldIncludeWuduForStation,
+  getAccordionItems,
+  clampReaderFontSize,
+  computeUiFontScale,
+  normalizeReaderLineHeight,
+  normalizeReaderAutoScrollSpeed,
+  isWakeLockSupported,
+  saveReaderPrefsToStorage,
+  applyReaderPrefs,
+  rehydrateReaderPrefsFromStorage,
+  loadReaderPrefs
 };
