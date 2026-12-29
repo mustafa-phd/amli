@@ -304,13 +304,9 @@ export function showTopLayerPopover(el, { forcePromote = false } = {}) {
 
 function getModalFallbackFocusTarget(dlg) {
   if (!dlg) return null;
+  const firstFocusable = getModalFocusableElements(dlg)[0];
+  if (firstFocusable) return firstFocusable;
   if (typeof dlg.querySelector === "function") {
-    try {
-      const ctrl = dlg.querySelector(
-        'button:not([disabled]):not([hidden]), [href]:not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])'
-      );
-      if (ctrl && !isElementHiddenOrDisabled(ctrl)) return ctrl;
-    } catch {}
     try {
       const fallback = dlg.querySelector('[tabindex="-1"]:not([hidden])');
       if (fallback && !isElementHiddenOrDisabled(fallback)) return fallback;
@@ -455,25 +451,41 @@ function onModalDocumentFocusin(e) {
   focusElementSafely(getModalFallbackFocusTarget(topModal));
 }
 
+function detachModalInteractionGuards() {
+  if (modalGuardsBoundDoc && typeof modalGuardsBoundDoc.removeEventListener === "function") {
+    modalGuardsBoundDoc.removeEventListener("keydown", onModalDocumentKeydown);
+    modalGuardsBoundDoc.removeEventListener("focusin", onModalDocumentFocusin, true);
+  }
+  modalGuardsBoundDoc = null;
+}
+
 function syncModalInteractionGuards() {
   if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
-  const hasOpenModal = openModalDialogStack.length > 0;
-  if (hasOpenModal) {
+  if (openModalDialogStack.length > 0) {
     if (modalGuardsBoundDoc !== document) {
-      if (modalGuardsBoundDoc && typeof modalGuardsBoundDoc.removeEventListener === "function") {
-        modalGuardsBoundDoc.removeEventListener("keydown", onModalDocumentKeydown);
-        modalGuardsBoundDoc.removeEventListener("focusin", onModalDocumentFocusin, true);
-      }
+      detachModalInteractionGuards();
       modalGuardsBoundDoc = document;
       document.addEventListener("keydown", onModalDocumentKeydown);
       document.addEventListener("focusin", onModalDocumentFocusin, true);
     }
   } else if (modalGuardsBoundDoc) {
-    if (typeof modalGuardsBoundDoc.removeEventListener === "function") {
-      modalGuardsBoundDoc.removeEventListener("keydown", onModalDocumentKeydown);
-      modalGuardsBoundDoc.removeEventListener("focusin", onModalDocumentFocusin, true);
-    }
-    modalGuardsBoundDoc = null;
+    detachModalInteractionGuards();
+  }
+}
+
+function syncModalLayerState() {
+  syncModalBackgroundIsolation();
+  syncModalInteractionGuards();
+  syncModalScrollLock();
+}
+
+function setDialogOpenFallback(dlg, isOpen) {
+  try {
+    if (isOpen) dlg.setAttribute?.("open", "");
+    else dlg.removeAttribute?.("open");
+  } catch {}
+  if (Boolean(dlg.open) !== isOpen) {
+    try { dlg.open = isOpen; } catch {}
   }
 }
 
@@ -485,9 +497,7 @@ export function openNativeDialog(dlg) {
     boundDialogCloseSafeguard.add(dlg);
     dlg.addEventListener("close", () => {
       if (removeDialogFromStack(dlg)) syncHostedOverlays();
-      syncModalBackgroundIsolation();
-      syncModalInteractionGuards();
-      syncModalScrollLock();
+      syncModalLayerState();
     });
   }
   syncModalScrollLock(dlg);
@@ -500,10 +510,7 @@ export function openNativeDialog(dlg) {
         dlg.setAttribute?.("popover", "manual");
       }
     } catch {}
-    try { dlg.setAttribute?.("open", ""); } catch {}
-    if (dlg.open !== true) {
-      try { dlg.open = true; } catch {}
-    }
+    setDialogOpenFallback(dlg, true);
     try {
       const isPopOpen = typeof dlg.matches === "function" && dlg.matches(":popover-open");
       if (!isPopOpen) dlg.showPopover();
@@ -511,10 +518,7 @@ export function openNativeDialog(dlg) {
   } else if (typeof dlg.show === "function" && !dlg.open) {
     try { dlg.show(); } catch {}
   } else {
-    try { dlg.setAttribute?.("open", ""); } catch {}
-    if (dlg.open !== true) {
-      try { dlg.open = true; } catch {}
-    }
+    setDialogOpenFallback(dlg, true);
   }
   syncModalBackgroundIsolation();
   syncModalInteractionGuards();
@@ -538,10 +542,7 @@ export function closeNativeDialog(dlg) {
     try {
       if (typeof dlg.matches !== "function" || dlg.matches(":popover-open")) dlg.hidePopover();
     } catch {}
-    try { dlg.removeAttribute?.("open"); } catch {}
-    if (dlg.open) {
-      try { dlg.open = false; } catch {}
-    }
+    setDialogOpenFallback(dlg, false);
     dlg.hidden = true;
     if (wasOpen && typeof dlg.dispatchEvent === "function") {
       try { dlg.dispatchEvent(typeof Event === "function" ? new Event("close") : { type: "close" }); } catch {}
@@ -551,16 +552,11 @@ export function closeNativeDialog(dlg) {
     if (typeof dlg.close === "function" && dlg.open) {
       try { dlg.close(); } catch {}
     } else {
-      try { dlg.removeAttribute?.("open"); } catch {}
-      if (dlg.open) {
-        try { dlg.open = false; } catch {}
-      }
+      setDialogOpenFallback(dlg, false);
     }
   }
   syncHostedOverlays();
-  syncModalBackgroundIsolation();
-  syncModalInteractionGuards();
-  syncModalScrollLock();
+  syncModalLayerState();
 }
 
 export function bindDialogBackdropDismiss(dialog, onClose) {
@@ -1528,6 +1524,57 @@ export function filterDeedsAndFormatStatus(deeds, {
   const emptyMsg = query ? emptyQueryMsg : emptyRemainingMsg;
   const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, { query, remainingOnly, scopeLabel });
   return { visibleDeeds, emptyMode, emptyMsg, statusMsg };
+}
+
+export function filterHomeDeedsWithQuery(deeds, {
+  rawQuery = "",
+  remainingOnly = false,
+  dateKey,
+  scopeLabel,
+  emptyRemainingMsg,
+  getDeedId = null,
+  getItemProgress = null,
+  normSearch = null,
+  formatDeedMeta = null,
+  queryScope = "shelf",
+  compileQuery = null,
+  matchDeed = null,
+  sortDeeds = null,
+  onUpgrade = null
+} = {}) {
+  let compiled = null;
+  if (rawQuery && typeof compileQuery === "function") {
+    compiled = compileQuery(rawQuery, () => onUpgrade?.(compiled));
+  }
+  const normQuery = compiled
+    ? compiled.normQuery
+    : (rawQuery && typeof normSearch === "function" ? normSearch(rawQuery) : "");
+  const fallbackTokens = !compiled && normQuery ? normQuery.split(" ").filter(Boolean) : null;
+  const result = filterDeedsAndFormatStatus(deeds, {
+    dateKey,
+    ...(getDeedId ? { getDeedId } : {}),
+    getItemProgress,
+    remainingOnly,
+    query: normQuery,
+    scopeLabel,
+    emptyRemainingMsg,
+    matchesDeed: compiled && typeof matchDeed === "function"
+      ? (deed => matchDeed(deed, compiled, queryScope))
+      : (fallbackTokens && fallbackTokens.length
+        ? (deed => {
+          const meta = typeof formatDeedMeta === "function" ? formatDeedMeta(deed) : "";
+          const hay = normSearch(`${deed.name || ""} ${meta}`);
+          for (let i = 0; i < fallbackTokens.length; i++) {
+            if (!hay.includes(fallbackTokens[i])) return false;
+          }
+          return true;
+        })
+        : null),
+    sortDeeds: compiled && typeof sortDeeds === "function"
+      ? (matched => sortDeeds(matched, compiled))
+      : null
+  });
+  return { normQuery, ...result };
 }
 
 export function prewarmStylesheet(href) {

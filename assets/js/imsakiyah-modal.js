@@ -566,71 +566,13 @@ function clearTbodyChildren(tbody) {
   }
 }
 
-function appendMonthlyTimetableRows(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
-  cancelMonthlyRowBatch(tbody);
-  if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
-    tbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
-    if (typeof opts.onComplete === "function") opts.onComplete();
-    return;
-  }
-
-  clearTbodyChildren(tbody);
-  if (!rows.length) {
-    if (typeof opts.onComplete === "function") opts.onComplete();
-    return;
-  }
-
-  const syncEnd = typeof requestAnimationFrame === "function" ? Math.min(rows.length, IMSAKIYAH_INITIAL_ROWS) : rows.length;
-  const initFrag = document.createDocumentFragment();
-  for (let i = 0; i < syncEnd; i++) {
-    initFrag.appendChild(buildMonthlyTimetableRowEl(rows[i], timeCols));
-  }
-  tbody.appendChild(initFrag);
-  if (syncEnd >= rows.length) {
-    if (typeof opts.onComplete === "function") opts.onComplete();
-    return;
-  }
-
-  let mountedCount = syncEnd;
-  let completed = false;
-  const finish = () => {
-    if (completed) return;
-    completed = true;
-    tbody._cancelBatch = null;
-    tbody._flushMonthlyRows = null;
-    if (typeof opts.onComplete === "function") opts.onComplete();
-  };
-
-  const stopFrames = appendNodesInFrames(tbody, rows.slice(syncEnd), {
-    initialCount: 0,
-    chunkSize: IMSAKIYAH_CHUNK_SIZE,
-    frameBudgetMs: IMSAKIYAH_FRAME_BUDGET_MS,
-    renderNode: row => buildMonthlyTimetableRowEl(row, timeCols),
-    onChunk: (_mounted, _start, end) => {
-      mountedCount = syncEnd + end;
-    },
-    onComplete: finish
-  });
-
-  if (!completed) {
-    tbody._cancelBatch = stopFrames;
-    tbody._flushMonthlyRows = () => {
-      cancelNodeBatch(tbody);
-      if (mountedCount < rows.length) {
-        const frag = document.createDocumentFragment();
-        for (let i = mountedCount; i < rows.length; i++) {
-          frag.appendChild(buildMonthlyTimetableRowEl(rows[i], timeCols));
-        }
-        tbody.appendChild(frag);
-        mountedCount = rows.length;
-      }
-      finish();
-    };
-  }
-}
-
 function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
   cancelMonthlyRowBatch(existingTbody);
+  if (typeof existingTbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
+    existingTbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
+    if (typeof opts.onComplete === "function") opts.onComplete();
+    return;
+  }
   const existingRows = existingTbody?.children;
   const canPatchInPlace = Boolean(
     existingRows &&
@@ -638,18 +580,17 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     existingRows[0]?._imsakiyahSlots &&
     existingRows[0]._imsakiyahSlots.timeCells?.length === timeCols.length
   );
+  const total = rows.length;
   if (!canPatchInPlace) {
-    appendMonthlyTimetableRows(existingTbody, rows, timeCols, opts);
-    return;
+    clearTbodyChildren(existingTbody);
+  } else {
+    while (existingTbody.children.length > total) {
+      existingTbody.lastElementChild.remove();
+    }
   }
-  if (typeof existingTbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
-    existingTbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
+  if (!total) {
     if (typeof opts.onComplete === "function") opts.onComplete();
     return;
-  }
-  const total = rows.length;
-  while (existingTbody.children.length > total) {
-    existingTbody.lastElementChild.remove();
   }
   const patchIndex = i => {
     if (i < existingTbody.children.length) {
@@ -978,7 +919,7 @@ function renderMonthlyTimetableBody(options = {}) {
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
       if (tbody) {
-        appendMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
+        patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
           onComplete: precomputeAdjacentMonths
         });
       } else {

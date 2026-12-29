@@ -5,6 +5,7 @@ import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
 import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
+import { focusElementSafely } from "../shell-dom.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
 import {
   bootPage,
@@ -605,9 +606,7 @@ function openQadaModal() {
           : ($("#qadaCalcDays") || $("#qadaCalcYears")))
       : null) ||
     getQadaFallbackFocusTarget(card);
-  if (focusTarget && typeof focusTarget.focus === "function") {
-    focusTarget.focus({ preventScroll: true });
-  }
+  focusElementSafely(focusTarget);
 }
 
 for (const [sel, action, getMsg] of [
@@ -1306,10 +1305,7 @@ function renderTrackerHistory(now, options = {}) {
         grid.removeChild(child);
       }
       if (focusWillBeRemoved) {
-        const fallback = getHistoryFallbackTarget(grid);
-        if (fallback && typeof fallback.focus === "function") {
-          try { fallback.focus({ preventScroll: true }); } catch { fallback.focus(); }
-        }
+        focusElementSafely(getHistoryFallbackTarget(grid));
       }
     }
   } else {

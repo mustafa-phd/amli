@@ -20,9 +20,6 @@ import {
   buildTimedDeedNotificationCopy
 } from "../assets/js/alert-rules.js";
 
-const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
-  st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"
-).length;
 function toSqlStringList(ids) {
   return Array.from(ids, id => `'${id}'`).join(", ");
 }
@@ -317,40 +314,60 @@ async function withD1SchemaRecovery(db, operation, { d1Budget = null } = {}) {
 let cachedAccessToken = null;
 let cachedTokenExpiresAtMs = 0;
 let cachedServiceAccountEmail = "";
-let cachedPrivateKeyPem = "";
-let cachedPrivateKeyCryptoImpl = null;
-let cachedPrivateKey = null;
-let cachedHmacKeyPem = "";
-let cachedHmacCryptoImpl = null;
-let cachedHmacKey = null;
 
-function resetFcmTokenCache() {
-  cachedAccessToken = null;
-  cachedTokenExpiresAtMs = 0;
-  cachedServiceAccountEmail = "";
-  cachedPrivateKeyPem = "";
-  cachedPrivateKeyCryptoImpl = null;
-  cachedPrivateKey = null;
-  cachedHmacKeyPem = "";
-  cachedHmacCryptoImpl = null;
-  cachedHmacKey = null;
+function createCryptoKeyCache(importFn) {
+  let cachedPem = "";
+  let cachedCryptoImpl = null;
+  let cachedKey = null;
+  return {
+    async get(pem, cryptoImpl = globalThis.crypto) {
+      if (cachedKey && cachedPem === pem && cachedCryptoImpl === cryptoImpl) {
+        return cachedKey;
+      }
+      const key = await importFn(pem, cryptoImpl);
+      cachedPem = pem;
+      cachedCryptoImpl = cryptoImpl;
+      cachedKey = key;
+      return key;
+    },
+    clear() {
+      cachedPem = "";
+      cachedCryptoImpl = null;
+      cachedKey = null;
+    }
+  };
 }
 
-async function getBucketProofHmacKey(privateKeyPem, cryptoImpl = globalThis.crypto) {
-  if (cachedHmacKey && cachedHmacKeyPem === privateKeyPem && cachedHmacCryptoImpl === cryptoImpl) {
-    return cachedHmacKey;
-  }
-  const key = await cryptoImpl.subtle.importKey(
+const hmacKeyCache = createCryptoKeyCache((privateKeyPem, cryptoImpl) =>
+  cryptoImpl.subtle.importKey(
     "raw",
     utf8Encoder.encode(String(privateKeyPem || "")),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
-  );
-  cachedHmacKeyPem = privateKeyPem;
-  cachedHmacCryptoImpl = cryptoImpl;
-  cachedHmacKey = key;
-  return key;
+  )
+);
+
+const rs256KeyCache = createCryptoKeyCache((pem, cryptoImpl) =>
+  cryptoImpl.subtle.importKey(
+    "pkcs8",
+    pemToArrayBuffer(pem),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  )
+);
+
+function resetFcmTokenCache() {
+  cachedAccessToken = null;
+  cachedTokenExpiresAtMs = 0;
+  cachedServiceAccountEmail = "";
+  rs256KeyCache.clear();
+  hmacKeyCache.clear();
+}
+
+function getBucketProofHmacKey(privateKeyPem, cryptoImpl = globalThis.crypto) {
+  return hmacKeyCache.get(privateKeyPem, cryptoImpl);
 }
 
 async function signHmacPayload(privateKeyPem, payload, cryptoImpl = globalThis.crypto) {
@@ -446,26 +463,8 @@ function parseServiceAccount(raw) {
   };
 }
 
-async function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
-  if (
-    cachedPrivateKey &&
-    cachedPrivateKeyPem === pem &&
-    cachedPrivateKeyCryptoImpl === cryptoImpl
-  ) {
-    return cachedPrivateKey;
-  }
-  const keyData = pemToArrayBuffer(pem);
-  const key = await cryptoImpl.subtle.importKey(
-    "pkcs8",
-    keyData,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  cachedPrivateKeyPem = pem;
-  cachedPrivateKeyCryptoImpl = cryptoImpl;
-  cachedPrivateKey = key;
-  return key;
+function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
+  return rs256KeyCache.get(pem, cryptoImpl);
 }
 
 async function signGoogleServiceAccountJwt(serviceAccount, {
@@ -670,6 +669,35 @@ function createIidError(message, { status = 0, rawErr = "" } = {}) {
   return err;
 }
 
+function buildIidHeaders(accessToken, extraHeaders = null) {
+  return {
+    ...(extraHeaders || {}),
+    authorization: `Bearer ${accessToken}`,
+    access_token_auth: "true"
+  };
+}
+
+function extractIidError(obj) {
+  return typeof obj?.error === "string" ? obj.error.trim() : "";
+}
+
+async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null) {
+  if (budget && !budget.canConsume(1)) return null;
+  return getTokenFn({ forceRefresh: true });
+}
+
+async function runWithFcm401Retry(getTokenFn, runFn, { budget = null } = {}) {
+  const token = await getTokenFn();
+  try {
+    return await runFn(token);
+  } catch (err) {
+    if (Number(err?.status) !== 401) throw err;
+    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget);
+    if (!refreshedToken) throw err;
+    return runFn(refreshedToken);
+  }
+}
+
 /**
  * Queries live FCM topic memberships for `fcmToken` via the IID info endpoint
  * (`GET /iid/info/{token}?details=true`).
@@ -682,17 +710,13 @@ async function fetchFcmTokenTopics(fcmToken, accessToken, fetchFn = defaultFetch
   const url = `${IID_INFO_URL_PREFIX}${encodeURIComponent(fcmToken)}?details=true`;
   const res = await fetchFn(url, {
     method: "GET",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      access_token_auth: "true"
-    }
+    headers: buildIidHeaders(accessToken)
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
     let rawErr = "";
     try {
-      const parsed = JSON.parse(errText);
-      if (typeof parsed?.error === "string") rawErr = parsed.error.trim();
+      rawErr = extractIidError(JSON.parse(errText));
     } catch {}
     throw createIidError(`FCM IID info failed (${res.status}): ${errText.slice(0, 200)}`, {
       status: res.status,
@@ -700,7 +724,7 @@ async function fetchFcmTokenTopics(fcmToken, accessToken, fetchFn = defaultFetch
     });
   }
   const data = await res.json();
-  const rawErr = typeof data?.error === "string" ? data.error.trim() : "";
+  const rawErr = extractIidError(data);
   if (rawErr) {
     throw createIidError(`FCM IID info error (${rawErr})`, { rawErr });
   }
@@ -730,11 +754,7 @@ async function mutateFcmTopicMembership({
     url,
     {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${accessToken}`,
-        access_token_auth: "true"
-      },
+      headers: buildIidHeaders(accessToken, { "content-type": "application/json" }),
       body: JSON.stringify({
         to: `/topics/${topic}`,
         registration_tokens: [fcmToken]
@@ -744,7 +764,7 @@ async function mutateFcmTopicMembership({
   );
   if (Array.isArray(data?.results)) {
     for (let i = 0; i < data.results.length; i++) {
-      const rawErr = typeof data.results[i]?.error === "string" ? data.results[i].error.trim() : "";
+      const rawErr = extractIidError(data.results[i]);
       if (rawErr) {
         throw createIidError(`FCM topic update error (${rawErr}) for ${topic}`, { rawErr });
       }
@@ -1329,20 +1349,8 @@ function utf8ByteLength(str) {
 
 function extractCivilDateKeyFromTag(tag) {
   if (typeof tag !== "string" || tag.length < 10) return "";
-  if (
-    tag.charCodeAt(4) !== 45 || tag.charCodeAt(7) !== 45 ||
-    tag.charCodeAt(0) < 48 || tag.charCodeAt(0) > 57 ||
-    tag.charCodeAt(1) < 48 || tag.charCodeAt(1) > 57 ||
-    tag.charCodeAt(2) < 48 || tag.charCodeAt(2) > 57 ||
-    tag.charCodeAt(3) < 48 || tag.charCodeAt(3) > 57 ||
-    tag.charCodeAt(5) < 48 || tag.charCodeAt(5) > 57 ||
-    tag.charCodeAt(6) < 48 || tag.charCodeAt(6) > 57 ||
-    tag.charCodeAt(8) < 48 || tag.charCodeAt(8) > 57 ||
-    tag.charCodeAt(9) < 48 || tag.charCodeAt(9) > 57
-  ) {
-    return "";
-  }
-  return tag.slice(0, 10);
+  const prefix = tag.slice(0, 10);
+  return CIVIL_DATE_KEY_RE.test(prefix) ? prefix : "";
 }
 
 function chunkJsonArrayRows(items, serializeItem, {
@@ -1547,19 +1555,12 @@ function buildBucketScheduleStatementsFromChunks(
     stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(jsonChunks[i]));
   }
 
-  if (Number.isInteger(scheduleSchemaVersion)) {
-    stmts.push(
-      db.prepare(
-        `UPDATE push_buckets SET schedule_through_utc = ?, schedule_schema_version = ?, updated_at_utc = ? WHERE bucket_id = ?`
-      ).bind(scheduleThroughUtc, scheduleSchemaVersion, nowSec, bucketId)
-    );
-  } else {
-    stmts.push(
-      db.prepare(
-        `UPDATE push_buckets SET schedule_through_utc = ?, updated_at_utc = ? WHERE bucket_id = ?`
-      ).bind(scheduleThroughUtc, nowSec, bucketId)
-    );
-  }
+  const hasSchemaVersion = Number.isInteger(scheduleSchemaVersion);
+  stmts.push(
+    db.prepare(
+      `UPDATE push_buckets SET schedule_through_utc = ?, ${hasSchemaVersion ? "schedule_schema_version = ?, " : ""}updated_at_utc = ? WHERE bucket_id = ?`
+    ).bind(...(hasSchemaVersion ? [scheduleThroughUtc, scheduleSchemaVersion, nowSec, bucketId] : [scheduleThroughUtc, nowSec, bucketId]))
+  );
 
   return stmts;
 }
@@ -1872,21 +1873,25 @@ async function dispatchDueSchedules(env, {
 
     let currentAccessToken = null;
     let tokenRefreshed = false;
+    const enqueueRemainingGroups = (startIdx, mapItem) => {
+      for (let remIdx = startIdx; remIdx < activeGroups.length; remIdx++) {
+        for (const item of activeGroups[remIdx].items) {
+          pendingOutcomes.push(mapItem(item));
+        }
+      }
+    };
 
     for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
       if (budget.remaining() <= 0) {
         const checkMs = nowFn();
-        for (let remIdx = groupIdx; remIdx < activeGroups.length; remIdx++) {
-          for (const item of activeGroups[remIdx].items) {
-            if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
-              summary.expired++;
-              pendingOutcomes.push(makeOutcome(item.id, "failed", "Expired before dispatch"));
-            } else {
-              summary.retried++;
-              pendingOutcomes.push(makeOutcome(item.id, "pending", "Worker subrequest budget exhausted"));
-            }
+        enqueueRemainingGroups(groupIdx, item => {
+          if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
+            summary.expired++;
+            return makeOutcome(item.id, "failed", "Expired before dispatch");
           }
-        }
+          summary.retried++;
+          return makeOutcome(item.id, "pending", "Worker subrequest budget exhausted");
+        });
         break;
       }
 
@@ -1910,12 +1915,10 @@ async function dispatchDueSchedules(env, {
           currentAccessToken = await accessTokenPromise;
         } catch (tokenErr) {
           const errMsg = String(tokenErr?.message || tokenErr || "OAuth2 token acquisition failed").slice(0, 240);
-          for (let remIdx = groupIdx; remIdx < activeGroups.length; remIdx++) {
-            for (const item of activeGroups[remIdx].items) {
-              summary.retried++;
-              pendingOutcomes.push(makeOutcome(item.id, "pending", errMsg));
-            }
-          }
+          enqueueRemainingGroups(groupIdx, item => {
+            summary.retried++;
+            return makeOutcome(item.id, "pending", errMsg);
+          });
           break;
         }
       }
@@ -1946,19 +1949,18 @@ async function dispatchDueSchedules(env, {
             dispatchResults[idx] = { status: "rejected", reason };
           }
         };
-        if (!budget.canConsume(1)) {
-          rejectIndices(
-            unauthorizedIndices,
-            createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
+        try {
+          const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
+            opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
+            budget
           );
-        } else {
-          try {
-            currentAccessToken = await getFcmAccessToken(serviceAccount, {
-              fetchImpl: budgetedFetch,
-              cryptoImpl,
-              nowMs: nowFn(),
-              forceRefresh: true
-            });
+          if (!refreshedToken) {
+            rejectIndices(
+              unauthorizedIndices,
+              createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
+            );
+          } else {
+            currentAccessToken = refreshedToken;
             const retryableSlots = budget.remaining();
             const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
             const skippedIndices = unauthorizedIndices.slice(retryableSlots);
@@ -1976,9 +1978,9 @@ async function dispatchDueSchedules(env, {
                 createBudgetExhaustedError("Subrequest budget exhausted before 401 retry")
               );
             }
-          } catch (refreshErr) {
-            rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
           }
+        } catch (refreshErr) {
+          rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
         }
       } else if (unauthorizedIndices.length > 0) {
         for (const idx of unauthorizedIndices) {
@@ -2162,11 +2164,14 @@ async function replenishAndCleanupSchedules(env, {
     pendingBucketUpdates = [];
     await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
   };
+  const flushPendingIfFull = () => (
+    pendingBucketUpdates.length >= D1_BULK_INSERT_MAX_ROWS || pendingTotalStmtCount() >= D1_REPLENISH_BATCH_STMTS
+      ? flushPending()
+      : null
+  );
 
   for (const b of buckets) {
-    if (pendingBucketUpdates.length >= D1_BULK_INSERT_MAX_ROWS || pendingTotalStmtCount() >= D1_REPLENISH_BATCH_STMTS) {
-      await flushPending();
-    }
+    await flushPendingIfFull();
 
     const availableForInsertChunks = d1Budget.remaining() === Infinity
       ? Infinity
@@ -2265,9 +2270,7 @@ async function replenishAndCleanupSchedules(env, {
     insertedRows += keptRows.length;
     replenishedBuckets++;
 
-    if (pendingBucketUpdates.length >= D1_BULK_INSERT_MAX_ROWS || pendingTotalStmtCount() >= D1_REPLENISH_BATCH_STMTS) {
-      await flushPending();
-    }
+    await flushPendingIfFull();
 
     if (effectiveHorizonDays < PRECOMPUTE_HORIZON_DAYS || trimmed) {
       stoppedEarly = true;
@@ -2292,7 +2295,6 @@ export {
   DAILY_REPLENISH_CRON,
   CURRENT_SCHEDULE_SCHEMA_VERSION,
   PRECOMPUTE_HORIZON_DAYS,
-  DAILY_PUSH_STATION_COUNT,
   CLOCK_STANDALONE_DEED_IDS,
   MAX_WAIT_MS,
   MAX_STALE_SEC,
@@ -2318,6 +2320,8 @@ export {
   verifyBucketProof,
   signGoogleServiceAccountJwt,
   getFcmAccessToken,
+  refreshFcmAccessTokenIfBudgeted,
+  runWithFcm401Retry,
   resetFcmTokenCache,
   registerWebPushForFcmToken,
   uniqueValidTopics,

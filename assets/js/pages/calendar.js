@@ -87,7 +87,7 @@ function getSearchAccordionElements(key) {
   };
 }
 
-function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState = false, useSafeFocus = false } = {}) {
+function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState = false } = {}) {
   const { section, toggleBtn, panel } = getSearchAccordionElements(key);
   const nextOpen = Boolean(isOpen);
   const focusInsideClosingPanel = Boolean(
@@ -116,15 +116,7 @@ function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState 
     section.classList.toggle("is-open", nextOpen);
   }
   if ((restoreFocus || focusInsideClosingPanel) && !nextOpen && toggleBtn) {
-    if (useSafeFocus && typeof focusElementSafely === "function") {
-      focusElementSafely(toggleBtn);
-    } else if (typeof toggleBtn.focus === "function") {
-      try {
-        toggleBtn.focus({ preventScroll: true });
-      } catch {
-        toggleBtn.focus();
-      }
-    }
+    focusElementSafely(toggleBtn);
   }
 }
 

@@ -30,6 +30,8 @@ import {
   executeD1Batches,
   fetchFcmTokenTopics,
   getFcmAccessToken,
+  refreshFcmAccessTokenIfBudgeted,
+  runWithFcm401Retry,
   hashSubscriberToken,
   normalizeBucketInput,
   normalizePreOffsetsList,
@@ -108,18 +110,6 @@ async function readJsonBody(request) {
   }
 }
 
-function buildUpsertBucketSubscriberStatement(db, bucketId, subscriberHash, nowSec) {
-  return db.prepare(
-    `INSERT INTO push_bucket_subscribers (bucket_id, subscriber_hash, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(bucket_id, subscriber_hash) DO UPDATE SET updated_at_utc = excluded.updated_at_utc`
-  ).bind(bucketId, subscriberHash, nowSec);
-}
-
-function buildDecrementBucketSubscribersStatement(db, bucketId, subscriberHash, nowSec) {
-  return db.prepare(
-    `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ? AND EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?)`
-  ).bind(nowSec, bucketId, subscriberHash);
-}
-
 function buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash) {
   return db.prepare(
     `DELETE FROM push_bucket_subscribers WHERE bucket_id = ? AND subscriber_hash = ?`
@@ -134,7 +124,9 @@ function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
 
 function buildReleaseBucketStatements(db, bucketId, subscriberHash, nowSec) {
   return [
-    buildDecrementBucketSubscribersStatement(db, bucketId, subscriberHash, nowSec),
+    db.prepare(
+      `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ? AND EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?)`
+    ).bind(nowSec, bucketId, subscriberHash),
     buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash),
     buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec)
   ];
@@ -313,8 +305,9 @@ async function syncTopicsOrError({
         let retryRemoves = [];
         let deferAdds = unauthAdds;
         let deferRemoves = unauthRemoves;
-        if (!budget || budget.canConsume(1)) {
-          accessToken = await getAccessToken({ forceRefresh: true });
+        const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getAccessToken, budget);
+        if (refreshedToken) {
+          accessToken = refreshedToken;
           const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, budget ? budget.remaining() : Infinity);
           retryAdds = sliced.addsToRun;
           retryRemoves = sliced.removesToRun;
@@ -607,17 +600,11 @@ async function handlePushSubscribe(request, env, {
       let liveTopicSet = null;
       let lookupTokenInvalidErr = null;
       try {
-        let accessToken = await getBudgetedAccessToken();
-        try {
-          liveTopicSet = await fetchFcmTokenTopics(fcmToken, accessToken, budgetedFetch);
-        } catch (err) {
-          if (Number(err?.status) === 401 && budget.canConsume(1)) {
-            accessToken = await getBudgetedAccessToken({ forceRefresh: true });
-            liveTopicSet = await fetchFcmTokenTopics(fcmToken, accessToken, budgetedFetch);
-          } else {
-            throw err;
-          }
-        }
+        liveTopicSet = await runWithFcm401Retry(
+          getBudgetedAccessToken,
+          token => fetchFcmTokenTopics(fcmToken, token, budgetedFetch),
+          { budget }
+        );
       } catch (err) {
         if (err?.isInvalidToken) {
           lookupTokenInvalidErr = err;
@@ -862,8 +849,23 @@ async function handlePushSubscribe(request, env, {
         sameBucketRotFlag,
         prevSubscriberHash
       ),
-      buildUpsertBucketSubscriberStatement(db, bucketId, subscriberHash, nowSec)
+      db.prepare(
+        `INSERT INTO push_bucket_subscribers (bucket_id, subscriber_hash, updated_at_utc) VALUES (?, ?, ?) ON CONFLICT(bucket_id, subscriber_hash) DO UPDATE SET updated_at_utc = excluded.updated_at_utc`
+      ).bind(bucketId, subscriberHash, nowSec)
     );
+
+    const buildWindowScheduleStatements = async (startOffset, horizonDays, { reserveStmts = 0, scheduleSchemaVersion = null } = {}) => {
+      const computed = await computeBucketWindow(startOffset, horizonDays);
+      return buildBudgetedBucketScheduleStatements(
+        db,
+        bucketId,
+        computed.rows,
+        computed.scheduleThroughUtc,
+        d1Budget.remaining() - reserveStmts,
+        nowSec,
+        { scheduleSchemaVersion }
+      );
+    };
 
     if (hasVerifiedPrevBucket) {
       stmts.push(...buildReleaseBucketStatements(db, prevBucketId, prevSubscriberHash, nowSec));
@@ -879,17 +881,11 @@ async function handlePushSubscribe(request, env, {
       if (startDayOffset < PRECOMPUTE_HORIZON_DAYS) {
         const horizonDays = hasWaitUntil ? IMMEDIATE_SUBSCRIBE_HORIZON_DAYS : PRECOMPUTE_HORIZON_DAYS;
         if (startDayOffset < horizonDays) {
-          const computed = await computeBucketWindow(startDayOffset, horizonDays);
           const stampVersion = (startDayOffset === 0 || canStampSchemaVersion) ? CURRENT_SCHEDULE_SCHEMA_VERSION : null;
-          const budgeted = buildBudgetedBucketScheduleStatements(
-            db,
-            bucketId,
-            computed.rows,
-            computed.scheduleThroughUtc,
-            d1Budget.remaining() - stmts.length,
-            nowSec,
-            { scheduleSchemaVersion: stampVersion }
-          );
+          const budgeted = await buildWindowScheduleStatements(startDayOffset, horizonDays, {
+            reserveStmts: stmts.length,
+            scheduleSchemaVersion: stampVersion
+          });
           stmts.push(...budgeted.stmts);
           precomputedRows = budgeted.rows.length;
           if (stampVersion !== null && budgeted.stmts.length > 0 && !budgeted.trimmed) {
@@ -903,39 +899,32 @@ async function handlePushSubscribe(request, env, {
     }
 
     await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+
+    if (
+      hasWaitUntil &&
+      deferredTailStartOffset !== null &&
+      deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS &&
+      d1Budget.remaining() >= 2
+    ) {
+      const tailHorizonDays = Math.min(PRECOMPUTE_HORIZON_DAYS, deferredTailStartOffset + DEFERRED_SUBSCRIBE_TAIL_DAYS);
+      ctx.waitUntil(
+        Promise.resolve()
+          .then(async () => {
+            if (d1Budget.remaining() < 2) return;
+            const budgeted = await buildWindowScheduleStatements(deferredTailStartOffset, tailHorizonDays, {
+              scheduleSchemaVersion: canStampSchemaVersion ? CURRENT_SCHEDULE_SCHEMA_VERSION : null
+            });
+            if (!budgeted.stmts.length) return;
+            return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+          })
+          .catch(err => {
+            console.error("[amli-worker] deferred tail schedule persistence failed:", err);
+          })
+      );
+    }
   } catch (err) {
     console.error("[amli-worker] push subscribe persistence failed:", err);
     return errorResponse(`Schedule persistence failed: ${err?.message || "Unknown error"}`, 500);
-  }
-
-  if (
-    hasWaitUntil &&
-    deferredTailStartOffset !== null &&
-    deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS &&
-    d1Budget.remaining() >= 2
-  ) {
-    const tailHorizonDays = Math.min(PRECOMPUTE_HORIZON_DAYS, deferredTailStartOffset + DEFERRED_SUBSCRIBE_TAIL_DAYS);
-    ctx.waitUntil(
-      Promise.resolve()
-        .then(() => computeBucketWindow(deferredTailStartOffset, tailHorizonDays))
-        .then(({ rows, scheduleThroughUtc }) => {
-          if (d1Budget.remaining() < 2) return;
-          const budgeted = buildBudgetedBucketScheduleStatements(
-            db,
-            bucketId,
-            rows,
-            scheduleThroughUtc,
-            d1Budget.remaining(),
-            nowSec,
-            { scheduleSchemaVersion: canStampSchemaVersion ? CURRENT_SCHEDULE_SCHEMA_VERSION : null }
-          );
-          if (!budgeted.stmts.length) return;
-          return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
-        })
-        .catch(err => {
-          console.error("[amli-worker] deferred tail schedule persistence failed:", err);
-        })
-    );
   }
 
   const bucketProof = await signBucketProof(cfg.serviceAccount.privateKey, bucketId, fcmToken, cryptoImpl);
