@@ -340,14 +340,14 @@ function mountHeroClock(heroWrap) {
       <div class="hero-clock">
         <div class="hero-meta-row">
           <div class="hero-meta-pills">
-            <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+            <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog">
               <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-location_on"/></svg>
               <span class="loc-pill-text" id="locationPillText"></span>
               <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-keyboard_arrow_down"/></svg>
             </button>
           </div>
           <div class="hero-meta-actions">
-            <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
+            <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog">
               <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-explore"/></svg>
             </button>
           </div>

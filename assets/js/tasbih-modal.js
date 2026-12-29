@@ -38,7 +38,7 @@ import {
   runWithOverlaysCss
 } from "./core-app.js";
 
-const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>
+const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" popover="manual" aria-modal="true" aria-labelledby="tasbihDlgTitle" hidden>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
@@ -100,7 +100,7 @@ const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasb
 </dialog>`;
 
 const buildTasbihSubModalHtml = ({ name, rootAttr, title, bodyTag = "div", bodyAttrs = "", bodyHtml }) =>
-  `<dialog class="modal-root tasbih-submodal-root" ${rootAttr} aria-labelledby="tasbih${name}DlgTitle" hidden>` +
+  `<dialog class="modal-root tasbih-submodal-root" ${rootAttr} popover="manual" aria-modal="true" aria-labelledby="tasbih${name}DlgTitle" hidden>` +
   `<div class="dialog tasbih-submodal-dialog" id="tasbih${name}ModalDialog" tabindex="-1">` +
   `<div class="dlg-head"><h3 class="dlg-title" id="tasbih${name}DlgTitle">${title}</h3>` +
   `<div class="dlg-actions"><button type="button" class="icon-btn sl" id="tasbih${name}DlgCloseBtn" aria-label="إغلاق" title="إغلاق">${ic("close", "s20")}</button></div></div>` +
@@ -249,9 +249,7 @@ function ensureTasbihSubModals() {
 
 function syncTasbihSubModalTrigger(btn, targetId, expanded) {
   if (!btn) return;
-  const open = Boolean(expanded);
-  syncDisclosureTrigger(btn, { targetId, canExpand: open, expanded: open });
-  if (!open) btn.setAttribute("aria-expanded", "false");
+  syncDisclosureTrigger(btn, { targetId, canExpand: true, expanded: Boolean(expanded) });
 }
 
 function syncSubModalTriggersClosed(defaultBtnSel, target, targetId) {
