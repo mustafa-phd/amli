@@ -1,6 +1,6 @@
 // Lazy ES module: notif-ui
 import { ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, ADHAN_CLIPS, getStoredWebPushState } from "./alert-prefs.js";
-import { syncDisclosureTrigger } from "./shell-dom.js";
+import { ensureNotifPopover, syncDisclosureTrigger } from "./shell-dom.js";
 import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, state, setSvgIcon, announceStatus } from "./state.js";
 import { isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
@@ -334,13 +334,22 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("online", retryWebPushSyncOnOnline);
 }
 
-bindClick("#notifManageSettingsLink", e => {
-  closeHeaderPopovers();
-  if (typeof document !== "undefined" && document.body?.dataset?.page === "settings" && $("#settingsAlertsCard")) {
-    e.preventDefault();
-    coreHooks.focusSettingsAlertsCard?.({ updateHash: true });
+function bindNotifPopoverControls() {
+  const manageLink = $("#notifManageSettingsLink");
+  if (manageLink && !manageLink.onclick) {
+    manageLink.onclick = e => {
+      closeHeaderPopovers();
+      if (typeof document !== "undefined" && document.body?.dataset?.page === "settings" && $("#settingsAlertsCard")) {
+        e.preventDefault();
+        coreHooks.focusSettingsAlertsCard?.({ updateHash: true });
+      }
+    };
   }
-});
+  const disableBtn = $("#notifDisableBtn");
+  if (disableBtn && !disableBtn.onclick) {
+    disableBtn.onclick = handleNotifDisableClick;
+  }
+}
 
 function syncStationAlertsNow({ checkNow = false, forceWebPush = false } = {}) {
   const now = new Date();
@@ -439,7 +448,7 @@ async function handleNotifEnableClick(e) {
 }
 
 bindClick("#settingsNotifEnableBtn", handleNotifEnableClick);
-bindClick("#notifDisableBtn", handleNotifDisableClick);
+bindNotifPopoverControls();
 bindClick("#settingsNotifDisableBtn", handleNotifDisableClick);
 
 function syncAdhanCacheForSelectedMode(mode) {
@@ -613,14 +622,17 @@ bindClick("#alertDuaTonePreviewBtn", e => {
 async function handleNotifBtnClick(e) {
   e?.stopPropagation?.();
   if (hasNotificationApi() && getNotifPermission(true) === "denied") {
-    syncNotifBtn();
     const curPage = (typeof document !== "undefined" && document.body?.dataset?.page) || "times";
     if (curPage === "settings" && $("#settingsAlertsCard")) {
+      syncNotifBtn();
       closeHeaderPopovers();
       coreHooks.focusSettingsAlertsCard?.({ updateHash: true });
       await handleNotifEnableClick(e);
       return;
     }
+    ensureNotifPopover();
+    bindNotifPopoverControls();
+    syncNotifBtn();
     $("#notifManageSettingsLink")?.setAttribute?.("href", `/settings?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
     const popover = $("#notifPopover");
     const wasOpen = Boolean(popover && !popover.hidden);

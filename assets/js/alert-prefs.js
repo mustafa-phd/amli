@@ -4,6 +4,7 @@ import {
   coreHooks,
   lazyHooks,
   ALERT_PREFS_KEY,
+  ALERT_CATCHUP_MS,
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
@@ -17,7 +18,6 @@ import {
   createCachedCacheOpener
 } from "./state.js";
 
-const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
 const ALERT_PREFS_DEFAULTS_VERSION = 5;

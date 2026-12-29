@@ -1,7 +1,7 @@
 // Domain module: Alert scheduling, Hijri occasion payloads, Adhan/sound mode & timed-deed trigger rules (shared by browser & Worker).
 import { isValidDateObj, monthLen, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset } from "./tz-calc.js";
 import { OBLIGATORY_ALERT_SOUND_KEYS, VALID_PRE_ALERT_MINUTES, normalizeAlertPrefs, ADHAN_CLIPS } from "./alert-prefs.js";
-import { HIJRI_MONTHS, formatArCount, normAr } from "./state.js";
+import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, formatArCount, normAr } from "./state.js";
 
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
@@ -167,8 +167,6 @@ function buildHijriOccasionNotificationPayload({
   };
 }
 
-const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
-const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
 const NAWAFIL_TIMED_DEED_ID_SET = new Set(NAWAFIL_TIMED_DEED_IDS);
 const REMOVED_PUSH_STATION_IDS = Object.freeze(["midnight", "ghufayla"]);
 
