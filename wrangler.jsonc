@@ -11,7 +11,7 @@
     "run_worker_first": ["/api/push/*"]
   },
   "triggers": {
-    "crons": ["* * * * *", "15 2 * * *"]
+    "crons": ["* * * * *", "15 2,6,10,14,18,22 * * *"]
   },
   "d1_databases": [
     {
