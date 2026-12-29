@@ -1,7 +1,7 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import { isValidHijriDateKey } from "../tz-calc.js";
 import * as TasbihStateMod from "../tasbih-state.js";
-import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../shell-dom.js";
+import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight } from "../shell-dom.js";
 import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
 import { syncSavedDeedMetaCache } from "../saved-deed-meta.js";
 import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers } from "../ui-helpers.js";
@@ -236,14 +236,6 @@ function computeReaderMaxScrollFromHeight(contentHeight) {
   return Math.max(0, Math.round(contentHeight) - vh);
 }
 
-function readResizeEntryBlockSize(entry) {
-  if (!entry) return -1;
-  const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
-  if (box && Number.isFinite(box.blockSize)) return Math.round(box.blockSize);
-  if (entry.contentRect && Number.isFinite(entry.contentRect.height)) return Math.round(entry.contentRect.height);
-  return -1;
-}
-
 function syncReaderProgressFromObservedHeight() {
   if (observedReaderContentHeight < 0) return false;
   const nextMax = computeReaderMaxScrollFromHeight(observedReaderContentHeight);
@@ -262,7 +254,7 @@ function ensureReaderResizeObserver() {
   if (!target) return false;
   readerResizeObserver = new ResizeObserver(entries => {
     if (!entries || !entries.length) return;
-    const blockH = readResizeEntryBlockSize(entries[entries.length - 1]);
+    const blockH = readEntryBorderBoxHeight(entries[entries.length - 1], -1);
     if (blockH < 0) return;
     observedReaderContentHeight = blockH;
     syncReaderProgressFromObservedHeight();

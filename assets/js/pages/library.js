@@ -474,8 +474,6 @@ function buildCollectionPickerRow(it, { rowTemplate, savedSet, targetCol, select
   return row;
 }
 
-const filterPickerCatalogItems = query => filterLibraryItems(getPickerCatalogItems(), query);
-
 function renderCollectionDeedPickerList({ announce = false, frameChunked = false } = {}) {
   if (!activePickerState) return;
   const listEl = $("#libPickerList");

@@ -4606,9 +4606,11 @@ async function validateHomeDeedSearch(datasets) {
   // Runtime check: aml.js ResizeObserver reader height observation (zero scrollHeight reads on boot/update/resize + fallback)
   {
     const amlSrc = readText("assets/js/pages/aml.js");
+    const shellSrc = readText("assets/js/shell-dom.js");
+    const borderBoxHelper = shellSrc.match(/export function readEntryBorderBoxHeight\([\s\S]*?\n\}/)?.[0]?.replace(/export /g, "") || "";
     const readerMetricsBlock = amlSrc.match(/let cachedReaderMaxScroll = -1;[\s\S]*?function scrollReaderTo\(/)?.[0]?.replace(/function scrollReaderTo\($/, "") || "";
     const readerProgressBlock = amlSrc.match(/function resetReaderProgressUI\(\)[\s\S]*?function captureReaderScrollRatio\(/)?.[0]?.replace(/function captureReaderScrollRatio\($/, "") || "";
-    assert(readerMetricsBlock && readerProgressBlock, "aml.js must contain reader scroll metrics and progress UI blocks");
+    assert(borderBoxHelper && readerMetricsBlock && readerProgressBlock, "aml.js and shell-dom.js must contain reader scroll metrics, border-box helper, and progress UI blocks");
 
     let scrollHeightReads = 0;
     let mockInnerHeight = 800;
@@ -4627,7 +4629,7 @@ async function validateHomeDeedSearch(datasets) {
     };
     const mockState = { activeReader: { item: { id: 51 }, textLength: 1200 } };
     const { result: roApi } = runInVmSandbox(
-      `${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, resetReaderProgressUI, refreshReaderScrollMetrics, getReaderMaxScroll, syncReaderProgressFromObservedHeight, updateReaderProgressUI });`,
+      `${borderBoxHelper}\n${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, resetReaderProgressUI, refreshReaderScrollMetrics, getReaderMaxScroll, syncReaderProgressFromObservedHeight, updateReaderProgressUI });`,
       {
         state: mockState,
         READING_PROGRESS_MIN_CHARS: 400,
@@ -4673,7 +4675,7 @@ async function validateHomeDeedSearch(datasets) {
     // Fallback when ResizeObserver is absent
     scrollHeightReads = 0;
     const { result: fbApi } = runInVmSandbox(
-      `${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, refreshReaderScrollMetrics });`,
+      `${borderBoxHelper}\n${readerMetricsBlock}\n${readerProgressBlock}\n({ ensureReaderResizeObserver, refreshReaderScrollMetrics });`,
       {
         state: { activeReader: { item: { id: 51 }, textLength: 1200 } },
         READING_PROGRESS_MIN_CHARS: 400,
@@ -4702,17 +4704,17 @@ async function validateHomeDeedSearch(datasets) {
     assert(scrollHeightReads === 1 && barEl.hidden === false, `Fallback path without ResizeObserver must read scrollHeight once and update progress (reads=${scrollHeightReads})`);
   }
 
-  // Runtime check: schedulePostPaintFrame + scheduleCloseFocusRestore cancellation
+  // Runtime check: schedulePostPaintFrame + scheduleCloseFocusRestore + scheduleElementFocus cancellation
   {
     const shellSrc = readText("assets/js/shell-dom.js");
-    const helpersBlock = shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?export function scheduleElementFocus\(/)?.[0]?.replace(/export function scheduleElementFocus\($/, "").replace(/export /g, "") || "";
-    assert(helpersBlock, "shell-dom.js must export schedulePostPaintFrame and scheduleCloseFocusRestore");
+    const helpersBlock = shellSrc.match(/export function schedulePostPaintFrame\(fn\)[\s\S]*?function resolveFocusCandidate\(/)?.[0]?.replace(/function resolveFocusCandidate\($/, "").replace(/export /g, "") || "";
+    assert(helpersBlock, "shell-dom.js must export schedulePostPaintFrame, scheduleCloseFocusRestore, and scheduleElementFocus");
     const rafs = new Map();
     const timers = new Map();
     let nextId = 1;
     let focused = null;
     const { result: frameApi } = runInVmSandbox(
-      `${helpersBlock}\n({ schedulePostPaintFrame, scheduleCloseFocusRestore });`,
+      `${helpersBlock}\n({ schedulePostPaintFrame, scheduleCloseFocusRestore, scheduleElementFocus });`,
       {
         process: undefined,
         document: { hidden: false, visibilityState: "visible" },
@@ -4745,6 +4747,20 @@ async function validateHomeDeedSearch(datasets) {
     frameApi.scheduleCloseFocusRestore([btn], () => true);
     for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
     assert(focused === btn, "Active scheduleCloseFocusRestore must focus trigger on rAF");
+
+    focused = null;
+    const targetBtn = { id: "dlgCloseBtn" };
+    const cancelElFocus = frameApi.scheduleElementFocus(() => targetBtn, () => true);
+    assert(focused === null && rafs.size === 1, "scheduleElementFocus must schedule first rAF frame");
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(focused === null && rafs.size === 1, "scheduleElementFocus must wait for second rAF frame");
+    cancelElFocus();
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(focused === null, "Cancelled scheduleElementFocus must not focus on second rAF");
+    frameApi.scheduleElementFocus(() => targetBtn, () => true);
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    for (const [id, fn] of [...rafs.entries()]) { rafs.delete(id); fn(); }
+    assert(focused === targetBtn, "Active scheduleElementFocus must focus target on second rAF");
   }
 
   return {

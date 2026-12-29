@@ -3,7 +3,7 @@
   if (!r) return;
   let ls = null, mode = "light", fs = 17, lh = 2.15, sepia = false, pathname = "", contrast = null;
   try { pathname = typeof location !== "undefined" && location.pathname || ""; } catch {}
-  const isAml = /\/aml(?:\.html|\/)?$/.test(pathname);
+  const route = (pathname.match(/\/(aml|index|calendar|library|tracker|settings)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
   const get = k => ls?.getItem(k);
   const parseJson = k => { try { const v = get(k); return v ? JSON.parse(v) : null; } catch { return null; } };
   try {
@@ -28,7 +28,7 @@
       if (lf !== null && lf !== "") fs = clamp(lf);
     }
   } catch {}
-  const useSepia = isAml && sepia;
+  const useSepia = route === "aml" && sepia;
   if (useSepia) r.setAttribute("data-reader-surface", "sepia");
   else r.removeAttribute("data-reader-surface");
   const m = document.getElementById("themeMeta");
@@ -41,7 +41,6 @@
   r.setAttribute("data-booting", "");
   if (typeof setTimeout === "function") setTimeout(() => r.removeAttribute("data-booting"), 400);
   try {
-    const route = (pathname.match(/\/(aml|index|calendar|library|tracker|settings)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
     if (route === "aml" && typeof fetch === "function" && typeof URLSearchParams === "function") {
       const sp = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
       const raw = (sp.get("id") || sp.get("deed") || "").trim();
@@ -58,37 +57,35 @@
       && typeof fetch === "function"
       && (typeof navigator === "undefined" || navigator.onLine !== false)
       && typeof location !== "undefined" && /^https?:$/.test(location.protocol || "")) {
-      let hasSavedLoc = false;
+      let hasSavedLoc = false, locSettings = null;
       for (const k of ["mafatih_location_settings", "mafatih_location", "mafatih_coords"]) {
         const p = parseJson(k);
+        if (k === "mafatih_location_settings") locSettings = p;
         if (!p || typeof p !== "object" || p.source === "default" || p.source === "unset") continue;
         const rla = p.lat ?? p.latitude, rln = p.lng ?? p.longitude;
         if (rla === null || rla === undefined || rla === "" || rln === null || rln === undefined || rln === "") continue;
         const la = Number(rla), ln = Number(rln);
         if (Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180) { hasSavedLoc = true; break; }
       }
-      if (!hasSavedLoc) {
-        const locSettings = parseJson("mafatih_location_settings");
-        if (locSettings?.onlineGeocodingEnabled !== false) {
-          if (document.head) {
-            const lk = document.createElement("link");
-            lk.rel = "modulepreload";
-            lk.href = "./assets/js/location-ip.min.js";
-            document.head.appendChild(lk);
-          }
-          const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-          const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
-          const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
-            mode: "cors",
-            credentials: "omit",
-            headers: { Accept: "application/json" },
-            ...(ctrl ? { signal: ctrl.signal } : {})
-          }).finally(() => {
-            if (tid != null && typeof clearTimeout === "function") clearTimeout(tid);
-          });
-          promise.catch(() => {});
-          if (typeof window !== "undefined") window.__ipGeoPrefetch = { promise, controller: ctrl };
+      if (!hasSavedLoc && locSettings?.onlineGeocodingEnabled !== false) {
+        if (document.head) {
+          const lk = document.createElement("link");
+          lk.rel = "modulepreload";
+          lk.href = "./assets/js/location-ip.min.js";
+          document.head.appendChild(lk);
         }
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
+        const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
+          mode: "cors",
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+          ...(ctrl ? { signal: ctrl.signal } : {})
+        }).finally(() => {
+          if (tid != null && typeof clearTimeout === "function") clearTimeout(tid);
+        });
+        promise.catch(() => {});
+        if (typeof window !== "undefined") window.__ipGeoPrefetch = { promise, controller: ctrl };
       }
     }
   } catch {}

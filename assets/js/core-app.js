@@ -96,8 +96,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=5f8ff2c4";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=b62e6a51";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=4b10dda0";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=a3e08af0";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {

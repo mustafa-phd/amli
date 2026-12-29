@@ -478,8 +478,6 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
   let activeVisibleOtherStartMs = -Infinity;
   let activeOptionalOtherId = null;
   let activeOptionalOtherStartMs = -Infinity;
-  let earliestUpcomingId = null;
-  let earliestUpcomingStart = Infinity;
 
   for (let i = 0; i < coreStations.length; i++) {
     const st = coreStations[i];
@@ -492,31 +490,25 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
     const stEndMs = getValidTimeMs(st.endTime);
     if (!Number.isFinite(stStartMs) || !Number.isFinite(stEndMs)) continue;
     if (!(stStartMs < winEndMs && stEndMs > winStartMs)) continue;
+    if (nowMs < stStartMs || nowMs > stEndMs) continue;
 
-    if (nowMs >= stStartMs && nowMs <= stEndMs) {
-      if (st.category === "prayer") {
-        if (!activePrayerId || stStartMs > activePrayerStartMs) {
-          activePrayerId = st.id;
-          activePrayerStartMs = stStartMs;
-        }
-      } else {
-        if (!isOptional) {
-          if (!activeVisibleOtherId || stStartMs > activeVisibleOtherStartMs) {
-            activeVisibleOtherId = st.id;
-            activeVisibleOtherStartMs = stStartMs;
-          }
-        } else if (!activeOptionalOtherId || stStartMs > activeOptionalOtherStartMs) {
-          activeOptionalOtherId = st.id;
-          activeOptionalOtherStartMs = stStartMs;
-        }
+    if (st.category === "prayer") {
+      if (!activePrayerId || stStartMs > activePrayerStartMs) {
+        activePrayerId = st.id;
+        activePrayerStartMs = stStartMs;
       }
-    } else if (nowMs < stStartMs && stStartMs < earliestUpcomingStart) {
-      earliestUpcomingStart = stStartMs;
-      earliestUpcomingId = st.id;
+    } else if (!isOptional) {
+      if (!activeVisibleOtherId || stStartMs > activeVisibleOtherStartMs) {
+        activeVisibleOtherId = st.id;
+        activeVisibleOtherStartMs = stStartMs;
+      }
+    } else if (!activeOptionalOtherId || stStartMs > activeOptionalOtherStartMs) {
+      activeOptionalOtherId = st.id;
+      activeOptionalOtherStartMs = stStartMs;
     }
   }
 
-  return (allowPrayer ? activePrayerId : null) || activeVisibleOtherId || (allowOptional ? activeOptionalOtherId : null) || earliestUpcomingId || null;
+  return (allowPrayer ? activePrayerId : null) || activeVisibleOtherId || (allowOptional ? activeOptionalOtherId : null) || null;
 }
 
 const ANCHOR_TO_STATION_ID = Object.freeze({
@@ -656,24 +648,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
         const mappedCat = getStationFilterCategory(mappedStation);
         const allowOptional = mappedCat === "nightPrayer" || mappedCat === "nawafil";
         const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer, allowOptional });
-        if (overlappingId) {
-          const overlappingStation = coreStations.find(st => st && st.id === overlappingId);
-          const ovCat = overlappingStation ? getStationFilterCategory(overlappingStation) : "";
-          const ovIsOptional = ovCat === "nightPrayer" || ovCat === "nawafil";
-          const ovStartMs = overlappingStation ? getValidTimeMs(overlappingStation.time) : NaN;
-          const ovEndMs = overlappingStation ? getValidTimeMs(overlappingStation.endTime) : NaN;
-          if (
-            overlappingStation &&
-            (allowPrayer || overlappingStation.category !== "prayer") &&
-            (allowOptional || !ovIsOptional) &&
-            Number.isFinite(ovStartMs) &&
-            Number.isFinite(ovEndMs) &&
-            nowMs >= ovStartMs &&
-            nowMs <= ovEndMs
-          ) {
-            stationId = overlappingId;
-          }
-        }
+        if (overlappingId) stationId = overlappingId;
       }
     }
   }
@@ -970,16 +945,7 @@ function getDeedPrayerPhase(deed) {
   return phase;
 }
 
-const DEFAULT_TIMER_FILTERS = Object.freeze({
-  obligatory: true,
-  nightPrayer: false,
-  nawafil: false,
-  taqibat: true,
-  adhkar: true,
-  fastObligatory: true,
-  fastRecommended: false,
-  nightPrayerBeforeNawafil: false
-});
+const DEFAULT_TIMER_FILTERS = Object.freeze(normalizeTimerFilters({}));
 
 function isTimerFilterLocked(filters, key) {
   return key === "obligatory" || key === "fastObligatory" || (key === "nightPrayer" && normalizeTimerFilters(filters).nawafil);
@@ -2844,11 +2810,9 @@ function buildWorshipStations(now = new Date(), options = null) {
   const activeCompletionDayKeys = new Set();
   if (civilDayKey) activeCompletionDayKeys.add(civilDayKey);
   if (nightDayKey) activeCompletionDayKeys.add(nightDayKey);
-  for (const list of [coreWithFasting, sortedStandaloneTimed, stations]) {
-    for (let i = 0; i < list.length; i++) {
-      const k = list[i]?.completionDayKey;
-      if (k) activeCompletionDayKeys.add(k);
-    }
+  for (let i = 0; i < stations.length; i++) {
+    const k = stations[i]?.completionDayKey;
+    if (k) activeCompletionDayKeys.add(k);
   }
   worshipCache.key = cacheKey;
   worshipCache.validFromMs = depBoundaries.getValidFrom();

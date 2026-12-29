@@ -1,7 +1,7 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
 import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
-import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
+import { $$, bindHooks, bindClick, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
@@ -1661,21 +1661,20 @@ function bindTasbihSurfaceControls() {
 }
 
 function bindTasbihSubModalControls() {
-  const bind = (sel, fn) => { const node = $(sel); if (node) node.onclick = fn; };
   for (const [key, entry] of Object.entries(TASBIH_SUBMODAL_REGISTRY)) {
     const closeSelf = () => closeTasbihSubModalByKey(key, { restoreFocus: true });
-    entry.closeBtnSels.forEach(sel => bind(sel, closeSelf));
+    entry.closeBtnSels.forEach(sel => bindClick(sel, closeSelf));
     const dlg = $(`#${entry.rootId}`);
     if (dlg) dlg.addEventListener("cancel", e => { e.preventDefault(); closeSelf(); });
   }
-  bind("#tasbihResetConfirmBtn", () => resetTasbih());
-  bind("#tasbihDeleteConfirmBtn", () => {
+  bindClick("#tasbihResetConfirmBtn", () => resetTasbih());
+  bindClick("#tasbihDeleteConfirmBtn", () => {
     const targetId = pendingDeletePresetId;
     if (targetId) deleteTasbihCustomPreset(targetId);
     const fallback = $("#tasbihPresetSelect") || $("#tasbihAddCustomBtn") || $("#tasbihTapBtn");
     hideTasbihDeleteConfirm({ restoreFocus: false, fallbackFocus: fallback });
   });
-  bind("#tasbihCustomAddStageBtn", () => appendTasbihCustomStageRow({ label: "", target: "" }, { focusInput: true }));
+  bindClick("#tasbihCustomAddStageBtn", () => appendTasbihCustomStageRow({ label: "", target: "" }, { focusInput: true }));
 
   const clearErr = () => setTasbihCustomFormError("");
   for (const sel of ["#tasbihCustomLabelInput", "#tasbihCustomTargetInput"]) {

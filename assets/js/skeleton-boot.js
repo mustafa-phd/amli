@@ -18,11 +18,10 @@
     get: k => { try { return localStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
   };
-  let cache = {};
-  const rawTextCache = store.get(TEXT_KEY);
-  if (rawTextCache) {
-    try { cache = JSON.parse(rawTextCache) || {}; } catch {}
-  }
+  const parseJson = k => { try { const v = store.get(k); return v ? JSON.parse(v) : null; } catch { return null; } };
+  const parsedTextCache = parseJson(TEXT_KEY);
+  const hasTextCache = Boolean(parsedTextCache && typeof parsedTextCache === "object");
+  let cache = hasTextCache ? parsedTextCache : {};
 
   const hasText = el => /[^\s\u00a0\u200b]/.test(el.textContent || "");
   const release = el => {
@@ -41,23 +40,19 @@
 
   const hasSavedLoc = (() => {
     for (const k of ["mafatih_location_settings", "mafatih_location", "mafatih_coords"]) {
-      const raw = store.get(k);
-      if (!raw) continue;
-      try {
-        const p = JSON.parse(raw);
-        if (!p || typeof p !== "object" || p.source === "default" || p.source === "unset") continue;
-        const rla = p.lat ?? p.latitude, rln = p.lng ?? p.longitude;
-        if (rla === null || rla === undefined || rla === "" || rln === null || rln === undefined || rln === "") continue;
-        const la = Number(rla), ln = Number(rln);
-        if (Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180) return true;
-      } catch {}
+      const p = parseJson(k);
+      if (!p || typeof p !== "object" || p.source === "default" || p.source === "unset") continue;
+      const rla = p.lat ?? p.latitude, rln = p.lng ?? p.longitude;
+      if (rla === null || rla === undefined || rla === "" || rln === null || rln === undefined || rln === "") continue;
+      const la = Number(rla), ln = Number(rln);
+      if (Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180) return true;
     }
     return false;
   })();
   const LOC_DEP_IDS = new Set(["locationPillText", "bigClockName", "bigClockCd", "miniClockText", "miniClockCd", "dailyProgressCount", "settingsLocationSummary"]);
   if (!hasSavedLoc) {
     if (document.documentElement?.dataset) document.documentElement.dataset.locResolving = "1";
-    if (rawTextCache) for (const id of LOC_DEP_IDS) delete cache[id];
+    if (hasTextCache) for (const id of LOC_DEP_IDS) delete cache[id];
   }
 
   /* ---- 0) route-specific data preloads ---- */
@@ -65,7 +60,6 @@
     let pathname = "";
     try { pathname = typeof location !== "undefined" && location.pathname || ""; } catch {}
     const route = (pathname.match(/\/(aml|index|calendar|library|tracker|settings)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
-    const parseJson = k => { try { const v = store.get(k); return v ? JSON.parse(v) : null; } catch { return null; } };
     if (route === "library" && document.head) {
       const addLink = (rel, href, asFetch, priority = "low") => {
         const lk = document.createElement("link");
@@ -106,7 +100,7 @@
   const keepEls = [];
   const pendingSkEls = [];
   if (els.length) {
-    if (rawTextCache) {
+    if (hasTextCache) {
       const candidate = el => {
         if (!hasSavedLoc && LOC_DEP_IDS.has(el.id)) return null;
         const e = entry(el.id);
@@ -156,10 +150,8 @@
   const isPlaceholder = el => el.childElementCount === 0 || el.dataset.bootSkeleton === "1" || el.dataset.locEmpty === "1";
   for (const el of snaps) {
     if (!hasSavedLoc && el.getAttribute("data-snap") === "worship") continue;
-    const rawSnap = store.get(SNAP_KEY + el.getAttribute("data-snap"));
-    if (!rawSnap) continue;
-    let rec = null;
-    try { rec = JSON.parse(rawSnap); } catch {}
+    const rec = parseJson(SNAP_KEY + el.getAttribute("data-snap"));
+    if (!rec) continue;
     const ttl = (parseFloat(el.getAttribute("data-snap-ttl")) || 15) * 60000;
     if (rec && typeof rec.h === "string" && now - rec.t < ttl && isPlaceholder(el) && rec.s === signature(el)) {
       el.innerHTML = rec.h;
@@ -191,11 +183,8 @@
   const worshipHost = document.getElementById("worshipSections");
   const filterBadge = worshipHost?.dataset?.bootSkeleton === "1" ? document.getElementById("worshipFilterBtnBadge") : null;
   if (filterBadge) {
-    let f = {};
-    try {
-      const raw = store.get("mafatih_timer_filters_v1");
-      if (raw) { const p = JSON.parse(raw); if (p && typeof p === "object" && !Array.isArray(p)) f = p; }
-    } catch {}
+    const rawFilters = parseJson("mafatih_timer_filters_v1");
+    const f = rawFilters && typeof rawFilters === "object" && !Array.isArray(rawFilters) ? rawFilters : {};
     const nawafil = typeof f.nawafil === "boolean" ? f.nawafil : false;
     const nightPrayer = nawafil ? true : (typeof f.nightPrayer === "boolean" ? f.nightPrayer : false);
     const taqibat = typeof f.taqibat === "boolean" ? f.taqibat : true;
@@ -223,7 +212,7 @@
   }
 
   /* ---- 3) list hosts ---- */
-  for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerHistoryGrid", "trackerObligatoryGrid", "readerCollectionList"]) {
+  for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerHistoryGrid", "trackerObligatoryGrid"]) {
     const el = document.getElementById(id);
     if (!el || el.childElementCount) continue;
     el.classList.add("sk-host"); el.setAttribute("aria-busy", "true");

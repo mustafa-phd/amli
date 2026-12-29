@@ -1784,28 +1784,8 @@ function buildPushSyncSignatureFromInputs({
   return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
-function buildPushSyncSignature(
-  coords,
-  timezone,
-  calcSettings,
-  prefs,
-  hijriOffset,
-  excusedMuted,
-  fastRecommended,
-  showAsrFadila,
-  showIshaOpt
-) {
-  return buildPushSyncSignatureFromInputs({
-    coords,
-    timezone,
-    calcSettings,
-    prefs,
-    hijriOffset,
-    excusedMuted,
-    fastRecommended,
-    showAsrFadila,
-    showIshaOpt
-  });
+function buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt) {
+  return buildPushSyncSignatureFromInputs({ coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt });
 }
 
 function readLivePushSyncInputs(prefs = getEffectiveAlertPrefs()) {
