@@ -1,7 +1,7 @@
 /**
  * Consolidated ESM Imports, Static Assets, SW Cache Safety & Performance Validator.
  */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { dirname, posix, resolve } from "node:path";
@@ -2552,18 +2552,31 @@ export async function validateSwCacheSafety() {
           return audioFetchHandler(urlStr, input, init);
         }
       });
-      const audioCache = await audioSandbox.store.caches.open("amli-audio-v2");
+      // 2g-0. Verify all Adhan MP3 audio assets exist and are genuine full-length recordings (> 500 KB, valid MP3/ID3 header)
+      for (const mp3Name of ["adhan-najaf.mp3", "adhan-hijaz.mp3", "adhan-mashhad.mp3"]) {
+        const mp3Path = repoPath("assets", "audio", mp3Name);
+        assert(existsSync(mp3Path), `Missing Adhan audio asset: assets/audio/${mp3Name}`);
+        if (existsSync(mp3Path)) {
+          const buf = readFileSync(mp3Path);
+          const isId3 = buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33;
+          const isMp3Sync = buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0;
+          assert(buf.length >= 500_000, `assets/audio/${mp3Name} must be a genuine full-length Adhan recording (>= 500 KB, got ${buf.length} B)`);
+          assert(isId3 || isMp3Sync, `assets/audio/${mp3Name} must start with a valid MP3/ID3 header`);
+        }
+      }
+
+      const audioCache = await audioSandbox.store.caches.open("amli-audio-v3");
       const audioFetchListener = (audioSandbox.listeners.get("fetch") || [])[0];
       assert(typeof audioFetchListener === "function", "sw.js must register a fetch listener for /assets/audio/ test");
 
       if (typeof audioFetchListener === "function") {
-        // 2g-i. 200 OK audio miss is cached in amli-audio-v2 and warm hit skips network
+        // 2g-i. 200 OK audio miss is cached in amli-audio-v3 and warm hit skips network
         const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
         audioFetchHandler = async () => mp3Res("mp3-najaf");
         const { res: missAudioRes, body: missAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
         const cachedAudioHit = await audioCache.match(najafUrl);
         const cachedAudioBody = cachedAudioHit ? await cachedAudioHit.clone().text() : "";
-        assert(missAudioRes.status === 200 && missAudioBody === "mp3-najaf" && audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf", `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`);
+        assert(missAudioRes.status === 200 && missAudioBody === "mp3-najaf" && audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf", `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v3 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`);
 
         const { res: warmAudioRes, body: warmAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
         assert(warmAudioRes.status === 200 && warmAudioBody === "mp3-najaf" && audioFetchCalls === 1, `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls})`);
@@ -2704,7 +2717,7 @@ export async function validateSwCacheSafety() {
           missRes1.status === 206 && missRes1.headers.get("content-range") === "bytes 0-1023/2048" && missBuf1.length === 1024 &&
           missRes2.status === 206 && missRes2.headers.get("content-range") === "bytes 1920-2047/2048" && missBuf2.length === 128 &&
           cachedFullLen === 2048,
-          `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v2, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
+          `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v3, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
         );
       }
     }

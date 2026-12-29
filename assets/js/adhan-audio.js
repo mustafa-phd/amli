@@ -2,7 +2,7 @@
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
-import { showTopLayerPopover, hideTopLayerPopover } from "./shell-dom.js";
+import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio } from "./shell-dom.js";
 import { announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, getSharedAudioContext } from "./state.js";
 import { PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
@@ -82,16 +82,7 @@ function getOrCreateAlertAudioContext() {
 }
 
 function unlockAlertAudio() {
-  try {
-    const ctx = getOrCreateAlertAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-      Promise.resolve(ctx.resume()).catch(() => {});
-    }
-    return true;
-  } catch {
-    return false;
-  }
+  return unlockGestureAudio();
 }
 
 function showChimeFallbackBanner(mode, opts = {}) {
@@ -484,10 +475,6 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     return { played: false, cached, reason: "autoplay-blocked" };
   };
 
-  if (!opts.fromUserGesture && typeof navigator !== "undefined" && navigator?.userActivation?.hasBeenActive === false) {
-    return showAutoplayBlockedBanner(false);
-  }
-
   const allowNetwork = opts.allowNetwork !== false;
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
@@ -509,7 +496,20 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       return { cancelled: true };
     }
     const playbackId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const audio = new AudioCtor(srcUrl);
+    const reusable = lazyHooks._unlockedAudioEl;
+    let audio;
+    if (reusable && reusable instanceof AudioCtor && reusable !== activeAdhanAudio) {
+      audio = reusable;
+      try { audio.pause?.(); } catch {}
+      try { audio.muted = false; } catch {}
+      audio.src = srcUrl;
+      try { audio.currentTime = 0; } catch {}
+    } else {
+      audio = new AudioCtor(srcUrl);
+      if (opts.fromUserGesture && !reusable) {
+        lazyHooks._unlockedAudioEl = audio;
+      }
+    }
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = blobUrl;
     activePlaybackId = playbackId;

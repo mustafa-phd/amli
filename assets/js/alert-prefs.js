@@ -214,7 +214,7 @@ function autoDisableAlertsForOptionalOptions(alertKeys) {
   return setAutoSyncedOptionalAlerts(alertKeys, false);
 }
 
-const ADHAN_AUDIO_CACHE = "amli-audio-v2";
+const ADHAN_AUDIO_CACHE = "amli-audio-v3";
 const ADHAN_CLIPS = Object.freeze({
   adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
   adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./assets/audio/adhan-hijaz.mp3" }),

@@ -1067,19 +1067,19 @@ async function validateAlertsAudio() {
       assert(playRes.played === true && playRes.cached === true, `Online playAdhanClip must resolve played=true and cached=true (got ${JSON.stringify(playRes)})`);
       assert(fetchCalls === 1 && mainCaches.stats.put === 1, `Fallback cacheAdhanClip (no SW cache) must fetch and cache clip once (fetch=${fetchCalls}, put=${mainCaches.stats.put})`);
 
-      // 7a-ii. When Service Worker populates amli-audio-v2 during audio.play(), deferred cacheAdhanClip hits cache and skips fetch()
+      // 7a-ii. When Service Worker populates amli-audio-v3 during audio.play(), deferred cacheAdhanClip hits cache and skips fetch()
       setMockAudio({
         onPlay: inst => {
           syncPlayCalls++;
           lastAudioSrc = inst.src;
-          mainCaches.store.get("amli-audio-v2")?.set(inst.src, makeMockMp3Response(inst.src, "sw-cached-mp3"));
+          mainCaches.store.get("amli-audio-v3")?.set(inst.src, makeMockMp3Response(inst.src, "sw-cached-mp3"));
           return Promise.resolve();
         }
       });
       const swPlayPromise = playAdhanClipDirect("adhan_hijaz", { fromUserGesture: true, stationName: "صلاة الفجر" });
       assert(syncPlayCalls === 2, `playAdhanClip must call audio.play() synchronously when SW caches clip (got ${syncPlayCalls})`);
       const swPlayRes = await swPlayPromise;
-      assert(swPlayRes.played === true && swPlayRes.cached === true && fetchCalls === 1 && mainCaches.stats.put === 1, `Deferred cacheAdhanClip must hit SW-populated amli-audio-v2 and skip fetch() (res=${JSON.stringify(swPlayRes)}, fetch=${fetchCalls}, put=${mainCaches.stats.put})`);
+      assert(swPlayRes.played === true && swPlayRes.cached === true && fetchCalls === 1 && mainCaches.stats.put === 1, `Deferred cacheAdhanClip must hit SW-populated amli-audio-v3 and skip fetch() (res=${JSON.stringify(swPlayRes)}, fetch=${fetchCalls}, put=${mainCaches.stats.put})`);
       setMockAudio(SyncAudio);
 
       // Flush rAF to verify deferred measurement updates --adhan-banner-h
@@ -1121,26 +1121,34 @@ async function validateAlertsAudio() {
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
       assert(cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0, `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`);
 
-      // 7f. Unactivated pre-flight gate & NotAllowedError autoplay-blocked branch issue 0 fetches until user taps Play
+      // 7f. Automatic Adhan playback attempts audio.play() even when userActivation.hasBeenActive === false;
+      //     NotAllowedError autoplay-blocked branch falls back cleanly with 0 redundant fetches
       let autoplayFetchCalls = 0;
       let autoplayAudioCtorCalls = 0;
       setGlobal("fetch", async url => { autoplayFetchCalls++; return makeMockMp3Response(url, "mock-mashhad"); });
+      const playBtnEl = dom.byId.get("adhanBannerPlayBtn");
+      const stopBtnEl = dom.byId.get("adhanStopBtn");
+
+      // 7f-1: Even when userActivation.hasBeenActive === false, playAdhanClip attempts automatic playback
+      setMockAudio({
+        onPlay: () => { autoplayAudioCtorCalls++; return Promise.resolve(); }
+      });
+      setGlobal("navigator", { userActivation: { hasBeenActive: false } });
+      const autoPlayRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
+      assert(
+        autoPlayRes.played === true &&
+        autoplayAudioCtorCalls === 1 &&
+        bannerEl.hidden === false && playBtnEl?.hidden === true && stopBtnEl?.hidden === false,
+        `playAdhanClip must attempt automatic playback even when userActivation.hasBeenActive === false (res=${JSON.stringify(autoPlayRes)}, audio=${autoplayAudioCtorCalls}, playHidden=${playBtnEl?.hidden}, stopHidden=${stopBtnEl?.hidden})`
+      );
+      stopAdhanPlayback({ silent: true, broadcast: false });
+
+      // 7f-2: NotAllowedError catch path shows tap-to-play banner with 0 redundant cacheAdhanClip fetches
+      autoplayFetchCalls = 0;
+      autoplayAudioCtorCalls = 0;
       const AutoplayBlockedAudio = setMockAudio({
         onPlay: () => { autoplayAudioCtorCalls++; return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })); }
       });
-
-      // 7f-1: Unactivated browser (userActivation.hasBeenActive === false) skips Audio construction & fetch completely
-      const playBtnEl = dom.byId.get("adhanBannerPlayBtn");
-      setGlobal("navigator", { userActivation: { hasBeenActive: false } });
-      const unactivatedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
-      assert(
-        unactivatedRes.played === false && unactivatedRes.cached === false && unactivatedRes.reason === "autoplay-blocked" &&
-        autoplayAudioCtorCalls === 0 && autoplayFetchCalls === 0 &&
-        bannerEl.hidden === false && playBtnEl?.hidden === false,
-        `Unactivated playAdhanClip must show tap-to-play banner with 0 Audio calls and 0 fetches (res=${JSON.stringify(unactivatedRes)}, audio=${autoplayAudioCtorCalls}, fetch=${autoplayFetchCalls})`
-      );
-
-      // 7f-2: NotAllowedError catch path shows tap-to-play banner with 0 redundant cacheAdhanClip fetches
       setGlobal("navigator", { userActivation: { hasBeenActive: true } });
       const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
       assert(
@@ -1157,20 +1165,20 @@ async function validateAlertsAudio() {
       let swControlledBodyCancels = 0;
       const staleClipUrl = "https://amli.local/assets/audio/adhan-stale-old.mp3";
       const swCaches = createMockCaches({ stateful: true });
-      swCaches.store.set("amli-audio-v2", new Map([[staleClipUrl, { ok: true, status: 200, url: staleClipUrl }]]));
+      swCaches.store.set("amli-audio-v3", new Map([[staleClipUrl, { ok: true, status: 200, url: staleClipUrl }]]));
       setGlobal("navigator", { serviceWorker: { controller: { state: "activated" } } });
       setGlobal("caches", swCaches.caches);
       setGlobal("fetch", async url => {
         swControlledFetchCalls++;
         const resp = makeMockMp3Response(url, "sw-delegated-mp3", { body: { cancel: async () => { swControlledBodyCancels++; } } });
-        swCaches.store.get("amli-audio-v2")?.set(String(url), resp);
+        swCaches.store.get("amli-audio-v3")?.set(String(url), resp);
         return resp;
       });
       let swAudioPlayCalls = 0;
       setMockAudio({
         onPlay: inst => {
           swAudioPlayCalls++;
-          swCaches.store.get("amli-audio-v2")?.set(inst.src, makeMockMp3Response(inst.src, "sw-streamed-mp3"));
+          swCaches.store.get("amli-audio-v3")?.set(inst.src, makeMockMp3Response(inst.src, "sw-streamed-mp3"));
           return Promise.resolve();
         }
       });
@@ -10023,7 +10031,7 @@ export async function validateWebPush() {
                     const isCached = await isAdhanClipCached("adhan_najaf");
                     assert(
                       isCached === true && fetchedAudioUrls.some(u => u.includes("adhan-najaf.mp3")),
-                      `handleNotifEnableClick (initialPerm=${initialPerm}) must cache default adhan_najaf clip into amli-audio-v2 immediately (cached=${isCached}, fetched=${JSON.stringify(fetchedAudioUrls)})`
+                      `handleNotifEnableClick (initialPerm=${initialPerm}) must cache default adhan_najaf clip into amli-audio-v3 immediately (cached=${isCached}, fetched=${JSON.stringify(fetchedAudioUrls)})`
                     );
                   }
                 );
@@ -10774,7 +10782,7 @@ export async function validateWebPush() {
                     assert(nonRangeSettled === false && putFinished === false, "Non-Range /assets/audio/ fetch must await cache.put before returning");
                     putGate.resolve();
                     await nr.responsePromise;
-                    assert(putFinished === true && audioStore.has(audioUrl), "Non-Range /assets/audio/ fetch must populate amli-audio-v2 before returning");
+                    assert(putFinished === true && audioStore.has(audioUrl), "Non-Range /assets/audio/ fetch must populate amli-audio-v3 before returning");
 
                     // QuotaExceededError on non-Range must still release inflightAudioFetches so next fetch retries cleanly
                     audioStore.clear();
@@ -10797,7 +10805,7 @@ export async function validateWebPush() {
                     await rg.waitUntilPromise;
                     assert(audioStore.has(audioUrl), "Range scheduleCachePut must finish caching asynchronously");
 
-                    // fetchAndCacheAdhanClip and playAdhanClip on SW-controlled page must return cached:false when amli-audio-v2 is empty
+                    // fetchAndCacheAdhanClip and playAdhanClip on SW-controlled page must return cached:false when amli-audio-v3 is empty
                     await withAlertClientEnv(
                       {
                         page: "settings",
@@ -10808,7 +10816,7 @@ export async function validateWebPush() {
                       async ({ setGlobal }) => {
                         state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
                         const emptyCaches = createMockCaches({ stateful: true });
-                        emptyCaches.store.set("amli-audio-v2", new Map());
+                        emptyCaches.store.set("amli-audio-v3", new Map());
                         setGlobal("caches", emptyCaches.caches);
                         setGlobal("fetch", async url => ({
                           ok: true, status: 200, url: String(url),
@@ -10818,16 +10826,16 @@ export async function validateWebPush() {
                         installMockAudio(setGlobal, { onPlay: () => Promise.resolve() }, { attachToWindow: true });
 
                         const failedPrefetch = await cacheAdhanClip("adhan_najaf");
-                        assert(failedPrefetch === false, `SW-controlled cacheAdhanClip must return false when amli-audio-v2 lacks entry (got ${failedPrefetch})`);
+                        assert(failedPrefetch === false, `SW-controlled cacheAdhanClip must return false when amli-audio-v3 lacks entry (got ${failedPrefetch})`);
                         const unverifiedPlay = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
-                        assert(unverifiedPlay.played === true && unverifiedPlay.cached === false, `SW-controlled playAdhanClip must report cached:false when amli-audio-v2 lacks entry (got ${JSON.stringify(unverifiedPlay)})`);
+                        assert(unverifiedPlay.played === true && unverifiedPlay.cached === false, `SW-controlled playAdhanClip must report cached:false when amli-audio-v3 lacks entry (got ${JSON.stringify(unverifiedPlay)})`);
                         stopAdhanPlayback({ silent: true, broadcast: false });
 
-                        // Once SW populates amli-audio-v2, both report cached:true
+                        // Once SW populates amli-audio-v3, both report cached:true
                         const najafUrl = "https://amli.local/assets/audio/adhan-najaf.mp3";
-                        emptyCaches.store.get("amli-audio-v2").set(najafUrl, { ok: true, status: 200, url: najafUrl });
+                        emptyCaches.store.get("amli-audio-v3").set(najafUrl, { ok: true, status: 200, url: najafUrl });
                         const verifiedPlay = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر" });
-                        assert(verifiedPlay.played === true && verifiedPlay.cached === true, `SW-controlled playAdhanClip must report cached:true when amli-audio-v2 has entry (got ${JSON.stringify(verifiedPlay)})`);
+                        assert(verifiedPlay.played === true && verifiedPlay.cached === true, `SW-controlled playAdhanClip must report cached:true when amli-audio-v3 has entry (got ${JSON.stringify(verifiedPlay)})`);
                         stopAdhanPlayback({ silent: true, broadcast: false });
                       }
                     );
