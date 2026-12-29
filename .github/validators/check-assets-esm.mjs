@@ -3410,7 +3410,11 @@ function validateHydrationPerf(datasets) {
       ? rawAbout.split(rawMain).join(" ")
       : rawAbout;
     const expAbout = cleanedAbout
-      ? normArSearch(cleanedAbout).replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()
+      ? normArSearch(cleanedAbout)
+        .replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ")
+        .replace(/(?:^|\s)بلا\s+[\u0621-\u064a]+(?:\s+ولا\s+[\u0621-\u064a]+)*/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
       : "";
     const expCal = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""}`);
     const expOther = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
