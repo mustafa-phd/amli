@@ -150,12 +150,10 @@ const worshipBootState = {
   pendingSecondaryWork: null
 };
 let deferredSecondaryPassTimerId = null;
+let deferredSectionTimerId = null;
 let deferredBaseWarmTimerId = null;
 let deferredCatalogWarmTimerId = null;
-let coldPaintRafId = null;
-let coldPaintTimerId = null;
-let coldPaintToken = 0;
-let coldPaintPending = false;
+const DEFERRED_CARD_BATCH_SIZE = 4;
 
 function canDeferSecondaryRender() {
   return Boolean(typeof process === "undefined" && typeof setTimeout === "function");
@@ -163,38 +161,13 @@ function canDeferSecondaryRender() {
 function cancelDeferredSecondaryPass() {
   deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
 }
-function cancelPendingColdPaintSlice() {
-  coldPaintToken += 1;
-  coldPaintPending = false;
-  coldPaintRafId = cancelRaf(coldPaintRafId);
-  coldPaintTimerId = clearTimer(coldPaintTimerId);
+function cancelDeferredSectionMount() {
+  deferredSectionTimerId = clearTimer(deferredSectionTimerId);
 }
 function cancelPendingColdBootWork() {
-  cancelPendingColdPaintSlice();
+  cancelDeferredSectionMount();
   deferredBaseWarmTimerId = clearTimer(deferredBaseWarmTimerId);
   deferredCatalogWarmTimerId = clearTimer(deferredCatalogWarmTimerId);
-}
-function scheduleColdPaintSlice(fn) {
-  cancelPendingColdPaintSlice();
-  const token = coldPaintToken;
-  coldPaintPending = true;
-  const run = () => {
-    if (token !== coldPaintToken) return;
-    coldPaintPending = false;
-    coldPaintRafId = null;
-    coldPaintTimerId = null;
-    fn();
-  };
-  const isVisible = typeof document !== "undefined" && document.visibilityState === "visible";
-  if (isVisible && typeof requestAnimationFrame === "function") {
-    coldPaintRafId = requestAnimationFrame(() => {
-      coldPaintRafId = null;
-      if (token !== coldPaintToken) return;
-      coldPaintTimerId = setTimeout(run, 0);
-    });
-    return;
-  }
-  coldPaintTimerId = setTimeout(run, 0);
 }
 function scheduleIncrementalBaseTimesWarm() {
   if (!canDeferSecondaryRender() || worshipCache.baseTimes || deferredBaseWarmTimerId !== null) return;
@@ -219,6 +192,7 @@ const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، �
 const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
 
 function invalidateWorshipSections() {
+  cancelDeferredSectionMount();
   worshipRenderState.sectionsSignature = null;
   worshipRenderState.sectionsFastGuard = null;
   worshipRenderState.heroFastGuard = null;
@@ -1441,7 +1415,18 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
   const rawShelfQuery = showShelfToolbar && shelfFilter.query ? shelfFilter.query : "";
   const interactionsMod = timesInteractionsLoader.get();
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
-  const { normQuery: shelfQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = filterHomeDeedsWithQuery(isLoadingShell ? [] : anytimeDeeds, {
+  let displayDeeds = isLoadingShell ? [] : anytimeDeeds;
+  if (!isLoadingShell && displayDeeds.length > 1) {
+    if (refs._sortedAnytimeSrc === displayDeeds) {
+      displayDeeds = refs._sortedAnytimeDeeds;
+    } else {
+      const sorted = [...displayDeeds].sort(WorshipSchedule.compareDeedsBySpecificity);
+      refs._sortedAnytimeSrc = displayDeeds;
+      refs._sortedAnytimeDeeds = sorted;
+      displayDeeds = sorted;
+    }
+  }
+  const { normQuery: shelfQuery, visibleDeeds, emptyMode, emptyMsg, statusMsg } = filterHomeDeedsWithQuery(displayDeeds, {
     rawQuery: rawShelfQuery,
     remainingOnly: shelfRemainingOnly,
     dateKey,
@@ -1664,6 +1649,7 @@ function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, 
   const { validFromMs, nextBoundaryMs } = computeStationBoundaryWindow(nowMs, null, groupedMafatih);
   const canReusePresorted = (
     rawGroupedMafatih === worshipCache.groupedMafatih &&
+    worshipCache.groupedMafatihPresorted !== false &&
     nowMs >= worshipCache.validFromMs &&
     nowMs < worshipCache.nextTransitionMs
   );
@@ -1677,7 +1663,7 @@ function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, 
   );
 
   if (onlyStationIds && onlyStationIds.size >= 0) {
-    if (canReusePresorted && !mayHaveRelocatedLayl) {
+    if (onlyStationIds.size === 0 || (canReusePresorted && !mayHaveRelocatedLayl)) {
       return groupedMafatih;
     }
     const partialMap = new Map(groupedMafatih);
@@ -1807,11 +1793,8 @@ function renderWorshipSections(now, stations) {
   const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
 
   let activeSortIds = null;
-  if (deferSecondary) {
+  if (deferSecondary || canDeferSecondaryRender() || worshipCache.groupedMafatihPresorted === false) {
     activeSortIds = new Set(worshipRenderState.openDrawers);
-    for (let i = 0; i < activeNow.length; i++) {
-      if (activeNow[i] && activeNow[i].id) activeSortIds.add(activeNow[i].id);
-    }
   }
   const sortedGroupedMafatih = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters, activeSortIds);
   const anytimeDeeds = deferSecondary
@@ -1852,12 +1835,14 @@ function renderWorshipSections(now, stations) {
   const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
   if (worshipBootState.barrierActive) {
+    cancelDeferredSectionMount();
     renderDailySummary(coreStations, now);
     renderDailyUntimedSidebar(anytimeDeeds);
     renderWorshipBootSkeleton(container);
     return;
   }
 
+  cancelDeferredSectionMount();
   if (!deferSecondary) renderDailySummary(coreStations, now);
 
   const existingWraps = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".w-card-wrap[data-station-id]", "stationId");
@@ -1881,18 +1866,17 @@ function renderWorshipSections(now, stations) {
     { title: "المنتهية اليوم", icon: "history", items: mergedSections.endedFixed, mode: "ended" }
   ];
 
-  const desiredTopLevel = [];
   const activeGroupEntries = [];
   const targetFilterHeadMode = mergedSections.activeNow.length ? "active" : (groups.find(g => g.items.length)?.mode || null);
   const toggleBtn = worshipOptionsDisclosureEl ? ensureWorshipOptionsToggleBtn() : null;
 
   for (const g of groups) {
     if (!g.items.length) continue;
-    if (activeGroupEntries.length > 0) {
-      desiredTopLevel.push(existingSectionDividers.get(g.mode) || el("hr", {
+    const divider = activeGroupEntries.length > 0
+      ? (existingSectionDividers.get(g.mode) || el("hr", {
         className: "worship-section-divider", dataset: { sectionDivider: g.mode }, "aria-hidden": "true"
-      }));
-    }
+      }))
+      : null;
     const headRow = existingHeads.get(g.mode) || el("div", { className: "sec-title-row", dataset: { sectionHead: g.mode } });
     let headingEl = headRow.querySelector("h2.sec-title");
     if (!headingEl) {
@@ -1907,69 +1891,88 @@ function renderWorshipSections(now, stations) {
     if (isFilterHead) { if (toggleBtn.parentNode !== headRow) headRow.appendChild(toggleBtn); }
     else if (toggleBtn?.parentNode === headRow) toggleBtn.remove();
 
+    const disclosureEl = isFilterHead && worshipOptionsDisclosureEl ? worshipOptionsDisclosureEl : null;
     const grid = existingGrids.get(g.mode) || el("div", { className: "two-col-grid", dataset: { sectionMode: g.mode } });
-    desiredTopLevel.push(headRow);
-    if (isFilterHead && worshipOptionsDisclosureEl) desiredTopLevel.push(worshipOptionsDisclosureEl);
-    desiredTopLevel.push(grid);
-    activeGroupEntries.push({ g, grid });
+    activeGroupEntries.push({ g, divider, headRow, disclosureEl, grid });
   }
 
   if (!deferSecondary) renderDailyUntimedSidebar(anytimeDeeds);
-  if (!isColdAtomicSwap) {
-    reconcileChildOrder(container, desiredTopLevel);
-    syncWorshipOptionsState();
-  }
 
-  const populateSectionGrid = ({ g, grid }, sortedMap = sortedGroupedMafatih) => {
-    const takeAndSyncCard = (st, isObligatory) => {
-      const existing = existingWraps.get(st.id) || null;
-      if (existing) existingWraps.delete(st.id);
-      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, st.completionDayKey || dateKey, sortedMap.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
-      const refs = wrap._refs;
-      if (!refs || refs.lastIsObligatory !== isObligatory) {
-        wrap.classList.toggle("is-obligatory-prayer", isObligatory);
-        if (refs) refs.lastIsObligatory = isObligatory;
-      }
-      return wrap;
-    };
+  const takeAndSyncCard = (st, mode, isObligatory, sortedMap) => {
+    const existing = existingWraps.get(st.id) || null;
+    if (existing) existingWraps.delete(st.id);
+    const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || mode, st.completionDayKey || dateKey, sortedMap.get(st.id) || EMPTY_ATTACHED_DEEDS, mode);
+    const refs = wrap._refs;
+    if (!refs || refs.lastIsObligatory !== isObligatory) {
+      wrap.classList.toggle("is-obligatory-prayer", isObligatory);
+      if (refs) refs.lastIsObligatory = isObligatory;
+    }
+    return wrap;
+  };
 
-    const desiredGridChildren = [];
+  const buildUnitNode = (mode, unit, sortedMap) => {
+    if (unit.type === "prayer-group") {
+      const { block } = unit;
+      const prayerSt = block.prayer;
+      const groupEl = existingPrayerGroups.get(prayerSt.id) || el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
+      existingPrayerGroups.delete(prayerSt.id);
+      groupEl.dataset.sectionMode = mode;
+      const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
+      const postList = Array.isArray(block.postAssociated) ? block.postAssociated : [];
+      const buildAssocSlot = (slotName, list) => {
+        const actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`) || el("div", { className: `prayer-group-acts prayer-group-${slotName}`, dataset: { slot: slotName } });
+        reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, mode, false, sortedMap)));
+        return actsGrid;
+      };
+      groupEl.classList.toggle("has-pre", preList.length > 0);
+      groupEl.classList.toggle("has-post", postList.length > 0);
+      reconcileChildOrder(groupEl, [
+        ...(preList.length ? [buildAssocSlot("pre", preList)] : []),
+        takeAndSyncCard(prayerSt, mode, true, sortedMap),
+        ...(postList.length ? [buildAssocSlot("post", postList)] : [])
+      ]);
+      return groupEl;
+    }
+    const st = unit.st;
+    return takeAndSyncCard(st, mode, Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id))), sortedMap);
+  };
+
+  const collectSectionUnits = g => {
+    const units = [];
     for (const block of WorshipSchedule.groupSectionStations(g.items)) {
       if (block.type === "prayer-group") {
-        const prayerSt = block.prayer;
-        const groupEl = existingPrayerGroups.get(prayerSt.id) || el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
-        existingPrayerGroups.delete(prayerSt.id);
-        groupEl.dataset.sectionMode = g.mode;
-        const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
-        const postList = Array.isArray(block.postAssociated) ? block.postAssociated : [];
-        const buildAssocSlot = (slotName, list) => {
-          const actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`) || el("div", { className: `prayer-group-acts prayer-group-${slotName}`, dataset: { slot: slotName } });
-          reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, false)));
-          return actsGrid;
-        };
-        groupEl.classList.toggle("has-pre", preList.length > 0);
-        groupEl.classList.toggle("has-post", postList.length > 0);
-        reconcileChildOrder(groupEl, [
-          ...(preList.length ? [buildAssocSlot("pre", preList)] : []),
-          takeAndSyncCard(prayerSt, true),
-          ...(postList.length ? [buildAssocSlot("post", postList)] : [])
-        ]);
-        desiredGridChildren.push(groupEl);
+        const preLen = Array.isArray(block.preAssociated) ? block.preAssociated.length : 0;
+        const postLen = Array.isArray(block.postAssociated) ? block.postAssociated.length : 0;
+        units.push({ type: "prayer-group", block, weight: 1 + preLen + postLen });
       } else {
         for (const st of block.items) {
-          desiredGridChildren.push(takeAndSyncCard(st, Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)))));
+          units.push({ type: "station", st, weight: 1 });
         }
       }
+    }
+    return units;
+  };
+
+  const populateSectionGrid = ({ g, grid }, sortedMap = sortedGroupedMafatih) => {
+    const units = collectSectionUnits(g);
+    const desiredGridChildren = new Array(units.length);
+    for (let i = 0; i < units.length; i++) {
+      desiredGridChildren[i] = buildUnitNode(g.mode, units[i], sortedMap);
     }
     reconcileChildOrder(grid, desiredGridChildren);
   };
 
+  const desiredTopLevel = [];
   const deferredGroupEntries = [];
-  const shouldDeferSecondaryGroups = Boolean(isColdAtomicSwap && canDeferSecondaryRender() && activeGroupEntries.length > 1);
+  const shouldDeferSecondaryGroups = Boolean(canDeferSecondaryRender() && activeGroupEntries.length > 1);
   activeGroupEntries.forEach((entry, i) => {
     if (shouldDeferSecondaryGroups && i > 0 && (entry.g.mode === "upcoming" || entry.g.mode === "ended")) {
       deferredGroupEntries.push(entry);
     } else {
+      if (entry.divider) desiredTopLevel.push(entry.divider);
+      desiredTopLevel.push(entry.headRow);
+      if (entry.disclosureEl) desiredTopLevel.push(entry.disclosureEl);
+      desiredTopLevel.push(entry.grid);
       populateSectionGrid(entry);
     }
   });
@@ -1980,31 +1983,60 @@ function renderWorshipSections(now, stations) {
     container.replaceChildren(frag);
     if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; }
     syncWorshipOptionsState();
+  } else {
+    reconcileChildOrder(container, desiredTopLevel);
+    syncWorshipOptionsState();
   }
+
   if (deferredGroupEntries.length) {
     const sigAtSchedule = nextSignature;
-    let deferredIdx = 0;
-    const flushNextDeferredGroup = () => {
+    const queuedEntries = deferredGroupEntries.map(entry => ({ entry, units: collectSectionUnits(entry.g), unitIdx: 0 }));
+    let entryIdx = 0;
+    const flushNextDeferredBatch = () => {
+      deferredSectionTimerId = null;
       if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
-      if (deferredIdx < deferredGroupEntries.length) {
-        const fullSorted = deferSecondary ? getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters) : sortedGroupedMafatih;
-        populateSectionGrid(deferredGroupEntries[deferredIdx++], fullSorted);
+      const current = queuedEntries[entryIdx];
+      if (!current) return;
+      const { entry, units } = current;
+      const isFirstBatch = current.unitIdx === 0;
+      const batchFrag = document.createDocumentFragment();
+      let cardsInBatch = 0;
+      while (current.unitIdx < units.length && (cardsInBatch === 0 || cardsInBatch + units[current.unitIdx].weight <= DEFERRED_CARD_BATCH_SIZE)) {
+        const unit = units[current.unitIdx++];
+        batchFrag.appendChild(buildUnitNode(entry.g.mode, unit, sortedGroupedMafatih));
+        cardsInBatch += unit.weight;
       }
-      if (deferredIdx < deferredGroupEntries.length) setTimeout(flushNextDeferredGroup, 0);
+      if (isFirstBatch) {
+        entry.grid.replaceChildren(batchFrag);
+        const mountFrag = document.createDocumentFragment();
+        if (entry.divider) mountFrag.appendChild(entry.divider);
+        mountFrag.appendChild(entry.headRow);
+        if (entry.disclosureEl) mountFrag.appendChild(entry.disclosureEl);
+        mountFrag.appendChild(entry.grid);
+        container.appendChild(mountFrag);
+      } else {
+        entry.grid.appendChild(batchFrag);
+      }
+      if (current.unitIdx >= units.length) entryIdx += 1;
+      if (entryIdx < queuedEntries.length) {
+        deferredSectionTimerId = setTimeout(flushNextDeferredBatch, 0);
+      } else {
+        existingWraps.forEach(node => node.remove());
+        existingPrayerGroups.forEach(node => node.remove());
+      }
     };
-    setTimeout(flushNextDeferredGroup, 0);
+    deferredSectionTimerId = setTimeout(flushNextDeferredBatch, 0);
+  } else {
+    existingWraps.forEach(node => node.remove());
+    existingPrayerGroups.forEach(node => node.remove());
   }
   if (container.dataset) delete container.dataset.snapRestored;
-
-  existingWraps.forEach(node => node.remove());
-  existingPrayerGroups.forEach(node => node.remove());
 
   worshipBootState.firstCardPaintDone = true;
   worshipRenderState.sectionsSignature = nextSignature;
   worshipBootState.pendingSecondaryWork = deferSecondary
     ? () => {
-      const fullSorted = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters);
-      const deferredAnytime = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, fullSorted, coreStations);
+      const deferredAnytime = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
       renderDailySummary(coreStations, now);
       renderDailyUntimedSidebar(deferredAnytime);
       finalizeWorshipPaint();
@@ -2074,8 +2106,8 @@ function runWorshipClockTickTail(now, nowMs, syncSections = false) {
 
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
-  cancelPendingColdPaintSlice();
   if (!hasResolvedLocation()) {
+    cancelDeferredSectionMount();
     const refs = ensureHeroClockMounted();
     const container = $("#worshipSections");
     syncLocationUI();
@@ -2111,13 +2143,13 @@ function renderWorshipTimes() {
     return;
   }
   cancelDeferredSecondaryPass();
+  cancelDeferredSectionMount();
   clearDeferredLocationReflowState();
   const now = new Date();
   state.stationsDayKey = getTimesStationsDayKey(now);
-  state.stations = buildWorshipStations(now);
+  state.stations = buildWorshipStations(now, { deferHiddenSorts: canDeferSecondaryRender() });
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
-  const wasFirstPaint = worshipBootState.firstCardPaintDone;
   const runPostRenderSecondary = () => {
     if (worshipBootState.pendingSecondaryWork) {
       const secondaryWork = worshipBootState.pendingSecondaryWork;
@@ -2130,32 +2162,20 @@ function renderWorshipTimes() {
     refreshMonthlyTimetableIfOpen();
     if (state.renderedTabs.tracker) renderTrackerChecklist(now);
   };
-  const completeColdOrWarmSections = () => {
-    renderWorshipSections(now, state.stations);
-    if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-    if (!wasFirstPaint && canDeferSecondaryRender()) {
-      deferredSecondaryPassTimerId = setTimeout(() => {
-        deferredSecondaryPassTimerId = null;
-        runPostRenderSecondary();
-      }, 0);
-      return;
-    }
-    runPostRenderSecondary();
-  };
-  if (!wasFirstPaint && canDeferSecondaryRender()) {
-    if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-    scheduleColdPaintSlice(() => {
-      if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
-      completeColdOrWarmSections();
-    });
+  renderWorshipSections(now, state.stations);
+  if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
+  if (canDeferSecondaryRender()) {
+    deferredSecondaryPassTimerId = setTimeout(() => {
+      deferredSecondaryPassTimerId = null;
+      runPostRenderSecondary();
+    }, 0);
     return;
   }
-  completeColdOrWarmSections();
+  runPostRenderSecondary();
 }
 
 function tickWorshipClock() {
   if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
-  if (coldPaintPending) return;
   const now = new Date();
   const nowMs = now.getTime();
   if (worshipBootState.pendingDeferredLocationReflow) {

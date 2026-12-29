@@ -3997,7 +3997,8 @@ async function runAsyncTzSyncChecks(assert) {
             syncUiCalls = 0;
             alertSyncCalls = 0;
             let worshipRenderCalls = 0;
-            coreHooks.renderWorshipTimes = () => { worshipRenderCalls += 1; };
+            let lastWorshipRenderOpts = null;
+            coreHooks.renderWorshipTimes = opts => { worshipRenderCalls += 1; lastWorshipRenderOpts = opts || null; };
             state.activeTab = "times";
             state.activeModal = null;
             const savedSubtestHijri = state.hijri;
@@ -4008,7 +4009,7 @@ async function runAsyncTzSyncChecks(assert) {
               coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
               assert(syncUiCalls === 2 && worshipRenderCalls === 0, `Second rapid deferPostPaint commit must update UI immediately and supersede first pending render (ui=${syncUiCalls}, worship=${worshipRenderCalls})`);
               timers.flushImmediate();
-              assert(worshipRenderCalls === 1 && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once (worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
+              assert(worshipRenderCalls === 1 && lastWorshipRenderOpts?.skipAlertSync === true && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once with skipAlertSync:true (worship=${worshipRenderCalls}, opts=${JSON.stringify(lastWorshipRenderOpts)}, hijri=${loadHijriCalls.length})`);
             } finally {
               state.hijri = savedSubtestHijri;
             }
@@ -4055,7 +4056,6 @@ async function runAsyncTzSyncChecks(assert) {
         ]);
       }
     );
-
 
     // 7. Browser cold-boot regression tests (in-process via cache-busted ESM imports)
     const fallbackCitiesFixture = readJson("data/cities.json");

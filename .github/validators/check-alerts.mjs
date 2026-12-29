@@ -2954,6 +2954,98 @@ async function validateAlertsSchedule() {
     );
   }
 
+  // Regression: warm browser renderWorshipTimes defers post-render alert sync & chunks upcoming/ended section mounting, and cancels stale timers on rapid city switches
+  {
+    let fgAlertCalls = 0;
+    const origDate = globalThis.Date;
+    const fixedNowMs = new origDate("2026-07-21T03:00:00Z").getTime(); // 06:00 Asia/Baghdad (active + upcoming + ended)
+    class FixedDate extends origDate {
+      constructor(...args) { super(...(args.length ? args : [fixedNowMs])); }
+      static now() { return fixedNowMs; }
+    }
+    const { doc: tDoc, byId: tById } = createMockDocument({
+      elements: [
+        ["worshipSections", "div"],
+        ["dailySummaryBar", "div"],
+        ["dailyProgressCount", "span"],
+        ["dailyUntimedWrap", "div"],
+        ["locationPillText", "span"],
+        ["locationPillBtn", "button"]
+      ]
+    });
+    const tTimers = createFakeTimerScheduler();
+    await withMockEnv(
+      {
+        state: ["location", "coords", "locationStatus", "stations", "stationsDayKey", "hijri", "hijriOffset", "dataLoaded", "activeTab", "renderedTabs", "dirtyTabs"],
+        globals: {
+          Date: FixedDate,
+          document: tDoc,
+          process: undefined,
+          setTimeout: tTimers.setTimeout,
+          clearTimeout: tTimers.clearTimeout,
+          window: {
+            location: { protocol: "https:", search: "", hash: "" },
+            addEventListener: () => {},
+            removeEventListener: () => {}
+          },
+          requestAnimationFrame: cb => { cb(); return 1; },
+          cancelAnimationFrame: () => {}
+        },
+        coreHooks: {
+          syncLocationUI: () => {},
+          markFirstPaintReady: () => {}
+        },
+        lazyHooks: {
+          runForegroundAlertCycle: () => { fgAlertCalls += 1; }
+        }
+      },
+      () => {
+        const sectionsEl = tById.get("worshipSections");
+        state.activeTab = "times";
+        state.dataLoaded = true;
+        state.locationStatus = "ready";
+        state.hijri = { year: 1448, month: 2, day: 6 };
+        state.hijriOffset = 0;
+        state.location = { cityAr: "النجف", countryAr: "العراق", lat: 31.996, lng: 44.314, tz: "Asia/Baghdad", source: "manual" };
+        state.coords = { lat: 31.996, lng: 44.314 };
+        coreHooks.invalidateWorshipCache();
+
+        // Initial render (establishes warm mounted state once timers drain)
+        coreHooks.renderWorshipTimes();
+        assert(fgAlertCalls === 0, `Browser renderWorshipTimes must defer foreground alert cycle off the synchronous render path (calls=${fgAlertCalls})`);
+        const initialModes = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(initialModes.length === 1, `Immediate render must mount only the first section before deferred batches (modes=${JSON.stringify(initialModes)})`);
+        assert(!sectionsEl.children.some(c => c.dataset?.sectionHead === "ended"), "Immediate render must withhold ended header until its first card batch");
+        tTimers.flushAll();
+        assert(fgAlertCalls === 1, `Draining deferred timers must execute deferred foreground alert cycle once (calls=${fgAlertCalls})`);
+        const fullModesAfterCold = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(fullModesAfterCold.length >= 2, `After draining deferred batches, secondary sections must mount (modes=${JSON.stringify(fullModesAfterCold)})`);
+
+        // Warm city switch 1 (Baghdad) -> immediately superseded by Warm city switch 2 (London) mid-batch
+        fgAlertCalls = 0;
+        state.location = { cityAr: "بغداد", countryAr: "العراق", lat: 33.315, lng: 44.366, tz: "Asia/Baghdad", source: "manual" };
+        state.coords = { lat: 33.315, lng: 44.366 };
+        coreHooks.invalidateWorshipCache();
+        coreHooks.renderWorshipTimes();
+        assert(fgAlertCalls === 0, `Warm city switch must still defer foreground alert cycle (calls=${fgAlertCalls})`);
+        const warmImmediateModes = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(warmImmediateModes.length === 1, `Warm city switch must mount only the primary section synchronously (modes=${JSON.stringify(warmImmediateModes)})`);
+
+        // Rapid second city switch before Baghdad's deferred section batches run
+        state.location = { cityAr: "لندن", countryAr: "المملكة المتحدة", lat: 51.5074, lng: -0.1278, tz: "Europe/London", source: "manual" };
+        state.coords = { lat: 51.5074, lng: -0.1278 };
+        coreHooks.invalidateWorshipCache();
+        coreHooks.renderWorshipTimes();
+        tTimers.flushAll();
+        assert(fgAlertCalls === 1, `Rapid back-to-back city switches must cancel stale deferred alert timer and run only final alert cycle (calls=${fgAlertCalls})`);
+        const wrapIds = sectionsEl.querySelectorAll(".w-card-wrap[data-station-id]").map(n => n.dataset.stationId);
+        assert(wrapIds.length === new Set(wrapIds).size && wrapIds.length > 0, `Rapid city switches must leave zero duplicate or orphaned .w-card-wrap nodes (ids=${JSON.stringify(wrapIds)})`);
+        const groupIds = sectionsEl.querySelectorAll(".prayer-group[data-prayer-group]").map(n => n.dataset.prayerGroup);
+        assert(groupIds.length === new Set(groupIds).size, `Rapid city switches must leave zero duplicate or orphaned .prayer-group nodes (ids=${JSON.stringify(groupIds)})`);
+      }
+    );
+  }
+
   // Round 47 Batch 4 regression suite: bounded alert dispatch, secondary-page deed merge,
   // notification routing/close, offline audio cleanup, cold-start chime banner, and lazy AudioContext resume
   {

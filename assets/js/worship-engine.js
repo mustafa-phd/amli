@@ -1974,28 +1974,53 @@ function classifyWorshipItem(it) {
     }
   }
 
-  const titleNorm = getItemNormField(it, "_normTitle", "title");
-  const typeNorm = getItemNormField(it, "_normType", "type");
-  const isTalisman = typeNorm === "احراز وعوذات";
-  const isAntiSihr = titleNorm.includes("بطلان السحر") || titleNorm.includes("ابطال السحر") || titleNorm.includes("لابطال السحر");
+  const rawType = isObj ? it.type : null;
+  let isTalisman = false;
+  if (typeof rawType === "string") {
+    if (rawType === "أحراز وعوذات" || rawType === "احراز وعوذات") {
+      isTalisman = true;
+    } else if (rawType.includes("ح") && rawType.includes("ذ")) {
+      isTalisman = getItemNormField(it, "_normType", "type") === "احراز وعوذات";
+    }
+  } else if (rawType != null) {
+    isTalisman = getItemNormField(it, "_normType", "type") === "احراز وعوذات";
+  }
+
+  const rawTitle = isObj ? it.title : null;
+  let titleNorm = null;
+  const getTitleNorm = () => {
+    if (titleNorm === null) titleNorm = getItemNormField(it, "_normTitle", "title");
+    return titleNorm;
+  };
+  let isAntiSihr = false;
+  if (typeof rawTitle === "string") {
+    if (rawTitle.includes("ط") && rawTitle.includes("س") && rawTitle.includes("ح")) {
+      const tNorm = getTitleNorm();
+      isAntiSihr = tNorm.includes("بطلان السحر") || tNorm.includes("ابطال السحر") || tNorm.includes("لابطال السحر");
+    }
+  } else if (rawTitle != null) {
+    const tNorm = getTitleNorm();
+    isAntiSihr = tNorm.includes("بطلان السحر") || tNorm.includes("ابطال السحر") || tNorm.includes("لابطال السحر");
+  }
+
   const makeResult = (mode, anchor = null, heroEligible = false) => ({ mode, anchor, heroEligible, isTalisman, isAntiSihr });
 
   let result;
-  if (isAntiSihr || (it && it.schedule_mode === "excluded")) {
+  if (isAntiSihr || (isObj && it.schedule_mode === "excluded")) {
     result = makeResult("excluded");
-  } else if (it && it.schedule_mode === "anytime") {
+  } else if (isObj && it.schedule_mode === "anytime") {
     result = makeResult("anytime");
   } else {
     const allowSahar = !isTalisman;
-    const explicitAnchor = (it && it.schedule_mode === "timed" && typeof it.schedule_anchor === "string" && it.schedule_anchor.trim())
+    const explicitAnchor = (isObj && it.schedule_mode === "timed" && typeof it.schedule_anchor === "string" && it.schedule_anchor.trim())
       ? it.schedule_anchor.trim()
       : null;
     const structuredAnchor = (explicitAnchor && (allowSahar || explicitAnchor !== "sahar"))
       ? explicitAnchor
-      : deriveAnchorFromExecutionWindow(it && it.execution_window, allowSahar);
+      : deriveAnchorFromExecutionWindow(isObj ? it.execution_window : null, allowSahar);
     // Evaluate structured schedule metadata before Arabic title/chapter regex rules
     const anchor = structuredAnchor
-      || matchWorshipSlot(titleNorm, allowSahar)
+      || matchWorshipSlot(getTitleNorm(), allowSahar)
       || matchWorshipSlot(getItemNormField(it, "_normMain", "main"), allowSahar);
     result = anchor ? makeResult("timed", anchor, !isTalisman) : makeResult("anytime");
   }
@@ -2222,7 +2247,7 @@ function createBoundaryCollector(nowMs, initFrom = -Infinity, initNext = Infinit
   };
 }
 
-function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCtx, dayCtx) {
+function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCtx, dayCtx, deferAnytimeSort = false) {
   const {
     isAfterSunset,
     isPreFajr,
@@ -2440,7 +2465,9 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     }
   }
 
-  mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
+  if (!deferAnytimeSort) {
+    mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
+  }
 
   const hasOngoingMidnight = Boolean(phaseCtx.ongoingMidnightDate);
   // محطتا الإمساك والإفطار (يوم صيام واجب/مستحب) تُضافان بعد ربط الأعمال حتى لا تُستقبل أعمالاً في أدراجها
@@ -2497,6 +2524,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     fastingStations,
     alertSpecials,
     anytimeDeeds: mafatihUntimed,
+    anytimeDeedsSorted: !deferAnytimeSort,
     timedSpecs,
     windowValidFromMs: Infinity,
     windowNextTransitionMs: -Infinity
@@ -2549,9 +2577,10 @@ function resolveCivilDayScheduleContext(now = new Date()) {
   });
 }
 
-function buildWorshipStations(now = new Date()) {
+function buildWorshipStations(now = new Date(), options = null) {
   if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return [];
-  if (isWorshipCacheValid(now)) {
+  const deferHiddenSorts = Boolean(options && options.deferHiddenSorts);
+  if (isWorshipCacheValid(now) && (deferHiddenSorts || (worshipCache.groupedMafatihPresorted !== false && worshipCache.anytimeDeedsSorted !== false))) {
     return worshipCache.stations;
   }
   const cacheKey = getWorshipCacheKey(now);
@@ -2568,7 +2597,11 @@ function buildWorshipStations(now = new Date()) {
   const dailyBaseKey = getDailyBaseCacheKey(cachedBase, scheduleCtx, dayCtx, nowMs);
   const dailyBase = isDailyBaseCacheValid(dailyBaseKey)
     ? worshipCache.dailyBase
-    : buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCtx, dayCtx);
+    : buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCtx, dayCtx, deferHiddenSorts);
+  if (!deferHiddenSorts && !dailyBase.anytimeDeedsSorted) {
+    dailyBase.anytimeDeeds.sort(WorshipSchedule.compareDeedsBySpecificity);
+    dailyBase.anytimeDeedsSorted = true;
+  }
 
   const reuseIndepWindows = (
     Number.isFinite(nowMs) &&
@@ -2790,13 +2823,17 @@ function buildWorshipStations(now = new Date()) {
     dailyBase.windowNextTransitionMs = indepBoundaries.getNextTransition();
   }
 
-  for (const [stationId, deeds] of groupedMafatih.entries()) {
-    groupedMafatih.set(stationId, WorshipSchedule.sortDrawerDeeds(now, deeds));
+  if (!deferHiddenSorts) {
+    for (const [stationId, deeds] of groupedMafatih.entries()) {
+      groupedMafatih.set(stationId, WorshipSchedule.sortDrawerDeeds(now, deeds));
+    }
   }
-  const sortedMafatihTimed = WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
+  const sortedMafatihTimed = deferHiddenSorts ? mafatihTimed : WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
   const sortedStandaloneTimed = WorshipSchedule.sortDrawerDeeds(now, standaloneTimedDeeds);
   const mafatihUntimed = extraUntimed
-    ? [...dailyBase.anytimeDeeds, ...extraUntimed].sort(WorshipSchedule.compareDeedsBySpecificity)
+    ? (deferHiddenSorts
+      ? [...dailyBase.anytimeDeeds, ...extraUntimed]
+      : [...dailyBase.anytimeDeeds, ...extraUntimed].sort(WorshipSchedule.compareDeedsBySpecificity))
     : dailyBase.anytimeDeeds;
 
   const fastingStations = dailyBase.fastingStations.map(st => (
@@ -2822,7 +2859,9 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.standaloneTimedDeeds = sortedStandaloneTimed;
   worshipCache.alertSpecials = dailyBase.alertSpecials;
   worshipCache.groupedMafatih = groupedMafatih;
+  worshipCache.groupedMafatihPresorted = !deferHiddenSorts;
   worshipCache.anytimeDeeds = mafatihUntimed;
+  worshipCache.anytimeDeedsSorted = Boolean(!deferHiddenSorts || (!extraUntimed && dailyBase.anytimeDeedsSorted));
   worshipCache.activeCompletionDayKeys = activeCompletionDayKeys;
   return stations;
 }

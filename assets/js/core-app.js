@@ -797,7 +797,7 @@ function syncLocationTimezoneEffects(options = {}) {
     coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
     if (isBrowser) schedulePostPaintIdleWork(() => { if (tok === _locSyncTok) scheduleNextSunsetRollover(); }, 1500, 80);
     if (withPrayerCards) {
-      deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
+      deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes({ skipAlertSync: true });
       if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
     }
     const syncTab = (k, fn, dirty) => { if (state.activeTab === k && state.renderedTabs[k]) { fn?.(); state.dirtyTabs[k] = dirty; } else state.dirtyTabs[k] = true; };
