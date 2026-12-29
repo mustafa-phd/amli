@@ -369,7 +369,6 @@
 .imsakiyah-scroll-shell[data-overflow-end="true"]::after{content:"";position:absolute;top:1px;bottom:1px;inset-inline-end:1px;width:28px;pointer-events:none;border-radius:0 0 0 15px;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--c-sc-lowest) 92%,transparent));z-index:4}
 .imsakiyah-table-wrap{width:100%;max-height:min(48dvh,360px);overflow:auto;overscroll-behavior:contain;contain:layout style paint;border-radius:var(--shape-lg);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));background:var(--c-sc-lowest)}
 .imsakiyah-table{display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0;font:500 0.875rem/1.4 var(--f);text-align:center;font-variant-numeric:tabular-nums}
-.imsakiyah-table[data-cols-locked="true"]{table-layout:fixed}
 .imsakiyah-table tbody{contain:layout style}
 .imsakiyah-table thead th{position:sticky;top:0;z-index:3;padding:12px 10px;background:var(--c-sc);color:var(--c-on-surface);font-weight:700;text-align:center;vertical-align:middle;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));white-space:nowrap}
 .imsakiyah-table thead th:first-child{position:sticky;top:0;inset-inline-start:0;z-index:4;padding-inline:10px}

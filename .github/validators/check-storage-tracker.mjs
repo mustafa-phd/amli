@@ -3671,7 +3671,7 @@ async function runAsyncTzSyncChecks(assert) {
               renderTrackerTab: opts => { trackerCalls.push(opts || null); }
             }
           },
-          () => {
+          ({ timers }) => {
             // On /tracker: loadHijriDate receives { deferRollover: true }, tracker receives { scope: "location" }, alertSync is deferred
             state.activeTab = "tracker";
             state.activeModal = null;
@@ -3695,6 +3695,21 @@ async function runAsyncTzSyncChecks(assert) {
             while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 20 });
             assert(loadHijriCalls.length === 1 && loadHijriCalls[0].deferRollover === true, `Deferred /settings loadHijriDate must run on idle flush with deferRollover:true (got ${JSON.stringify(loadHijriCalls)})`);
             assert(alertSyncCalls === 1, `Deferred /settings alert sync must run on idle flush (got ${alertSyncCalls})`);
+
+            // On /times with deferPostPaint:true: syncLocationUI runs immediately, heavy schedule render yields post-paint, and rapid re-selection cancels stale commit
+            loadHijriCalls.length = 0;
+            syncUiCalls = 0;
+            alertSyncCalls = 0;
+            let worshipRenderCalls = 0;
+            coreHooks.renderWorshipTimes = () => { worshipRenderCalls += 1; };
+            state.activeTab = "times";
+            state.activeModal = null;
+            coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
+            assert(syncUiCalls === 1 && worshipRenderCalls === 0 && loadHijriCalls.length === 0, `deferPostPaint on /times must update UI synchronously and defer schedule render (ui=${syncUiCalls}, worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
+            coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
+            assert(syncUiCalls === 2 && worshipRenderCalls === 0, `Second rapid deferPostPaint commit must update UI immediately and supersede first pending render (ui=${syncUiCalls}, worship=${worshipRenderCalls})`);
+            timers.flushAll();
+            assert(worshipRenderCalls === 1 && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once (worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
           }
         );
 

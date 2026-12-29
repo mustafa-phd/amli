@@ -799,6 +799,61 @@ export function focusElementSafely(el, { preventScroll = true } = {}) {
   return true;
 }
 
+export function schedulePostPaintFrame(fn) {
+  if (typeof fn !== "function") return () => {};
+  const isBrowser = typeof process === "undefined";
+  if (!isBrowser || typeof setTimeout !== "function") {
+    fn();
+    return () => {};
+  }
+  let cancelled = false;
+  let rafId = null;
+  let timerId = null;
+  const run = () => {
+    rafId = null;
+    timerId = null;
+    if (!cancelled) fn();
+  };
+  const isVisible = typeof document === "undefined" || (!document.hidden && document.visibilityState !== "hidden");
+  if (isVisible && typeof requestAnimationFrame === "function") {
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      if (cancelled) return;
+      timerId = setTimeout(run, 0);
+    });
+  } else {
+    timerId = setTimeout(run, 0);
+  }
+  return () => {
+    cancelled = true;
+    cancelRaf(rafId);
+    rafId = null;
+    timerId = clearTimer(timerId);
+  };
+}
+
+export function scheduleCloseFocusRestore(candidates, isStillClosed = null) {
+  const run = () => {
+    if (typeof isStillClosed === "function" && !isStillClosed()) return false;
+    const el = pickFirstFocusableCandidate(candidates);
+    return el ? focusElementSafely(el) : false;
+  };
+  if (typeof requestAnimationFrame !== "function") {
+    run();
+    return () => {};
+  }
+  let cancelled = false;
+  let rafId = requestAnimationFrame(() => {
+    rafId = null;
+    if (!cancelled) run();
+  });
+  return () => {
+    cancelled = true;
+    cancelRaf(rafId);
+    rafId = null;
+  };
+}
+
 export function scheduleElementFocus(getTarget, isStillOpen = null) {
   const run = () => {
     if (typeof isStillOpen === "function" && !isStillOpen()) return false;

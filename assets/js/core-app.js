@@ -1,5 +1,5 @@
 import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, applyHijriMonthsTable, utcDayToLocalDate, compareHijriDates, diffHijriDays, getHijriDateKey as getHijriDateKeyPure, parseHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, addHijriDateKeyDays, resolveHijriCivilDate, gregorianKeyToHijriKey as gregorianKeyToHijriKeyPure } from "./tz-calc.js";
-import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, hasUserActivated, onFirstUserInteraction } from "./shell-dom.js";
+import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, schedulePostPaintFrame, scheduleCloseFocusRestore, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, hasUserActivated, onFirstUserInteraction } from "./shell-dom.js";
 import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, buildLocationPayload, writeUnifiedLocationSettings, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, STATE_ARABIC_LETTER_RE, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
@@ -96,7 +96,7 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=ffe525e9";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=5f8ff2c4";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=b62e6a51";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
@@ -789,14 +789,18 @@ function syncLocationUI() {
   if (state.calcDialogOpen && modalOpen) sharedRefs.activeCalcHubGuard?.syncLocation?.(loc, pillText);
 }
 
+let _locSyncTok = 0, _cancelLocSync = null;
 function syncLocationTimezoneEffects(options = {}) {
-  const { syncUI = false, deferWorshipReflow = false } = options || {}, isBrowser = typeof process === "undefined";
+  const { syncUI = false, deferWorshipReflow = false, deferPostPaint = false } = options || {}, isBrowser = typeof process === "undefined";
+  const tok = ++_locSyncTok;
+  _cancelLocSync?.(); _cancelLocSync = null;
   const hasPrayerCards = state.activeTab === "times" || state.activeTab === "tracker" || Boolean(state.activeModal?.isMonthlyTimetable);
   coreHooks.invalidateWorshipCache(); coreHooks.dayMatchCache?.clear?.(); lazyHooks.clearMonthlyTimetableCache?.(); loadProgressStore();
   if (syncUI) coreHooks.syncLocationUI();
   const runTabsAndSync = withPrayerCards => {
+    if (tok !== _locSyncTok) return;
     coreHooks.loadHijriDate(undefined, { deferRollover: isBrowser });
-    if (isBrowser) schedulePostPaintIdleWork(() => scheduleNextSunsetRollover(), 1500, 80);
+    if (isBrowser) schedulePostPaintIdleWork(() => { if (tok === _locSyncTok) scheduleNextSunsetRollover(); }, 1500, 80);
     if (withPrayerCards) {
       deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function" ? coreHooks.scheduleDeferredLocationReflow() : coreHooks.renderWorshipTimes();
       if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
@@ -805,11 +809,12 @@ function syncLocationTimezoneEffects(options = {}) {
     state.renderedTabs.tracker ? renderTrackerTab({ scope: "location" }) : (state.dirtyTabs.tracker = true);
     syncTab("calendar", coreHooks.renderCalendarPage, !state.dataLoaded);
     syncTab("library", coreHooks.renderLibraryTab, false);
-    const syncAlerts = () => { coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); };
+    const syncAlerts = () => { if (tok !== _locSyncTok) return; coreHooks.triggerBackgroundAlertSync?.({ force: true }); if (state.activeTab !== "times") syncPageLiveState(); };
     withPrayerCards && isBrowser ? schedulePostPaintIdleWork(syncAlerts, 1500, 80) : syncAlerts();
     activePageConfig?.onLocationUpdated?.();
   };
-  if (isBrowser && !hasPrayerCards) { schedulePostPaintIdleWork(() => runTabsAndSync(false), 1500, 32); return; }
+  if (isBrowser && !hasPrayerCards) { _cancelLocSync = schedulePostPaintIdleWork(() => { _cancelLocSync = null; runTabsAndSync(false); }, 1500, 32); return; }
+  if (isBrowser && deferPostPaint) { _cancelLocSync = schedulePostPaintFrame(() => { _cancelLocSync = null; runTabsAndSync(true); }); return; }
   runTabsAndSync(true);
 }
 
@@ -1044,6 +1049,7 @@ function ensureModalDomReady() {
 }
 
 function showModal(triggerEl, options = {}) {
+  cancelModalFocus?.(); cancelModalFocus = null;
   closeHeaderPopovers();
   if (!options.preserveToast) dismissToast();
   modalOnClose = typeof options.onClose === "function" ? options.onClose : null;
@@ -1079,10 +1085,7 @@ function resetSharedModalState(flag = null) {
   const pm = state.activeModal;
   if (pm) {
     pm._imsakiyahRenderToken = (pm._imsakiyahRenderToken || 0) + 1;
-    for (const k of ["_imsakiyahRowsRafId", "_imsakiyahRafId"]) if (pm[k] != null) { cancelRaf(pm[k]); pm[k] = null; }
-    if (pm._imsakiyahRo) { try { pm._imsakiyahRo.disconnect(); } catch {} pm._imsakiyahRo = null; }
-    if (pm._imsakiyahBeforePrintHandler) { window?.removeEventListener?.("beforeprint", pm._imsakiyahBeforePrintHandler); pm._imsakiyahBeforePrintHandler = null; }
-    pm._flushImsakiyahRows = null;
+    if (pm._imsakiyahIo) { try { pm._imsakiyahIo.disconnect(); } catch {} pm._imsakiyahIo = null; }
   }
   state.activeModal = null;
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
@@ -1111,12 +1114,10 @@ function closeModal(o) {
   modalTriggerEl = null; modalTriggerId = ""; modalFallbackFocusTarget = null;
   resetSharedModalState("__close__");
   if (!wasOpen || (o && o.restoreFocus === false)) return;
-  const resolveTarget = t => (typeof t === "function" ? t() : t);
-  if (focusElementSafely(triggerEl)) return;
-  if (triggerId && typeof document !== "undefined" && typeof document.getElementById === "function" && focusElementSafely(document.getElementById(triggerId))) return;
-  if (o?.fallbackFocusTarget && focusElementSafely(resolveTarget(o.fallbackFocusTarget))) return;
-  if (openFallback && focusElementSafely(resolveTarget(openFallback))) return;
-  focusElementSafely($("#mainContent") || $("main[tabindex='-1']"));
+  cancelModalFocus = scheduleCloseFocusRestore(
+    [triggerEl, triggerId ? () => (typeof document !== "undefined" && typeof document.getElementById === "function" ? document.getElementById(triggerId) : null) : null, o?.fallbackFocusTarget, openFallback, () => $("#mainContent") || $("main[tabindex='-1']")],
+    () => !root || Boolean(root.hidden)
+  );
 }
 function openConfirmModal(o = {}) {
   resetSharedModalState();
@@ -1377,17 +1378,24 @@ function reconcileStorageChangesOnVisible(opts = null) {
   return changed;
 }
 
-let _csa = null, _csaDoc = null;
-const clearSecAlert = () => { if (_csa) { const c = _csa; _csa = _csaDoc = null; c(); } };
+let _csa = null, _csaDoc = null, _csaIdle = null;
+const clearSecAlert = () => {
+  if (_csa) { const c = _csa; _csa = _csaDoc = null; c(); }
+  if (_csaIdle) { const c = _csaIdle; _csaIdle = null; c(); }
+};
 function syncPageLiveState(page = activePageConfig?.pageId || state.activeTab || getCurrentPageId()) {
   hydrateAdhanLease();
-  if (page === "times") { clearSecAlert(); return; }
+  if (page === "times" || !hasResolvedLocation(state.location, state.coords)) { clearSecAlert(); return; }
   const p = getEffectiveAlertPrefs();
   if (shouldEagerLoadAlertSync(p)) { clearSecAlert(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
   if (p.enabled !== false && hasActiveAlertAudio(p) && !hasUserActivated()) {
     if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_csa || _csaDoc !== document)) {
       clearSecAlert(); _csaDoc = document;
-      _csa = onFirstUserInteraction(() => { clearSecAlert(); syncPageLiveState(); }, { quiet: true });
+      _csa = onFirstUserInteraction(() => {
+        _csa = _csaDoc = null;
+        _csaIdle?.();
+        _csaIdle = scheduleAfterFrameIdleWork(() => { _csaIdle = null; syncPageLiveState(); }, 2000, 800);
+      }, { quiet: true });
     }
   } else clearSecAlert();
 }

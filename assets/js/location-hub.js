@@ -740,7 +740,7 @@ function commitSelectedLocation(payload) {
   if (isLocationDialogOpen()) {
     closeModal();
   }
-  applyLocationUpdate(payload, { announce: true });
+  applyLocationUpdate(payload, { announce: true, deferPostPaint: true });
 }
 
 function selectCatalogCity(city) {

@@ -1,8 +1,8 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
 import TzDate, { addHijriDays } from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
-import { appendNodesInFrames, cancelNodeBatch, transitionContainerSafely, focusElementSafely } from "./shell-dom.js";
-import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, cancelRaf, getFastingDayInfo } from "./state.js";
+import { transitionContainerSafely, focusElementSafely } from "./shell-dom.js";
+import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, getFastingDayInfo } from "./state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr } from "./ui-helpers.js";
 import {
   fmtTime,
@@ -29,9 +29,6 @@ let precomputeUsesIdle = false;
 let precomputeSettleTimer = null;
 let precomputeToken = 0;
 const IMSAKIYAH_PRECOMPUTE_SETTLE_MS = 400;
-const IMSAKIYAH_VISIBLE_SLICE = 8;
-const IMSAKIYAH_ROW_CHUNK_SIZE = 8;
-const IMSAKIYAH_FRAME_BUDGET_MS = 6;
 
 const IMSAKIYAH_TIME_COLUMNS = Object.freeze({
   maghrib: Object.freeze({ key: "maghrib", label: "المغرب", textKey: "maghribText", dateKey: "maghrib", colClass: "imsakiyah-col-time" }),
@@ -516,30 +513,16 @@ function serializeMonthlyRowFallbackHtml(row, timeCols = getActiveImsakiyahTimeC
   return `<tr role="row"${cls ? ` class="${cls}"` : ""}${isToday ? ' aria-current="date"' : ""}${fastingType ? ` data-fasting="${fastingType}"` : ""}><th scope="row" class="imsakiyah-date-cell" role="rowheader"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-sub"><span class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</span>${fast}</div></th>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
-function cancelImsakiyahRowBatch(modalState = state.activeModal) {
-  if (!modalState) return;
-  cancelNodeBatch(modalState, "_cancelImsakiyahRows");
-  modalState._flushImsakiyahRows = null;
-}
-
-function ensureImsakiyahBeforePrintHook(modalState = state.activeModal) {
-  if (!modalState || modalState._imsakiyahBeforePrintHandler) return;
-  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
-  modalState._imsakiyahBeforePrintHandler = () => {
-    modalState._flushImsakiyahRows?.();
-  };
-  window.addEventListener("beforeprint", modalState._imsakiyahBeforePrintHandler);
+function disconnectImsakiyahScrollObserver(modalState = state.activeModal) {
+  if (!modalState || !modalState._imsakiyahIo) return;
+  try { modalState._imsakiyahIo.disconnect(); } catch {}
+  modalState._imsakiyahIo = null;
 }
 
 function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
   cancelMonthlyTimetablePrecompute();
-  cancelImsakiyahRowBatch(modalState);
-  if (modalState && modalState._imsakiyahBeforePrintHandler) {
-    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-      window.removeEventListener("beforeprint", modalState._imsakiyahBeforePrintHandler);
-    }
-    modalState._imsakiyahBeforePrintHandler = null;
-  }
+  disconnectImsakiyahScrollObserver(modalState);
+  if (modalState) modalState._attachImsakiyahScrollCueObserver = null;
   const tbody = $("#imsakiyahTable tbody");
   if (tbody) {
     if (typeof tbody.replaceChildren === "function") tbody.replaceChildren();
@@ -556,143 +539,22 @@ function clearTbodyChildren(tbody) {
   }
 }
 
-function getImsakiyahFontScaleKey() {
-  if (typeof document === "undefined" || !document.documentElement) return "";
-  const inlineScale = document.documentElement.style?.getPropertyValue?.("--ui-font-scale") || "";
-  if (inlineScale) return inlineScale.trim();
-  return String(state.readerPrefs?.fontSize || "");
-}
-
-function unlockImsakiyahColumnWidths(tableEl) {
-  if (!tableEl) return;
-  if (tableEl.dataset) delete tableEl.dataset.colsLocked;
-  if (tableEl.style) tableEl.style.width = "";
-  tableEl._imsakiyahColBaseKey = "";
-  tableEl._imsakiyahColWrapW = -1;
-  const cols = tableEl.querySelectorAll?.("colgroup col");
-  if (cols) {
-    for (let i = 0; i < cols.length; i++) {
-      if (cols[i].style) cols[i].style.width = "";
-    }
-  }
-}
-
-function lockImsakiyahColumnWidths(tableEl, tableWrap = null, wrapInlineW = -1) {
-  if (!tableEl || typeof tableEl.querySelectorAll !== "function") return false;
-  const colsSig = tableEl.getAttribute?.("data-cols-sig") || "";
-  const fontScaleKey = getImsakiyahFontScaleKey();
-  const baseLockKey = `${colsSig}|${fontScaleKey}`;
-  if (tableEl.dataset?.colsLocked === "true" && tableEl._imsakiyahColBaseKey === baseLockKey) {
-    if (wrapInlineW <= 0 || tableEl._imsakiyahColWrapW === Math.round(wrapInlineW)) {
-      return true;
-    }
-  }
-  const tbody = tableEl.querySelector?.("tbody");
-  if (!tbody || !tbody.children || tbody.children.length === 0) return false;
-  const wrapW = wrapInlineW > 0
-    ? Math.round(wrapInlineW)
-    : (tableWrap && Number.isFinite(tableWrap.clientWidth) ? Math.round(tableWrap.clientWidth) : 0);
-  const cols = tableEl.querySelectorAll("colgroup col");
-  const ths = tableEl.querySelectorAll("thead th");
-  if (!cols.length || cols.length !== ths.length) return false;
-  if (typeof ths[0].getBoundingClientRect !== "function") return false;
-
-  if (tableEl.dataset) delete tableEl.dataset.colsLocked;
-  if (tableEl.style) tableEl.style.width = "";
-  for (let i = 0; i < cols.length; i++) {
-    if (cols[i].style) cols[i].style.width = "";
-  }
-
-  const widths = new Array(ths.length);
-  let totalW = 0;
-  for (let i = 0; i < ths.length; i++) {
-    const w = Math.ceil(ths[i].getBoundingClientRect().width || 0);
-    if (w <= 0) return false;
-    widths[i] = w;
-    totalW += w;
-  }
-
-  for (let i = 0; i < cols.length; i++) {
-    if (cols[i].style) cols[i].style.width = `${widths[i]}px`;
-  }
-  if (tableEl.style) {
-    tableEl.style.width = wrapW > 0 && totalW <= wrapW ? "100%" : `${totalW}px`;
-  }
-  if (tableEl.dataset) tableEl.dataset.colsLocked = "true";
-  tableEl._imsakiyahColBaseKey = baseLockKey;
-  tableEl._imsakiyahColWrapW = wrapW;
-  return true;
-}
-
-function renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), {
-  deferFirstFrame = false,
-  onComplete = null
-} = {}) {
-  const modalState = state.activeModal;
-  cancelImsakiyahRowBatch(modalState);
-
+function appendMonthlyTimetableRows(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
   if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
     tbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
-    if (typeof onComplete === "function") onComplete();
+    if (typeof opts.onComplete === "function") opts.onComplete();
     return;
   }
 
-  const total = rows.length;
   clearTbodyChildren(tbody);
-
-  const indices = Array.from({ length: total }, (_, i) => i);
-  let nextCursor = 0;
-  let done = false;
-
-  const finish = () => {
-    if (done) return;
-    done = true;
-    if (modalState) {
-      modalState._cancelImsakiyahRows = null;
-      if (modalState._flushImsakiyahRows === flushAllSync) {
-        modalState._flushImsakiyahRows = null;
-      }
+  if (rows.length > 0) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < rows.length; i++) {
+      frag.appendChild(buildMonthlyTimetableRowEl(rows[i], timeCols));
     }
-    if (typeof onComplete === "function") onComplete();
-  };
-
-  const renderItem = idx => buildMonthlyTimetableRowEl(rows[idx], timeCols);
-
-  const flushAllSync = () => {
-    if (done) return;
-    cancelNodeBatch(modalState, "_cancelImsakiyahRows");
-    if (nextCursor < total) {
-      const frag = document.createDocumentFragment();
-      for (let i = nextCursor; i < total; i++) {
-        const node = renderItem(indices[i]);
-        if (node) frag.appendChild(node);
-      }
-      if (frag.childNodes.length) tbody.appendChild(frag);
-      nextCursor = total;
-    }
-    finish();
-  };
-
-  if (total === 0 || !modalState) {
-    flushAllSync();
-    return;
+    tbody.appendChild(frag);
   }
-
-  modalState._flushImsakiyahRows = flushAllSync;
-  ensureImsakiyahBeforePrintHook(modalState);
-  const cancel = appendNodesInFrames(tbody, indices, {
-    initialCount: deferFirstFrame ? 0 : IMSAKIYAH_VISIBLE_SLICE,
-    chunkSize: IMSAKIYAH_ROW_CHUNK_SIZE,
-    frameBudgetMs: IMSAKIYAH_FRAME_BUDGET_MS,
-    renderNode: renderItem,
-    onChunk: (_mounted, _start, end) => { nextCursor = end; },
-    onComplete: finish
-  });
-  if (!done) modalState._cancelImsakiyahRows = cancel;
-}
-
-function appendMonthlyTimetableRows(tbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
-  renderMonthlyTimetableRowsInFrames(tbody, rows, timeCols, opts);
+  if (typeof opts.onComplete === "function") opts.onComplete();
 }
 
 function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsakiyahTimeColumns(), opts = {}) {
@@ -704,11 +566,9 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     existingRows[0]._imsakiyahSlots.timeCells?.length === timeCols.length
   );
   if (!canPatchInPlace) {
-    renderMonthlyTimetableRowsInFrames(existingTbody, rows, timeCols, opts);
+    appendMonthlyTimetableRows(existingTbody, rows, timeCols, opts);
     return;
   }
-  const modalState = state.activeModal;
-  cancelImsakiyahRowBatch(modalState);
   if (typeof existingTbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
     existingTbody.innerHTML = rows.map(row => serializeMonthlyRowFallbackHtml(row, timeCols)).join("");
     if (typeof opts.onComplete === "function") opts.onComplete();
@@ -752,78 +612,39 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   const printBtn = $("#imsakiyahPrintBtn", dlgBody);
   const scrollShell = $("#imsakiyahScrollShell", dlgBody);
   const tableWrap = $("#imsakiyahTableWrap", dlgBody);
-  const tableMeasureEl = $("#imsakiyahTable", dlgBody) || $("#imsakiyahTable thead", dlgBody);
 
-  let wrapInlineW = -1;
-  let headInlineW = -1;
-  const syncImsakiyahScrollCue = () => {
-    if (state.activeModal) state.activeModal._imsakiyahRafId = null;
-    if (!scrollShell || !tableWrap) return;
-    // Use ResizeObserver inline widths when available to avoid forced scrollWidth layout
-    const hasObserverWidths = wrapInlineW > 0 && headInlineW > 0;
-    const overflowPx = hasObserverWidths
-      ? Math.max(0, headInlineW - wrapInlineW)
-      : Math.max(0, (tableWrap.scrollWidth || 0) - (tableWrap.clientWidth || 0));
-    const scrollL = overflowPx > 2 ? Math.abs(tableWrap.scrollLeft || 0) : 0;
-    const hasMoreEnd = overflowPx > 2 && (scrollL < overflowPx - 2);
-    const nextOverflowAttr = String(hasMoreEnd);
-    if (scrollShell.dataset.overflowEnd !== nextOverflowAttr) {
-      scrollShell.dataset.overflowEnd = nextOverflowAttr;
-    }
-  };
-  const scheduleImsakiyahScrollCue = () => {
-    if (typeof requestAnimationFrame !== "function") {
-      syncImsakiyahScrollCue();
+  const attachScrollCueObserver = () => {
+    disconnectImsakiyahScrollObserver(state.activeModal);
+    if (!scrollShell || !tableWrap || typeof IntersectionObserver !== "function") {
+      if (scrollShell && scrollShell.dataset.overflowEnd !== "false") {
+        scrollShell.dataset.overflowEnd = "false";
+      }
       return;
     }
-    if (state.activeModal && state.activeModal._imsakiyahRafId != null) return;
-    const rafId = requestAnimationFrame(syncImsakiyahScrollCue);
-    if (state.activeModal) state.activeModal._imsakiyahRafId = rafId;
+    const lastTh = $("#imsakiyahTable thead th:last-child", dlgBody);
+    if (!lastTh) {
+      if (scrollShell.dataset.overflowEnd !== "false") scrollShell.dataset.overflowEnd = "false";
+      return;
+    }
+    const io = new IntersectionObserver(
+      entries => {
+        if (!entries || !entries.length) return;
+        const entry = entries[entries.length - 1];
+        const hasMoreEnd = !(entry.isIntersecting && entry.intersectionRatio >= 0.98);
+        const nextOverflowAttr = String(hasMoreEnd);
+        if (scrollShell.dataset.overflowEnd !== nextOverflowAttr) {
+          scrollShell.dataset.overflowEnd = nextOverflowAttr;
+        }
+      },
+      { root: tableWrap, threshold: [0, 0.98] }
+    );
+    io.observe(lastTh);
+    if (state.activeModal) state.activeModal._imsakiyahIo = io;
   };
   if (state.activeModal) {
-    state.activeModal._scheduleImsakiyahScrollCue = scheduleImsakiyahScrollCue;
+    state.activeModal._attachImsakiyahScrollCueObserver = attachScrollCueObserver;
   }
-  if (tableWrap && typeof tableWrap.addEventListener === "function") {
-    tableWrap.addEventListener("scroll", scheduleImsakiyahScrollCue, { passive: true });
-  }
-  if (typeof ResizeObserver === "function" && tableWrap) {
-    const readEntryInlineSize = entry => {
-      if (!entry) return -1;
-      const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
-      if (box && Number.isFinite(box.inlineSize)) return Math.round(box.inlineSize);
-      if (entry.contentRect && Number.isFinite(entry.contentRect.width)) return Math.round(entry.contentRect.width);
-      return -1;
-    };
-    const ro = new ResizeObserver(entries => {
-      let changed = false;
-      let wrapChanged = false;
-      for (const entry of entries || []) {
-        const inlineW = readEntryInlineSize(entry);
-        if (inlineW < 0) continue;
-        if (tableMeasureEl && entry.target === tableMeasureEl) {
-          if (inlineW !== headInlineW) {
-            headInlineW = inlineW;
-            changed = true;
-          }
-        } else if (inlineW !== wrapInlineW) {
-          wrapInlineW = inlineW;
-          changed = true;
-          wrapChanged = true;
-        }
-      }
-      if (!changed) return;
-      if (wrapChanged && wrapInlineW > 0 && tableMeasureEl) {
-        lockImsakiyahColumnWidths(tableMeasureEl, tableWrap, wrapInlineW);
-      }
-      if (tableMeasureEl && (wrapInlineW <= 0 || headInlineW <= 0)) return;
-      scheduleImsakiyahScrollCue();
-    });
-    ro.observe(tableWrap);
-    if (tableMeasureEl) ro.observe(tableMeasureEl);
-    state.activeModal._imsakiyahRo = ro;
-  } else {
-    scheduleImsakiyahScrollCue();
-  }
+  attachScrollCueObserver();
 
   const shiftMonth = delta => {
     const next = shiftHijriMonth(state.activeModal.year, state.activeModal.month, delta);
@@ -837,7 +658,6 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
   if (printBtn) {
     printBtn.onclick = () => {
-      state.activeModal?._flushImsakiyahRows?.();
       if (typeof window !== "undefined" && typeof window.print === "function") {
         window.print();
       }
@@ -974,34 +794,22 @@ function renderMonthlyTimetableBody(options = {}) {
       syncAttr(refs.tableEl, "data-cols", String(totalCols));
       if (refs.tableEl.getAttribute("data-cols-sig") !== colsSig) {
         refs.tableEl.setAttribute("data-cols-sig", colsSig);
-        unlockImsakiyahColumnWidths(refs.tableEl);
         const colgroup = refs.tableEl.querySelector?.("colgroup");
         if (colgroup) colgroup.innerHTML = buildMonthlyTimetableColgroupInnerHtml(timeCols);
         const thead = refs.tableEl.querySelector?.("thead");
         if (thead) thead.innerHTML = buildMonthlyTimetableHeadRowHtml(timeCols);
+        state.activeModal._attachImsakiyahScrollCueObserver?.();
       }
     }
     patchMonthlyTimetableRows(existingTbody, tableData.rows, timeCols, {
-      deferFirstFrame: Boolean(options.deferRows),
-      onComplete: () => {
-        lockImsakiyahColumnWidths(refs.tableEl, refs.tableWrapEl);
-        precomputeAdjacentMonths();
-      }
+      onComplete: precomputeAdjacentMonths
     });
-    if (!state.activeModal._imsakiyahRo) {
-      state.activeModal._scheduleImsakiyahScrollCue?.();
-    }
     return;
   }
 
   const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText, monthTitleText);
 
-  if (state.activeModal._imsakiyahRo) {
-    try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
-    state.activeModal._imsakiyahRo = null;
-  }
-  cancelRaf(state.activeModal._imsakiyahRafId);
-  state.activeModal._imsakiyahRafId = null;
+  disconnectImsakiyahScrollObserver(state.activeModal);
 
   preserveFocusAcrossRender(
     dlgBody,
@@ -1038,15 +846,9 @@ function renderMonthlyTimetableBody(options = {}) {
     </div>
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
-      const tableEl = $("#imsakiyahTable", dlgBody);
-      const tableWrap = $("#imsakiyahTableWrap", dlgBody);
       if (tbody) {
         appendMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
-          deferFirstFrame: Boolean(options.deferRows),
-          onComplete: () => {
-            lockImsakiyahColumnWidths(tableEl, tableWrap);
-            precomputeAdjacentMonths();
-          }
+          onComplete: precomputeAdjacentMonths
         });
       } else {
         precomputeAdjacentMonths();
@@ -1081,7 +883,7 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
   const modalRoot = $("#modalRoot");
   if (modalRoot) modalRoot.classList.add("modal-root--timetable");
   showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) });
-  renderMonthlyTimetableBody({ deferRows: true });
+  renderMonthlyTimetableBody();
 }
 
 function openHijriAdjustModal(triggerEl = null) {
