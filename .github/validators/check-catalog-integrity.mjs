@@ -2277,29 +2277,16 @@ const CANONICAL_MIN_TEXT_LENGTH = new Map([
   [691, 400]    // في ذم حلق اللحية
 ]);
 
-function hasUnbalancedParentheses(str) {
+function hasUnbalancedDelimiters(str, open, close) {
   let depth = 0;
   for (let i = 0; i < str.length; i++) {
-    if (str[i] === "(") depth++;
-    else if (str[i] === ")") {
-      depth--;
-      if (depth < 0) return true;
-    }
+    if (str[i] === open) depth++;
+    else if (str[i] === close && --depth < 0) return true;
   }
   return depth !== 0;
 }
-
-function hasUnbalancedGuillemets(str) {
-  let depth = 0;
-  for (let i = 0; i < str.length; i++) {
-    if (str[i] === "«") depth++;
-    else if (str[i] === "»") {
-      depth--;
-      if (depth < 0) return true;
-    }
-  }
-  return depth !== 0;
-}
+const hasUnbalancedParentheses = str => hasUnbalancedDelimiters(str, "(", ")");
+const hasUnbalancedGuillemets = str => hasUnbalancedDelimiters(str, "«", "»");
 
 const FIELD_REGEX_RULES = [
   { re: SPACE_BEFORE_DIACRITIC_RE, msg: "contains space before combining diacritic" },

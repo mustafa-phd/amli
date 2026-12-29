@@ -2642,15 +2642,14 @@ function indexOfId(list, id) {
 function validateScheduleOrdering(datasets) {
   const { errors, assert } = createAssert();
 
-  const { full, buckets, schedule } = resolveDatasets(datasets);
+  const resolved = resolveDatasets(datasets);
+  const { full, buckets, schedule } = resolved;
 
   withFullCatalogWorshipEnv(
     {
       calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
-      data: full,
+      datasets: resolved,
       includeDailyItems: false,
-      hijriDayBuckets: buckets,
-      calendarSchedule: schedule,
       stateOverrides: {
         previewDate: null,
         showAsrFadila: false,
@@ -3147,10 +3146,8 @@ function validateOccasionNotificationRouting(datasets) {
   withFullCatalogWorshipEnv(
     {
       calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
-      data: full,
+      datasets: { full, buckets, schedule },
       includeDailyItems: false,
-      hijriDayBuckets: buckets,
-      calendarSchedule: schedule,
       stateOverrides: {
         previewDate: null
       },
@@ -3524,10 +3521,8 @@ async function validateFastingTaxonomy(datasets) {
   withFullCatalogWorshipEnv(
     {
       calcSettings: settings,
-      data: full,
+      datasets: { full, buckets, schedule },
       dataById: byId,
-      hijriDayBuckets: buckets,
-      calendarSchedule: schedule,
       stateOverrides: {
         previewDate: null,
         showAsrFadila: false,
@@ -3789,9 +3784,8 @@ function validateDynamicStationAttachment(datasets) {
 
   withFullCatalogWorshipEnv(
     {
-      data: full,
+      datasets: { full, buckets },
       dataById: byId,
-      hijriDayBuckets: buckets,
       stateOverrides: { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
       stateKeys: ["hijri"]
     },
@@ -4930,9 +4924,8 @@ async function validateNightDeedsAndDayBoundaries(ds) {
 
   await withFullCatalogWorshipEnv(
     {
-      data: full,
+      datasets: ds,
       dataById: byId,
-      hijriDayBuckets: buckets,
       stateOverrides: { hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true },
       stateKeys: ["hijri", "activeTab", "activeModal", "coords", "location"]
     },

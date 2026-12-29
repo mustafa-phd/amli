@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
   CONTROL_PAREN_KEYWORDS,
+  HTML_PAGES,
   findMatchingDelim,
   isDirectExecution,
   isExprPrecedingToken,
@@ -1165,15 +1166,7 @@ function minifyCss(src) {
 
 const INLINE_BOOT_SOURCE = "assets/js/theme-boot.js";
 const INLINE_ONLY_JS = new Set([INLINE_BOOT_SOURCE]);
-export const INLINE_BOOT_HTML_PAGES = Object.freeze([
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html",
-  "aml.html",
-  "404.html"
-]);
+export const INLINE_BOOT_HTML_PAGES = Object.freeze([...HTML_PAGES, "404.html"]);
 
 const HTML_CHROME_MANIFEST = Object.freeze([
   { file: "index.html", hasAppBar: true, srH1: "إعمالي", hijriCache: true, hasDailySummary: true, hasTimetableBtn: true, settingsHref: "/settings?from=times", settingsActive: false, hasFab: true, navActive: "times", hasTail: true },
