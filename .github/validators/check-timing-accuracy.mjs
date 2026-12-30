@@ -4982,6 +4982,43 @@ async function validateNormArMemoization(datasets) {
     const nawafilRes = runFridayProgressParity({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true });
     const nawafilIds = (nawafilRes.summaryViaMemo || []).map(s => s.id);
     assert(nawafilIds.includes("m-503") && nawafilIds.length === nawafilRes.expectedCombined.length, `Friday nawafil=true refreshWorshipProgressUI must retain standalone timed deed m-503 (got ${JSON.stringify(nawafilIds)})`);
+
+    // 6. Regression: top-bar daily summary counts ONLY obligatory stations (5 prayers + obligatory Ramadan fasting) and excludes all recommended stations
+    const obligatoryIds = defRes.expectedCombined.filter(WorshipSchedule.isObligatoryStation).map(s => s.id);
+    assert(
+      obligatoryIds.length === 5 && obligatoryIds.join(",") === "subh,dhuhr,asr,maghrib,isha",
+      `Non-Ramadan obligatory stations must be strictly the 5 obligatory prayers (got ${JSON.stringify(obligatoryIds)})`
+    );
+    assert(
+      WorshipSchedule.isObligatoryStation({ id: "imsak", category: "fasting", fastingType: "obligatory" }) === true &&
+      WorshipSchedule.isObligatoryStation({ id: "iftar", category: "fasting", fastingType: "obligatory" }) === true,
+      "Obligatory Ramadan fasting stations (imsak/iftar) must be classified as obligatory"
+    );
+    for (const nonObl of [
+      { id: "imsak", category: "fasting", fastingType: "recommended" },
+      { id: "iftar", category: "fasting", fastingType: "recommended" },
+      { id: "nafila_fajr", category: "deed" },
+      { id: "ghufayla", category: "deed" },
+      { id: "watira", category: "deed" },
+      { id: "layl", category: "deed" },
+      { id: "shuruq", category: "deed" },
+      { id: "morning_deeds", category: "deed" },
+      { id: "ghuroob", category: "deed" },
+      { id: "eve_deeds", category: "deed" },
+      { id: "sahar", category: "deed" },
+      { id: "m-503", isStandaloneTimed: true },
+      { id: "m-449", isStandaloneTimed: true },
+      null
+    ]) {
+      assert(
+        WorshipSchedule.isObligatoryStation(nonObl) === false,
+        `Recommended/optional station must NOT be classified as obligatory: ${JSON.stringify(nonObl)}`
+      );
+    }
+    assert(
+      timesJs.includes("stations.filter(WorshipSchedule.isObligatoryStation)"),
+      "renderDailySummary in times.js must filter stations via WorshipSchedule.isObligatoryStation"
+    );
   }
 
   return {
