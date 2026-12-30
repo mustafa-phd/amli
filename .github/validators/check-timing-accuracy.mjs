@@ -3710,20 +3710,42 @@ function validateDynamicStationAttachment(datasets) {
         assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxMag5.scheduleCtx.eveningPt.isha.getTime(), `end_anchor='isha' ID ${id}: expected astronomical Isha end`);
       }
       {
-        // Pre-Fajr (01:00 Asia/Baghdad, after legal midnight): eve deeds (106, 150, 181) must resolve on ongoing night (prevPt),
-        // while daily recurring Maghrib/Isha deeds (6, 442, 552) remain on today's upcoming evening (eveningPt).
+        // Pre-Fajr (01:00 Asia/Baghdad, after legal midnight): isOngoingEveningBeforeLegalMidnight is false, so maghrib/isha anchors
+        // resolve on today's upcoming evening (eveningPt) rather than yesterday's ended prevPt.
         const tPreFajr0100 = new Date("2026-02-18T22:00:00Z"); // 01:00 Asia/Baghdad on 2026-02-19
         const ctxPreFajr0100 = buildContextForTimestamp(tPreFajr0100);
         const pfCtx = ctxPreFajr0100.scheduleCtx;
-        assert(pfCtx.isPreFajr && pfCtx.prevPt && pfCtx.prevPt.maghrib && pfCtx.prevPt.isha, "Pre-Fajr 01:00 context must expose isPreFajr and prevPt");
+        assert(pfCtx.isPreFajr && !pfCtx.isOngoingEveningBeforeLegalMidnight && pfCtx.prevPt && pfCtx.eveningPt, "Pre-Fajr 01:00 context must expose isPreFajr=true and isOngoingEveningBeforeLegalMidnight=false");
         for (const id of [106, 150, 181]) {
           for (const matchedAsEve of [true, false]) {
             const r = resolveDeedStationDirect(byId.get(id), ctxPreFajr0100, matchedAsEve);
             assert(
               r.resolvedWindow &&
-              r.resolvedWindow.start.getTime() === pfCtx.prevPt.maghrib.getTime() &&
-              r.resolvedWindow.end.getTime() === pfCtx.prevPt.isha.getTime(),
-              `Pre-Fajr 01:00 eve ID ${id} (matchedAsEve=${matchedAsEve}): expected ongoing night prevPt maghrib->isha (got ${r.resolvedWindow?.start?.toISOString()}..${r.resolvedWindow?.end?.toISOString()})`
+              r.resolvedWindow.start.getTime() === pfCtx.eveningPt.maghrib.getTime() &&
+              r.resolvedWindow.end.getTime() === pfCtx.eveningPt.isha.getTime(),
+              `Pre-Fajr 01:00 (after legal midnight) eve ID ${id} (matchedAsEve=${matchedAsEve}): expected upcoming eveningPt maghrib->isha (got ${r.resolvedWindow?.start?.toISOString()}..${r.resolvedWindow?.end?.toISOString()})`
+            );
+          }
+        }
+        // Before legal midnight (high-lat Madrid summer 00:15, isOngoingEveningBeforeLegalMidnight=true): ongoing-night prevPt maghrib->isha is retained.
+        {
+          const madridCoords = { lat: 40.4168, lng: -3.7038 };
+          const madridTz = "Europe/Madrid";
+          const tMadrid0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid on 2026-06-19 (before legal midnight)
+          const mBase = PrayerTiming.computePrayerTimes(madridCoords, tMadrid0015, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
+          const mPrev = PrayerTiming.computePrayerTimes(madridCoords, PrayerTiming.shiftCalendarDate(tMadrid0015, -1, madridTz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
+          const mNext = PrayerTiming.computePrayerTimes(madridCoords, PrayerTiming.shiftCalendarDate(tMadrid0015, 1, madridTz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
+          const mCtx = WorshipSchedule.resolveScheduleTimeContext({ now: tMadrid0015, baseTimes: mBase, prevBaseTimes: mPrev, nextBaseTimes: mNext, showAsrFadila: false, showIshaOpt: false });
+          assert(mCtx.isPreFajr && mCtx.isOngoingEveningBeforeLegalMidnight && mCtx.prevPt, "Madrid 00:15 context must expose isOngoingEveningBeforeLegalMidnight=true");
+          const mCoreStations = WorshipSchedule.buildCoreWorshipStations({ ...mCtx, showShuruq: false, showAsrFadila: false, showIshaOpt: false, isRamadan: false });
+          const ctxMadrid0015 = { scheduleCtx: mCtx, coreStations: mCoreStations, timingCtx: { ...mCtx, solarPhase: "night", hourStepMs: Math.max(3600000, mCtx.schedulePt.sunset - mCtx.schedulePt.sunrise) / 12 } };
+          for (const id of [106, 150, 181]) {
+            const r = resolveDeedStationDirect(byId.get(id), ctxMadrid0015, true);
+            assert(
+              r.resolvedWindow &&
+              r.resolvedWindow.start.getTime() === mCtx.prevPt.maghrib.getTime() &&
+              r.resolvedWindow.end.getTime() === mCtx.prevPt.isha.getTime(),
+              `Madrid 00:15 (before legal midnight) eve ID ${id}: expected ongoing night prevPt maghrib->isha (got ${r.resolvedWindow?.start?.toISOString()}..${r.resolvedWindow?.end?.toISOString()})`
             );
           }
         }
@@ -4199,11 +4221,15 @@ function validateDynamicStationAttachment(datasets) {
             const preRamadan1 = addHijriDays({ year: 1448, month: 9, day: 1 }, -1);
             const boundaryCases = [
               ["1 Rajab Eve", gIsoAt(preRajab1, "T16:30:00Z"), { year: 1448, month: 7, day: 1 }, preRajab1, { year: 1448, month: 7, day: 1 }, [104, 436]],
-              ["1 Rajab pre-Fajr", gIsoAt({ year: 1448, month: 7, day: 1 }, "T00:30:00Z"), { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 1 }, [104, 436]],
+              ["1 Rajab pre-Fajr", gIsoAt({ year: 1448, month: 7, day: 1 }, "T00:30:00Z"), { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 2 }, [104, 436]],
               ["30 Rajab Day", gIsoAt({ year: 1448, month: 7, day: 30 }, "T09:30:00Z"), { year: 1448, month: 7, day: 30 }, { year: 1448, month: 7, day: 30 }, { year: 1448, month: 8, day: 1 }, [104, 436]],
+              ["30 Rajab pre-Fajr", gIsoAt({ year: 1448, month: 7, day: 30 }, "T00:30:00Z"), { year: 1448, month: 7, day: 30 }, { year: 1448, month: 7, day: 30 }, { year: 1448, month: 8, day: 1 }, [104, 436]],
               ["1 Ramadan Eve", gIsoAt(preRamadan1, "T16:30:00Z"), { year: 1448, month: 9, day: 1 }, preRamadan1, { year: 1448, month: 9, day: 1 }, [131, 132, 133, 134, 150, 436]],
-              ["1 Ramadan pre-Fajr", gIsoAt({ year: 1448, month: 9, day: 1 }, "T00:30:00Z"), { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 1 }, [131, 132, 133, 134, 150, 436]],
-              ["29 Ramadan Day", gIsoAt({ year: 1448, month: 9, day: 29 }, "T09:30:00Z"), { year: 1448, month: 9, day: 29 }, { year: 1448, month: 9, day: 29 }, { year: 1448, month: 10, day: 1 }, [131, 132, 133, 134, 436]]
+              ["1 Ramadan pre-Fajr", gIsoAt({ year: 1448, month: 9, day: 1 }, "T00:30:00Z"), { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 2 }, [131, 132, 133, 134, 150, 436]],
+              ["29 Ramadan Day", gIsoAt({ year: 1448, month: 9, day: 29 }, "T09:30:00Z"), { year: 1448, month: 9, day: 29 }, { year: 1448, month: 9, day: 29 }, { year: 1448, month: 10, day: 1 }, [131, 132, 133, 134, 436]],
+              ["29 Ramadan pre-Fajr", gIsoAt({ year: 1448, month: 9, day: 29 }, "T00:30:00Z"), { year: 1448, month: 9, day: 29 }, { year: 1448, month: 9, day: 29 }, { year: 1448, month: 10, day: 1 }, [131, 132, 133, 134, 436]],
+              ["9 Dhul-Hijjah pre-Fajr", gIsoAt({ year: 1448, month: 12, day: 9 }, "T00:30:00Z"), { year: 1448, month: 12, day: 9 }, { year: 1448, month: 12, day: 9 }, { year: 1448, month: 12, day: 10 }, [182, 436]],
+              ["10 Dhul-Hijjah pre-Fajr", gIsoAt({ year: 1448, month: 12, day: 10 }, "T00:30:00Z"), { year: 1448, month: 12, day: 10 }, { year: 1448, month: 12, day: 10 }, { year: 1448, month: 12, day: 11 }, [181, 436]]
             ];
             for (const [label, now, hijri, dayHijri, nextNightHijri, checkIds] of boundaryCases) {
               buildSlice(now, { hijri, invalidate: true });
@@ -4655,7 +4681,7 @@ async function validateNormArMemoization(datasets) {
         ['getItemNormField(raw, "_normType", "type")', "worship-engine.js isTaqibatDeed must cache type via _normType"],
         ['getItemNormField(it, "_normType", "type")', "worship-engine.js classifyWorshipItem must cache type via _normType"]
       ],
-      mustMatch: [[/const nightDayName = normArSafe\(DOW_NAMES\[nightDow\]\);\s*const civilDayName = normArSafe\(DOW_NAMES\[civilDow\]\);[\s\S]{0,1400}for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist nightDayName and civilDayName outside the state.data loop"]]
+      mustMatch: [[/const nightDayName = normArSafe\(DOW_NAMES\[(?:ongoingNightDow|nightDow)\]\);\s*const civilDayName = normArSafe\(DOW_NAMES\[civilDow\]\);[\s\S]{0,1400}for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist nightDayName and civilDayName outside the state.data loop"]]
     },
     { file: "assets/js/search-helpers.js", mustInclude: [["getOrComputeItemNormField", "search-helpers.js must reuse getOrComputeItemNormField"]] }
   ]);
@@ -5010,13 +5036,13 @@ async function validateNightDeedsAndDayBoundaries(ds) {
         assert(eveNext2200?.completionDayKey !== eve0015.completionDayKey && laylNext2200?.completionDayKey !== layl0015.completionDayKey, "Baghdad next-night 22:00 must advance nocturnal completionDayKey so 00:15 completions do not leak");
       }
 
-      // Round 74: Baghdad attached eve deeds (IDs 150, 106, 181, 104, 131) unify completionDayKey to nightDayKey across civil midnight (00:00)
+      // Round 74 & 76: Baghdad post-midnight isolation (after legal midnight) vs high-lat pre-legal-midnight retention
       {
         const baghdadOpts = { coords: { ...BAGHDAD_COORDS }, location: { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" }, hijriOffset: 0, autoHijri: true, invalidate: true };
-        for (const [label, t2200, t0015, ids, drawerId] of [
-          ["1 Ramadan Eve (IDs 150 & 131)", new Date("2027-02-07T19:00:00Z"), new Date("2027-02-07T21:15:00Z"), [150, 131], "maghrib"],
-          ["1st Friday Eve of Rajab / Laylat al-Ragha'ib (IDs 106 & 104)", new Date("2026-12-10T19:00:00Z"), new Date("2026-12-10T21:15:00Z"), [106, 104], "maghrib"],
-          ["1 Dhu al-Hijjah Eve (ID 181)", new Date("2027-05-07T19:00:00Z"), new Date("2027-05-07T21:15:00Z"), [181], "maghrib"]
+        for (const [label, t2200, t0015, eveOnlyIds, multiDayIds, drawerId] of [
+          ["1 Ramadan Eve (IDs 150 & 131)", new Date("2027-02-07T19:00:00Z"), new Date("2027-02-07T21:15:00Z"), [150], [131], "maghrib"],
+          ["1st Friday Eve of Rajab / Laylat al-Ragha'ib (IDs 106 & 104)", new Date("2026-12-10T19:00:00Z"), new Date("2026-12-10T21:15:00Z"), [106], [104], "maghrib"],
+          ["1 Dhu al-Hijjah Eve (ID 181)", new Date("2027-05-07T19:00:00Z"), new Date("2027-05-07T21:15:00Z"), [181], [], "maghrib"]
         ]) {
           const sl2200 = buildSlice(t2200, baghdadOpts);
           const nightKey2200 = getIslamicDayKey(t2200), civilKey2200 = getCivilWorshipDayKey(t2200);
@@ -5028,13 +5054,37 @@ async function validateNightDeedsAndDayBoundaries(ds) {
           assert(nightKey0015 === nightKey2200, `${label}: 00:15 nightDayKey (${nightKey0015}) must match 22:00 nightDayKey (${nightKey2200})`);
           const drawer0015 = sl0015.grouped.get(drawerId) || [];
 
-          for (const id of ids) {
+          for (const id of [...eveOnlyIds, ...multiDayIds]) {
             const d2200 = drawer2200.find(d => d?.rawItem?.id === id);
-            const d0015 = drawer0015.find(d => d?.rawItem?.id === id);
             assert(Boolean(d2200) && d2200.completionDayKey === nightKey2200, `${label}: 22:00 attached eve deed #${id} must use nightDayKey ${nightKey2200} (got ${d2200?.completionDayKey})`);
-            assert(Boolean(d0015) && d0015.completionDayKey === nightKey2200, `${label}: 00:15 attached eve deed #${id} must preserve nightDayKey ${nightKey2200} across midnight (got ${d0015?.completionDayKey})`);
+          }
+          for (const id of eveOnlyIds) {
+            const d0015 = drawer0015.find(d => d?.rawItem?.id === id);
+            assert(!d0015, `${label}: 00:15 after legal midnight must exclude ended evening-only deed #${id} from upcoming ${drawerId} drawer`);
+          }
+          for (const id of multiDayIds) {
+            const d0015 = drawer0015.find(d => d?.rawItem?.id === id);
+            assert(Boolean(d0015) && d0015.time > t0015, `${label}: 00:15 after legal midnight must keep multi-day deed #${id} on upcoming ${drawerId} timestamp`);
           }
         }
+        // High-latitude before-legal-midnight retention & cache invalidation across legal midnight (Madrid summer 1 Dhu al-Hijjah eve)
+        withMockEnv(
+          {
+            state: { coords: { lat: 40.4168, lng: -3.7038 }, location: { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" }, hijriOffset: 0 },
+            cleanup: invalidateWorshipCache
+          },
+          () => {
+            const tBeforeMid = new Date("2026-06-18T22:15:00Z"); // 00:15 Madrid (before legal midnight ~01:28)
+            const tAfterMid = new Date("2026-06-18T23:45:00Z");  // 01:45 Madrid (after legal midnight ~01:28)
+            const slBefore = buildSlice(tBeforeMid, { hijri: { year: 1448, month: 12, day: 1 }, invalidate: true });
+            const keyBefore = getWorshipCacheKey(tBeforeMid);
+            const keyAfter = getWorshipCacheKey(tAfterMid);
+            assert(keyBefore !== keyAfter, "getWorshipCacheKey must invalidate across legal midnight when isOngoingEveningBeforeLegalMidnight flips");
+            assert((slBefore.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 181), "Madrid 00:15 (before legal midnight) must retain ongoing-night #181 in active maghrib drawer");
+            const slAfter = buildSlice(tAfterMid, { hijri: { year: 1448, month: 12, day: 10 }, invalidate: true });
+            assert(!(slAfter.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 181), "Madrid 01:45 (after legal midnight on 10 Dhul-Hijjah) must exclude expired #181 from upcoming maghrib drawer");
+          }
+        );
       }
 
       // Round 63: Madrid summer ongoing evening prayer past 00:00 (2026-06-18 22:30 -> 2026-06-19 00:15 -> 2026-06-19 22:30)

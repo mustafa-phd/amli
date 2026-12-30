@@ -179,6 +179,7 @@ const HOME_ABOUT_BOILERPLATE_KEYWORDS = new Map([
   ["مجموعة أعمال وأذكار مأثورة", ["أعمال", "أذكار"]],
   ["دعاء مأثور من مفاتيح الجنان", ["دعاء"]],
   ["صلاة مستحبة مأثورة في مفاتيح الجنان", ["صلاة"]],
+  ["صلاة يومية مفروضة في مفاتيح الجنان", ["صلاة"]],
   ["زيارة مأثورة من مفاتيح الجنان", ["زيارة"]],
   ["تعقيب وذكر مأثور بعد الصلاة", ["تعقيب", "ذكر", "بعد الصلاة"]],
   ["ذكر وتسبيح مأثور من مفاتيح الجنان", ["ذكر", "تسبيح"]],
@@ -1052,6 +1053,7 @@ export const FEVER_TAG = "الحمى";
 const SHELF_CANONICAL_TAGS = Object.freeze({
   "الزيارات": ["الزيارة"],
   "الأحراز والعوذات": ["التحصين", "الحفظ", "الأمان"],
+  "الصلوات اليومية": ["الصلاة"],
   "الصلوات المستحبة": ["الصلاة"],
   "الصلوات على المعصومين": ["الصلاة على المعصومين"],
   "المناجاة": ["التضرع", "الدعاء"],
@@ -1474,6 +1476,8 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
 
   // Protection / Amulets / Sorcery / Needs
   if (isSorceryEntry) tags.push("إبطال السحر", "التحصين", "الحفظ");
+  if (item?.id === 67) tags.push("حرز", "التحصين");
+  if (item?.id === 307) tags.push("الفرج");
   applyTopicalRules(tags, PROTECTION_AND_NEEDS_RULES, ruleCtx);
 
   // Night prayer / Suhur / Travel / Sleep
@@ -1528,7 +1532,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const prayerTitleAbout = normArSearch(`${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`)
     .replace(/(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g, " ");
   pushRules([
-    [cat !== "الصلوات على المعصومين" && (cat === "الصلوات المستحبة" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
+    [cat !== "الصلوات على المعصومين" && (cat === "الصلوات المستحبة" || cat === "الصلوات اليومية" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
     [hasArWord(titleAbout, "وضوء|الوضوء"), ["الوضوء"]],
     [cat !== "أدعية الآلام والأسقام" && cat !== "آداب وأدعية الموت" && !/بيت الخلا|الختان/.test(titleAbout) && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم"), ["الأخلاق والآداب"]],
     [Boolean(RECURRENCE_TAGS[ew.recurrence]), [RECURRENCE_TAGS[ew.recurrence]]]

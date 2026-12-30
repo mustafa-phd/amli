@@ -117,6 +117,38 @@ const FADILA_HEADINGS = {
   "فضائل وثواب وخواص": "فضيلة هذا العمل"
 };
 
+const SALAT_DUA_SHELVES = new Set(["الأدعية المأثورة", "أدعية الحوائج والفرج", "أدعية الآلام والأسقام"]);
+const OBLIGATORY_PRAYER_TRIGGER_SET = new Set(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+
+export function getFadilaHeading(item) {
+  const type = typeof item === "string"
+    ? item.trim()
+    : (typeof item?.type === "string" ? item.type.trim() : "");
+  if (type !== "صلاة" || !item || typeof item !== "object") {
+    return FADILA_HEADINGS[type] || "فضيلة هذا العمل";
+  }
+  const shelf = (typeof getCanonicalShelf === "function" ? getCanonicalShelf(item) : "")
+    || (typeof item.category === "string" ? item.category.trim() : "");
+  if (shelf === "الصلوات اليومية" || shelf === "الصلوات المستحبة") return "فضيلة هذه الصلاة";
+  if (SALAT_DUA_SHELVES.has(shelf)) return "فضيلة هذا الدعاء";
+  if (shelf === "تعلم") return "فضيلة هذه الآداب";
+  const ew = item.execution_window && typeof item.execution_window === "object" ? item.execution_window : null;
+  const isPostPrayerTaqibat = shelf === "التعقيبات والأذكار" || (
+    ew && ew.trigger_position === "after" &&
+    Array.isArray(ew.prayer_triggers) &&
+    ew.prayer_triggers.some(p => OBLIGATORY_PRAYER_TRIGGER_SET.has(String(p || "").trim().toLowerCase()))
+  ) || (
+    Array.isArray(item.tags) && item.tags.includes("التعقيبات")
+  ) || (
+    typeof item.main === "string" && item.main.includes("التعقيبات")
+  ) || (
+    typeof item.title === "string" && /بعد\s+(?:كل\s+)?(?:صلاة|الفريضة)/.test(item.title)
+  );
+  if (isPostPrayerTaqibat) return "فضيلة هذا التعقيب";
+  if (shelf === "أعمال ومناسك") return "فضيلة هذا العمل";
+  return "فضيلة هذا العمل";
+}
+
 const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
 const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
 const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
@@ -149,7 +181,7 @@ function getItemSteps(it) {
   const g = merged.guide || {};
   const steps = [];
   if (typeof merged.fadila === "string" && merged.fadila.trim()) {
-    steps.push({ title: FADILA_HEADINGS[merged.type] || "فضيلة هذا العمل", text: merged.fadila.trim() });
+    steps.push({ title: getFadilaHeading(merged), text: merged.fadila.trim() });
   }
   const hasDetailPayload = Object.hasOwn(merged, "arabic_text");
   const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
