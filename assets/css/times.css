@@ -57,7 +57,8 @@
 #worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
 .w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--shape-lg);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 60%,transparent));min-width:0;overflow:hidden}
-.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"]) .w-card-wrap{content-visibility:auto;contain-intrinsic-size:auto 108px}
+.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap{content-visibility:auto;contain-intrinsic-size:auto 108px}
+.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap:has(>.w-drawer-toggle){contain-intrinsic-size:auto 152px}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
 .w-card-main{position:relative;display:flex;align-items:flex-start;flex:1;min-width:0}
 .w-card-wrap.active-now{background:var(--hero-clock-bg);color:var(--hero-clock-fg);border:2px solid var(--c-primary);--focus-ring-color:#FFFFFF;--focus-ring-inner:var(--hero-clock-bg)}
@@ -153,7 +154,7 @@
 
 /* Merged Full-Width Obligatory Prayer Grouping (M3 Opus Elevated Card) */
 .prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--shape-lg);background:var(--c-sc-low);overflow:hidden;box-shadow:var(--e1)}
-.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"]) .prayer-group{content-visibility:auto;contain-intrinsic-size:auto 240px}
+.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group{content-visibility:auto;contain-intrinsic-size:auto 240px}
 .prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.active-now,.prayer-group-acts .w-card-wrap.active-now{background:var(--hero-clock-bg);color:var(--hero-clock-fg);--focus-ring-color:#FFFFFF;--focus-ring-inner:var(--hero-clock-bg)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
@@ -293,5 +294,5 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
   .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #999!important}
   .hero-clock .ms{color:#000!important}
   .w-card-wrap,.prayer-group{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
-  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"]) .w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"]) .prayer-group{content-visibility:visible!important;contain-intrinsic-size:auto!important}
+  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }
