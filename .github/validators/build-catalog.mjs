@@ -427,6 +427,23 @@ export function deriveAnnualLabelAr(ew, existingLabel = "") {
   return `${baseLabel}${triggerSuffix}`;
 }
 
+function formatEveDateSpecsAr(eveDates) {
+  return eveDates.map(spec => {
+    const eveMonthName = HIJRI_MONTHS_GENITIVE[spec.hijri_month];
+    if (!eveMonthName) throw new Error(`Unknown hijri_month in eve_dates[]: ${spec.hijri_month}`);
+    if (spec.hijri_last_day) {
+      return `آخر ليلة من شهر ${eveMonthName}`;
+    }
+    if (spec.hijri_day_range && Number.isInteger(spec.hijri_day_range.start) && Number.isInteger(spec.hijri_day_range.end)) {
+      return `ليالي ${toArabicDigits(spec.hijri_day_range.start)} إلى ${toArabicDigits(spec.hijri_day_range.end)} ${eveMonthName}`;
+    }
+    if (Number.isInteger(spec.hijri_day)) {
+      return `ليلة ${toArabicDigits(spec.hijri_day)} ${eveMonthName}`;
+    }
+    throw new Error(`Unsupported date spec in eve_dates[]: ${JSON.stringify(spec)}`);
+  });
+}
+
 function deriveAnnualBaseLabelAr(ew) {
   const isEve = ew.is_eve === true;
   const incEve = ew.include_eve === true;
@@ -493,17 +510,7 @@ function deriveAnnualBaseLabelAr(ew) {
       return `سنوي • طوال أيام وليالي شهر ${monthName}`;
     }
     if (Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
-      const eveParts = ew.eve_dates.map(spec => {
-        const eveMonthName = HIJRI_MONTHS_GENITIVE[spec.hijri_month];
-        if (!eveMonthName) throw new Error(`Unknown hijri_month in eve_dates[]: ${spec.hijri_month}`);
-        if (spec.hijri_last_day) {
-          return `آخر ليلة من شهر ${eveMonthName}`;
-        }
-        if (Number.isInteger(spec.hijri_day)) {
-          return `ليلة ${toArabicDigits(spec.hijri_day)} ${eveMonthName}`;
-        }
-        throw new Error(`Unsupported date spec in eve_dates[]: ${JSON.stringify(spec)}`);
-      });
+      const eveParts = formatEveDateSpecsAr(ew.eve_dates);
       return `سنوي • طوال أيام شهر ${monthName} و${eveParts.join(" و")}`;
     }
     return `سنوي • طوال أيام شهر ${monthName}`;
@@ -544,6 +551,10 @@ function deriveAnnualBaseLabelAr(ew) {
     }
     if (incEve) {
       return `سنوي • أيام وليالي ${startAr} إلى ${endAr} ${monthName}`;
+    }
+    if (Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
+      const eveParts = formatEveDateSpecsAr(ew.eve_dates);
+      return `سنوي • أيام ${startAr} إلى ${endAr} ${monthName} و${eveParts.join(" و")}`;
     }
     return `سنوي • من ${startAr} إلى ${endAr} ${monthName}`;
   }

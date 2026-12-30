@@ -1510,7 +1510,7 @@ function filterDeedsAndFormatStatus(deeds, {
   let visibleDeeds = list.filter(deed => {
     if (remainingOnly && typeof getItemProgress === "function") {
       const dId = getDeedId(deed);
-      if (dId && getItemProgress(dateKey, dId).done) return false;
+      if (dId && getItemProgress(deed?.completionDayKey || dateKey, dId).done) return false;
     }
     if (typeof matchesDeed === "function" && !matchesDeed(deed)) return false;
     return true;

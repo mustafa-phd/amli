@@ -2534,6 +2534,56 @@ async function validateCalendarUx() {
     assert(typeof coreHooks.tickWorshipClock === "function", "coreHooks.tickWorshipClock must be registered");
     assert(typeof openStationModal === "function", "openStationModal must be exported from times-interactions.js");
 
+    // 0. Round 74 cold-boot race regression: early tickWorshipClock before deferredSectionTimerId must NOT orphan summary bar, untimed shelf, markFirstPaintReady, or syncSw alert sync
+    {
+      const savedProcessDesc = Object.getOwnPropertyDescriptor(globalThis, "process");
+      const prevRenderWorshipTimes = coreHooks.renderWorshipTimes;
+      const prevTickWorshipClock = coreHooks.tickWorshipClock;
+      const prevMarkFirstPaintReady = coreHooks.markFirstPaintReady;
+      const prevRunForegroundAlertCycle = lazyHooks.runForegroundAlertCycle;
+      let markFirstPaintReadyCalls = 0;
+      let syncSwAlertCalls = 0;
+      const sectionsEl = byId.get("worshipSections");
+      const summaryBarEl = byId.get("dailySummaryBar");
+      const progressCountEl = byId.get("dailyProgressCount");
+      const untimedWrapEl = byId.get("dailyUntimedWrap");
+      try {
+        Object.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });
+        await import("../../assets/js/pages/times.js?coldboot-race=1");
+        coreHooks.markFirstPaintReady = () => { markFirstPaintReadyCalls++; };
+        lazyHooks.runForegroundAlertCycle = (_now, _stations, opts = {}) => {
+          if (opts && opts.syncSw) syncSwAlertCalls++;
+        };
+        sectionsEl.innerHTML = "";
+        summaryBarEl.innerHTML = "";
+        summaryBarEl.removeAttribute("aria-label");
+        progressCountEl.textContent = "";
+        untimedWrapEl.innerHTML = "";
+        untimedWrapEl.hidden = true;
+
+        coreHooks.renderWorshipTimes();
+        // Early clock tick arrives before deferredSectionTimerId fires
+        coreHooks.tickWorshipClock();
+        // Flush deferred section mount + deferred post-render secondary pass
+        for (let pass = 0; pass < 8 && timerScheduler.timers.size > 0; pass++) {
+          timerScheduler.flushUpTo(0);
+        }
+
+        assert(Boolean((progressCountEl.textContent || "").trim()), "Cold-boot race: #dailyProgressCount must be populated after flushing timers");
+        assert(Boolean(summaryBarEl.getAttribute("aria-label")), "Cold-boot race: #dailySummaryBar aria-label must be populated after flushing timers");
+        assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "Cold-boot race: #dailyUntimedWrap must mount .anytime-shelf after flushing timers");
+        assert(markFirstPaintReadyCalls >= 1, `Cold-boot race: markFirstPaintReady must run at least once (got ${markFirstPaintReadyCalls})`);
+        assert(syncSwAlertCalls >= 1, `Cold-boot race: foreground alert sync (syncSw) must run at least once (got ${syncSwAlertCalls})`);
+      } finally {
+        if (savedProcessDesc) Object.defineProperty(globalThis, "process", savedProcessDesc);
+        coreHooks.renderWorshipTimes = prevRenderWorshipTimes;
+        coreHooks.tickWorshipClock = prevTickWorshipClock;
+        coreHooks.markFirstPaintReady = prevMarkFirstPaintReady;
+        lazyHooks.runForegroundAlertCycle = prevRunForegroundAlertCycle;
+        fetchCalls = 0;
+      }
+    }
+
     // 1. Initial live render & modal-only completion + HH:MM:SS time badges
     coreHooks.renderWorshipTimes();
     const liveSubhBefore = state.stations.find(s => s.id === "subh");

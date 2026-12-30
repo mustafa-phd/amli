@@ -2306,10 +2306,35 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   const phaseCtx = resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx);
   const inSunsetToMaghribTwilight = Boolean(activeOccHijri && phaseCtx.inSunsetToMaghribTwilight);
 
-  const addMafatihIfNew = (raw, matchedAsEve, isWeekly, isOccasion, guard) => {
+  const isDualPhaseTimedWindowItem = it => {
+    if (!it || it.schedule_mode === "anytime" || it.schedule_mode === "excluded") return false;
+    const ew = it.execution_window;
+    if (!ew || !Array.isArray(ew.windows) || ew.windows.length < 2) return false;
+    if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) return false;
+    let hasNight = false;
+    let hasSpecificDay = false;
+    for (let i = 0; i < ew.windows.length; i++) {
+      const w = ew.windows[i];
+      if (!w || !w.start_anchor || !w.end_anchor) continue;
+      if (w.phase === "night") hasNight = true;
+      else if (w.phase === "day" && !isGenericAllDaySpan(w.start_anchor, w.end_anchor)) hasSpecificDay = true;
+    }
+    return hasNight && hasSpecificDay;
+  };
+  const hasSeenMafatih = (it, matchedAsEve, anyPhase = false) => {
+    if (seenMafatihIds.has(it.id)) return true;
+    if (!isDualPhaseTimedWindowItem(it)) return false;
+    if (anyPhase) return seenMafatihIds.has(`${it.id}:night`) || seenMafatihIds.has(`${it.id}:day`);
+    return seenMafatihIds.has(`${it.id}:${matchedAsEve ? "night" : "day"}`);
+  };
+  const markSeenMafatih = (it, matchedAsEve) => {
+    seenMafatihIds.add(isDualPhaseTimedWindowItem(it) ? `${it.id}:${matchedAsEve ? "night" : "day"}` : it.id);
+  };
+
+  const addMafatihIfNew = (raw, matchedAsEve, isWeekly, isOccasion, guard, anyPhase = false) => {
     const it = resolveCanonicalItem(raw) || raw;
-    if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || (guard && !guard(it))) return;
-    seenMafatihIds.add(it.id);
+    if (!isPublishablePractice(it) || hasSeenMafatih(it, matchedAsEve, anyPhase) || (guard && !guard(it))) return;
+    markSeenMafatih(it, matchedAsEve);
     collectMafatihSpec(it, matchedAsEve, isWeekly, isOccasion);
   };
 
@@ -2379,7 +2404,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
         const itemEw = item && item.execution_window;
         return itemEw ? itemEw.recurrence === "daily" : (item && item.temporal === "يومي / أوقات اليوم");
       });
-    for (let i = 0; i < dailySource.length; i++) addMafatihIfNew(dailySource[i], false, false, false);
+    for (let i = 0; i < dailySource.length; i++) addMafatihIfNew(dailySource[i], false, false, false, null, true);
   } else {
     const fallbackDaily = [];
     const nightDayName = normArSafe(DOW_NAMES[nightDow]);
@@ -2404,18 +2429,18 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     if (isNocturnal) {
       for (let i = 0; i < state.data.length; i++) {
         const it = state.data[i];
-        if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
+        if (!isPublishablePractice(it) || hasSeenMafatih(it, true)) continue;
         if (matchesWeeklyPhase(it, nightDow, nightDayName, true)) {
-          seenMafatihIds.add(it.id);
+          markSeenMafatih(it, true);
           collectMafatihSpec(it, true, true, false);
         }
       }
     }
     for (let i = 0; i < state.data.length; i++) {
       const it = state.data[i];
-      if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
+      if (!isPublishablePractice(it) || hasSeenMafatih(it, false)) continue;
       if (matchesWeeklyPhase(it, civilDow, civilDayName, false)) {
-        seenMafatihIds.add(it.id);
+        markSeenMafatih(it, false);
         collectMafatihSpec(it, false, true, false);
       } else {
         const ew = it.execution_window;
@@ -2426,8 +2451,8 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     }
     for (let i = 0; i < fallbackDaily.length; i++) {
       const it = fallbackDaily[i];
-      if (seenMafatihIds.has(it.id)) continue;
-      seenMafatihIds.add(it.id);
+      if (hasSeenMafatih(it, false, true)) continue;
+      markSeenMafatih(it, false);
       collectMafatihSpec(it, false, false, false);
     }
   }
@@ -2639,12 +2664,30 @@ function buildWorshipStations(now = new Date(), options = null) {
   const mafatihTimed = [];
   let extraUntimed = null;
 
+  const resolveTimedEntryCompletionDayKey = (spec, stationId, effectiveAnchor) => {
+    if (spec.matchedAsEve) {
+      return resolveStationCompletionDayKey("eve_deeds", {
+        civilDayKey,
+        nightDayKey,
+        isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
+      });
+    }
+    if (stationId === "standalone_timed") {
+      return resolveStationCompletionDayKey(effectiveAnchor, {
+        civilDayKey,
+        nightDayKey,
+        isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
+      });
+    }
+    return coreDayKeyById.get(stationId) || civilDayKey;
+  };
+
   function attachTimedEntryToDrawers(spec, effectiveAnchor, timedEntry, fanOutCandidates) {
     const attachedStations = new Set();
     const pushToStation = (stationId, entry) => {
       if (!coreIdSet.has(stationId) || attachedStations.has(stationId)) return;
       attachedStations.add(stationId);
-      const stationDayKey = coreDayKeyById.get(stationId) || civilDayKey;
+      const stationDayKey = resolveTimedEntryCompletionDayKey(spec, stationId, effectiveAnchor);
       const keyedEntry = entry.completionDayKey === stationDayKey
         ? entry
         : { ...entry, completionDayKey: stationDayKey };
@@ -2670,7 +2713,7 @@ function buildWorshipStations(now = new Date(), options = null) {
             scheduleAnchor: candAnchor,
             time: cand.start,
             endTime: cand.end,
-            completionDayKey: coreDayKeyById.get(targetStationId) || civilDayKey
+            completionDayKey: resolveTimedEntryCompletionDayKey(spec, targetStationId, candAnchor)
           };
         pushToStation(targetStationId, entryForStation);
       }
@@ -2765,13 +2808,7 @@ function buildWorshipStations(now = new Date(), options = null) {
         parentStationId = "anytime_daily";
       }
       timedEntry = buildTimedDeedEntry(spec, effectiveAnchor, resolvedWindow, parentStationId, isStandaloneTimed);
-      timedEntry.completionDayKey = isStandaloneTimed
-        ? resolveStationCompletionDayKey(spec.matchedAsEve ? "eve_deeds" : effectiveAnchor, {
-          civilDayKey,
-          nightDayKey,
-          isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
-        })
-        : (coreDayKeyById.get(parentStationId) || civilDayKey);
+      timedEntry.completionDayKey = resolveTimedEntryCompletionDayKey(spec, parentStationId, effectiveAnchor);
       if (!isDep && !spec.parentDependsOnToggles && !isWindowActive) {
         spec.cachedEntry = timedEntry;
       }
