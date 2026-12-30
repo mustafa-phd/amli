@@ -18,7 +18,7 @@ import {
   loadCitiesCatalogData, getLoadedCitiesCatalog, findNearestCity, formatCoordFallbackLabel, isValidIanaTimeZone, resolveTimezoneForCoords, applyLocationUpdate, detectLocationByIp, autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, sharedRefs, readLocalStorageJson, writeLocalStorageJson, isValidCoords, hasResolvedLocation, state, SVG_SPRITE_HREF, ic, announceStatus, isolateLtr, isViewportMinWidth, cancelRaf, clearTimer } from "./state.js";
-import { bindHooks, setHiddenIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus } from "./ui-helpers.js";
+import { bindHooks, setHiddenIfChanged, setAttrIfChanged, toggleClassIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus } from "./ui-helpers.js";
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
   Tehran: `الفجر ${isolateLtr("17.7°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
@@ -74,9 +74,6 @@ const {
   "migrateLegacyLocationIfNeeded",
   "normArSearch"
 ]);
-function isCalcDraftDirty(draft, saved) {
-  return serializeCalcSettingsKey(normalizeCalcSettings(draft)) !== serializeCalcSettingsKey(normalizeCalcSettings(saved));
-}
 function handleCalcDirtyNavigationAttempt(target, triggerEl = null) {
   if (!state.calcDialogOpen || !sharedRefs.activeCalcHubGuard) return false;
   if (!sharedRefs.activeCalcHubGuard.isDirty()) return false;
@@ -553,13 +550,10 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
 }
 
 function createCheckIcon() {
-  const make = typeof document.createElementNS === "function"
-    ? tag => document.createElementNS("http://www.w3.org/2000/svg", tag)
-    : tag => document.createElement(tag);
-  const svg = make("svg");
+  const make = tag => (typeof document.createElementNS === "function" ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag));
+  const svg = make("svg"), use = make("use");
   svg.setAttribute("class", "ms s16");
   svg.setAttribute("aria-hidden", "true");
-  const use = make("use");
   use.setAttribute("href", `${SVG_SPRITE_HREF}#ic-check`);
   svg.appendChild(use);
   return svg;
@@ -601,13 +595,8 @@ function updateCatalogCityRow(li, city, active) {
   const isActive = Boolean(active);
   const nextCityId = String(city.id);
   if (refs.btn.dataset.cityId !== nextCityId) refs.btn.dataset.cityId = nextCityId;
-  const nextPressed = String(isActive);
-  if (refs.btn.getAttribute("aria-pressed") !== nextPressed) {
-    refs.btn.setAttribute("aria-pressed", nextPressed);
-  }
-  if (refs.btn.classList.contains("active") !== isActive) {
-    refs.btn.classList.toggle("active", isActive);
-  }
+  setAttrIfChanged(refs.btn, "aria-pressed", String(isActive));
+  toggleClassIfChanged(refs.btn, "active", isActive);
   setTextIfChanged(refs.cityEl, city.cityAr);
   setTextIfChanged(refs.countryEl, city.countryAr || "");
   if (isActive) {
@@ -796,12 +785,21 @@ function selectNominatimPlace(place) {
   });
 }
 
+function getLocSearchRefs() {
+  return {
+    resultsSection: $("#locSearchResultsSection"),
+    resultsLabel: $("#locSearchResultsLabel"),
+    cityList: $("#locCityList"),
+    cityStatus: $("#locCityStatus"),
+    remoteList: $("#locRemoteList"),
+    remoteLoading: $("#locRemoteLoading"),
+    offlineNotice: $("#locOfflineNotice"),
+    searchInput: $("#locSearchInput")
+  };
+}
+
 function renderRemoteSearchResults(results) {
-  const resultsSection = $("#locSearchResultsSection");
-  const remoteList = $("#locRemoteList");
-  const remoteLoading = $("#locRemoteLoading");
-  const cityList = $("#locCityList");
-  const cityStatus = $("#locCityStatus");
+  const { resultsSection, remoteList, remoteLoading, cityList, cityStatus } = getLocSearchRefs();
   if (!remoteList) return;
   setHiddenIfChanged(remoteLoading, true);
   trimExcessChildren(remoteList, 0);
@@ -888,8 +886,7 @@ const locationSearchController = (() => {
   }
 
   function clearRemoteUi(hideLoading = true) {
-    const remoteList = $("#locRemoteList");
-    const remoteLoading = $("#locRemoteLoading");
+    const { remoteList, remoteLoading } = getLocSearchRefs();
     if (hideLoading) setHiddenIfChanged(remoteLoading, true);
     if (remoteList) {
       trimExcessChildren(remoteList, 0);
@@ -898,11 +895,7 @@ const locationSearchController = (() => {
   }
 
   function commitEmptyState() {
-    const resultsSection = $("#locSearchResultsSection");
-    const resultsLabel = $("#locSearchResultsLabel");
-    const listWrap = $("#locCityList");
-    const cityStatus = $("#locCityStatus");
-    const offlineNotice = $("#locOfflineNotice");
+    const { resultsSection, resultsLabel, cityList: listWrap, cityStatus, offlineNotice } = getLocSearchRefs();
     setHiddenIfChanged(resultsSection, true);
     setTextIfChanged(resultsLabel, "");
     clearLocalCityList(listWrap, "");
@@ -956,12 +949,7 @@ const locationSearchController = (() => {
   }
 
   function commitLocalSearch() {
-    const resultsSection = $("#locSearchResultsSection");
-    const resultsLabel = $("#locSearchResultsLabel");
-    const listWrap = $("#locCityList");
-    const cityStatus = $("#locCityStatus");
-    const offlineNotice = $("#locOfflineNotice");
-    const searchInput = $("#locSearchInput");
+    const { resultsSection, resultsLabel, cityList: listWrap, cityStatus, offlineNotice, searchInput } = getLocSearchRefs();
     if (!listWrap) return;
 
     const query = searchInput ? searchInput.value : "";
@@ -1041,12 +1029,7 @@ const locationSearchController = (() => {
 
   async function runRemoteSearch() {
     if (!isLocationDialogOpen()) return;
-    const resultsSection = $("#locSearchResultsSection");
-    const remoteLoading = $("#locRemoteLoading");
-    const cityList = $("#locCityList");
-    const cityStatus = $("#locCityStatus");
-    const offlineNotice = $("#locOfflineNotice");
-    const searchInput = $("#locSearchInput");
+    const { resultsSection, remoteLoading, cityList, cityStatus, offlineNotice, searchInput } = getLocSearchRefs();
     const trimmed = String(searchInput ? searchInput.value : "").trim();
     const qNorm = normArSearch(trimmed);
 
@@ -1637,7 +1620,7 @@ function openCalcSettingsModal(triggerEl) {
 
     const isCalcFormDirty = () => {
       const strictCheck = readDraftFromForm(true);
-      return !strictCheck.ok || isCalcDraftDirty(strictCheck.settings, state.calcSettings);
+      return !strictCheck.ok || serializeCalcSettingsKey(normalizeCalcSettings(strictCheck.settings)) !== serializeCalcSettingsKey(normalizeCalcSettings(state.calcSettings));
     };
     const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
 

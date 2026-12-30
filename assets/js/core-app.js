@@ -56,7 +56,7 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=4b10dda0";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=7352548b";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=a3e08af0";
 
 const _overlaysCss = createStylesheetLoader(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");

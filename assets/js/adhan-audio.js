@@ -2,7 +2,7 @@
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
 import { ADHAN_CLIPS, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./alert-prefs.js";
-import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio, getSharedAudioContext } from "./shell-dom.js";
+import { showTopLayerPopover, hideTopLayerPopover, unlockGestureAudio, getSharedAudioContext, playAudioToneNotes } from "./shell-dom.js";
 import { announceStatus, $, el, state, coreHooks, lazyHooks, ic, cancelRaf, isSwControlledPage, readAdhanLease, isExcusedPauseActiveCached } from "./state.js";
 import { PUSH_STATIONS, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-rules.js";
 
@@ -80,10 +80,6 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
-function getOrCreateAlertAudioContext() {
-  return getSharedAudioContext();
-}
-
 function unlockAlertAudio() {
   return unlockGestureAudio();
 }
@@ -101,30 +97,7 @@ function showChimeFallbackBanner(mode, opts = {}) {
 }
 
 function scheduleChimeNotes(ctx, mode, alertKind = "") {
-  const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-  const notes = getAlertToneNotes(mode, alertKind);
-  notes.forEach(n => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = n.type;
-    if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
-      osc.frequency.setValueAtTime(n.freq, baseTime + n.start);
-    }
-    if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
-      gain.gain.setValueAtTime(0.0001, baseTime + n.start);
-      if (typeof gain.gain.linearRampToValueAtTime === "function") {
-        gain.gain.linearRampToValueAtTime(n.gain, baseTime + n.start + 0.03);
-      }
-      if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
-        gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + n.start + n.dur);
-      }
-    }
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(baseTime + n.start);
-    osc.stop(baseTime + n.start + n.dur + 0.02);
-  });
-  return true;
+  return playAudioToneNotes(ctx, getAlertToneNotes(mode, alertKind));
 }
 
 function playAlertChime(modeOverride, opts = {}) {
@@ -132,7 +105,7 @@ function playAlertChime(modeOverride, opts = {}) {
   const mode = modeOverride || prefs.soundMode;
   if (mode === "off") return false;
   try {
-    const ctx = getOrCreateAlertAudioContext();
+    const ctx = getSharedAudioContext();
     if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
     if (ctx.state === "suspended") {
       if (typeof ctx.resume === "function") {

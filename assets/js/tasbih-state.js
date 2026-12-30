@@ -1,6 +1,6 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
 import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
-import { getSharedAudioContext } from "./shell-dom.js";
+import { getSharedAudioContext, playAudioToneNotes } from "./shell-dom.js";
 import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
 const TASBIH_PRESET_CATALOG = [
@@ -458,46 +458,23 @@ function vibrateTasbih(kind) {
   } catch {}
 }
 
-function getOrCreateTasbihAudioContext() {
-  return getSharedAudioContext({ resume: true });
-}
+const TASBIH_TONES = {
+  complete: [
+    { freq: 523.25, start: 0, dur: 0.14, gain: 0.14, attack: 0.006, stopTail: 0.01 },
+    { freq: 659.25, start: 0.11, dur: 0.16, gain: 0.14, attack: 0.006, stopTail: 0.01 },
+    { freq: 783.99, start: 0.23, dur: 0.24, gain: 0.16, attack: 0.006, stopTail: 0.01 }
+  ],
+  stage: [
+    { freq: 523.25, start: 0, dur: 0.09, gain: 0.12, attack: 0.006, stopTail: 0.01 },
+    { freq: 659.25, start: 0.08, dur: 0.12, gain: 0.13, attack: 0.006, stopTail: 0.01 }
+  ],
+  tap: [{ freq: 880, endFreq: 620, start: 0, dur: 0.032, gain: 0.09, attack: 0.006, stopTail: 0.01 }]
+};
 
 function playTasbihSound(kind = "tap") {
   try {
     if (!state.tasbih || state.tasbih.sound !== true) return false;
-    const ctx = getOrCreateTasbihAudioContext();
-    if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") {
-      return false;
-    }
-    const now = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-    const playTone = (freq, startOffset, duration, peakGain, endFreq = null) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + startOffset);
-      if (endFreq !== null && typeof osc.frequency.exponentialRampToValueAtTime === "function") {
-        osc.frequency.exponentialRampToValueAtTime(endFreq, now + startOffset + duration);
-      }
-      gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.linearRampToValueAtTime(peakGain, now + startOffset + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + startOffset);
-      osc.stop(now + startOffset + duration + 0.01);
-    };
-
-    if (kind === "complete") {
-      playTone(523.25, 0, 0.14, 0.14);
-      playTone(659.25, 0.11, 0.16, 0.14);
-      playTone(783.99, 0.23, 0.24, 0.16);
-    } else if (kind === "stage") {
-      playTone(523.25, 0, 0.09, 0.12);
-      playTone(659.25, 0.08, 0.12, 0.13);
-    } else {
-      playTone(880, 0, 0.032, 0.09, 620);
-    }
-    return true;
+    return playAudioToneNotes(getSharedAudioContext({ resume: true }), TASBIH_TONES[kind] || TASBIH_TONES.tap);
   } catch {
     return false;
   }
@@ -524,7 +501,7 @@ function updateTasbihPref(field, enabled, afterUpdate = null) {
 
 function setTasbihSound(enabled) {
   return updateTasbihPref("sound", enabled, on => {
-    if (on) getOrCreateTasbihAudioContext();
+    if (on) getSharedAudioContext({ resume: true });
   });
 }
 

@@ -5,7 +5,7 @@ import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
 
 const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange, focusElementSafely, filterHomeDeedsWithQuery, escapeHtml, buildAccessibleButtonLabel } = ShellDomMod;
-const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, SHELF_FILTER_KEY } = StateMod;
+const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SHELF_TOOLBAR_MIN_DEEDS, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   bootPage,
   fmtTimeWithSeconds,
@@ -521,17 +521,13 @@ function getCoreStations(stations = state.stations) {
   return worshipCache.coreStations || (stations || []).filter(s => s && s.isCore);
 }
 
-function getStandaloneTimedDeeds(stations = state.stations) {
-  return worshipCache.standaloneTimedDeeds || (stations || []).filter(s => s && s.isStandaloneTimed);
-}
-
 function getMemoizedFilteredSchedule(stations = state.stations, filtersInput = state.timerFilters) {
   const filters = WorshipSchedule.normalizeTimerFilters(filtersInput);
   const filterSig = getTimerFilterSig(filters);
   const rawCoreStations = getCoreStations(stations);
-  const rawStandaloneTimed = getStandaloneTimedDeeds(stations);
+  const rawStandaloneTimed = worshipCache.standaloneTimedDeeds || (stations || []).filter(s => s && s.isStandaloneTimed);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
-  const rawAnytimeDeeds = getRawAnytimeDeeds(stations);
+  const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
   const cache = worshipRenderState.filteredScheduleCache;
   if (
     cache &&
@@ -687,10 +683,6 @@ function updateHeroClock(now, stations) {
   setTextIfChanged(refs.smallCd, fmtCountdown(small.diff));
 }
 
-function getRawAnytimeDeeds(stations = state.stations) {
-  return worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
-}
-
 function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
@@ -708,7 +700,7 @@ function renderDailySummary(stations, now = new Date()) {
   const pct = total ? Math.round((completed / total) * 100) : 0;
   const countEl = $("#dailyProgressCount", bar) || $("#dailyProgressCount");
   if (countEl) {
-    if (countEl.textContent !== summaryKey) countEl.textContent = summaryKey;
+    setTextIfChanged(countEl, summaryKey);
     countEl.classList?.remove?.("sk-w1");
     countEl.removeAttribute?.("data-sk");
     countEl.removeAttribute?.("aria-hidden");
@@ -1029,17 +1021,13 @@ function syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShel
   const countStr = isLoadingShell
     ? "…"
     : (completedCount > 0 ? `${completedCount}/${attachedDeeds.length}` : String(attachedDeeds.length));
-  if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
-    refs.drawerCountEl.textContent = countStr;
-  }
+  setTextIfChanged(refs.drawerCountEl, countStr);
   refs.drawerToggleBtn?.removeAttribute("aria-label");
   const stationSuffix = st && st.name ? ` — لوقت ${st.name}` : "";
   const srText = isLoadingShell
     ? ` — جارٍ التحميل${stationSuffix}`
     : `${completedCount > 0 ? " مكتمل" : ""}${stationSuffix}`;
-  if (refs.drawerSrEl && refs.drawerSrEl.textContent !== srText) {
-    refs.drawerSrEl.textContent = srText;
-  }
+  if (refs.drawerSrEl && refs.drawerSrEl.textContent !== srText) refs.drawerSrEl.textContent = srText;
   return completedCount;
 }
 
@@ -1217,7 +1205,6 @@ function bindAnytimeShelfLayoutSync() {
   mq.addEventListener("change", e => onChange(Boolean(e.matches)));
 }
 
-const SHELF_TOOLBAR_MIN_DEEDS = 6;
 const SHELF_MOBILE_INITIAL_BATCH_SIZE = 8;
 const SHELF_DESKTOP_INITIAL_BATCH_SIZE = 60;
 const SHELF_CHUNK_SIZE = 6;
@@ -1255,51 +1242,21 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   const bar = refs.toolbar;
   if (bar && !bar._lazyBound && typeof bar.addEventListener === "function") {
     bar._lazyBound = true;
+    const preEvts = ["focusin", "input", "pointerdown"];
     const hydrateToolbar = e => {
       if (bar._hydrated) return;
-      const target = e?.target;
-      const isClick = e?.type === "click";
-      const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
-      let needImmediateSync = false;
-      if (isClick && target?.closest?.(".w-drawer-filter-chip")) {
-        e.stopPropagation?.();
-        shelfFilter.remainingOnly = !shelfFilter.remainingOnly;
-        const chip = bar.querySelector?.(".w-drawer-filter-chip");
-        if (chip) {
-          chip.setAttribute("aria-pressed", String(shelfFilter.remainingOnly));
-          chip.classList.toggle("active", shelfFilter.remainingOnly);
-        }
-        needImmediateSync = true;
-      } else if (isClick && target?.closest?.(".w-drawer-clear-btn")) {
-        e.stopPropagation?.();
-        shelfFilter.query = "";
-        const inp = bar.querySelector?.(".w-drawer-search-input");
-        const clr = bar.querySelector?.(".w-drawer-clear-btn");
-        if (inp) { inp.value = ""; inp.focus?.(); }
-        if (clr) clr.hidden = true;
-        needImmediateSync = true;
-      }
-      if (!needImmediateSync) {
-        bar.removeEventListener("focusin", hydrateToolbar);
-        bar.removeEventListener("input", hydrateToolbar);
-        bar.removeEventListener("pointerdown", hydrateToolbar);
-      }
+      const replaySel = e?.type === "click"
+        ? (e.target?.closest?.(".w-drawer-filter-chip") ? ".w-drawer-filter-chip" : e.target?.closest?.(".w-drawer-clear-btn") ? ".w-drawer-clear-btn" : "")
+        : "";
+      if (replaySel) e.stopPropagation?.();
+      preEvts.forEach(ev => bar.removeEventListener(ev, hydrateToolbar));
       runWithTimesInteractions((mod, ctx) => {
-        if (bar._lazyBound) {
-          bar.removeEventListener("focusin", hydrateToolbar);
-          bar.removeEventListener("input", hydrateToolbar);
-          bar.removeEventListener("pointerdown", hydrateToolbar);
-          bar.removeEventListener("click", hydrateToolbar);
-        }
+        bar.removeEventListener("click", hydrateToolbar);
         mod.syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, ctx);
-        if (needImmediateSync) {
-          syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false, announce: true });
-        }
+        if (replaySel) bar.querySelector?.(replaySel)?.onclick?.(null);
       });
     };
-    bar.addEventListener("focusin", hydrateToolbar, { passive: true });
-    bar.addEventListener("input", hydrateToolbar, { passive: true });
-    bar.addEventListener("pointerdown", hydrateToolbar, { passive: true });
+    preEvts.forEach(ev => bar.addEventListener(ev, hydrateToolbar, { passive: true }));
     bar.addEventListener("click", hydrateToolbar);
   }
 }
@@ -2473,20 +2430,9 @@ function openStationModal(st, opts = {}) {
 
 let worshipClockIntervalId = null;
 
-function hasWorshipClockContainers() {
-  return Boolean($("#heroClockWrap") || $("#worshipSections"));
-}
-
-function stopWorshipClockInterval() {
-  if (worshipClockIntervalId !== null) {
-    clearInterval(worshipClockIntervalId);
-    worshipClockIntervalId = null;
-  }
-}
-
 function startWorshipClockInterval() {
   if (worshipClockIntervalId !== null) return worshipClockIntervalId;
-  if (document.hidden || !hasWorshipClockContainers()) return null;
+  if (document.hidden || !($("#heroClockWrap") || $("#worshipSections"))) return null;
   worshipClockIntervalId = setInterval(tickWorshipClock, 1000);
   return worshipClockIntervalId;
 }
@@ -2585,7 +2531,10 @@ bootPage({
     startWorshipClockInterval();
   },
   onHidden() {
-    stopWorshipClockInterval();
+    if (worshipClockIntervalId !== null) {
+      clearInterval(worshipClockIntervalId);
+      worshipClockIntervalId = null;
+    }
     if (pendingToggleRender) {
       cancelPendingToggleRender();
       flushWorshipToggleRender();

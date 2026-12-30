@@ -97,9 +97,9 @@
 .loc-attribution{font:400 0.625rem/1.6 var(--f);color:var(--c-on-surface-subtle);text-align:center;padding:2px 4px}
 .calc-dirty-guard{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:var(--shape-lg);background:var(--c-sc-low);color:var(--c-on-surface);border:1.5px solid var(--c-primary);text-align:start}
 .calc-dirty-guard-head{display:flex;align-items:flex-start;gap:8px}
-.calc-dirty-guard-head .ms{color:var(--c-primary);margin-top:1px}
+.calc-dirty-guard-head .ms,.qibla-notice .ms{color:var(--c-primary);margin-top:1px}
 .calc-dirty-guard-text{display:flex;flex-direction:column;gap:2px;min-width:0;font:500 0.7188rem/1.478 var(--f);color:var(--c-on-surface-variant)}
-.calc-dirty-guard-title{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface)}
+.calc-dirty-guard-title,.lib-col-dlg-label{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface)}
 .calc-dirty-guard-actions{display:flex;flex-wrap:wrap;gap:6px}
 .calc-dirty-guard-actions .btn{flex:1 1 auto;padding:0 12px;font:600 0.7188rem/1.391 var(--f)}
 .loc-tz-badge{display:inline-block;vertical-align:middle;padding:1px 6px;border-radius:var(--shape-sm);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:500 0.625rem/1.5 var(--f);direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -148,7 +148,6 @@
 .qibla-tick-med{stroke:var(--c-outline);stroke-width:1.6}
 .qibla-tick-major{stroke:var(--c-on-surface-variant);stroke-width:2.4}
 .qibla-cardinal{font:700 0.7188rem/1 var(--f);fill:var(--c-on-surface-variant);text-anchor:middle;dominant-baseline:central}
-.qibla-cardinal-n{fill:var(--c-primary)}
 .qibla-bearing-ray{stroke:var(--c-primary);stroke-width:2;stroke-linecap:round;stroke-dasharray:4 4}
 .qibla-compass-wrap.is-aligned .qibla-bearing-ray{stroke-dasharray:none}
 .qibla-kaaba-halo{fill:var(--c-sc-lowest);stroke:var(--c-primary);stroke-width:2;transition:fill var(--fx),stroke-width var(--fx)}
@@ -162,10 +161,9 @@
 .qibla-heading-shaft{stroke:var(--c-on-surface);stroke-width:3.2;stroke-linecap:round;transition:stroke var(--fx)}
 .qibla-heading-tail{stroke:var(--c-outline);stroke-width:2;stroke-linecap:round}
 .qibla-heading-head{fill:var(--c-on-surface);transition:fill var(--fx)}
-.qibla-compass-wrap.is-aligned .qibla-top-marker,.qibla-compass-wrap.is-aligned .qibla-heading-head{fill:var(--c-primary)}
 .qibla-compass-wrap.is-aligned .qibla-heading-shaft{stroke:var(--c-primary)}
 .qibla-hub{fill:var(--c-sc-lowest);stroke:var(--c-on-surface);stroke-width:2.2;transition:stroke var(--fx),fill var(--fx)}
-.qibla-hub-core{fill:var(--c-primary)}
+.qibla-cardinal-n,.qibla-compass-wrap.is-aligned .qibla-top-marker,.qibla-compass-wrap.is-aligned .qibla-heading-head,.qibla-hub-core{fill:var(--c-primary)}
 .qibla-compass-wrap.is-aligned .qibla-hub{stroke:var(--c-primary);fill:var(--c-primary-container)}
 .qibla-dial-group{will-change:transform}
 .qibla-metrics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
@@ -186,7 +184,6 @@
 .qibla-align-pill.is-aligned{background:var(--c-primary);color:var(--c-on-primary)}
 .qibla-align-pill.is-warning{background:var(--c-tertiary-container);color:var(--c-on-tertiary-container)}
 .qibla-notice{color:var(--c-on-surface-variant)}
-.qibla-notice .ms{color:var(--c-primary);margin-top:1px}
 .qibla-notice.is-warning{background:var(--c-error-container);border-color:var(--c-error);color:var(--c-on-error-container)}
 .qibla-notice.is-warning .ms{color:var(--c-error)}
 .qibla-cta-bar{position:sticky;bottom:0;z-index:2;margin-inline:-16px;padding:10px 16px 14px;background:var(--c-sc-high);border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));box-shadow:0 -2px 8px rgb(0 0 0/.08)}
@@ -326,10 +323,9 @@
 .loc-item-end{display:inline-flex;align-items:center;gap:6px;flex:none}
 .loc-remote-meta{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
 .loc-remote-coords-row{display:inline-flex;align-items:center;gap:4px}
-.loc-gps-error-msg{margin-bottom:6px}
+.loc-gps-error-msg,.calc-custom-angles-hint{margin-bottom:6px}
 .loc-gps-steps{margin:0 0 8px;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px;font:500 0.7188rem/1.55 var(--f)}
 .loc-gps-retry-btn{margin-top:2px}
-.calc-custom-angles-hint{margin-bottom:6px}
 
 /* Responsive Modal & Popover Overrides */
 @media (max-width:639px){
@@ -406,7 +402,6 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
 
 /* Library Collection & Deed Picker Modals (mounted in #modalRoot) */
 .lib-col-dlg-form{display:flex;flex-direction:column;gap:10px}
-.lib-col-dlg-label{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface)}
 .lib-col-dlg-hint{font:500 0.7188rem/1.522 var(--f);color:var(--c-on-surface-variant)}
 .lib-col-dlg-confirm{font:600 0.8125rem/1.6 var(--f);color:var(--c-on-surface)}
 .lib-col-dlg-actions,.lib-picker-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}

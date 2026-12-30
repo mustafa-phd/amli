@@ -2,8 +2,8 @@
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as ShellDomMod from "../shell-dom.js";
 import { autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions } from "../alert-prefs.js";
-import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, state, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
-import { $$, buildEmptyStateNode } from "../ui-helpers.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, state, SHELF_TOOLBAR_MIN_DEEDS, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $$, buildEmptyStateNode, buildLocationEmptyCard } from "../ui-helpers.js";
 import {
   toast,
   fmtTime,
@@ -50,7 +50,6 @@ function saveTimerFilters(filters) {
   });
   notifyBackupDataChanged();
 }
-const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
 export { buildEmptyStateNode, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions };
 
@@ -620,8 +619,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         r.dateKey = deedDayKey;
         r.triggerBtn = triggerBtn;
         syncDrawerItemCompletion(r.btn, done, r);
-        if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
-        if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
+        setTextIfChanged(r.titleEl, titleStr);
+        setTextIfChanged(r.metaEl, metaStr);
       } else {
         const titleEl = el("span", { class: "w-drawer-item-title" }, titleStr);
         const metaEl = el("span", { class: "w-drawer-item-meta" }, metaStr);
@@ -1177,20 +1176,17 @@ export function renderWorshipLocationEmpty(container, ctx = {}) {
   const { transitionContainerSafely, invalidateWorshipSections, renderWorshipTimes } = ctx;
   if (container.dataset) delete container.dataset.bootSkeleton;
   if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
-  const card = el("div", {
-    class: "worship-location-empty",
+  const card = buildLocationEmptyCard({
+    headingTag: "h2",
     role: "region",
-    "aria-label": "تحديد الموقع الجغرافي"
+    ariaLabel: "تحديد الموقع الجغرافي",
+    title: "تعذّر تحديد موقعك تلقائياً",
+    desc: "اختر مدينتك من القائمة أو أعد محاولة التحديد التلقائي لعرض أوقات الصلاة وأعمال اليوم بدقة.",
+    actions: [
+      { id: "locEmptyPickBtn", cls: "btn tonal sl", icon: "location_on", label: "اختيار المدينة" },
+      { id: "locEmptyRetryBtn", cls: "btn outlined sl", icon: "refresh", label: "إعادة المحاولة" }
+    ]
   });
-  card.innerHTML = `
-    <div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div>
-    <h2 class="wle-title">تعذّر تحديد موقعك تلقائياً</h2>
-    <p class="wle-desc">اختر مدينتك من القائمة أو أعد محاولة التحديد التلقائي لعرض أوقات الصلاة وأعمال اليوم بدقة.</p>
-    <div class="wle-actions">
-      <button type="button" class="btn tonal sl" id="locEmptyPickBtn">${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
-      <button type="button" class="btn outlined sl" id="locEmptyRetryBtn">${ic("refresh", "s18")}<span>إعادة المحاولة</span></button>
-    </div>
-  `;
   transitionContainerSafely(
     container,
     () => {

@@ -1,6 +1,6 @@
 // Page entry module: My Library & Custom Collections (library.html).
 import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
-import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache } from "../ui-helpers.js";
+import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage } from "../ui-helpers.js";
 import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce } from "../shell-dom.js";
 import {
@@ -50,7 +50,7 @@ function createLibCard(it, showShelf = false, dateObj = null, options = null) {
   const cardMods = prog.done ? " is-done" : "";
 
   const shelf = getCanonicalShelf(it);
-  const itemType = typeof it.type === "string" ? it.type.trim() : "";
+  const itemType = getDeedType(it);
   const showType = options?.showType !== false;
   const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf, showType, fallback: "إعمالي" });
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
@@ -438,7 +438,7 @@ function cancelActivePickerFilterBatch() {
 function buildCollectionPickerRow(it, { rowTemplate, savedSet, targetCol, selectedPill }) {
   const itemId = Number(it.id);
   const isSaved = savedSet.has(itemId);
-  const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
+  const typeName = getDeedType(it);
   const shelfName = getCanonicalShelf(it);
   const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "إعمالي" }));
   const displayTitle = normalizeUiDigits(it.title || "");
@@ -577,30 +577,24 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     pickerStateRef.filtered = filtered;
     pickerStateRef.filteredQuery = pickerStateRef.query;
     syncPickerFooter(shown.length, filtered.length);
-    if (frameChunked && shown.length > 8 && listEl.isConnected !== false) {
-      pickerStateRef.renderedCount = 0;
-      pickerStateRef.cancelFrameBatch = appendNodesInFrames(listEl, shown, {
-        initialCount: 8,
-        chunkSize: 8,
-        renderNode: buildPickerRow,
-        onChunk(mounted) {
-          if (activePickerState === pickerStateRef) pickerStateRef.renderedCount += mounted.length;
-        },
-        onComplete() {
-          if (activePickerState === pickerStateRef) {
-            pickerStateRef.cancelFrameBatch = null;
-            pickerStateRef.renderedCount = shown.length;
-          }
-          if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+    const useSyncMount = !frameChunked || shown.length <= 8 || listEl.isConnected === false;
+    pickerStateRef.renderedCount = 0;
+    pickerStateRef.cancelFrameBatch = appendNodesInFrames(listEl, shown, {
+      initialCount: 8,
+      chunkSize: 8,
+      sync: useSyncMount,
+      renderNode: buildPickerRow,
+      onChunk(mounted) {
+        if (activePickerState === pickerStateRef) pickerStateRef.renderedCount += mounted.length;
+      },
+      onComplete() {
+        if (activePickerState === pickerStateRef) {
+          pickerStateRef.cancelFrameBatch = null;
+          pickerStateRef.renderedCount = shown.length;
         }
-      });
-    } else {
-      const frag = document.createDocumentFragment();
-      shown.forEach(it => frag.appendChild(buildPickerRow(it)));
-      listEl.appendChild(frag);
-      pickerStateRef.renderedCount = shown.length;
-      if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
-    }
+        if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
+      }
+    });
     if (announce) {
       announceStatus(formatLibraryMatchAnnouncement(shown.length, filtered.length, trimmedPickerQuery, "قائمة الأعمال", true));
     }
@@ -891,7 +885,7 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
       e.preventDefault();
       const res = isRename ? renameCollection(col.id, input ? input.value : "") : createCollection(input ? input.value : "");
       if (!res.ok) {
-        setFieldError(input, errBox, res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة", { focus: true, announce: true });
+        setFieldError(input, errBox, getCollectionErrorMessage(res.reason), { focus: true, announce: true });
         return;
       }
       clearFieldError(input, errBox);
@@ -1241,7 +1235,7 @@ function buildSortedLibraryGroups(filteredItems, trimmedQuery) {
   const groups = new Map();
   for (let i = 0; i < filteredItems.length; i++) {
     const it = filteredItems[i];
-    const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "أعمال أخرى";
+    const typeName = getDeedType(it, "أعمال أخرى");
     if (!groups.has(typeName)) groups.set(typeName, []);
     groups.get(typeName).push(it);
   }

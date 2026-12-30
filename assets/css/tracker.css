@@ -52,14 +52,13 @@
 .history-cell.is-selected,.history-cell[aria-pressed="true"]{border:2px solid var(--c-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--c-primary) 28%,transparent)}
 .history-cell.is-selected:not(.is-complete),.history-cell[aria-pressed="true"]:not(.is-complete){background:color-mix(in srgb,var(--c-primary-container) 48%,var(--c-sc-lowest))}
 .history-day-lbl{display:block;width:100%;font:600 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant);text-align:center;white-space:nowrap}
-.history-cell.is-complete .history-day-lbl{color:var(--c-on-primary-container)}
 .history-date-num{display:block;width:100%;font:700 0.6875rem/1.364 var(--f);text-align:center;direction:ltr}
 .history-dots{display:inline-flex;align-items:center;justify-content:center;gap:2px}
 .history-dot{width:5px;height:5px;border-radius:50%;background:var(--c-surface-variant)}
 .history-dot.on{background:var(--c-primary)}
 .history-cell.is-complete .history-dot.on{background:var(--c-on-primary-container)}
 .history-count-lbl{display:block;width:100%;font:600 0.5938rem/1.368 var(--f);text-align:center;direction:ltr;unicode-bidi:isolate;color:var(--c-on-surface-subtle)}
-.history-cell.is-complete .history-count-lbl{color:var(--c-on-primary-container)}
+.history-cell.is-complete .history-day-lbl,.history-cell.is-complete .history-count-lbl{color:var(--c-on-primary-container)}
 .history-reset-reminder{font:700 0.6875rem/1.5 var(--f);color:var(--c-primary)}
 
 /* Qada Ledger & Daily Repayment Planner (#trackerQadaCard) — M3 Opus Tabs, Segmented List, Steppers */

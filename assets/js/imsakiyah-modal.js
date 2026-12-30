@@ -3,7 +3,7 @@ import TzDate, { addHijriDays } from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
 import { transitionContainerSafely, focusElementSafely, appendNodesInFrames, cancelNodeBatch, escapeHtml } from "./shell-dom.js";
 import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, getFastingDayInfo } from "./state.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr, setAttrIfChanged, setHiddenIfChanged } from "./ui-helpers.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr, setAttrIfChanged, setHiddenIfChanged, buildLocationEmptyCard } from "./ui-helpers.js";
 import {
   fmtTime,
   monthLen,
@@ -860,8 +860,14 @@ function renderMonthlyTimetableBody(options = {}) {
         if (isResolving) {
           dlgBody.innerHTML = `<div class="imsakiyah-loading-sk" role="status" aria-busy="true" aria-label="جارٍ تحديد الموقع وتحميل الإمساكية"><div class="sk sk-line sk-w3"></div><div class="sk sk-block"></div><div class="sk sk-block"></div></div>`;
         } else {
-          dlgBody.innerHTML = `<div class="worship-location-empty"><div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div><h3 class="wle-title">لم يُحدّد الموقع الجغرافي بعد</h3><p class="wle-desc">اختر مدينتك أولاً لعرض الإمساكية الشهرية وأوقات الصلاة بدقة.</p><div class="wle-actions"><button type="button" class="btn tonal sl" id="imsakiyahPickLocBtn">${ic("location_on", "s18")}<span>اختيار المدينة</span></button></div></div>`;
-          const btn = $("#imsakiyahPickLocBtn", dlgBody);
+          const card = buildLocationEmptyCard({
+            headingTag: "h3",
+            title: "لم يُحدّد الموقع الجغرافي بعد",
+            desc: "اختر مدينتك أولاً لعرض الإمساكية الشهرية وأوقات الصلاة بدقة.",
+            actions: [{ id: "imsakiyahPickLocBtn", cls: "btn tonal sl", icon: "location_on", label: "اختيار المدينة" }]
+          });
+          dlgBody.replaceChildren(card);
+          const btn = $("#imsakiyahPickLocBtn", card);
           if (btn) btn.onclick = () => openLocationModal(btn);
         }
       },
