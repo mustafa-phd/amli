@@ -538,10 +538,30 @@ const ALERT_SOURCE_CHECKS = [
     mustInclude: [["ALTER TABLE push_buckets ADD COLUMN schedule_schema_version INTEGER NOT NULL DEFAULT 0", "migrations/0008_push_buckets_schedule_schema_version.sql must add schedule_schema_version column with DEFAULT 0"]]
   },
   {
+    file: "migrations/0009_push_bucket_subscribers_covering_index.sql",
+    msg: "migrations/0009_push_bucket_subscribers_covering_index.sql must recreate idx_push_bucket_subscribers_updated_at on (updated_at_utc, bucket_id) and create idx_push_bucket_subscribers_bucket_updated_at on (bucket_id, updated_at_utc)",
+    mustInclude: [
+      "DROP INDEX IF EXISTS idx_push_bucket_subscribers_updated_at",
+      "idx_push_bucket_subscribers_updated_at",
+      "(updated_at_utc, bucket_id)",
+      "idx_push_bucket_subscribers_bucket_updated_at",
+      "(bucket_id, updated_at_utc)"
+    ]
+  },
+  {
+    file: "migrations/0010_push_buckets_active_schema_index.sql",
+    msg: "migrations/0010_push_buckets_active_schema_index.sql must create partial index idx_push_buckets_active_schema on push_buckets",
+    mustInclude: [
+      "idx_push_buckets_active_schema",
+      "(schedule_schema_version, COALESCE(schedule_through_utc, ''))",
+      "WHERE subscriber_count > 0"
+    ]
+  },
+  {
     file: "worker/index.js",
-    msg: "handlePushSubscribe must read schedule_schema_version directly from push_buckets with zero correlated push_schedules subqueries",
+    msg: "handlePushSubscribe must read schedule_schema_version directly from push_buckets with zero correlated push_schedules subqueries or SELECT COUNT(*) scans",
     mustInclude: ["SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = ?"],
-    mustExclude: ["scheduled_station_count", "scheduled_deeds_count", "scheduled_nawafil_count", "scheduled_hijri_count"]
+    mustExclude: ["scheduled_station_count", "scheduled_deeds_count", "scheduled_nawafil_count", "scheduled_hijri_count", "SELECT COUNT(*)"]
   }
 ];
 
@@ -3452,7 +3472,9 @@ const D1_MIGRATION_FILES = Object.freeze([
   "migrations/0005_push_buckets_last_active_index.sql",
   "migrations/0006_push_bucket_subscribers.sql",
   "migrations/0007_prune_legacy_deeds_slot.sql",
-  "migrations/0008_push_buckets_schedule_schema_version.sql"
+  "migrations/0008_push_buckets_schedule_schema_version.sql",
+  "migrations/0009_push_bucket_subscribers_covering_index.sql",
+  "migrations/0010_push_buckets_active_schema_index.sql"
 ]);
 
 function createMockD1(options = {}) {
@@ -7751,9 +7773,13 @@ export async function validateWebPush() {
           subscription: legacyFix.makeSub("legacy-mig")
         });
         const subJson = await subRes.json();
+        const legacyBucketIndexes = legacyDb.db
+          .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
+          .all()
+          .map(r => r.name);
         assert(
-          subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.bucketColumns.has("schedule_schema_version") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 3 && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1 && legacyDb.buckets.get(subJson.bucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
-          `Legacy D1 schema must auto-migrate hijri_offset, schedule_schema_version & fasting_type on subscribe (status=${subRes.status}, body=${JSON.stringify(subJson)}, alters=${JSON.stringify(legacyDb.stats.alterSqls)})`
+          subRes.status === 200 && subJson.ok === true && legacyDb.bucketColumns.has("hijri_offset") && legacyDb.bucketColumns.has("schedule_schema_version") && legacyDb.scheduleColumns.has("fasting_type") && legacyDb.stats.alterSqls.length === 3 && legacyBucketIndexes.includes("idx_push_buckets_active_schema") && legacyDb.buckets.get(subJson.bucketId)?.hijri_offset === 1 && legacyDb.buckets.get(subJson.bucketId)?.schedule_schema_version === CURRENT_SCHEDULE_SCHEMA_VERSION,
+          `Legacy D1 schema must auto-migrate hijri_offset, schedule_schema_version, fasting_type & idx_push_buckets_active_schema on subscribe (status=${subRes.status}, body=${JSON.stringify(subJson)}, alters=${JSON.stringify(legacyDb.stats.alterSqls)}, indexes=${JSON.stringify(legacyBucketIndexes)})`
         );
 
         const schemaBatchesAfterSub = legacyDb.stats.schemaBatchCalls;
@@ -7798,13 +7824,17 @@ export async function validateWebPush() {
     // 11c. Racing isolates (duplicate column name error on ALTER TABLE) succeed idempotently
     const raceDb = createMockD1({ legacySchema: true, failAlterWithDuplicate: true });
     await ensureD1Schema(raceDb);
+    const raceBucketIndexes = raceDb.db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
+      .all()
+      .map(r => r.name);
     assert(
-      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.alterSqls.length === 3 && raceDb.bucketColumns.has("hijri_offset") && raceDb.bucketColumns.has("schedule_schema_version") && raceDb.scheduleColumns.has("fasting_type"),
-      `Racing isolates hitting duplicate column name must succeed idempotently (batches=${raceDb.stats.schemaBatchCalls}, alters=${raceDb.stats.alterSqls.length})`
+      raceDb.stats.schemaBatchCalls === 2 && raceDb.stats.alterSqls.length === 3 && raceDb.bucketColumns.has("hijri_offset") && raceDb.bucketColumns.has("schedule_schema_version") && raceDb.scheduleColumns.has("fasting_type") && raceBucketIndexes.includes("idx_push_buckets_active_schema"),
+      `Racing isolates hitting duplicate column name must succeed idempotently and create idx_push_buckets_active_schema (batches=${raceDb.stats.schemaBatchCalls}, alters=${raceDb.stats.alterSqls.length}, indexes=${JSON.stringify(raceBucketIndexes)})`
     );
     await ensureD1Schema(raceDb);
     assert(
-      raceDb.stats.schemaBatchCalls === 1 && raceDb.stats.schemaDirectCalls === 3,
+      raceDb.stats.schemaBatchCalls === 2 && raceDb.stats.schemaDirectCalls === 4,
       "Post-race cached db instance must execute 0 extra schema queries"
     );
 
@@ -8069,8 +8099,9 @@ export async function validateWebPush() {
       assert(Boolean(emptyDeleteMatch), "Could not locate buildDeleteEmptyBucketPendingSchedulesStatement SQL in worker/index.js");
       const emptyDeleteSql = emptyDeleteMatch[1].trim();
       assert(
-        emptyDeleteSql.includes("AND +status = 'pending'"),
-        `buildDeleteEmptyBucketPendingSchedulesStatement must use unary +status = 'pending' (got: ${emptyDeleteSql})`
+        emptyDeleteSql.includes("AND +status = 'pending'") &&
+        emptyDeleteSql.includes("AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)"),
+        `buildDeleteEmptyBucketPendingSchedulesStatement must use unary +status = 'pending' and NOT EXISTS live-subscriber guard (got: ${emptyDeleteSql})`
       );
 
       const subscribeFreshnessMatch = workerIndexSrc.match(
@@ -8079,9 +8110,19 @@ export async function validateWebPush() {
       assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe PK lookup SQL in worker/index.js");
       const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
 
+      const subscribeUpsertMatch = workerIndexSrc.match(
+        /db\.prepare\(\s*`(\s*INSERT INTO push_buckets[\s\S]*?ON CONFLICT\(bucket_id\) DO UPDATE SET[\s\S]*?)`\s*\)/
+      );
+      assert(Boolean(subscribeUpsertMatch), "Could not locate handlePushSubscribe upsert SQL in worker/index.js");
+      const subscribeUpsertSql = subscribeUpsertMatch[1].trim();
+      assert(
+        !subscribeUpsertSql.includes("SELECT COUNT(*)") && (subscribeUpsertSql.match(/\?/g) || []).length === 14,
+        `handlePushSubscribe upsert must use O(1) delta with 14 bound params and zero SELECT COUNT(*) (params=${(subscribeUpsertSql.match(/\?/g) || []).length})`
+      );
+
       await withMigrationPlanDb("init", (planMockDb, sqliteDb) => {
         // Verify query plans WITHOUT running ANALYZE (matching Cloudflare D1 behavior)
-        assertQueryPlan(sqliteDb, emptyDeleteSql, ["b_empty", 1_800_000_000, "b_empty"], deletePlanDetails => {
+        assertQueryPlan(sqliteDb, emptyDeleteSql, ["b_empty", 1_800_000_000, "b_empty", "b_empty"], deletePlanDetails => {
           assert(
             deletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
             deletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
@@ -8098,23 +8139,44 @@ export async function validateWebPush() {
           );
         }, { analyze: false });
 
-        // Verify exact deletion semantics on real SQLite
+        const upsertPlanParams = [
+          "b_empty", 33.3, 44.4, "Asia/Baghdad", "Baghdad", "{}", "[]",
+          1_800_000_000, 1_800_000_000, 1_800_000_000, 0,
+          "hash_cur", 1, "hash_prev"
+        ];
+        assertQueryPlan(sqliteDb, subscribeUpsertSql, upsertPlanParams, (upsertPlanDetails, phase) => {
+          const subProbes = upsertPlanDetails.filter(d => d.includes("push_bucket_subscribers"));
+          assert(
+            subProbes.length === 2 &&
+            subProbes.every(d => d.includes("USING COVERING INDEX sqlite_autoindex_push_bucket_subscribers_1 (bucket_id=? AND subscriber_hash=?)")) &&
+            upsertPlanDetails.every(d => !d.includes("(bucket_id=?)")),
+            `handlePushSubscribe upsert EXPLAIN QUERY PLAN (${phase} ANALYZE) must use only O(1) covering PK lookups with zero bucket_id range scans: ${JSON.stringify(upsertPlanDetails)}`
+          );
+        });
+
+        // Verify exact deletion semantics on real SQLite (including NOT EXISTS defense-in-depth guard)
         const nowSec = 1_800_000_000;
         planMockDb.insertBucket({ bucket_id: "b_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
+        planMockDb.insertBucket({ bucket_id: "b_drifted", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
         planMockDb.insertBucket({ bucket_id: "b_active", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
+        planMockDb.insertBucketSubscriber("b_drifted", "h_drifted_live", nowSec);
         for (const row of [
           { bucket_id: "b_empty", topic: "t_empty", tag: "past_pending", fire_at_utc: nowSec - 60, status: "pending" },
           { bucket_id: "b_empty", topic: "t_empty", tag: "future_pending", fire_at_utc: nowSec + 60, status: "pending" },
           { bucket_id: "b_empty", topic: "t_empty", tag: "future_sent", fire_at_utc: nowSec + 120, status: "sent" },
+          { bucket_id: "b_drifted", topic: "t_drifted", tag: "drifted_future_pending", fire_at_utc: nowSec + 60, status: "pending" },
           { bucket_id: "b_active", topic: "t_active", tag: "active_future_pending", fire_at_utc: nowSec + 60, status: "pending" }
         ]) {
           planMockDb.insertSchedule(row);
         }
 
-        const delActiveRes = sqliteDb.prepare(emptyDeleteSql).run("b_active", nowSec, "b_active");
+        const delActiveRes = sqliteDb.prepare(emptyDeleteSql).run("b_active", nowSec, "b_active", "b_active");
         assert(delActiveRes.changes === 0, `Active bucket must delete 0 pending schedules (got ${delActiveRes.changes})`);
 
-        const delEmptyRes = sqliteDb.prepare(emptyDeleteSql).run("b_empty", nowSec, "b_empty");
+        const delDriftedRes = sqliteDb.prepare(emptyDeleteSql).run("b_drifted", nowSec, "b_drifted", "b_drifted");
+        assert(delDriftedRes.changes === 0, `Bucket with subscriber_count=0 but live subscriber row must preserve pending schedules under NOT EXISTS guard (got ${delDriftedRes.changes})`);
+
+        const delEmptyRes = sqliteDb.prepare(emptyDeleteSql).run("b_empty", nowSec, "b_empty", "b_empty");
         assert(delEmptyRes.changes === 1, `Empty bucket must delete exactly 1 future pending schedule (got ${delEmptyRes.changes})`);
 
         const remainingTags = sqliteDb
@@ -8122,7 +8184,7 @@ export async function validateWebPush() {
           .all()
           .map(r => r.tag);
         assert(
-          JSON.stringify(remainingTags) === JSON.stringify(["active_future_pending", "future_sent", "past_pending"]),
+          JSON.stringify(remainingTags) === JSON.stringify(["active_future_pending", "drifted_future_pending", "future_sent", "past_pending"]),
           `Unexpected remaining schedules after empty-bucket delete: ${JSON.stringify(remainingTags)}`
         );
       });
@@ -8349,19 +8411,35 @@ export async function validateWebPush() {
       });
     }
 
-    // 13b-iii-b. Indexed decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (before & after ANALYZE) & functional decrement/zero-clamp
+    // 13b-iii-b. Covering-indexed decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (before & after ANALYZE) & functional decrement/zero-clamp
     {
+      assert(
+        D1_SCHEMA_INIT_SQL.some(s => s.includes("CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc, bucket_id)")) &&
+        D1_SCHEMA_INIT_SQL.some(s => s.includes("CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_bucket_updated_at ON push_bucket_subscribers (bucket_id, updated_at_utc)")),
+        "D1_SCHEMA_INIT_SQL must mirror migration 0009 covering indexes on push_bucket_subscribers"
+      );
+
       let capturedDecSql = "";
       let capturedDecParams = [];
       await withMigrationPlanDb({
         schemaMode: "migrations",
         onQuery(sql, params) {
-          if (sql.includes("UPDATE push_buckets SET subscriber_count = MAX( 0, subscriber_count - stale.stale_count,") || sql.startsWith("UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - stale.stale_count,")) {
+          if (sql.includes("UPDATE push_buckets SET subscriber_count = CASE WHEN subscriber_count - stale.stale_count > 0")) {
             capturedDecSql = sql;
             capturedDecParams = params;
           }
         }
       }, async (decPlanDb, sqliteDb) => {
+        const subIndexes = sqliteDb
+          .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_bucket_subscribers'`)
+          .all()
+          .map(r => r.name);
+        assert(
+          subIndexes.includes("idx_push_bucket_subscribers_updated_at") &&
+          subIndexes.includes("idx_push_bucket_subscribers_bucket_updated_at"),
+          `Full migration schema must include both covering indexes on push_bucket_subscribers (got: ${JSON.stringify(subIndexes)})`
+        );
+
         const decNow = new Date("2026-12-25T02:15:00Z");
         const decNowSec = Math.floor(decNow.getTime() / 1000);
         const staleTs = decNowSec - STALE_BUCKET_RETENTION_SEC - 3600;
@@ -8394,8 +8472,10 @@ export async function validateWebPush() {
         const decReplRes = await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow });
 
         assert(
-          capturedDecSql.includes("GROUP BY +bucket_id") && capturedDecParams.length === 3,
-          `decrementStaleSubscribersStmt must use indexed UPDATE FROM with GROUP BY +bucket_id and 3 params (sql=${capturedDecSql}, params=${capturedDecParams.length})`
+          capturedDecSql.includes("WHEN EXISTS ( SELECT 1 FROM push_bucket_subscribers") &&
+          capturedDecSql.includes("GROUP BY +bucket_id") &&
+          capturedDecParams.length === 3,
+          `decrementStaleSubscribersStmt must use short-circuit CASE WHEN EXISTS with GROUP BY +bucket_id and 3 params (sql=${capturedDecSql}, params=${capturedDecParams.length})`
         );
 
         const bMultiAfter = decPlanDb.buckets.get("b_multi");
@@ -8434,9 +8514,90 @@ export async function validateWebPush() {
 
         assertQueryPlan(sqliteDb, capturedDecSql, capturedDecParams, (eqp, phase) => {
           assert(
-            eqp.some(d => d.includes("SEARCH push_bucket_subscribers USING INDEX idx_push_bucket_subscribers_updated_at")) &&
+            eqp.some(d => d.includes("SEARCH push_bucket_subscribers USING COVERING INDEX idx_push_bucket_subscribers_updated_at")) &&
+            eqp.some(d => d.includes("SEARCH push_bucket_subscribers USING COVERING INDEX idx_push_bucket_subscribers_bucket_updated_at")) &&
             eqp.every(d => !d.includes("SCAN push_bucket_subscribers")),
-            `decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use INDEX idx_push_bucket_subscribers_updated_at with zero scans: ${JSON.stringify(eqp)}`
+            `decrementStaleSubscribersStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use COVERING INDEX idx_push_bucket_subscribers_updated_at and idx_push_bucket_subscribers_bucket_updated_at with zero scans: ${JSON.stringify(eqp)}`
+          );
+        });
+      });
+    }
+
+    // 13b-iii-c. Migration 0010 partial index & indexed UNION dueBucketsStmt EXPLAIN QUERY PLAN (before & after ANALYZE) and ordering
+    {
+      assert(
+        D1_SCHEMA_INIT_SQL.some(s => s.includes("CREATE INDEX IF NOT EXISTS idx_push_buckets_active_schema ON push_buckets (schedule_schema_version, COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0")),
+        "D1_SCHEMA_INIT_SQL must mirror migration 0010 (create idx_push_buckets_active_schema)"
+      );
+
+      let capturedDueSql = "";
+      let capturedDueParams = [];
+      await withMigrationPlanDb({
+        schemaMode: "migrations",
+        onQuery(sql, params) {
+          if (sql.includes("UNION") && sql.includes("schedule_schema_version < ?")) {
+            capturedDueSql = sql;
+            capturedDueParams = params;
+          }
+        }
+      }, async (duePlanDb, sqliteDb) => {
+        const bucketIndexes = sqliteDb
+          .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
+          .all()
+          .map(r => r.name);
+        assert(
+          bucketIndexes.includes("idx_push_buckets_active_due") &&
+          bucketIndexes.includes("idx_push_buckets_active_schema"),
+          `Full migration schema must include idx_push_buckets_active_due and idx_push_buckets_active_schema (got: ${JSON.stringify(bucketIndexes)})`
+        );
+
+        const dueNow = new Date("2026-12-25T02:15:00Z");
+        const dueNowSec = Math.floor(dueNow.getTime() / 1000);
+        // Seed active up-to-date buckets so ANALYZE reflects realistic fleet size
+        for (let i = 0; i < 120; i++) {
+          duePlanDb.insertBucket({
+            bucket_id: `b_ok_${i}`,
+            subscriber_count: 1,
+            schedule_through_utc: "2027-01-20",
+            schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION,
+            created_at_utc: dueNowSec,
+            updated_at_utc: dueNowSec,
+            last_active_utc: dueNowSec
+          });
+        }
+        // Inactive bucket matching both predicates must be excluded
+        duePlanDb.insertBucket({ bucket_id: "b_inactive_both", subscriber_count: 0, schedule_through_utc: null, schedule_schema_version: 0, created_at_utc: dueNowSec, updated_at_utc: dueNowSec, last_active_utc: dueNowSec });
+        // Active buckets matching NULL, due-only, both predicates (must appear once), and schema-only
+        duePlanDb.insertBucket({ bucket_id: "b_null_due", subscriber_count: 1, schedule_through_utc: null, schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION, created_at_utc: dueNowSec, updated_at_utc: dueNowSec, last_active_utc: dueNowSec });
+        duePlanDb.insertBucket({ bucket_id: "b_both_old", subscriber_count: 2, schedule_through_utc: "2026-12-26", schedule_schema_version: 0, created_at_utc: dueNowSec, updated_at_utc: dueNowSec, last_active_utc: dueNowSec });
+        duePlanDb.insertBucket({ bucket_id: "b_due_only", subscriber_count: 1, schedule_through_utc: "2026-12-28", schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION, created_at_utc: dueNowSec, updated_at_utc: dueNowSec, last_active_utc: dueNowSec });
+        duePlanDb.insertBucket({ bucket_id: "b_schema_only", subscriber_count: 1, schedule_through_utc: "2027-01-20", schedule_schema_version: 0, created_at_utc: dueNowSec, updated_at_utc: dueNowSec, last_active_utc: dueNowSec });
+
+        await replenishAndCleanupSchedules({ DB: duePlanDb }, { now: dueNow, runCleanup: false, maxBucketDays: 0 });
+        assert(
+          Boolean(capturedDueSql) && capturedDueParams.length === 3,
+          `replenishAndCleanupSchedules must execute UNION dueBucketsStmt with 3 bound params (sql=${capturedDueSql}, params=${capturedDueParams.length})`
+        );
+
+        // Verify duplicate-free, stalest-first ordering (NULL first) and LIMIT enforcement
+        const orderedAll = sqliteDb.prepare(capturedDueSql).all(...capturedDueParams).map(r => r.bucket_id);
+        assert(
+          JSON.stringify(orderedAll) === JSON.stringify(["b_null_due", "b_both_old", "b_due_only", "b_schema_only"]),
+          `dueBucketsStmt UNION must return duplicate-free stalest-first order with NULL first (got ${JSON.stringify(orderedAll)})`
+        );
+        const orderedLimited = sqliteDb.prepare(capturedDueSql).all(capturedDueParams[0], capturedDueParams[1], 2).map(r => r.bucket_id);
+        assert(
+          JSON.stringify(orderedLimited) === JSON.stringify(["b_null_due", "b_both_old"]),
+          `dueBucketsStmt UNION must enforce outer LIMIT across both branches (got ${JSON.stringify(orderedLimited)})`
+        );
+
+        // Verify EXPLAIN QUERY PLAN before and after ANALYZE
+        assertQueryPlan(sqliteDb, capturedDueSql, capturedDueParams, (eqp, phase) => {
+          assert(
+            eqp.some(d => d.includes("SEARCH push_buckets USING INDEX idx_push_buckets_active_due")) &&
+            eqp.some(d => d.includes("SEARCH push_buckets USING INDEX idx_push_buckets_active_schema")) &&
+            eqp.every(d => !d.includes("SCAN push_buckets")),
+            `dueBucketsStmt EXPLAIN QUERY PLAN (${phase} ANALYZE) must use indexed SEARCH on idx_push_buckets_active_due and idx_push_buckets_active_schema with zero SCAN push_buckets: ${JSON.stringify(eqp)}`
           );
         });
       });
@@ -8568,7 +8729,7 @@ export async function validateWebPush() {
           res.queried === 43 &&
           res.sent === 43 &&
           (tc.expectWaits === null || res.waitsMs.length === tc.expectWaits) &&
-          coldDb.stats.schemaBatchCalls === 1 &&
+          coldDb.stats.schemaBatchCalls === 2 &&
           coldDb.stats.totalStatements <= 25,
           `dispatchDueSchedules with ${tc.label} must complete in <= 25 D1 queries (res=${JSON.stringify(res)}, queries=${coldDb.stats.totalStatements})`
         );
@@ -8907,7 +9068,7 @@ export async function validateWebPush() {
         sleepFn: async () => {}
       });
       assert(
-        legDispRes.configured === true && legacyDispatchDb.stats.schemaBatchCalls === 1 && legacyDispatchDb.scheduleColumns.has("fasting_type"),
+        legDispRes.configured === true && legacyDispatchDb.stats.schemaBatchCalls === 2 && legacyDispatchDb.scheduleColumns.has("fasting_type"),
         `Legacy dispatchDueSchedules must lazily recover schema and retry (batches=${legacyDispatchDb.stats.schemaBatchCalls})`
       );
 
@@ -8915,7 +9076,7 @@ export async function validateWebPush() {
       const { db: legacyReplenishDb } = legacyReplenishFix;
       const legRepRes = await legacyReplenishFix.runReplenish({ now: new Date("2026-12-25T02:15:00Z") });
       assert(
-        legRepRes.configured === true && legacyReplenishDb.stats.schemaBatchCalls === 1 && legacyReplenishDb.bucketColumns.has("hijri_offset"),
+        legRepRes.configured === true && legacyReplenishDb.stats.schemaBatchCalls === 2 && legacyReplenishDb.bucketColumns.has("hijri_offset"),
         `Legacy replenishAndCleanupSchedules must lazily recover schema and retry (batches=${legacyReplenishDb.stats.schemaBatchCalls})`
       );
     }
