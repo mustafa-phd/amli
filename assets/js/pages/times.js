@@ -1015,14 +1015,15 @@ function countCompletedDrawerDeeds(attachedDeeds, dateKey) {
   if (!Array.isArray(attachedDeeds) || !attachedDeeds.length) return 0;
   let doneCount = 0;
   for (let i = 0; i < attachedDeeds.length; i++) {
-    const id = getDrawerDeedId(attachedDeeds[i]);
-    if (id && getItemProgress(dateKey, id).done) doneCount++;
+    const deed = attachedDeeds[i];
+    const id = getDrawerDeedId(deed);
+    if (id && getItemProgress(deed?.completionDayKey || dateKey, id).done) doneCount++;
   }
   return doneCount;
 }
 
 function buildDrawerSig(dateKey, completedCount, attachedDeeds) {
-  return `${dateKey}|${completedCount}|${attachedDeeds.map(d => d.id).join(",")}`;
+  return `${dateKey}|${completedCount}|${attachedDeeds.map(d => `${d.id}@${d.completionDayKey || dateKey}`).join(",")}`;
 }
 
 function syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShell = false) {
@@ -1698,7 +1699,7 @@ function finalizeWorshipPaint() {
   if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
 }
 
-function renderWorshipSections(now, stations) {
+function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecondary = false } = {}) {
   const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
   const dataLoadedFlag = Boolean(state.dataLoaded);
   const fastGuard = worshipRenderState.sectionsFastGuard;
@@ -1750,7 +1751,7 @@ function renderWorshipSections(now, stations) {
       container.childElementCount === 0
     )
   );
-  const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
+  const deferSecondary = Boolean(allowDeferSecondary && isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
 
   let activeSortIds = null;
   if (deferSecondary || canDeferSecondaryRender() || worshipCache.groupedMafatihPresorted === false) {
@@ -2135,12 +2136,12 @@ function renderWorshipTimes() {
     deferredSectionTimerId = setTimeout(() => {
       deferredSectionTimerId = null;
       if (renderGen !== deferredSectionRenderGen || worshipBootState.barrierActive || !hasResolvedLocation() || state.stations !== stationsSnapshot) return;
-      renderWorshipSections(now, state.stations);
+      renderWorshipSections(now, state.stations, { deferSecondary: true });
       schedulePostRenderSecondary();
     }, 0);
     return;
   }
-  renderWorshipSections(now, state.stations);
+  renderWorshipSections(now, state.stations, { deferSecondary: true });
   if (canDeferSecondaryRender()) {
     schedulePostRenderSecondary();
     return;
@@ -2182,6 +2183,10 @@ function tickWorshipClock() {
   const dayKey = getTimesStationsDayKey(now);
   if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
     renderWorshipTimes();
+    return;
+  }
+  if (deferredSectionTimerId !== null && !worshipBootState.firstCardPaintDone) {
+    runWorshipClockTickTail(now, nowMs);
     return;
   }
   runWorshipClockTickTail(now, nowMs, true);

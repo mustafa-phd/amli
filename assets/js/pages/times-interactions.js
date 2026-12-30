@@ -551,9 +551,11 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
 
   const sigParts = new Array(visibleDeeds.length);
   for (let i = 0; i < visibleDeeds.length; i++) {
-    const dId = getDrawerDeedId(visibleDeeds[i]);
-    const doneFlag = dId && getItemProgress(dateKey, dId).done ? 1 : 0;
-    sigParts[i] = `${dId}:${doneFlag}`;
+    const deed = visibleDeeds[i];
+    const dId = getDrawerDeedId(deed);
+    const deedDayKey = deed?.completionDayKey || dateKey;
+    const doneFlag = dId && getItemProgress(deedDayKey, dId).done ? 1 : 0;
+    sigParts[i] = `${dId}@${deedDayKey}:${doneFlag}`;
   }
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
   const announceMatches = () => {
@@ -607,14 +609,15 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     },
     renderItem: spec => {
       const { deed, deedId } = spec;
-      const done = deedId ? getItemProgress(dateKey, deedId).done : false;
+      const deedDayKey = deed?.completionDayKey || dateKey;
+      const done = deedId ? getItemProgress(deedDayKey, deedId).done : false;
       const titleStr = deed.name || "";
       const metaStr = formatDeedDrawerMeta(deed);
       let row = spec.existing;
       if (row) {
         const r = row._refs;
         r.deed = deed;
-        r.dateKey = deed.completionDayKey || dateKey;
+        r.dateKey = deedDayKey;
         r.triggerBtn = triggerBtn;
         syncDrawerItemCompletion(r.btn, done, r);
         if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
@@ -631,7 +634,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         }, doneIcon, body, cloneDrawerChevIcon());
         ShellDomMod.syncDeedCompletionStatus(btn, done);
         row = el("li", { class: "w-drawer-item-row" }, btn);
-        row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, dateKey: deed.completionDayKey || dateKey, triggerBtn };
+        row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, dateKey: deedDayKey, triggerBtn };
         btn.onclick = e => {
           if (e) e.stopPropagation();
           const cur = row._refs;
