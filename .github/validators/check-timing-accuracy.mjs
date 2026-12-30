@@ -1,79 +1,31 @@
 // Consolidated timing-windows, devotional-timing-accuracy, astro-engine & schedule-occasions validator
 import {
   runCli, loadCoreDatasets, readJson, readText, createAssert, withPatched, runSourceChecks, stripArabicDiacritics, DETAIL_CHUNK_STEP,
-  VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets,
+  VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets, validatorResult,
   createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockServiceWorker,
   createFakeFrameScheduler, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification
 } from "./lib/harness.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import WorshipSchedule, {
-  buildWorshipStations,
-  worshipCache,
-  getWorshipCacheKey,
-  isWorshipCacheValid,
-  isActiveScheduleCompletionDayKey,
-  resolveExecutionWindow,
-  classifyWorshipItem
-} from "../../assets/js/worship-engine.js";
+import WorshipSchedule, { buildWorshipStations, worshipCache, getWorshipCacheKey, isWorshipCacheValid, isActiveScheduleCompletionDayKey, resolveExecutionWindow, classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS } from "../../assets/js/alert-prefs.js";
 import { state, coreHooks, lazyHooks, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
+import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay } from "../../assets/js/alert-rules.js";
 import {
-  resolveTimedDeedPhaseMatch,
-  resolveTimedDeedFireTimesForItem,
-  resolveTimedDeedInstancesForDay,
-  visitTimedDeedTriggersForDay
-} from "../../assets/js/alert-rules.js";
-import {
-  invalidateWorshipCache,
-  syncProgressViews,
-  syncHijriRollover,
-  scheduleNextSunsetRollover,
-  setHijriOffset,
-  triggerBackgroundAlertSync,
-  dismissToast,
-  getHijriDateKey,
-  getIslamicDayKey,
-  resolveCivilHijriDate,
-  getCivilWorshipDayKey,
-  getItemProgress,
-  computeAutoHijriDate,
-  monthLen,
-  hijriToGregorian,
-  fmtTime,
-  fmtTimeWithSeconds,
-  DEFAULT_CALC_SETTINGS,
-  addHijriDays
+  invalidateWorshipCache, syncProgressViews, syncHijriRollover, scheduleNextSunsetRollover,
+  setHijriOffset, triggerBackgroundAlertSync, dismissToast, getHijriDateKey, getIslamicDayKey,
+  resolveCivilHijriDate, getCivilWorshipDayKey, getItemProgress, computeAutoHijriDate, monthLen,
+  hijriToGregorian, fmtTime, fmtTimeWithSeconds, DEFAULT_CALC_SETTINGS, addHijriDays
 } from "../../assets/js/core-app.js";
 import { handleCrossTabStorageEvent } from "../../assets/js/cross-tab-sync.js";
-import {
-  computeMonthlyTimetable,
-  clearMonthlyTimetableCache
-} from "../../assets/js/imsakiyah-modal.js";
-import {
-  countFastedDays,
-  getWorshipDayFastingStatus,
-  setWorshipDayFastingStatus
-} from "../../assets/js/worship-history.js";
+import { computeMonthlyTimetable, clearMonthlyTimetableCache } from "../../assets/js/imsakiyah-modal.js";
+import { countFastedDays, getWorshipDayFastingStatus, setWorshipDayFastingStatus } from "../../assets/js/worship-history.js";
 import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
 import { getCanonicalShelf, precomputeSearchFields, getItemSearchFields, computeItemSearchFields } from "../../assets/js/search-helpers.js";
 import { CORE_STATION_GUIDES, TIMER_FILTER_DEFS, openStationModal } from "../../assets/js/pages/times-interactions.js";
-import {
-  MAJOR_HIJRI_OCCASION_MAP,
-  buildHijriOccasionFocusUrl,
-  buildAlertStations,
-  buildSwSchedulePayload
-} from "../../assets/js/alert-sync.js";
-import {
-  TASBIH_PRESETS,
-  TASBIH_PRESET_ORDER,
-  TASBIH_PRESET_GROUPS,
-  TASBIH_GROUP_DEFS,
-  DEED_TASBIH_PRESETS,
-  TASBIH_PRESET_GUIDE,
-  getTasbihPresetGuide
-} from "../../assets/js/tasbih-state.js";
+import { MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, buildAlertStations, buildSwSchedulePayload } from "../../assets/js/alert-sync.js";
+import { TASBIH_PRESETS, TASBIH_PRESET_ORDER, TASBIH_PRESET_GROUPS, TASBIH_GROUP_DEFS, DEED_TASBIH_PRESETS, TASBIH_PRESET_GUIDE, getTasbihPresetGuide } from "../../assets/js/tasbih-state.js";
 import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
@@ -831,12 +783,7 @@ function validateTimingWindows(datasets) {
     assert(!(!wpItem || wpItem.schedule_mode !== "anytime" || wpItem.schedule_anchor !== null || !wpEw || wpEw.recurrence !== "weekly" || !Array.isArray(wpEw.weekdays) || wpEw.weekdays.length !== 1 || wpEw.weekdays[0] !== expectedDow || !bucket.includes(Number(wpId))), `ID ${wpId}: expected weekly weekday=${expectedDow} prayer in schedule and buckets.weekday[${expectedDow}]`);
   }
 
-  return {
-    name: "timing-windows",
-    ok: errors.length === 0,
-    errors,
-    summary: `${Object.keys(timing).length} execution windows validated across schema and schedule eve flags`
-  };
+  return validatorResult("timing-windows", errors, `${Object.keys(timing).length} execution windows validated across schema and schedule eve flags`);
 }
 
 // === PART 2: Devotional Timing Accuracy & Runtime Behavior ===
@@ -1110,29 +1057,19 @@ async function validateDevotionalTimingAccuracy(datasets) {
       );
       assert(!filteredNoAdhkar.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: eve_deeds must stay hidden when adhkar is false");
 
-      const baghdadNocturnalCases = [
+      for (const tc of [
         { label: "2026-03-05T17:00:00Z", date: new Date("2026-03-05T17:00:00Z"), hijri: { year: 1447, month: 9, day: 16 } },
         { label: "2026-03-05T21:30:00Z", date: new Date("2026-03-05T21:30:00Z"), hijri: { year: 1447, month: 9, day: 16 } },
         { label: "2026-03-06T00:30:00Z", date: new Date("2026-03-06T00:30:00Z"), hijri: { year: 1447, month: 9, day: 16 } },
         { label: "2026-07-21 post-midnight", date: afterMid, hijri: { year: 1448, month: 2, day: 7 } }
-      ];
-      for (const tc of baghdadNocturnalCases) {
-        state.hijri = tc.hijri;
-        invalidateWorshipCache();
-        buildWorshipStations(tc.date);
-        const filteredDef = WorshipSchedule.filterWorshipSchedule(
-          worshipCache.coreStations,
-          worshipCache.groupedMafatih,
-          worshipCache.anytimeDeeds,
-          WorshipSchedule.DEFAULT_TIMER_FILTERS
-        );
+      ]) {
+        buildSlice(tc.date, { hijri: tc.hijri, invalidate: true });
+        const filteredDef = WorshipSchedule.filterWorshipSchedule(worshipCache.coreStations, worshipCache.groupedMafatih, worshipCache.anytimeDeeds, WorshipSchedule.DEFAULT_TIMER_FILTERS);
         const visibleCoreIdSet = new Set(filteredDef.coreStations.map(s => s.id));
         const visibleDeedIds = new Set();
         filteredDef.groupedMafatih.forEach((deeds, stId) => {
           assert(visibleCoreIdSet.has(stId), `Fix 7 (${tc.label}): groupedMafatih key '${stId}' must exist in filtered.coreStations`);
-          for (const d of deeds) {
-            if (d?.rawItem?.id != null) visibleDeedIds.add(d.rawItem.id);
-          }
+          for (const d of deeds) if (d?.rawItem?.id != null) visibleDeedIds.add(d.rawItem.id);
         });
         const anytimeIds = new Set(filteredDef.anytimeDeeds.map(d => d?.rawItem?.id));
         const eveIdsDef = new Set((filteredDef.groupedMafatih.get("eve_deeds") || []).map(d => d?.rawItem?.id));
@@ -1142,22 +1079,12 @@ async function validateDevotionalTimingAccuracy(datasets) {
           assert(!visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId), `Fix 7 (${tc.label}): hidden night-prayer/nafila ID ${hiddenId} must not appear under DEFAULT_TIMER_FILTERS`);
         }
         // Zero orphaned groupedMafatih keys across all combinations of nightPrayer, nawafil, taqibat, adhkar
-        for (const nightPrayer of [false, true]) {
-          for (const nawafil of [false, true]) {
-            for (const taqibat of [false, true]) {
-              for (const adhkar of [false, true]) {
-                const combo = WorshipSchedule.filterWorshipSchedule(
-                  worshipCache.coreStations,
-                  worshipCache.groupedMafatih,
-                  worshipCache.anytimeDeeds,
-                  { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer, nawafil, taqibat, adhkar }
-                );
-                const comboCoreIds = new Set(combo.coreStations.map(s => s.id));
-                for (const stId of combo.groupedMafatih.keys()) {
-                  assert(comboCoreIds.has(stId), `Fix 7 (${tc.label}): orphaned groupedMafatih key '${stId}' for filters ${JSON.stringify({ nightPrayer, nawafil, taqibat, adhkar })}`);
-                }
-              }
-            }
+        for (let m = 0; m < 16; m++) {
+          const flags = { nightPrayer: Boolean(m & 8), nawafil: Boolean(m & 4), taqibat: Boolean(m & 2), adhkar: Boolean(m & 1) };
+          const combo = WorshipSchedule.filterWorshipSchedule(worshipCache.coreStations, worshipCache.groupedMafatih, worshipCache.anytimeDeeds, { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, ...flags });
+          const comboCoreIds = new Set(combo.coreStations.map(s => s.id));
+          for (const stId of combo.groupedMafatih.keys()) {
+            assert(comboCoreIds.has(stId), `Fix 7 (${tc.label}): orphaned groupedMafatih key '${stId}' for filters ${JSON.stringify(flags)}`);
           }
         }
       }
@@ -1711,18 +1638,14 @@ async function validateDevotionalTimingAccuracy(datasets) {
     const expectedNonTaqibatIds = [9, 431, 432, 542, 439, 440, 442, 443, 365, 503];
     const expectedTaqibatIds = [104, 150, 305, 413, 424, 427, 436, 437, 573];
 
-    for (const id of expectedNonTaqibatIds) {
-      const item = homeById.get(id);
-      assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
-      if (item) {
-        assert(WorshipSchedule.isTaqibatDeed(item) === false, `Fix 15: ID ${id} (${item.title}) must classify as non-taqibat (adhkar)`);
-      }
-    }
-    for (const id of expectedTaqibatIds) {
-      const item = homeById.get(id);
-      assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
-      if (item) {
-        assert(WorshipSchedule.isTaqibatDeed(item) === true, `Fix 15: ID ${id} (${item.title}) must classify as taqibat`);
+    for (const [ids, expected, label] of [
+      [expectedNonTaqibatIds, false, "non-taqibat (adhkar)"],
+      [expectedTaqibatIds, true, "taqibat"]
+    ]) {
+      for (const id of ids) {
+        const item = homeById.get(id);
+        assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
+        if (item) assert(WorshipSchedule.isTaqibatDeed(item) === expected, `Fix 15: ID ${id} (${item.title}) must classify as ${label}`);
       }
     }
 
@@ -1731,111 +1654,57 @@ async function validateDevotionalTimingAccuracy(datasets) {
       return { id: `m-${id}`, name: rawItem.title, kind: rawItem.type, rawItem, ...extra };
     };
     const coreFixture = [
-      { id: "subh", category: "prayer", isCore: true, time: new Date("2026-07-21T02:00:00Z"), endTime: new Date("2026-07-21T03:30:00Z") },
-      { id: "nafila_dhuhr", category: "deed", isCore: true, time: new Date("2026-07-21T08:55:00Z"), endTime: new Date("2026-07-21T09:20:00Z") },
-      { id: "dhuhr", category: "prayer", isCore: true, time: new Date("2026-07-21T09:00:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
-      { id: "asr", category: "prayer", isCore: true, time: new Date("2026-07-21T12:30:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
-      { id: "maghrib", category: "prayer", isCore: true, time: new Date("2026-07-21T16:15:00Z"), endTime: new Date("2026-07-21T20:30:00Z") },
-      { id: "isha", category: "prayer", isCore: true, time: new Date("2026-07-21T17:15:00Z"), endTime: new Date("2026-07-21T20:30:00Z") },
-      { id: "layl", category: "deed", isCore: true, time: new Date("2026-07-21T21:00:00Z"), endTime: new Date("2026-07-22T02:00:00Z") },
-      wrapDeed(9, { isStandaloneTimed: true, parentStationId: "standalone_timed" })
-    ];
+      ["subh", "prayer", "2026-07-21T02:00:00Z", "2026-07-21T03:30:00Z"],
+      ["nafila_dhuhr", "deed", "2026-07-21T08:55:00Z", "2026-07-21T09:20:00Z"],
+      ["dhuhr", "prayer", "2026-07-21T09:00:00Z", "2026-07-21T15:30:00Z"],
+      ["asr", "prayer", "2026-07-21T12:30:00Z", "2026-07-21T15:30:00Z"],
+      ["maghrib", "prayer", "2026-07-21T16:15:00Z", "2026-07-21T20:30:00Z"],
+      ["isha", "prayer", "2026-07-21T17:15:00Z", "2026-07-21T20:30:00Z"],
+      ["layl", "deed", "2026-07-21T21:00:00Z", "2026-07-22T02:00:00Z"]
+    ].map(([id, category, s, e]) => ({ id, category, isCore: true, time: new Date(s), endTime: new Date(e) }));
+    coreFixture.push(wrapDeed(9, { isStandaloneTimed: true, parentStationId: "standalone_timed" }));
     const groupedFixture = new Map([
-      ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(424), wrapDeed(427), wrapDeed(436), wrapDeed(437), wrapDeed(104)]],
-      ["nafila_dhuhr", [wrapDeed(573)]],
-      ["dhuhr", [wrapDeed(439)]],
-      ["asr", [wrapDeed(440)]],
-      ["maghrib", [wrapDeed(150), wrapDeed(503), wrapDeed(442)]],
-      ["isha", [wrapDeed(443)]],
-      ["layl", [wrapDeed(365)]]
+      ["subh", [305, 413, 424, 427, 436, 437, 104].map(id => wrapDeed(id))],
+      ["nafila_dhuhr", [wrapDeed(573)]], ["dhuhr", [wrapDeed(439)]], ["asr", [wrapDeed(440)]],
+      ["maghrib", [150, 503, 442].map(id => wrapDeed(id))], ["isha", [wrapDeed(443)]], ["layl", [wrapDeed(365)]]
     ]);
     const anytimeFixture = [431, 432, 542].map(id => wrapDeed(id));
 
-    const collectVisibleIds = res => {
+    const visibleIdsFor = overrides => {
+      const res = WorshipSchedule.filterWorshipSchedule(coreFixture, groupedFixture, anytimeFixture, { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, ...overrides });
       const ids = new Set();
-      for (const st of res.coreStations || []) {
-        if (st?.rawItem?.id != null) ids.add(st.rawItem.id);
-      }
-      if (res.groupedMafatih) {
-        res.groupedMafatih.forEach(list => {
-          for (const d of list || []) {
-            if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
-          }
-        });
-      }
-      for (const d of res.anytimeDeeds || []) {
-        if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
-      }
+      for (const st of res.coreStations || []) if (st?.rawItem?.id != null) ids.add(st.rawItem.id);
+      res.groupedMafatih?.forEach(list => { for (const d of list || []) if (d?.rawItem?.id != null) ids.add(d.rawItem.id); });
+      for (const d of res.anytimeDeeds || []) if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
       return ids;
     };
 
-    const adhkarOnly = WorshipSchedule.filterWorshipSchedule(
-      coreFixture,
-      groupedFixture,
-      anytimeFixture,
-      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: false, adhkar: true }
-    );
-    const adhkarOnlyIds = collectVisibleIds(adhkarOnly);
-    for (const id of expectedNonTaqibatIds) {
-      assert(adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must remain visible`);
-    }
-    for (const id of expectedTaqibatIds) {
-      assert(!adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must be hidden`);
-    }
+    const adhkarOnlyIds = visibleIdsFor({ nightPrayer: true, taqibat: false, adhkar: true });
+    for (const id of expectedNonTaqibatIds) assert(adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must remain visible`);
+    for (const id of expectedTaqibatIds) assert(!adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must be hidden`);
 
-    const taqibatOnly = WorshipSchedule.filterWorshipSchedule(
-      coreFixture,
-      groupedFixture,
-      anytimeFixture,
-      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, nawafil: true, taqibat: true, adhkar: false }
-    );
-    const taqibatOnlyIds = collectVisibleIds(taqibatOnly);
-    for (const id of expectedTaqibatIds) {
-      assert(taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must remain visible`);
-    }
-    for (const id of expectedNonTaqibatIds) {
-      assert(!taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must be hidden`);
-    }
-    // Round 56: #573 attaches to nafila_dhuhr and is hidden whenever nawafil=false or taqibat=false
-    const noNawafilIds = collectVisibleIds(WorshipSchedule.filterWorshipSchedule(
-      coreFixture,
-      groupedFixture,
-      anytimeFixture,
-      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: false, taqibat: true, adhkar: true }
-    ));
-    assert(!noNawafilIds.has(573), "Fix 15: ID 573 must be hidden when nawafil=false even if taqibat=true and adhkar=true");
-    const noTaqibatWithNawafilIds = collectVisibleIds(WorshipSchedule.filterWorshipSchedule(
-      coreFixture,
-      groupedFixture,
-      anytimeFixture,
-      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true, taqibat: false, adhkar: true }
-    ));
-    assert(!noTaqibatWithNawafilIds.has(573), "Fix 15: ID 573 must be hidden when taqibat=false even if nawafil=true and adhkar=true");
-    // Preserve non-taqibat before-prayer entries (#408, #571, #572)
+    const taqibatOnlyIds = visibleIdsFor({ nightPrayer: true, nawafil: true, taqibat: true, adhkar: false });
+    for (const id of expectedTaqibatIds) assert(taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must remain visible`);
+    for (const id of expectedNonTaqibatIds) assert(!taqibatOnlyIds.has(id), `Fix 15: under { nawafil: true, taqibat: true, adhkar: false }, ID ${id} must be hidden`);
+    assert(!visibleIdsFor({ nawafil: false, taqibat: true, adhkar: true }).has(573), "Fix 15: ID 573 must be hidden when nawafil=false even if taqibat=true and adhkar=true");
+    assert(!visibleIdsFor({ nawafil: true, taqibat: false, adhkar: true }).has(573), "Fix 15: ID 573 must be hidden when taqibat=false even if nawafil=true and adhkar=true");
     for (const beforeId of [408, 571, 572]) {
       const beforeItem = homeById.get(beforeId);
       assert(Boolean(beforeItem) && WorshipSchedule.isTaqibatDeed(beforeItem) === false, `Fix 15: ID ${beforeId} (type='أدعية', before) must remain non-taqibat`);
     }
   }
 
-  return {
-    name: "devotional-timing-accuracy",
-    ok: errors.length === 0,
+  return validatorResult(
+    "devotional-timing-accuracy",
     errors,
-    summary: "All 8 Devotional Timing Accuracy fixes verified (cross-tab alert reschedule, stale station invalidation, Imsakiyah offset/refresh, Ramadan Sahar last-third + next-day/pre-Fajr alerts, high-lat TwilightAngle >48°, default Asr/Isha triggers, item 461 eve_deeds isolation)"
-  };
+    "All 8 Devotional Timing Accuracy fixes verified (cross-tab alert reschedule, stale station invalidation, Imsakiyah offset/refresh, Ramadan Sahar last-third + next-day/pre-Fajr alerts, high-lat TwilightAngle >48°, default Asr/Isha triggers, item 461 eve_deeds isolation)"
+  );
 }
 
 export async function validateTimingAccuracy(datasets) {
   const twRes = await validateTimingWindows(datasets);
   const dtaRes = await validateDevotionalTimingAccuracy(datasets);
-  const errors = [...twRes.errors, ...dtaRes.errors];
-  return {
-    name: "timing-accuracy",
-    ok: errors.length === 0,
-    errors,
-    summary: `${twRes.summary}; ${dtaRes.summary}`
-  };
+  return validatorResult("timing-accuracy", [...twRes.errors, ...dtaRes.errors], `${twRes.summary}; ${dtaRes.summary}`);
 }
 
 
@@ -2415,12 +2284,7 @@ export function validateAstroEngine() {
     });
   }
 
-  return {
-    name: "astro-engine",
-    ok: errors.length === 0,
-    errors,
-    summary: `${checks} astronomical checks passed (high-lat twilight clamping, midnight order, date-line anchoring, mid-lat 0.0s parity)`
-  };
+  return validatorResult("astro-engine", errors, `${checks} astronomical checks passed (high-lat twilight clamping, midnight order, date-line anchoring, mid-lat 0.0s parity)`);
 }
 
 // --- Schedule, Occasions & Fasting Taxonomy Validator ---
@@ -2438,13 +2302,15 @@ function baghdadTimes(dateOrIso, settings = PrayerTiming.DEFAULT_TIMING_SETTINGS
 }
 
 function buildSlice(now, opts = {}) {
-  if (opts.hijri !== undefined) state.hijri = opts.hijri ? { ...opts.hijri } : null;
-  if (opts.hijriOffset !== undefined) state.hijriOffset = opts.hijriOffset;
-  if (opts.showShuruq !== undefined) state.showShuruq = opts.showShuruq;
-  if (opts.showAsrFadila !== undefined) state.showAsrFadila = opts.showAsrFadila;
-  if (opts.showIshaOpt !== undefined) state.showIshaOpt = opts.showIshaOpt;
-  if (opts.hijriDayBuckets !== undefined) state.hijriDayBuckets = opts.hijriDayBuckets;
-  if (opts.calendarSchedule !== undefined) state.calendarSchedule = opts.calendarSchedule;
+  if (opts.coords !== undefined) state.coords = opts.coords;
+  if (opts.location !== undefined) state.location = opts.location;
+  if (opts.cityTimeZone !== undefined) state.cityTimeZone = opts.cityTimeZone;
+  if (opts.calcSettings !== undefined) state.calcSettings = opts.calcSettings;
+  if (opts.autoHijri) state.hijri = computeAutoHijriDate(now);
+  else if (opts.hijri !== undefined) state.hijri = opts.hijri ? { ...opts.hijri } : null;
+  for (const k of ["hijriOffset", "showShuruq", "showAsrFadila", "showIshaOpt", "hijriDayBuckets", "calendarSchedule"]) {
+    if (opts[k] !== undefined) state[k] = opts[k];
+  }
   if (opts.invalidate) (coreHooks.invalidateWorshipCache || invalidateWorshipCache)();
   else worshipCache.key = "";
   const stations = buildWorshipStations(now);
@@ -2652,12 +2518,7 @@ function validateScheduleBuckets(datasets) {
     ? `; ${excludedStructuralNotes.length} structural_note excluded (IDs: ${excludedStructuralNotes.join(", ")})`
     : "";
 
-  return {
-    name: "schedule-buckets",
-    ok: errors.length === 0,
-    errors,
-    summary: `${indexedPracticeCount} practice entries indexed with 0 bucket diffs${noteSuffix}`
-  };
+  return validatorResult("schedule-buckets", errors, `${indexedPracticeCount} practice entries indexed with 0 bucket diffs${noteSuffix}`);
 }
 
 function indexOfId(list, id) {
@@ -2801,12 +2662,7 @@ function validateScheduleOrdering(datasets) {
     }
   );
 
-  return {
-    name: "schedule-ordering",
-    ok: errors.length === 0,
-    errors,
-    summary: "Default Ja'fari tartib (dhuhr<asr, maghrib<isha), Friday/occasion anytimeDeeds priority, and 23 Ramadan / Friday Eve eve_deeds specificity ordering verified"
-  };
+  return validatorResult("schedule-ordering", errors, "Default Ja'fari tartib (dhuhr<asr, maghrib<isha), Friday/occasion anytimeDeeds priority, and 23 Ramadan / Friday Eve eve_deeds specificity ordering verified");
 }
 
 function collectMafatihIds(stations, anytimeDeeds) {
@@ -3112,12 +2968,7 @@ function validateOccasionFallback(datasets) {
     }
   );
 
-  return {
-    name: "occasion-fallback",
-    ok: errors.length === 0,
-    errors,
-    summary: "buildWorshipStations fallback parity verified for annual day, annual eve, and monthly occasions (with and without calendarSchedule) plus cache-key invalidation"
-  };
+  return validatorResult("occasion-fallback", errors, "buildWorshipStations fallback parity verified for annual day, annual eve, and monthly occasions (with and without calendarSchedule) plus cache-key invalidation");
 }
 
 const EVE_OCCASION_KEYS = new Set(["8-15", "9-1", "9-19", "9-21", "9-23"]);
@@ -3292,12 +3143,7 @@ function validateOccasionNotificationRouting(datasets) {
 
   assert(payloadChecked, "SW schedule payload serialization check must execute");
 
-  return {
-    name: "occasion-notification-routing",
-    ok: errors.length === 0,
-    summary: `All 18 major Hijri occasions (5 eve + 4 mixed timed + 9 untimed daytime) and 16 dual-phase daytime/eve occasions verified with zero duplication in #dailyUntimedWrap`,
-    errors
-  };
+  return validatorResult("occasion-notification-routing", errors, `All 18 major Hijri occasions (5 eve + 4 mixed timed + 9 untimed daytime) and 16 dual-phase daytime/eve occasions verified with zero duplication in #dailyUntimedWrap`);
 }
 
 const TAQIB_IDS = [131, 132, 133, 134, 416, 418, 419, 420, 421, 423, 424, 429, 430, 431, 432, 433, 434, 574, 575];
@@ -3700,12 +3546,7 @@ async function validateFastingTaxonomy(datasets) {
     }
   );
 
-  return {
-    name: "fasting-taxonomy",
-    ok: errors.length === 0,
-    errors,
-    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, monthly deeds (#207/#209) without dead isMonthly, morning_deeds grouped drawer + empty hiding, and نافلة الصبح attachment verified`
-  };
+  return validatorResult("fasting-taxonomy", errors, `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, monthly deeds (#207/#209) without dead isMonthly, morning_deeds grouped drawer + empty hiding, and نافلة الصبح attachment verified`);
 }
 
 const POST_PRAYER_IDS = [413, 424, 436, 437, 131, 132, 133];
@@ -4357,82 +4198,32 @@ function validateDynamicStationAttachment(datasets) {
             const preRajab1 = addHijriDays({ year: 1448, month: 7, day: 1 }, -1);
             const preRamadan1 = addHijriDays({ year: 1448, month: 9, day: 1 }, -1);
             const boundaryCases = [
-              {
-                label: "1 Rajab Eve",
-                now: gIsoAt(preRajab1, "T16:30:00Z"), // post-sunset Baghdad (19:30 +03)
-                hijri: { year: 1448, month: 7, day: 1 },
-                dayHijri: preRajab1,
-                nextNightHijri: { year: 1448, month: 7, day: 1 },
-                checkIds: [104, 436]
-              },
-              {
-                label: "1 Rajab pre-Fajr",
-                now: gIsoAt({ year: 1448, month: 7, day: 1 }, "T00:30:00Z"), // pre-Fajr Baghdad (03:30 +03)
-                hijri: { year: 1448, month: 7, day: 1 },
-                dayHijri: { year: 1448, month: 7, day: 1 },
-                nextNightHijri: { year: 1448, month: 7, day: 1 },
-                checkIds: [104, 436]
-              },
-              {
-                label: "30 Rajab Day",
-                now: gIsoAt({ year: 1448, month: 7, day: 30 }, "T09:30:00Z"), // daytime Baghdad (12:30 +03)
-                hijri: { year: 1448, month: 7, day: 30 },
-                dayHijri: { year: 1448, month: 7, day: 30 },
-                nextNightHijri: { year: 1448, month: 8, day: 1 },
-                checkIds: [104, 436]
-              },
-              {
-                label: "1 Ramadan Eve",
-                now: gIsoAt(preRamadan1, "T16:30:00Z"), // post-sunset Baghdad (19:30 +03)
-                hijri: { year: 1448, month: 9, day: 1 },
-                dayHijri: preRamadan1,
-                nextNightHijri: { year: 1448, month: 9, day: 1 },
-                checkIds: [131, 132, 133, 134, 150, 436]
-              },
-              {
-                label: "1 Ramadan pre-Fajr",
-                now: gIsoAt({ year: 1448, month: 9, day: 1 }, "T00:30:00Z"), // pre-Fajr Baghdad (03:30 +03)
-                hijri: { year: 1448, month: 9, day: 1 },
-                dayHijri: { year: 1448, month: 9, day: 1 },
-                nextNightHijri: { year: 1448, month: 9, day: 1 },
-                checkIds: [131, 132, 133, 134, 150, 436]
-              },
-              {
-                label: "29 Ramadan Day",
-                now: gIsoAt({ year: 1448, month: 9, day: 29 }, "T09:30:00Z"), // daytime Baghdad (12:30 +03)
-                hijri: { year: 1448, month: 9, day: 29 },
-                dayHijri: { year: 1448, month: 9, day: 29 },
-                nextNightHijri: { year: 1448, month: 10, day: 1 },
-                checkIds: [131, 132, 133, 134, 436]
-              }
+              ["1 Rajab Eve", gIsoAt(preRajab1, "T16:30:00Z"), { year: 1448, month: 7, day: 1 }, preRajab1, { year: 1448, month: 7, day: 1 }, [104, 436]],
+              ["1 Rajab pre-Fajr", gIsoAt({ year: 1448, month: 7, day: 1 }, "T00:30:00Z"), { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 1 }, { year: 1448, month: 7, day: 1 }, [104, 436]],
+              ["30 Rajab Day", gIsoAt({ year: 1448, month: 7, day: 30 }, "T09:30:00Z"), { year: 1448, month: 7, day: 30 }, { year: 1448, month: 7, day: 30 }, { year: 1448, month: 8, day: 1 }, [104, 436]],
+              ["1 Ramadan Eve", gIsoAt(preRamadan1, "T16:30:00Z"), { year: 1448, month: 9, day: 1 }, preRamadan1, { year: 1448, month: 9, day: 1 }, [131, 132, 133, 134, 150, 436]],
+              ["1 Ramadan pre-Fajr", gIsoAt({ year: 1448, month: 9, day: 1 }, "T00:30:00Z"), { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 1 }, { year: 1448, month: 9, day: 1 }, [131, 132, 133, 134, 150, 436]],
+              ["29 Ramadan Day", gIsoAt({ year: 1448, month: 9, day: 29 }, "T09:30:00Z"), { year: 1448, month: 9, day: 29 }, { year: 1448, month: 9, day: 29 }, { year: 1448, month: 10, day: 1 }, [131, 132, 133, 134, 436]]
             ];
-            for (const bc of boundaryCases) {
-              buildSlice(bc.now, { hijri: bc.hijri, invalidate: true });
-              const sched = baghdadTimes(bc.now);
-              const civilDow = TzDate.getCivilDate(bc.now, BAGHDAD_TZ).dow;
-              const checkItems = bc.checkIds.map(id => byId.get(id)).filter(Boolean);
+            for (const [label, now, hijri, dayHijri, nextNightHijri, checkIds] of boundaryCases) {
+              buildSlice(now, { hijri, invalidate: true });
+              const sched = baghdadTimes(now);
+              const civilDow = TzDate.getCivilDate(now, BAGHDAD_TZ).dow;
               const instances = resolveTimedDeedInstancesForDay({
-                items: checkItems,
+                items: checkIds.map(id => byId.get(id)).filter(Boolean),
                 schedule: sched,
-                dayHijri: bc.dayHijri,
-                nextNightHijri: bc.nextNightHijri,
+                dayHijri,
+                nextNightHijri,
                 civilDow,
-                dayMonthLen: monthLen(bc.dayHijri.year, bc.dayHijri.month),
-                nightMonthLen: monthLen(bc.nextNightHijri.year, bc.nextNightHijri.month)
+                dayMonthLen: monthLen(dayHijri.year, dayHijri.month),
+                nightMonthLen: monthLen(nextNightHijri.year, nextNightHijri.month)
               });
-              for (const id of bc.checkIds) {
-                const expectedDrawers = new Set(
-                  instances
-                    .filter(inst => inst.id === id)
-                    .map(inst => TRIG_TO_DRAWER[inst.triggerKey])
-                    .filter(Boolean)
-                );
-                const actualDrawers = new Set(
-                  OBLIG_DRAWERS.filter(stId => (worshipCache.groupedMafatih.get(stId) || []).some(d => d?.rawItem?.id === id))
-                );
+              for (const id of checkIds) {
+                const expectedDrawers = new Set(instances.filter(inst => inst.id === id).map(inst => TRIG_TO_DRAWER[inst.triggerKey]).filter(Boolean));
+                const actualDrawers = new Set(OBLIG_DRAWERS.filter(stId => (worshipCache.groupedMafatih.get(stId) || []).some(d => d?.rawItem?.id === id)));
                 assert(
                   expectedDrawers.size === actualDrawers.size && [...expectedDrawers].every(stId => actualDrawers.has(stId)),
-                  `${bc.label} #${id}: drawer set ${JSON.stringify([...actualDrawers])} must match alert-rules active phase drawers ${JSON.stringify([...expectedDrawers])}`
+                  `${label} #${id}: drawer set ${JSON.stringify([...actualDrawers])} must match alert-rules active phase drawers ${JSON.stringify([...expectedDrawers])}`
                 );
               }
             }
@@ -4754,46 +4545,36 @@ function validateDynamicStationAttachment(datasets) {
                 end_offset_mins: 0
               }
             };
-            const prevDataArr = state.data;
-            const prevDataById = state.dataById;
             const patchedBuckets = {
               ...prevBuckets,
               hijri: {
                 ...(prevBuckets?.hijri || {}),
-                "12-9": {
-                  ...(prevBuckets?.hijri?.["12-9"] || { daytime: [], eve_after_sunset: [] }),
-                  daytime: [...(prevBuckets?.hijri?.["12-9"]?.daytime || []), syntheticTwilightId]
-                }
+                "12-9": { ...(prevBuckets?.hijri?.["12-9"] || { daytime: [], eve_after_sunset: [] }), daytime: [...(prevBuckets?.hijri?.["12-9"]?.daytime || []), syntheticTwilightId] }
               }
             };
             const origLookup = WorshipSchedule.lookupDayBucketIds;
             const capturedTwCalls = [];
-            try {
-              state.data = [...prevDataArr, syntheticTwilightItem];
-              state.dataById = new Map(state.data.map(it => [it.id, it]));
+            const nextData = [...state.data, syntheticTwilightItem];
+            withPatched(state, { data: nextData, dataById: new Map(nextData.map(it => [it.id, it])) }, () =>
               withPatched(WorshipSchedule, { lookupDayBucketIds(...args) { capturedTwCalls.push(args); return origLookup.apply(this, args); } }, () => {
                 state.hijriDayBuckets = patchedBuckets; state.calendarSchedule = prevSchedule; coreHooks.invalidateWorshipCache();
                 assert(buildWorshipStations(reykTw).some(s => s.rawItem && Number(s.rawItem.id) === syntheticTwilightId), "Reykjavik bucketed twilight: synthetic sunset->maghrib item must be loaded");
                 const prevDayCall = capturedTwCalls.find(a => a[1] === 12 && a[2] === 9);
                 assert(Boolean(prevDayCall) && prevDayCall[5] === 6 && prevDayCall[6] === 22, "Reykjavik bucketed twilight: lookupDayBucketIds must receive Day D civil date 6-22");
                 assert(!buildWorshipStations(reykAfterMag).some(s => s.rawItem && Number(s.rawItem.id) === syntheticTwilightId), "Reykjavik bucketed twilight: synthetic sunset->maghrib item must expire after Maghrib+1ms");
-              });
-            } finally {
-              state.data = prevDataArr;
-              state.dataById = prevDataById;
-            }
+              })
+            );
           }
         }
       );
     }
   );
 
-  return {
-    name: "dynamic-station-attachment",
-    ok: errors.length === 0,
+  return validatorResult(
+    "dynamic-station-attachment",
     errors,
-    summary: "Dhuhr (8 post-prayer + 5 dual-phase), Ghuroob (11 morning-evening), post-sunset Maghrib (8 post-prayer + ID 427), Ghuroob bucket invalidation, and v143 cache lockstep verified"
-  };
+    "Dhuhr (8 post-prayer + 5 dual-phase), Ghuroob (11 morning-evening), post-sunset Maghrib (8 post-prayer + ID 427), Ghuroob bucket invalidation, and v143 cache lockstep verified"
+  );
 }
 
 
@@ -5021,12 +4802,7 @@ async function validateNormArMemoization(datasets) {
     );
   }
 
-  return {
-    name: "normar-memoization",
-    ok: errors.length === 0,
-    errors,
-    summary: `WeakMap normAr cache, in-place mutation invalidation, cold/warm parity across ${homeIndex.length} home items, and deferred mainNorm verified`
-  };
+  return validatorResult("normar-memoization", errors, `WeakMap normAr cache, in-place mutation invalidation, cold/warm parity across ${homeIndex.length} home items, and deferred mainNorm verified`);
 }
 
 async function validateNightDeedsAndDayBoundaries(ds) {
@@ -5214,87 +4990,49 @@ async function validateNightDeedsAndDayBoundaries(ds) {
 
       // Round 63: Baghdad Nisf Sha'ban Eve midnight continuity (2026-02-02 22:00 -> 2026-02-03 00:15 -> 2026-02-03 22:00)
       {
-        const tEve2200 = new Date("2026-02-02T19:00:00Z"); // 22:00 Asia/Baghdad
-        const tEve0015 = new Date("2026-02-02T21:15:00Z"); // 00:15 Asia/Baghdad
-        const tNext2200 = new Date("2026-02-03T19:00:00Z"); // 22:00 Asia/Baghdad next night
-        state.coords = { ...BAGHDAD_COORDS };
-        state.location = { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" };
-        state.hijriOffset = 0;
-
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tEve2200);
-        buildWorshipStations(tEve2200);
-        const eve2200 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
-        const m51At2200 = (worshipCache.groupedMafatih.get("eve_deeds") || []).find(d => d.id === "m-51");
+        const baghdadOpts = { coords: { ...BAGHDAD_COORDS }, location: { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" }, hijriOffset: 0, autoHijri: true, invalidate: true };
+        const s2200 = buildSlice(new Date("2026-02-02T19:00:00Z"), baghdadOpts);
+        const eve2200 = s2200.core.find(s => s.id === "eve_deeds");
+        const m51At2200 = (s2200.grouped.get("eve_deeds") || []).find(d => d.id === "m-51");
         assert(Boolean(eve2200?.completionDayKey && m51At2200?.completionDayKey === eve2200.completionDayKey), "Baghdad 22:00 eve_deeds and m-51 must share nocturnal completionDayKey");
 
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tEve0015);
-        buildWorshipStations(tEve0015);
-        const eve0015 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
-        const m51At0015 = (worshipCache.groupedMafatih.get("eve_deeds") || []).find(d => d.id === "m-51");
-        const layl0015 = worshipCache.coreStations.find(s => s.id === "layl");
+        const s0015 = buildSlice(new Date("2026-02-02T21:15:00Z"), { autoHijri: true, invalidate: true });
+        const eve0015 = s0015.core.find(s => s.id === "eve_deeds");
+        const m51At0015 = (s0015.grouped.get("eve_deeds") || []).find(d => d.id === "m-51");
+        const layl0015 = s0015.core.find(s => s.id === "layl");
         assert(eve0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 eve_deeds must keep 22:00 night key ${eve2200.completionDayKey} (got ${eve0015?.completionDayKey})`);
         assert(m51At0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 m-51 must keep 22:00 night key ${eve2200.completionDayKey} (got ${m51At0015?.completionDayKey})`);
         assert(layl0015?.completionDayKey === eve2200.completionDayKey, `Baghdad 00:15 layl must share continuous night key ${eve2200.completionDayKey} (got ${layl0015?.completionDayKey})`);
 
-        invalidateWorshipCache();
-        state.hijri = computeAutoHijriDate(tNext2200);
-        buildWorshipStations(tNext2200);
-        const eveNext2200 = worshipCache.coreStations.find(s => s.id === "eve_deeds");
-        const laylNext2200 = worshipCache.coreStations.find(s => s.id === "layl");
+        const sNext = buildSlice(new Date("2026-02-03T19:00:00Z"), { autoHijri: true, invalidate: true });
+        const eveNext2200 = sNext.core.find(s => s.id === "eve_deeds");
+        const laylNext2200 = sNext.core.find(s => s.id === "layl");
         assert(eveNext2200?.completionDayKey !== eve0015.completionDayKey && laylNext2200?.completionDayKey !== layl0015.completionDayKey, "Baghdad next-night 22:00 must advance nocturnal completionDayKey so 00:15 completions do not leak");
       }
 
       // Round 74: Baghdad attached eve deeds (IDs 150, 106, 181, 104, 131) unify completionDayKey to nightDayKey across civil midnight (00:00)
       {
-        const eveAttachedCases = [
-          {
-            label: "1 Ramadan Eve (IDs 150 & 131)",
-            t2200: new Date("2027-02-07T19:00:00Z"), // 22:00 Baghdad
-            t0015: new Date("2027-02-07T21:15:00Z"), // 00:15 Baghdad
-            ids: [150, 131],
-            drawerId: "maghrib"
-          },
-          {
-            label: "1st Friday Eve of Rajab / Laylat al-Ragha'ib (IDs 106 & 104)",
-            t2200: new Date("2026-12-10T19:00:00Z"), // 22:00 Baghdad (Thu eve of 1st Fri Rajab 1448)
-            t0015: new Date("2026-12-10T21:15:00Z"), // 00:15 Baghdad
-            ids: [106, 104],
-            drawerId: "maghrib"
-          },
-          {
-            label: "1 Dhu al-Hijjah Eve (ID 181)",
-            t2200: new Date("2027-05-07T19:00:00Z"), // 22:00 Baghdad
-            t0015: new Date("2027-05-07T21:15:00Z"), // 00:15 Baghdad
-            ids: [181],
-            drawerId: "maghrib"
-          }
-        ];
-        state.coords = { ...BAGHDAD_COORDS };
-        state.location = { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" };
-        state.hijriOffset = 0;
-        for (const tc of eveAttachedCases) {
-          invalidateWorshipCache();
-          state.hijri = computeAutoHijriDate(tc.t2200);
-          buildWorshipStations(tc.t2200);
-          const nightKey2200 = getIslamicDayKey(tc.t2200);
-          const civilKey2200 = getCivilWorshipDayKey(tc.t2200);
-          assert(nightKey2200 !== civilKey2200, `${tc.label}: 22:00 nightDayKey (${nightKey2200}) must differ from civilDayKey (${civilKey2200})`);
-          const drawer2200 = worshipCache.groupedMafatih.get(tc.drawerId) || [];
+        const baghdadOpts = { coords: { ...BAGHDAD_COORDS }, location: { name: "بغداد", label: "بغداد", tz: BAGHDAD_TZ, source: "manual" }, hijriOffset: 0, autoHijri: true, invalidate: true };
+        for (const [label, t2200, t0015, ids, drawerId] of [
+          ["1 Ramadan Eve (IDs 150 & 131)", new Date("2027-02-07T19:00:00Z"), new Date("2027-02-07T21:15:00Z"), [150, 131], "maghrib"],
+          ["1st Friday Eve of Rajab / Laylat al-Ragha'ib (IDs 106 & 104)", new Date("2026-12-10T19:00:00Z"), new Date("2026-12-10T21:15:00Z"), [106, 104], "maghrib"],
+          ["1 Dhu al-Hijjah Eve (ID 181)", new Date("2027-05-07T19:00:00Z"), new Date("2027-05-07T21:15:00Z"), [181], "maghrib"]
+        ]) {
+          const sl2200 = buildSlice(t2200, baghdadOpts);
+          const nightKey2200 = getIslamicDayKey(t2200), civilKey2200 = getCivilWorshipDayKey(t2200);
+          assert(nightKey2200 !== civilKey2200, `${label}: 22:00 nightDayKey (${nightKey2200}) must differ from civilDayKey (${civilKey2200})`);
+          const drawer2200 = sl2200.grouped.get(drawerId) || [];
 
-          invalidateWorshipCache();
-          state.hijri = computeAutoHijriDate(tc.t0015);
-          buildWorshipStations(tc.t0015);
-          const nightKey0015 = getIslamicDayKey(tc.t0015);
-          assert(nightKey0015 === nightKey2200, `${tc.label}: 00:15 nightDayKey (${nightKey0015}) must match 22:00 nightDayKey (${nightKey2200})`);
-          const drawer0015 = worshipCache.groupedMafatih.get(tc.drawerId) || [];
+          const sl0015 = buildSlice(t0015, { autoHijri: true, invalidate: true });
+          const nightKey0015 = getIslamicDayKey(t0015);
+          assert(nightKey0015 === nightKey2200, `${label}: 00:15 nightDayKey (${nightKey0015}) must match 22:00 nightDayKey (${nightKey2200})`);
+          const drawer0015 = sl0015.grouped.get(drawerId) || [];
 
-          for (const id of tc.ids) {
+          for (const id of ids) {
             const d2200 = drawer2200.find(d => d?.rawItem?.id === id);
             const d0015 = drawer0015.find(d => d?.rawItem?.id === id);
-            assert(Boolean(d2200) && d2200.completionDayKey === nightKey2200, `${tc.label}: 22:00 attached eve deed #${id} must use nightDayKey ${nightKey2200} (got ${d2200?.completionDayKey})`);
-            assert(Boolean(d0015) && d0015.completionDayKey === nightKey2200, `${tc.label}: 00:15 attached eve deed #${id} must preserve nightDayKey ${nightKey2200} across midnight (got ${d0015?.completionDayKey})`);
+            assert(Boolean(d2200) && d2200.completionDayKey === nightKey2200, `${label}: 22:00 attached eve deed #${id} must use nightDayKey ${nightKey2200} (got ${d2200?.completionDayKey})`);
+            assert(Boolean(d0015) && d0015.completionDayKey === nightKey2200, `${label}: 00:15 attached eve deed #${id} must preserve nightDayKey ${nightKey2200} across midnight (got ${d0015?.completionDayKey})`);
           }
         }
       }
@@ -5302,35 +5040,17 @@ async function validateNightDeedsAndDayBoundaries(ds) {
       // Round 63: Madrid summer ongoing evening prayer past 00:00 (2026-06-18 22:30 -> 2026-06-19 00:15 -> 2026-06-19 22:30)
       withMockEnv(
         {
-          state: {
-            coords: { lat: 40.4168, lng: -3.7038 },
-            location: { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" },
-            hijriOffset: 0
-          },
+          state: { coords: { lat: 40.4168, lng: -3.7038 }, location: { name: "مدريد", label: "مدريد", tz: "Europe/Madrid", source: "manual" }, hijriOffset: 0 },
           cleanup: invalidateWorshipCache
         },
         () => {
-          const tMad2230 = new Date("2026-06-18T20:30:00Z"); // 22:30 Europe/Madrid (UTC+2)
-          const tMad0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid (before ~01:22 legal midnight)
-          const tMadNext2230 = new Date("2026-06-19T20:30:00Z"); // 22:30 Europe/Madrid next evening
-
-          invalidateWorshipCache();
-          state.hijri = computeAutoHijriDate(tMad2230);
-          buildWorshipStations(tMad2230);
-          const isha2230 = worshipCache.coreStations.find(s => s.id === "isha");
-
-          invalidateWorshipCache();
-          state.hijri = computeAutoHijriDate(tMad0015);
-          buildWorshipStations(tMad0015);
-          const isha0015 = worshipCache.coreStations.find(s => s.id === "isha");
-          const maghrib0015 = worshipCache.coreStations.find(s => s.id === "maghrib");
+          const isha2230 = buildSlice(new Date("2026-06-18T20:30:00Z"), { autoHijri: true, invalidate: true }).core.find(s => s.id === "isha");
+          const sl0015 = buildSlice(new Date("2026-06-18T22:15:00Z"), { autoHijri: true, invalidate: true });
+          const isha0015 = sl0015.core.find(s => s.id === "isha");
+          const maghrib0015 = sl0015.core.find(s => s.id === "maghrib");
           assert(Boolean(isha2230?.completionDayKey) && isha0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over isha must retain 22:30 key ${isha2230?.completionDayKey} (got ${isha0015?.completionDayKey})`);
           assert(maghrib0015?.completionDayKey === isha2230.completionDayKey, `Madrid 00:15 carried-over maghrib must retain previous civil key ${isha2230?.completionDayKey} (got ${maghrib0015?.completionDayKey})`);
-
-          invalidateWorshipCache();
-          state.hijri = computeAutoHijriDate(tMadNext2230);
-          buildWorshipStations(tMadNext2230);
-          const ishaNext2230 = worshipCache.coreStations.find(s => s.id === "isha");
+          const ishaNext2230 = buildSlice(new Date("2026-06-19T20:30:00Z"), { autoHijri: true, invalidate: true }).core.find(s => s.id === "isha");
           assert(ishaNext2230?.completionDayKey !== isha0015.completionDayKey, `Madrid next evening 22:30 isha must advance key beyond ${isha0015?.completionDayKey} (got ${ishaNext2230?.completionDayKey})`);
         }
       );
@@ -5467,59 +5187,38 @@ async function validateNightDeedsAndDayBoundaries(ds) {
     }
 
     // 7. Pre-Fajr evening prayer nightStart anchoring, zero duplicate SW evening alerts, and Worker tag parity
-    {
-      const prevCoords = state.coords;
-      const prevLoc = state.location;
-      const prevShowIshaOpt = state.showIshaOpt;
-      const prevAlertPrefs = state.alertPrefs;
-      const parityCities = [
-        { name: "Najaf", coords: { lat: 31.9996, lng: 44.3145 }, tz: "Asia/Baghdad", preFajrIso: "2026-02-20T00:30:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
-        { name: "London", coords: { lat: 51.5074, lng: -0.1278 }, tz: "Europe/London", preFajrIso: "2026-02-20T03:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
-        { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", preFajrIso: "2026-02-20T04:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" }
-      ];
-      try {
-        state.showIshaOpt = true;
-        state.alertPrefs = {
-          ...(prevAlertPrefs || {}),
-          enabled: true,
-          preAlertMinutes: 10,
-          fajr: true,
-          shuruq: false,
-          dhuhr: true,
-          asr: true,
-          maghrib: true,
-          isha: true,
-          imsak: true,
-          iftar: true,
-          nawafil: true,
-          extraStations: true,
-          nightPrayer: true,
-          hijriOccasions: false
-        };
-        for (const city of parityCities) {
+    withMockEnv(
+      {
+        state: {
+          coords: state.coords,
+          location: state.location,
+          showIshaOpt: true,
+          alertPrefs: {
+            ...(state.alertPrefs || {}),
+            enabled: true, preAlertMinutes: 10, fajr: true, shuruq: false, dhuhr: true, asr: true,
+            maghrib: true, isha: true, imsak: true, iftar: true, nawafil: true, extraStations: true,
+            nightPrayer: true, hijriOccasions: false
+          }
+        },
+        cleanup: invalidateWorshipCache
+      },
+      () => {
+        for (const city of [
+          { name: "Najaf", coords: { lat: 31.9996, lng: 44.3145 }, tz: "Asia/Baghdad", preFajrIso: "2026-02-20T00:30:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
+          { name: "London", coords: { lat: 51.5074, lng: -0.1278 }, tz: "Europe/London", preFajrIso: "2026-02-20T03:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" },
+          { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", preFajrIso: "2026-02-20T04:00:00Z", dayKey: "2026-02-20", prevKey: "2026-02-19" }
+        ]) {
           const ref = new Date(city.preFajrIso);
-          state.coords = city.coords;
-          state.location = { cityAr: city.name, tz: city.tz, source: "manual" };
-          state.hijri = computeAutoHijriDate(ref);
-          invalidateWorshipCache();
-          buildWorshipStations(ref);
-          const core = worshipCache.coreStations || [];
+          const { core } = buildSlice(ref, { coords: city.coords, location: { cityAr: city.name, tz: city.tz, source: "manual" }, autoHijri: true, invalidate: true });
           for (const evePrayerId of ["maghrib", "nafila_maghrib", "ghufayla", "isha", "watira"]) {
             const st = getStationById(core, evePrayerId);
-            assert(
-              st && st.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.dayKey,
-              `${city.name} pre-Fajr ${evePrayerId} nightStart must anchor to ${city.dayKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`
-            );
+            assert(st?.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.dayKey, `${city.name} pre-Fajr ${evePrayerId} nightStart must anchor to ${city.dayKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`);
           }
           for (const ongoingId of ["eve_deeds", "layl", "sahar"]) {
             const st = getStationById(core, ongoingId);
-            assert(
-              st && st.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.prevKey,
-              `${city.name} pre-Fajr ongoing ${ongoingId} nightStart must stay on ${city.prevKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`
-            );
+            assert(st?.nightStart && TzDate.getCivilDateKey(st.nightStart, city.tz) === city.prevKey, `${city.name} pre-Fajr ongoing ${ongoingId} nightStart must stay on ${city.prevKey} sunset (got ${st?.nightStart ? TzDate.getCivilDateKey(st.nightStart, city.tz) : "missing"})`);
           }
-          const payload = buildSwSchedulePayload(ref, core);
-          const items = Array.isArray(payload?.stations) ? payload.stations : [];
+          const items = Array.isArray(buildSwSchedulePayload(ref, core)?.stations) ? buildSwSchedulePayload(ref, core).stations : [];
           const seenIdTime = new Set();
           for (const item of items) {
             const k = `${item.id}@${item.timeMs}`;
@@ -5531,14 +5230,8 @@ async function validateNightDeedsAndDayBoundaries(ds) {
           assert(magItem && magItem.tag === `${city.dayKey}-maghrib`, `${city.name} pre-Fajr SW maghrib tag must match Worker tag ${city.dayKey}-maghrib (got ${magItem?.tag})`);
           assert(ishaItem && ishaItem.tag === `${city.dayKey}-isha`, `${city.name} pre-Fajr SW isha tag must match Worker tag ${city.dayKey}-isha (got ${ishaItem?.tag})`);
         }
-      } finally {
-        state.coords = prevCoords;
-        state.location = prevLoc;
-        state.showIshaOpt = prevShowIshaOpt;
-        state.alertPrefs = prevAlertPrefs;
-        invalidateWorshipCache();
       }
-    }
+    );
 
     // 8. Decoupled civil-day and nocturnal bucket lookups (Baghdad Friday 2027-01-01 at 02:00, 12:30, 19:00)
     {
@@ -5609,12 +5302,11 @@ async function validateNightDeedsAndDayBoundaries(ds) {
     }
   });
 
-  return {
-    name: "night-deeds-day-boundaries",
-    ok: errors.length === 0,
+  return validatorResult(
+    "night-deeds-day-boundaries",
     errors,
-    summary: "Bedtime/untimed placement in anytimeDeeds, dual morning+evening repetition, genuine eve_deeds specificity sorting, and strict sunset vs 12:00 AM civil day-boundary separation verified"
-  };
+    "Bedtime/untimed placement in anytimeDeeds, dual morning+evening repetition, genuine eve_deeds specificity sorting, and strict sunset vs 12:00 AM civil day-boundary separation verified"
+  );
 }
 
 export async function validateScheduleOccasions(datasets) {
@@ -5629,13 +5321,7 @@ export async function validateScheduleOccasions(datasets) {
     await validateNormArMemoization(ds),
     await validateNightDeedsAndDayBoundaries(ds)
   ];
-  const errors = parts.flatMap(p => p.errors || []);
-  return {
-    name: "schedule-occasions",
-    ok: errors.length === 0,
-    errors,
-    summary: parts.map(p => `${p.name}: ${p.summary}`).join(" | ")
-  };
+  return validatorResult("schedule-occasions", parts.flatMap(p => p.errors || []), parts.map(p => `${p.name}: ${p.summary}`).join(" | "));
 }
 
 await runCli(import.meta.url, [validateTimingAccuracy, validateAstroEngine, validateScheduleOccasions], { loadDatasets: true });

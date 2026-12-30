@@ -1,9 +1,8 @@
 /**
  * Consolidated Storage, Tracker, Unified Backup & Sync Validator.
  */
-import {
-  registerHooks } from "node:module";
-import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks,
+import { registerHooks } from "node:module";
+import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks, validatorResult,
   createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 
@@ -12,19 +11,8 @@ const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0,
 function createEmptyQadaLedger(overrides = {}) {
   const { counts, baselines, sameBaselines = false, ...rest } = overrides || {};
   const mergedCounts = { ...EMPTY_QADA_COUNTS, ...(counts || {}) };
-  const mergedBaselines = baselines
-    ? { ...EMPTY_QADA_COUNTS, ...baselines }
-    : (sameBaselines ? { ...mergedCounts } : { ...EMPTY_QADA_COUNTS });
-  return {
-    counts: mergedCounts,
-    baselines: mergedBaselines,
-    dailyPace: 1,
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: [],
-    recentLog: [],
-    ...rest
-  };
+  const mergedBaselines = baselines ? { ...EMPTY_QADA_COUNTS, ...baselines } : (sameBaselines ? { ...mergedCounts } : { ...EMPTY_QADA_COUNTS });
+  return { counts: mergedCounts, baselines: mergedBaselines, dailyPace: 1, autoAccrualEnabled: false, lastReconciledDate: "", reconciledDates: [], recentLog: [], ...rest };
 }
 import TzDate from "../../assets/js/tz-calc.js";
 import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
@@ -33,111 +21,41 @@ import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY, QADA_CATEGORY_IDS, nor
 import { createCachedIdbOpener } from "../../assets/js/catalog-sync.js";
 import { TASBIH_STATE_KEY, readTasbihStateFromStorage, markTasbihDirtyFields, scheduleTasbihStateSave, setTasbihHaptic, loadTasbihState, getTasbihStageInfo } from "../../assets/js/tasbih-state.js";
 import {
-  bootPage,
-  hasActivePageConfig,
-  scheduleNextSunsetRollover,
-  addHijriDays,
-  addHijriDateKeyDays,
-  computeAutoHijriDate,
-  resolveCivilHijriDate,
-  computeWorshipStreaks,
-  dismissToast,
-  fmtTime,
-  getActiveTimeZone,
-  getHijriDateKey,
-  getCivilWorshipDayKey,
-  getIslamicDayKey,
-  openItemReader,
-  formatHijriDateAr,
-  isWorshipDayExcused,
-  setWorshipDayExcused,
-  setExcusedPauseActive,
-  loadWorshipHistory,
-  rehydrateWorshipHistoryInPlace,
-  syncStationToWorshipHistory,
-  recordWorshipDhikr,
-  resetWorshipHistory,
-  setHijriOffset,
-  saveWorshipHistory,
-  flushWorshipHistorySave,
-  flushPendingTasbihPersistence,
-  readCalcSettings,
-  captureObservedStorageSnapshot,
-  reconcileStorageChangesOnVisible as coreReconcileStorageChangesOnVisible,
-  DEFAULT_CALC_SETTINGS,
+  bootPage, hasActivePageConfig, scheduleNextSunsetRollover, addHijriDays, addHijriDateKeyDays,
+  computeAutoHijriDate, resolveCivilHijriDate, computeWorshipStreaks, dismissToast, fmtTime,
+  getActiveTimeZone, getHijriDateKey, getCivilWorshipDayKey, getIslamicDayKey, openItemReader,
+  formatHijriDateAr, isWorshipDayExcused, setWorshipDayExcused, setExcusedPauseActive,
+  loadWorshipHistory, rehydrateWorshipHistoryInPlace, syncStationToWorshipHistory, recordWorshipDhikr,
+  resetWorshipHistory, setHijriOffset, saveWorshipHistory, flushWorshipHistorySave,
+  flushPendingTasbihPersistence, readCalcSettings, captureObservedStorageSnapshot,
+  reconcileStorageChangesOnVisible as coreReconcileStorageChangesOnVisible, DEFAULT_CALC_SETTINGS,
   autoDetectLocationByIpIfUnset
 } from "../../assets/js/core-app.js";
-import {
-  loadProgressStore,
-  getFastingDayRuling,
-  setWorshipDayFastingStatus
-} from "../../assets/js/worship-history.js";
+import { loadProgressStore, getFastingDayRuling, setWorshipDayFastingStatus } from "../../assets/js/worship-history.js";
 import PrayerTiming, { getSunsetBoundaries } from "../../assets/js/astro-engine.js";
 import { isWorshipCacheValid, worshipCache, resolveCivilDayScheduleContext } from "../../assets/js/worship-engine.js";
 import {
-  isTrackerPrayerTimesFresh,
-  loadQadaLedger,
-  renderTrackerChecklist,
-  renderTrackerHistory,
-  renderTrackerQada,
-  getPendingQadaAccrual,
-  reconcilePendingQadaAccrual,
-  getNextFajrBoundary,
-  selectTrackerDate,
-  stepTrackerDate,
-  bindTrackerDateNavHandlers,
-  QADA_HIJRI_YEAR_DAYS,
-  QADA_RAMADAN_DAYS,
-  computeQadaCustomAddInput,
-  computeQadaProjection,
-  computeQadaCategoryProgress,
-  openQadaModal,
-  resetQadaLedger,
-  undoQadaAction,
-  adjustQadaCategory,
-  logQadaDay,
-  applyQadaDurationCalculation,
-  setQadaDailyPace,
-  switchQadaTab,
-  importQadaLedgerJson
+  isTrackerPrayerTimesFresh, loadQadaLedger, renderTrackerChecklist, renderTrackerHistory,
+  renderTrackerQada, getPendingQadaAccrual, reconcilePendingQadaAccrual, getNextFajrBoundary,
+  selectTrackerDate, stepTrackerDate, bindTrackerDateNavHandlers, QADA_HIJRI_YEAR_DAYS,
+  QADA_RAMADAN_DAYS, computeQadaCustomAddInput, computeQadaProjection, computeQadaCategoryProgress,
+  openQadaModal, resetQadaLedger, undoQadaAction, adjustQadaCategory, logQadaDay,
+  applyQadaDurationCalculation, setQadaDailyPace, switchQadaTab, importQadaLedgerJson
 } from "../../assets/js/pages/tracker.js";
 import { tapTasbih } from "../../assets/js/tasbih-modal.js";
 import { requestGPS } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
 import {
-  BACKUP_ALLOWED_KEYS,
-  BACKUP_FILE_MIME,
-  BACKUP_SHARE_HEADER,
-  QADA_BACKUP_SHARE_HEADER,
-  BACKUP_ROLLBACK_SESSION_KEY,
-  LINKED_BACKUP_UPDATED_AT_KEY,
-  BACKUP_MODE_DESCRIPTORS,
-  formatBackupFilename,
-  getBackupFilename,
-  buildBackupEnvelope,
-  extractPortableBackupCode,
-  encodePortableBackupCode,
-  decodePortableBackupCode,
-  validateAndNormalizeBackupEnvelope,
-  applyBackupRestore,
-  rehydrateAppStateAfterImport,
-  restorePreRestoreSnapshot,
-  shareBackupText,
-  shareBackupForMode,
-  readStoredBackupHandle,
-  storeBackupHandle,
-  clearStoredBackupHandle,
-  syncLinkedBackupFileSilently,
-  cancelLinkedBackupAutoSync
+  BACKUP_ALLOWED_KEYS, BACKUP_FILE_MIME, BACKUP_SHARE_HEADER, QADA_BACKUP_SHARE_HEADER,
+  BACKUP_ROLLBACK_SESSION_KEY, LINKED_BACKUP_UPDATED_AT_KEY, BACKUP_MODE_DESCRIPTORS,
+  formatBackupFilename, getBackupFilename, buildBackupEnvelope, extractPortableBackupCode,
+  encodePortableBackupCode, decodePortableBackupCode, validateAndNormalizeBackupEnvelope,
+  applyBackupRestore, rehydrateAppStateAfterImport, restorePreRestoreSnapshot,
+  shareBackupText, shareBackupForMode, readStoredBackupHandle, storeBackupHandle,
+  clearStoredBackupHandle, syncLinkedBackupFileSilently, cancelLinkedBackupAutoSync
 } from "../../assets/js/backup.js";
-import {
-  toggleItemInCollection,
-  createCollection
-} from "../../assets/js/collections-prefs.js";
-import {
-  handleCrossTabStorageEvent,
-  reconcileStorageChangesOnVisible
-} from "../../assets/js/cross-tab-sync.js";
+import { toggleItemInCollection, createCollection } from "../../assets/js/collections-prefs.js";
+import { handleCrossTabStorageEvent, reconcileStorageChangesOnVisible } from "../../assets/js/cross-tab-sync.js";
 
 // --- Worship Tracker & Qada Validator ---
 
@@ -191,32 +109,63 @@ function sumMap(obj) {
   return QADA_CATEGORY_IDS.reduce((acc, id) => acc + (obj?.[id] || 0), 0);
 }
 
-const withGlobals = (globals, fn) => withMockEnv({ globals }, fn);
-const withIdbEnv = (indexedDB, fn) => withGlobals({ indexedDB }, fn);
-const withTrackerEnv = ({ document, localStorage, clearAlertSchedule = false, extraCleanup = null }, fn) => withMockEnv(
-  {
-    preset: "tracker",
-    globals: { document, localStorage },
-    ...(clearAlertSchedule ? { clearAlertSchedule: true } : {}),
-    cleanup() {
-      extraCleanup?.();
-      try { dismissToast(); } catch {}
-    }
-  },
-  fn
-);
+function withTestEnv({
+  doc: existingDoc,
+  docOpts,
+  storage: existingStorage,
+  frames: useFrames = false,
+  timers: useTimers = false,
+  globals = {},
+  stateKeys,
+  state: stateOpt,
+  coreHooks: extraCoreHooks,
+  lazyHooks: extraLazyHooks,
+  cleanup,
+  dismissOnCleanup = false,
+  ...rest
+} = {}, fn) {
+  const dom = existingDoc ? { doc: existingDoc } : (docOpts ? createMockDocument(docOpts) : null);
+  const ls = existingStorage === false ? null : (existingStorage !== undefined ? existingStorage : null);
+  const frames = useFrames ? createFakeFrameScheduler() : null;
+  const timers = useTimers ? createFakeTimerScheduler() : null;
+  return withMockEnv(
+    {
+      ...rest,
+      ...(stateKeys ? { stateKeys } : {}),
+      ...(stateOpt ? { state: stateOpt } : {}),
+      globals: {
+        ...(dom ? { document: dom.doc } : {}),
+        ...(ls ? { localStorage: ls } : {}),
+        ...(frames ? { requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame } : {}),
+        ...(timers ? { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout } : {}),
+        ...globals
+      },
+      ...(extraCoreHooks ? { coreHooks: extraCoreHooks } : {}),
+      ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {}),
+      ...((cleanup || dismissOnCleanup) ? {
+        cleanup() {
+          cleanup?.();
+          if (dismissOnCleanup) try { dismissToast(); } catch {}
+        }
+      } : {})
+    },
+    env => fn({ ...env, ...(dom || {}), ls, frames, timers })
+  );
+}
 
 export async function validateTracker() {
   const { errors, assert } = createAssert();
 
   const ls1 = createMockStorage();
   const { doc: trackerDoc, byId } = createMockDocument({ presets: ["snack", "tracker"], elements: TRACKER_DOM_ELEMENTS });
-  await withTrackerEnv(
+  await withTestEnv(
     {
-      document: trackerDoc,
-      localStorage: ls1,
+      preset: "tracker",
+      doc: trackerDoc,
+      storage: ls1,
       clearAlertSchedule: true,
-      extraCleanup: () => { worshipCache.key = ""; }
+      dismissOnCleanup: true,
+      cleanup: () => { worshipCache.key = ""; }
     },
     async () => {
     const ls = ls1;
@@ -254,22 +203,12 @@ export async function validateTracker() {
     ];
 
     // Seed history: today has all 5 prayers + 33 dhikr; yesterday has 4 of 5 (missing isha)
+    const makeDayEntry = (ids, dhikrTotal = 0, tasbihSessions = 0) => ({
+      stations: Object.fromEntries(ids.map(id => [id, { done: true, steps: [] }])), dhikrTotal, tasbihSessions
+    });
     state.worshipHistory = {
-      [todayKey]: {
-        stations: Object.fromEntries(OBLIGATORY_PRAYER_IDS.map(id => [id, { done: true, steps: [] }])),
-        dhikrTotal: 33,
-        tasbihSessions: 1
-      },
-      [yesterdayKey]: {
-        stations: {
-          subh: { done: true, steps: [] },
-          dhuhr: { done: true, steps: [] },
-          asr: { done: true, steps: [] },
-          maghrib: { done: true, steps: [] }
-        },
-        dhikrTotal: 0,
-        tasbihSessions: 0
-      }
+      [todayKey]: makeDayEntry(OBLIGATORY_PRAYER_IDS, 33, 1),
+      [yesterdayKey]: makeDayEntry(["subh", "dhuhr", "asr", "maghrib"])
     };
     saveWorshipHistory(fixedNow);
 
@@ -621,8 +560,8 @@ export async function validateTracker() {
   {
   const ls2 = createMockStorage();
   const { byId, doc } = createMockDocument({ presets: ["snack", "tracker"], elements: QADA_DOM_ELEMENTS });
-  await withTrackerEnv(
-    { document: doc, localStorage: ls2 },
+  await withTestEnv(
+    { preset: "tracker", doc, storage: ls2, dismissOnCleanup: true },
     async () => {
     const ls = ls2;
 
@@ -777,7 +716,7 @@ export async function validateTracker() {
   // Part 3: Qada ledger reset & undo
   {
   const ls = createMockStorage();
-  withGlobals({ localStorage: ls }, () => {
+  withTestEnv({ globals: { localStorage: ls } }, () => {
 
     // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings
     const populated = createEmptyQadaLedger({
@@ -1120,15 +1059,16 @@ export async function validateTracker() {
             }
           );
 
-          const amlJsSrc = readText("assets/js/pages/aml.js");
-          assert(
-            amlJsSrc.includes("getRequestedDayKeyFromUrl") &&
-            amlJsSrc.includes("getCivilWorshipDayKey()") &&
-            !amlJsSrc.includes("coreHooks.getIslamicDayKey") &&
-            amlJsSrc.includes("resolveReaderDateKey") &&
-            amlJsSrc.includes("const nextDateKey = resolveReaderDateKey({ explicitDayKey, dateObj }) || active.dateKey;"),
-            "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"
-          );
+          runSourceChecks(assert, [{
+            file: "assets/js/pages/aml.js",
+            mustInclude: [
+              ["getRequestedDayKeyFromUrl", "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"],
+              ["getCivilWorshipDayKey()", "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"],
+              ["resolveReaderDateKey", "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"],
+              ["const nextDateKey = resolveReaderDateKey({ explicitDayKey, dateObj }) || active.dateKey;", "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"]
+            ],
+            mustExclude: [["coreHooks.getIslamicDayKey", "aml.js must prefer validated URL dayKey, fall back to getCivilWorshipDayKey(), and preserve active.dateKey when state.hijri is null on visibilitychange"]]
+          }]);
         }
 
         // Round 67: Shared civil-day schedule context — legal-midnight Qada deferral, offset>=2 reconciliation, DST spring-forward checklist times, and legalMidnight refresh scheduling
@@ -1166,48 +1106,23 @@ export async function validateTracker() {
                 coreHooks.invalidateWorshipCache?.();
 
                 const civilCtx = resolveCivilDayScheduleContext(tc.beforeNow);
-                assert(
-                  civilCtx.isOngoingEveningBeforeLegalMidnight === true &&
-                  civilCtx.legalMidnight instanceof Date &&
-                  civilCtx.legalMidnight.getTime() > tc.beforeNow.getTime() &&
-                  civilCtx.activeCarriedObligatoryIds.includes("maghrib") &&
-                  civilCtx.activeCarriedObligatoryIds.includes("isha"),
-                  `${tc.label}: resolveCivilDayScheduleContext must flag ongoing evening before legal midnight`
-                );
+                assert(civilCtx.isOngoingEveningBeforeLegalMidnight === true && civilCtx.legalMidnight instanceof Date && civilCtx.legalMidnight.getTime() > tc.beforeNow.getTime() && civilCtx.activeCarriedObligatoryIds.includes("maghrib") && civilCtx.activeCarriedObligatoryIds.includes("isha"), `${tc.label}: resolveCivilDayScheduleContext must flag ongoing evening before legal midnight`);
 
                 const todayHijri = resolveCivilHijriDate(tc.beforeNow);
                 const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
                 const hist = { [yesterdayKey]: makeDoneDayEntry() };
                 const enabledLedger = normalizeQadaLedger({ autoAccrualEnabled: true });
                 const pendingBefore = getPendingQadaAccrual(hist, enabledLedger, tc.beforeNow);
-                assert(
-                  pendingBefore.totalMissed === 0 &&
-                  !pendingBefore.dateKeys.includes(yesterdayKey) &&
-                  pendingBefore.yesterdayReconcilable === false,
-                  `${tc.label}: getPendingQadaAccrual must defer yesterdayKey before legalMidnight (got ${JSON.stringify(pendingBefore)})`
-                );
+                assert(pendingBefore.totalMissed === 0 && !pendingBefore.dateKeys.includes(yesterdayKey) && pendingBefore.yesterdayReconcilable === false, `${tc.label}: getPendingQadaAccrual must defer yesterdayKey before legalMidnight (got ${JSON.stringify(pendingBefore)})`);
 
                 const afterMidnight = new Date(civilCtx.legalMidnight.getTime() + 60000);
                 const pendingAfter = getPendingQadaAccrual(hist, enabledLedger, afterMidnight);
                 const yItem = pendingAfter.items.find(it => it.dateKey === yesterdayKey);
-                assert(
-                  Boolean(yItem) &&
-                  yItem.missed.length === 2 &&
-                  yItem.missed.includes("maghrib") &&
-                  yItem.missed.includes("isha") &&
-                  pendingAfter.yesterdayReconcilable === true,
-                  `${tc.label}: getPendingQadaAccrual must flag missed maghrib & isha immediately after legalMidnight (got ${JSON.stringify(pendingAfter)})`
-                );
+                assert(Boolean(yItem) && yItem.missed.length === 2 && yItem.missed.includes("maghrib") && yItem.missed.includes("isha") && pendingAfter.yesterdayReconcilable === true, `${tc.label}: getPendingQadaAccrual must flag missed maghrib & isha immediately after legalMidnight (got ${JSON.stringify(pendingAfter)})`);
 
                 const nextBoundary = getNextFajrBoundary(tc.beforeNow);
                 const todayBounds = getSunsetBoundaries(tc.beforeNow, state.coords, state.calcSettings, tc.tz);
-                assert(
-                  nextBoundary instanceof Date &&
-                  nextBoundary.getTime() === civilCtx.legalMidnight.getTime() &&
-                  todayBounds?.fajr instanceof Date &&
-                  nextBoundary.getTime() < todayBounds.fajr.getTime(),
-                  `${tc.label}: getNextFajrBoundary must schedule legalMidnight before fajr during carried-over evening`
-                );
+                assert(nextBoundary instanceof Date && nextBoundary.getTime() === civilCtx.legalMidnight.getTime() && todayBounds?.fajr instanceof Date && nextBoundary.getTime() < todayBounds.fajr.getTime(), `${tc.label}: getNextFajrBoundary must schedule legalMidnight before fajr during carried-over evening`);
               }
 
               // Pre-00:00 getNextFajrBoundary must include tonight's post-midnight legal midnight (Madrid, Casablanca) and exclude pre-midnight legal midnight (Baghdad)
@@ -1224,26 +1139,9 @@ export async function validateTracker() {
                 const { nextMidnight } = TzDate.getCivilMidnightBoundaries(tc.now, tc.tz);
                 const nextBoundary = getNextFajrBoundary(tc.now);
                 if (tc.expectLegalMidnight) {
-                  assert(
-                    bounds?.sunnah?.middleOfTheNight instanceof Date &&
-                    nextMidnight instanceof Date &&
-                    bounds.sunnah.middleOfTheNight.getTime() >= nextMidnight.getTime() &&
-                    nextBoundary instanceof Date &&
-                    nextBoundary.getTime() === bounds.sunnah.middleOfTheNight.getTime() &&
-                    bounds?.nextFajr instanceof Date &&
-                    nextBoundary.getTime() < bounds.nextFajr.getTime(),
-                    `${tc.label}: pre-00:00 getNextFajrBoundary must target tonight's post-midnight legalMidnight before nextFajr`
-                  );
+                  assert(bounds?.sunnah?.middleOfTheNight instanceof Date && nextMidnight instanceof Date && bounds.sunnah.middleOfTheNight.getTime() >= nextMidnight.getTime() && nextBoundary instanceof Date && nextBoundary.getTime() === bounds.sunnah.middleOfTheNight.getTime() && bounds?.nextFajr instanceof Date && nextBoundary.getTime() < bounds.nextFajr.getTime(), `${tc.label}: pre-00:00 getNextFajrBoundary must target tonight's post-midnight legalMidnight before nextFajr`);
                 } else {
-                  assert(
-                    bounds?.sunnah?.middleOfTheNight instanceof Date &&
-                    nextMidnight instanceof Date &&
-                    bounds.sunnah.middleOfTheNight.getTime() < nextMidnight.getTime() &&
-                    nextBoundary instanceof Date &&
-                    bounds?.nextFajr instanceof Date &&
-                    nextBoundary.getTime() === bounds.nextFajr.getTime(),
-                    `${tc.label}: pre-00:00 getNextFajrBoundary must skip pre-midnight legalMidnight and target nextFajr`
-                  );
+                  assert(bounds?.sunnah?.middleOfTheNight instanceof Date && nextMidnight instanceof Date && bounds.sunnah.middleOfTheNight.getTime() < nextMidnight.getTime() && nextBoundary instanceof Date && bounds?.nextFajr instanceof Date && nextBoundary.getTime() === bounds.nextFajr.getTime(), `${tc.label}: pre-00:00 getNextFajrBoundary must skip pre-midnight legalMidnight and target nextFajr`);
                 }
               }
 
@@ -1262,61 +1160,34 @@ export async function validateTracker() {
                 const engineCtx = resolveCivilDayScheduleContext(parityNow);
                 withPatched(coreHooks, { resolveCivilDayScheduleContext: null }, () => {
                   const standalonePending = getPendingQadaAccrual(parityHist, parityLedger, parityNow);
-                  assert(
-                    standalonePending.totalMissed === 0 && standalonePending.yesterdayReconcilable === false,
-                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) must defer yesterday before legalMidnight`
-                  );
+                  assert(standalonePending.totalMissed === 0 && standalonePending.yesterdayReconcilable === false, `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) must defer yesterday before legalMidnight`);
                   const standaloneBoundary = getNextFajrBoundary(parityNow);
-                  assert(
-                    standaloneBoundary instanceof Date && standaloneBoundary.getTime() === engineCtx.legalMidnight.getTime(),
-                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) getNextFajrBoundary must match worship-engine legalMidnight`
-                  );
+                  assert(standaloneBoundary instanceof Date && standaloneBoundary.getTime() === engineCtx.legalMidnight.getTime(), `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) getNextFajrBoundary must match worship-engine legalMidnight`);
                   state.trackerSelectedDateKey = null;
                   renderTrackerChecklist(parityNow);
                   const gridChildren = lmById.get("trackerObligatoryGrid").children;
                   const asrHtml = gridChildren.find(b => b.dataset.stationId === "asr")?.innerHTML || "";
                   const ishaHtml = gridChildren.find(b => b.dataset.stationId === "isha")?.innerHTML || "";
-                  assert(
-                    asrHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.asr)) &&
-                    ishaHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.isha)),
-                    `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) checklist must match worship-engine civilObligatoryTimes`
-                  );
+                  assert(asrHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.asr)) && ishaHtml.includes(fmtTime(engineCtx.civilObligatoryTimes.isha)), `Standalone tracker parity (asr=${showAsr}, isha=${showIsha}) checklist must match worship-engine civilObligatoryTimes`);
                 });
               }
               state.showAsrFadila = false;
               state.showIshaOpt = false;
 
               // Full post-boot renderTrackerTab must resync fajrRefreshTimerId when visible and skip when hidden
-              {
-                const savedRenderedTracker = state.renderedTabs.tracker;
-                const savedVis = lmDoc.visibilityState;
-                const rolloverTimers = createFakeTimerScheduler();
-                try {
-                  state.renderedTabs.tracker = true;
-                  withMockEnv({
-                    doc: lmDoc,
-                    globals: { setTimeout: rolloverTimers.setTimeout, clearTimeout: rolloverTimers.clearTimeout }
-                  }, () => {
-                    lmDoc.visibilityState = "visible";
+              withPatched(state.renderedTabs, { tracker: true }, () =>
+                withPatched(lmDoc, { visibilityState: "visible" }, () =>
+                  withTestEnv({ doc: lmDoc, timers: true }, ({ timers: rolloverTimers }) => {
                     rolloverTimers.reset();
                     lazyHooks.renderTrackerTab();
-                    assert(
-                      rolloverTimers.timers.size === 1,
-                      `Visible post-boot renderTrackerTab must reschedule fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`
-                    );
+                    assert(rolloverTimers.timers.size === 1, `Visible post-boot renderTrackerTab must reschedule fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`);
                     lmDoc.visibilityState = "hidden";
                     rolloverTimers.reset();
                     lazyHooks.renderTrackerTab();
-                    assert(
-                      rolloverTimers.timers.size === 0,
-                      `Hidden post-boot renderTrackerTab must not arm fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`
-                    );
-                  });
-                } finally {
-                  state.renderedTabs.tracker = savedRenderedTracker;
-                  lmDoc.visibilityState = savedVis;
-                }
-              }
+                    assert(rolloverTimers.timers.size === 0, `Hidden post-boot renderTrackerTab must not arm fajrRefreshTimerId (got ${rolloverTimers.timers.size} timers)`);
+                  })
+                )
+              );
 
               // Reconciling offset >= 2 missed days before legal midnight must not mark yesterdayKey in reconciledDates or lastReconciledDate
               state.coords = { lat: 40.4168, lng: -3.7038 };
@@ -1335,23 +1206,11 @@ export async function validateTracker() {
                 lmStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(normalizeQadaLedger({ autoAccrualEnabled: true })));
                 loadQadaLedger();
                 const rec = reconcilePendingQadaAccrual(action, multiDayHist, madridSummerNow);
-                assert(
-                  rec.dates.length === 1 && rec.dates[0] === madridMinus2,
-                  `reconcilePendingQadaAccrual(${action}) before legal midnight must only reconcile offset>=2 (${JSON.stringify(rec)})`
-                );
-                assert(
-                  !state.qadaLedger.reconciledDates.includes(madridYesterday) &&
-                  state.qadaLedger.lastReconciledDate === madridMinus2,
-                  `reconcilePendingQadaAccrual(${action}) before legal midnight must not add yesterdayKey to reconciledDates or lastReconciledDate`
-                );
+                assert(rec.dates.length === 1 && rec.dates[0] === madridMinus2, `reconcilePendingQadaAccrual(${action}) before legal midnight must only reconcile offset>=2 (${JSON.stringify(rec)})`);
+                assert(!state.qadaLedger.reconciledDates.includes(madridYesterday) && state.qadaLedger.lastReconciledDate === madridMinus2, `reconcilePendingQadaAccrual(${action}) before legal midnight must not add yesterdayKey to reconciledDates or lastReconciledDate`);
                 const afterMadridMidnight = new Date(madridCtx.legalMidnight.getTime() + 60000);
                 const pendingLater = getPendingQadaAccrual(multiDayHist, state.qadaLedger, afterMadridMidnight);
-                assert(
-                  pendingLater.dateKeys.length === 1 &&
-                  pendingLater.dateKeys[0] === madridYesterday &&
-                  pendingLater.totalMissed === 2,
-                  `After legal midnight (${action}), yesterdayKey must remain eligible and report 2 missed evening prayers`
-                );
+                assert(pendingLater.dateKeys.length === 1 && pendingLater.dateKeys[0] === madridYesterday && pendingLater.totalMissed === 2, `After legal midnight (${action}), yesterdayKey must remain eligible and report 2 missed evening prayers`);
               }
 
               // Madrid DST spring-forward (2026-03-29 00:15 CET): checklist must render today's civil Maghrib (~08:55 PM), not carried-over yesterday (~07:54 PM)
@@ -1369,12 +1228,7 @@ export async function validateTracker() {
               const expectedCivilMaghrib = fmtTime(dstCivilCtx.civilObligatoryTimes.maghrib);
               const carriedMaghribSt = state.stations.find(s => s.id === "maghrib");
               const carriedMaghribTime = carriedMaghribSt ? fmtTime(carriedMaghribSt.time) : "";
-              assert(
-                Boolean(expectedCivilMaghrib) &&
-                renderedMaghribHtml.includes(expectedCivilMaghrib) &&
-                !renderedMaghribHtml.includes(carriedMaghribTime),
-                `Madrid DST checklist must show today's civil Maghrib (${expectedCivilMaghrib}) instead of carried-over (${carriedMaghribTime}); got "${renderedMaghribHtml}"`
-              );
+              assert(Boolean(expectedCivilMaghrib) && renderedMaghribHtml.includes(expectedCivilMaghrib) && !renderedMaghribHtml.includes(carriedMaghribTime), `Madrid DST checklist must show today's civil Maghrib (${expectedCivilMaghrib}) instead of carried-over (${carriedMaghribTime}); got "${renderedMaghribHtml}"`);
             }
           );
         }
@@ -1382,12 +1236,11 @@ export async function validateTracker() {
     );
   }
 
-  return {
-    name: "tracker",
-    ok: errors.length === 0,
+  return validatorResult(
+    "tracker",
     errors,
-    summary: "Tracker past-day navigation, prayer-time freshness, Qada zero-state/projections/strict import, Qada reset/undo, and excused-day pause/streak/accrual verified"
-  };
+    "Tracker past-day navigation, prayer-time freshness, Qada zero-state/projections/strict import, Qada reset/undo, and excused-day pause/streak/accrual verified"
+  );
 }
 
 // --- Unified Backup Validator ---
@@ -1928,22 +1781,15 @@ export async function validateBackupUnified() {
       const decodedV2 = await decodePortableBackupCode(encodedV2.code, encPass);
       assert(decodedV2.needsPassphrase === false && decodedV2.envelope?.data?.mafatih_hijri_offset === -1, "v2 encrypted backup round-trip must succeed");
 
-      // 100k-iteration decryption must fail on v2 ciphertext
+      // 100k-iteration PBKDF2 helper for v2 rejection and v1 backward-compatibility tests
+      const derive100kKey = async (salt, usage) => {
+        const km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
+        return cryptoApi.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, [usage]);
+      };
       let decryptedWith100k;
       try {
-        const km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
-        const key100k = await cryptoApi.subtle.deriveKey(
-          { name: "PBKDF2", salt: packedV2.subarray(2, 18), iterations: 100000, hash: "SHA-256" },
-          km,
-          { name: "AES-GCM", length: 256 },
-          false,
-          ["decrypt"]
-        );
-        await cryptoApi.subtle.decrypt(
-          { name: "AES-GCM", iv: packedV2.subarray(18, 30), additionalData: packedV2.subarray(0, 18) },
-          key100k,
-          packedV2.subarray(30)
-        );
+        const key100k = await derive100kKey(packedV2.subarray(2, 18), "decrypt");
+        await cryptoApi.subtle.decrypt({ name: "AES-GCM", iv: packedV2.subarray(18, 30), additionalData: packedV2.subarray(0, 18) }, key100k, packedV2.subarray(30));
         decryptedWith100k = true;
       } catch {
         decryptedWith100k = false;
@@ -1962,11 +1808,7 @@ export async function validateBackupUnified() {
       for (const [label, mutate] of tamperCases) {
         const mutated = mutate(new Uint8Array(packedV2));
         let failed = false;
-        try {
-          await decodePortableBackupCode("AMLI1:ENC:" + b64uEncode(mutated), encPass);
-        } catch {
-          failed = true;
-        }
+        try { await decodePortableBackupCode("AMLI1:ENC:" + b64uEncode(mutated), encPass); } catch { failed = true; }
         assert(failed === true, `Tampered v2 backup (${label}) must be rejected`);
       }
 
@@ -1974,21 +1816,11 @@ export async function validateBackupUnified() {
       const v1PlainBytes = new TextEncoder().encode(JSON.stringify(testEnv));
       const v1Salt = cryptoApi.getRandomValues(new Uint8Array(16));
       const v1Iv = cryptoApi.getRandomValues(new Uint8Array(12));
-      const v1Km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
-      const v1Key = await cryptoApi.subtle.deriveKey(
-        { name: "PBKDF2", salt: v1Salt, iterations: 100000, hash: "SHA-256" },
-        v1Km,
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["encrypt"]
-      );
+      const v1Key = await derive100kKey(v1Salt, "encrypt");
       const v1Ct = new Uint8Array(await cryptoApi.subtle.encrypt({ name: "AES-GCM", iv: v1Iv }, v1Key, v1PlainBytes));
-      const packedV1 = new Uint8Array(2 + 16 + 12 + v1Ct.length);
-      packedV1[0] = 1;
-      packedV1[1] = 0; // uncompressed
-      packedV1.set(v1Salt, 2);
-      packedV1.set(v1Iv, 18);
-      packedV1.set(v1Ct, 30);
+      const packedV1 = new Uint8Array(30 + v1Ct.length);
+      packedV1[0] = 1; packedV1[1] = 0; // uncompressed
+      packedV1.set(v1Salt, 2); packedV1.set(v1Iv, 18); packedV1.set(v1Ct, 30);
       const decodedV1 = await decodePortableBackupCode("AMLI1:ENC:" + b64uEncode(packedV1), encPass);
       assert(decodedV1.needsPassphrase === false && decodedV1.envelope?.data?.mafatih_hijri_offset === -1, "Legacy v1 encrypted backup must remain decryptable");
     }
@@ -2056,7 +1888,7 @@ export async function validateBackupUnified() {
     // 9c & 9c-2. shareBackupText & shareBackupForMode("qada"): descriptive Arabic header + AMLI1 code, clipboard fallback, and round-trip decode
     const runShareScenario = async ({ label, header, invoke, onShared }) => {
       const sharedPayloads = [];
-      await withGlobals({ navigator: { share: async p => { sharedPayloads.push(p); } } }, async () => {
+      await withTestEnv({ globals: { navigator: { share: async p => { sharedPayloads.push(p); } } } }, async () => {
         const res = await invoke();
         assert(res.method === "share", `Expected ${label} method 'share', got ${res.method}`);
         assert(sharedPayloads.length === 1, `${label} must invoke navigator.share once`);
@@ -2066,7 +1898,7 @@ export async function validateBackupUnified() {
         await onShared(res, text);
       });
       const copiedTexts = [];
-      await withGlobals({ navigator: { clipboard: { writeText: async t => { copiedTexts.push(t); } } } }, async () => {
+      await withTestEnv({ globals: { navigator: { clipboard: { writeText: async t => { copiedTexts.push(t); } } } } }, async () => {
         const res = await invoke();
         assert(res.method === "copy", `Expected ${label} fallback method 'copy', got ${res.method}`);
         assert(copiedTexts.length === 1 && copiedTexts[0].includes(header) && copiedTexts[0].includes("AMLI1:"), `${label} fallback must copy descriptive Arabic header + AMLI1 code`);
@@ -2115,7 +1947,7 @@ export async function validateBackupUnified() {
     const idbMock = createMockIndexedDB();
     const idb = idbMock.state;
 
-    await withIdbEnv(idbMock.indexedDB, async () => {
+    await withTestEnv({ globals: { indexedDB: idbMock.indexedDB } }, async () => {
         let autoSyncWritten = "";
         let requestPermCalled = false;
         let queryPermCount = 0;
@@ -2214,7 +2046,7 @@ export async function validateBackupUnified() {
     );
 
     // 9b. Direct behavioral checks on shared createCachedIdbOpener helper
-    await withIdbEnv(undefined, async () => {
+    await withTestEnv({ globals: { indexedDB: undefined } }, async () => {
       const noIdbOpener = createCachedIdbOpener({ name: "unit_no_idb", version: 1, stores: ["s1"] });
       assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener.hasCached() must be false initially");
       assert(await noIdbOpener.open() === null, "createCachedIdbOpener.open() must resolve null when indexedDB is unavailable");
@@ -2223,7 +2055,7 @@ export async function validateBackupUnified() {
     {
       const unitIdb = createMockIndexedDB({ openMode: "throw", trackStores: true });
       const u = unitIdb.state;
-      await withIdbEnv(unitIdb.indexedDB, async () => {
+      await withTestEnv({ globals: { indexedDB: unitIdb.indexedDB } }, async () => {
           const opener = createCachedIdbOpener({ name: "unit_shared_idb", version: 2, stores: ["catalog", "details"] });
 
           // Sync throw must resolve null without caching failed promise
@@ -2320,12 +2152,11 @@ export async function validateBackupUnified() {
     }
   );
 
-  return {
-    ok: errors.length === 0,
-    name: "backup-unified",
-    summary: "Unified v1 backup allowlist, normalization, Qada merge/replace, standalone Qada adapter, rollback undo, and modal polish verified",
-    errors
-  };
+  return validatorResult(
+    "backup-unified",
+    errors,
+    "Unified v1 backup allowlist, normalization, Qada merge/replace, standalone Qada adapter, rollback undo, and modal polish verified"
+  );
 }
 
 // --- Cross-Tab & Location Sync Validator ---
@@ -2358,27 +2189,19 @@ async function importColdLocationModules(scenario) {
   });
 }
 
-async function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, extraCoreHooks = {}, lazyHooks: extraLazyHooks }, fn) {
-  const ls = createMockStorage();
-  const { doc, byId } = createMockDocument({ page, presets: ["notif"], hidden });
+function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, extraCoreHooks = {}, lazyHooks: extraLazyHooks }, fn) {
   const counts = { ui: 0, sched: 0, sw: 0, lastSwOpts: null };
   const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
-  await withMockEnv(
+  return withTestEnv(
     {
+      docOpts: { page, presets: ["notif"], hidden },
+      storage: createMockStorage(),
       globals: {
-        localStorage: ls,
-        document: doc,
         requestAnimationFrame: cb => { cb(); return 1; },
         Notification: { permission: "granted" },
         navigator: { serviceWorker: createMockServiceWorker() }
       },
-      state: {
-        activeTab: page,
-        hijri: { year: 1448, month: 7, day: 1 },
-        alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true },
-        worshipHistory: {},
-        excusedPauseActive
-      },
+      state: { activeTab: page, hijri: { year: 1448, month: 7, day: 1 }, alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }, worshipHistory: {}, excusedPauseActive },
       coreHooks: {
         scheduleNextStationAlert: () => { counts.sched += 1; },
         isWorshipCacheValid: () => false,
@@ -2387,12 +2210,9 @@ async function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, ex
         renderWorshipTimes: () => {},
         ...extraCoreHooks
       },
-      lazyHooks: {
-        syncAlertPrefsUI: () => { counts.ui += 1; },
-        ...(extraLazyHooks || {})
-      }
+      lazyHooks: { syncAlertPrefsUI: () => { counts.ui += 1; }, ...(extraLazyHooks || {}) }
     },
-    () => fn({ ls, doc, byId, counts })
+    ({ ls, doc, byId }) => fn({ ls, doc, byId, counts })
   );
 }
 
@@ -2634,46 +2454,8 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
   );
 }
 
-function withSyncEnv({
-  doc: existingDoc,
-  docOpts,
-  storage: existingStorage,
-  frames: useFrames = false,
-  timers: useTimers = false,
-  globals = {},
-  stateKeys,
-  state: stateOpt,
-  coreHooks: extraCoreHooks,
-  lazyHooks: extraLazyHooks,
-  cleanup,
-  ...rest
-} = {}, fn) {
-  const dom = existingDoc ? { doc: existingDoc } : (docOpts ? createMockDocument(docOpts) : null);
-  const ls = existingStorage === false ? null : (existingStorage || createMockStorage());
-  const frames = useFrames ? createFakeFrameScheduler() : null;
-  const timers = useTimers ? createFakeTimerScheduler() : null;
-  return withMockEnv(
-    {
-      ...rest,
-      ...(stateKeys ? { stateKeys } : {}),
-      ...(stateOpt ? { state: stateOpt } : {}),
-      globals: {
-        ...(dom ? { document: dom.doc } : {}),
-        ...(ls ? { localStorage: ls } : {}),
-        ...(frames ? { requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame } : {}),
-        ...(timers ? { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout } : {}),
-        ...globals
-      },
-      ...(extraCoreHooks ? { coreHooks: extraCoreHooks } : {}),
-      ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {}),
-      ...(cleanup ? { cleanup } : {})
-    },
-    env => fn({ ...env, ...(dom || {}), ls, frames, timers })
-  );
-}
-
 async function runCrossTabSyncChecks(assert) {
-  withSyncEnv(
+  withTestEnv(
     {
       docOpts: {
         page: "tracker",
@@ -2688,6 +2470,7 @@ async function runCrossTabSyncChecks(assert) {
           "settingsLocationSummary"
         ]
       },
+      storage: createMockStorage(),
       frames: true,
       coreHooks: {
         renderWorshipTimes: () => {},
@@ -2987,23 +2770,9 @@ async function runCrossTabSyncChecks(assert) {
           showModal() { dlgOpen = true; dialogEvents.push("showModal"); }
         };
         openNativeDialog(fakeDlg);
-        assert(
-          dialogEvents.indexOf("hidden=false") !== -1 &&
-          dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showPopover") &&
-          !dialogEvents.includes("showModal") &&
-          dlgAttrs.get("popover") === "manual" &&
-          dlgAttrs.get("aria-modal") === "true" &&
-          fakeDlg.open === true,
-          `openNativeDialog must unhide and promote via popover="manual" + showPopover() without showModal() (${dialogEvents.join(",")})`
-        );
+        assert(dialogEvents.indexOf("hidden=false") !== -1 && dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showPopover") && !dialogEvents.includes("showModal") && dlgAttrs.get("popover") === "manual" && dlgAttrs.get("aria-modal") === "true" && fakeDlg.open === true, `openNativeDialog must unhide and promote via popover="manual" + showPopover() without showModal() (${dialogEvents.join(",")})`);
         closeNativeDialog(fakeDlg);
-        assert(
-          dialogEvents.includes("hidePopover") &&
-          dialogEvents.includes("hidden=true") &&
-          dialogEvents.includes("event:close") &&
-          fakeDlg.open === false,
-          `closeNativeDialog must hidePopover, clear open, hide dialog, and dispatch close event (${dialogEvents.join(",")})`
-        );
+        assert(dialogEvents.includes("hidePopover") && dialogEvents.includes("hidden=true") && dialogEvents.includes("event:close") && fakeDlg.open === false, `closeNativeDialog must hidePopover, clear open, hide dialog, and dispatch close event (${dialogEvents.join(",")})`);
 
         // Non-popover fallback must use non-modal show() and close()
         const fbEvents = [];
@@ -3019,12 +2788,7 @@ async function runCrossTabSyncChecks(assert) {
           close() { fbOpen = false; fbEvents.push(`close(hidden=${fbHidden})`); }
         };
         openNativeDialog(fallbackDlg);
-        assert(
-          fbEvents.indexOf("hidden=false") !== -1 &&
-          fbEvents.indexOf("hidden=false") < fbEvents.indexOf("show") &&
-          !fbEvents.includes("showModal"),
-          `openNativeDialog fallback without showPopover must unhide before non-modal show() (${fbEvents.join(",")})`
-        );
+        assert(fbEvents.indexOf("hidden=false") !== -1 && fbEvents.indexOf("hidden=false") < fbEvents.indexOf("show") && !fbEvents.includes("showModal"), `openNativeDialog fallback without showPopover must unhide before non-modal show() (${fbEvents.join(",")})`);
         closeNativeDialog(fallbackDlg);
         assert(fbEvents.includes("close(hidden=true)"), `closeNativeDialog fallback must set dlg.hidden = true before calling dlg.close() (${fbEvents.join(",")})`);
       });
@@ -3111,27 +2875,8 @@ async function runCrossTabSyncChecks(assert) {
       // syncSavedDeedMetaCache partial-catalog degradation guard & zero-write no-op when unchanged
       withPatched(state, { dataById: state.dataById, catalogScope: state.catalogScope }, () => {
         try {
-          const fullDeed = {
-            id: 3,
-            title: "التعقيبات المشتركة",
-            type: "تعقيبات",
-            book: "الباب الأول: الأدعية والتعقيبات",
-            main: "في التعقيبات المشتركة",
-            category: "التعقيبات والأذكار",
-            about: "تعقيب وذكر مأثور بعد الصلاة.",
-            temporal: "يومي / أوقات اليوم",
-            tags: ["التعقيبات", "الأذكار", "أعمال يومية"],
-            entry_kind: "practice",
-            requires_wudu: false,
-            canonical_id: 3
-          };
-          const partialHomeDeed = {
-            id: 3,
-            title: "التعقيبات المشتركة",
-            type: "تعقيبات",
-            main: "في التعقيبات المشتركة",
-            temporal: "يومي / أوقات اليوم"
-          };
+          const fullDeed = { id: 3, title: "التعقيبات المشتركة", type: "تعقيبات", book: "الباب الأول: الأدعية والتعقيبات", main: "في التعقيبات المشتركة", category: "التعقيبات والأذكار", about: "تعقيب وذكر مأثور بعد الصلاة.", temporal: "يومي / أوقات اليوم", tags: ["التعقيبات", "الأذكار", "أعمال يومية"], entry_kind: "practice", requires_wudu: false, canonical_id: 3 };
+          const partialHomeDeed = { id: 3, title: "التعقيبات المشتركة", type: "تعقيبات", main: "في التعقيبات المشتركة", temporal: "يومي / أوقات اليوم" };
           state.catalogScope = "full";
           state.dataById = new Map([[3, fullDeed]]);
           syncSavedDeedMetaCache({ savedIds: [3] });
@@ -3279,7 +3024,7 @@ async function runCrossTabSyncChecks(assert) {
     const origClearTimeout = globalThis.clearTimeout;
     const rolloverScheduledDelays = [];
     let mockTimerSeq = 1000;
-    const setActivePageConfigForTest = cfg => withGlobals({ document: undefined }, () => bootPage(cfg));
+    const setActivePageConfigForTest = cfg => withTestEnv({ globals: { document: undefined } }, () => bootPage(cfg));
     withMockEnv(
       {
         globals: {
@@ -3399,10 +3144,9 @@ async function runCrossTabSyncChecks(assert) {
 
     // 14 & 15. Cross-tab alert rescheduling, SW sync, and unified LOCATION_SETTINGS_KEY reload with 0 write-backs
     const withCrossTabAlertEnv = (page, fn) => {
-      const schedCalls = [];
-      const swCalls = [];
+      const schedCalls = [], swCalls = [];
       const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
-      withMockEnv(
+      withTestEnv(
         {
           presets: ["worshipHistory", "alerts"],
           serviceWorker: createMockServiceWorker(),
@@ -3420,7 +3164,8 @@ async function runCrossTabSyncChecks(assert) {
             scheduleNextStationAlert: (_now, stations) => {
               schedCalls.push({ count: Array.isArray(stations) ? stations.length : -1, method: state.calcSettings?.method });
             }
-          }
+          },
+          cleanup: () => { doc.body.dataset.page = "tracker"; }
         },
         () => {
           doc.body.dataset.page = page;
@@ -3429,7 +3174,6 @@ async function runCrossTabSyncChecks(assert) {
           fn({ schedCalls, swCalls });
         }
       );
-      doc.body.dataset.page = "tracker";
     };
 
     withCrossTabAlertEnv("settings", ({ schedCalls, swCalls }) => {
@@ -3562,7 +3306,7 @@ async function runAsyncTzSyncChecks(assert) {
         ...(gpsCoords ? { navigator: { onLine: true, geolocation: { getCurrentPosition(ok) { ok({ coords: { latitude: gpsCoords.lat, longitude: gpsCoords.lng } }); } } } } : {}),
         ...(fetchFn ? { fetch: fetchFn } : {})
       };
-      return withSyncEnv(
+      return withTestEnv(
         {
           doc,
           storage: ls,
@@ -3701,9 +3445,10 @@ async function runAsyncTzSyncChecks(assert) {
 
       const withIpGeoEnv = ({ page, elements, stateKeys, globals = {}, coreHooks: extraCore = {}, lazyHooks: extraLazy }, fn) => {
         let ipFetchCalls = 0;
-        return withSyncEnv(
+        return withTestEnv(
           {
             docOpts: { page, ...(elements ? { elements } : {}) },
+            storage: createMockStorage(),
             stateKeys,
             globals: {
               window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
@@ -3939,7 +3684,7 @@ async function runAsyncTzSyncChecks(assert) {
         let alertSyncCalls = 0;
         let syncUiCalls = 0;
         const idle = createFakeIdleScheduler();
-        withSyncEnv(
+        withTestEnv(
           {
             storage: false,
             timers: true,
@@ -3999,24 +3744,20 @@ async function runAsyncTzSyncChecks(assert) {
             coreHooks.renderWorshipTimes = opts => { worshipRenderCalls += 1; lastWorshipRenderOpts = opts || null; };
             state.activeTab = "times";
             state.activeModal = null;
-            const savedSubtestHijri = state.hijri;
-            state.hijri = { y: 1440, m: 1, d: 1 };
-            try {
+            withPatched(state, { hijri: { y: 1440, m: 1, d: 1 } }, () => {
               coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
               assert(syncUiCalls === 1 && worshipRenderCalls === 0 && loadHijriCalls.length === 0, `deferPostPaint on /times must update UI synchronously and defer schedule render (ui=${syncUiCalls}, worship=${worshipRenderCalls}, hijri=${loadHijriCalls.length})`);
               coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferPostPaint: true });
               assert(syncUiCalls === 2 && worshipRenderCalls === 0, `Second rapid deferPostPaint commit must update UI immediately and supersede first pending render (ui=${syncUiCalls}, worship=${worshipRenderCalls})`);
               timers.flushImmediate();
               assert(worshipRenderCalls === 1 && lastWorshipRenderOpts?.skipAlertSync === true && loadHijriCalls.length === 1, `After post-paint flush, only the final rapid commit must run schedule reconciliation once with skipAlertSync:true (worship=${worshipRenderCalls}, opts=${JSON.stringify(lastWorshipRenderOpts)}, hijri=${loadHijriCalls.length})`);
-            } finally {
-              state.hijri = savedSubtestHijri;
-            }
+            });
           }
         );
 
         // Location-scoped renderTrackerTab skips renderTrackerQada & renderTasbihUI, skips history when todayKey+hijriOffset unchanged, re-renders history when todayKey changes
         let tasbihCalls = 0;
-        withSyncEnv(
+        withTestEnv(
           {
             docOpts: { presets: ["tracker"], elements: ["trackerHistoryGrid", "trackerQadaTotalVal"] },
             storage: false,
@@ -4074,12 +3815,11 @@ export async function validateSync() {
   const { errors, assert } = createAssert();
   await runCrossTabSyncChecks(assert);
   await runAsyncTzSyncChecks(assert);
-  return {
-    name: "sync",
-    ok: errors.length === 0,
+  return validatorResult(
+    "sync",
     errors,
-    summary: "Cross-tab storage rehydration (0 write-backs), rAF coalescing, key===null clear, visibilitychange catch-up, RMW concurrent edits, async GPS/IP timezone sync, and in-process browser cold-boot fallbacks verified"
-  };
+    "Cross-tab storage rehydration (0 write-backs), rAF coalescing, key===null clear, visibilitychange catch-up, RMW concurrent edits, async GPS/IP timezone sync, and in-process browser cold-boot fallbacks verified"
+  );
 }
 
 await runCli(import.meta.url, [validateTracker, validateBackupUnified, validateSync], { exitOnPass: true });

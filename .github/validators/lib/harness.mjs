@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import vm from "node:vm";
@@ -90,6 +90,10 @@ export const DETAIL_CHUNK_OMITTED_FIELDS = Object.freeze([
   "hero_eligible"
 ]);
 
+export function validatorResult(name, errors, summary) {
+  return { name, ok: errors.length === 0, errors, summary };
+}
+
 export function createAssert() {
   const errors = [];
   const assert = (cond, msg) => {
@@ -154,8 +158,53 @@ export function repoPath(...segments) {
   return join(REPO_ROOT, ...segments);
 }
 
+export function sha256Hex(bufOrStr, length = 32) {
+  return createHash("sha256").update(bufOrStr).digest("hex").slice(0, length);
+}
+
 export function sha256Prefix32(absPath) {
-  return createHash("sha256").update(readFileSync(absPath)).digest("hex").slice(0, 32);
+  return sha256Hex(readFileSync(absPath), 32);
+}
+
+export function normalizeAssetRelPath(rawPath) {
+  return String(rawPath || "").replace(/^(?:\.\/|\/)+/, "");
+}
+
+export function createRelativeResolver(relPath) {
+  const dir = posix.dirname(relPath);
+  return (spec) => {
+    const clean = spec.split(/[?#]/)[0];
+    if (!clean.startsWith(".")) return null;
+    return posix.normalize(posix.join(dir, clean));
+  };
+}
+
+export function extractRelativeStaticImports(relFile) {
+  const tokens = tokenizeJs(readText(relFile), { unquoteStrings: true });
+  const resolveTarget = createRelativeResolver(relFile);
+  const deps = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "ident" || tokens[i].value !== "import") continue;
+    const next = tokens[i + 1];
+    if (!next || isPunct(next, ["(", "."])) continue;
+    let j = i + 1;
+    let spec = null;
+    if (tokens[j]?.type === "string") {
+      spec = tokens[j].value;
+    } else {
+      while (j < tokens.length && !(tokens[j].type === "ident" && tokens[j].value === "from")) j++;
+      if (tokens[j]?.value === "from" && tokens[j + 1]?.type === "string") {
+        spec = tokens[j + 1].value;
+        j++;
+      }
+    }
+    if (spec) {
+      const target = resolveTarget(spec);
+      if (target && target.endsWith(".js")) deps.add(target);
+      i = j;
+    }
+  }
+  return Array.from(deps);
 }
 
 const TEXT_CACHE = new Map();
@@ -1031,57 +1080,117 @@ export function isNonPropertyIdent(tokens, idx, value) {
   return Boolean(value?.has?.(t.value));
 }
 
-export function collectPatternBindings(tokens, idx, out) {
+function skipPatternNode(tokens, idx) {
+  const t = tokens[idx];
+  if (isPunct(t, ["{", "["])) {
+    const end = findMatchingDelim(tokens, idx, t.value, t.value === "{" ? "}" : "]");
+    return end !== -1 ? end + 1 : idx + 1;
+  }
+  return idx + 1;
+}
+
+export function parseJsBindingPattern(tokens, idx, hooks = {}) {
   const t = tokens[idx];
   if (!t) return idx;
-  const addName = typeof out === "function" ? out : name => out.add(name);
+  const {
+    onBinding,
+    onObjectOpen,
+    onObjectKey,
+    onArrayElement,
+    recurseObjectValues = true,
+    recurseArrayElements = true
+  } = hooks;
 
   if (t.type === "ident") {
-    addName(t.value);
+    onBinding?.(t.value, idx, { isShorthandDestruct: false, isRest: false });
     return idx + 1;
   }
 
   if (isPunct(t, "{")) {
+    const close = findMatchingDelim(tokens, idx, "{", "}");
+    if (close === -1) return idx + 1;
+    onObjectOpen?.(idx, close);
     let j = idx + 1;
-    while (j < tokens.length && !isPunct(tokens[j], "}")) {
+    while (j < close) {
       if (isSpreadPunct(tokens, j)) {
         j++;
         if (tokens[j]?.type === "ident") {
-          addName(tokens[j].value);
+          onBinding?.(tokens[j].value, j, { isShorthandDestruct: false, isRest: true });
           j++;
         }
         continue;
       }
-      if (tokens[j].type === "ident") {
-        if (isPunct(tokens[j + 1], ":")) {
-          j = collectPatternBindings(tokens, j + 2, out);
+      if (isPunct(tokens[j], "[")) {
+        const brClose = findMatchingDelim(tokens, j, "[", "]");
+        if (brClose !== -1) {
+          j = brClose + 1;
+          if (isPunct(tokens[j], ":")) {
+            j = recurseObjectValues ? parseJsBindingPattern(tokens, j + 1, hooks) : skipPatternNode(tokens, j + 1);
+          }
         } else {
-          addName(tokens[j].value);
           j++;
         }
-        j = skipDefaultInitializer(tokens, j);
+      } else if (tokens[j].type === "ident" || tokens[j].type === "string" || tokens[j].type === "number") {
+        const isAliased = isPunct(tokens[j + 1], ":");
+        onObjectKey?.(tokens[j], j, isAliased);
+        if (isAliased) {
+          j = recurseObjectValues ? parseJsBindingPattern(tokens, j + 2, hooks) : skipPatternNode(tokens, j + 2);
+        } else if (tokens[j].type === "ident") {
+          onBinding?.(tokens[j].value, j, { isShorthandDestruct: true, isRest: false });
+          j++;
+        } else {
+          j++;
+        }
+      } else {
+        j++;
         continue;
       }
-      j++;
+      j = skipDefaultInitializer(tokens, j, close);
+      if (isPunct(tokens[j], ",")) j++;
     }
-    return j + 1;
+    return close + 1;
   }
 
   if (isPunct(t, "[")) {
+    const close = findMatchingDelim(tokens, idx, "[", "]");
+    if (close === -1) return idx + 1;
+    let elemIdx = 0;
     let j = idx + 1;
-    while (j < tokens.length && !isPunct(tokens[j], "]")) {
-      if (isSpreadPunct(tokens, j)) j++;
-      if (tokens[j]?.type === "ident" || isPunct(tokens[j], ["{", "["])) {
-        j = collectPatternBindings(tokens, j, out);
-        j = skipDefaultInitializer(tokens, j);
+    while (j < close) {
+      if (isPunct(tokens[j], ",")) {
+        elemIdx++;
+        j++;
         continue;
       }
-      j++;
+      const isRest = isSpreadPunct(tokens, j);
+      if (isRest) j++;
+      if (tokens[j]?.type === "ident") {
+        if (!isRest) onArrayElement?.(elemIdx, "ident", tokens[j], j);
+        onBinding?.(tokens[j].value, j, { isShorthandDestruct: false, isRest });
+        j++;
+      } else if (isPunct(tokens[j], "{")) {
+        const nestedClose = findMatchingDelim(tokens, j, "{", "}");
+        if (!isRest) onArrayElement?.(elemIdx, "object", tokens[j], j, nestedClose);
+        j = recurseArrayElements ? parseJsBindingPattern(tokens, j, hooks) : (nestedClose !== -1 ? nestedClose + 1 : j + 1);
+      } else if (isPunct(tokens[j], "[")) {
+        const nestedClose = findMatchingDelim(tokens, j, "[", "]");
+        if (!isRest) onArrayElement?.(elemIdx, "array", tokens[j], j, nestedClose);
+        j = recurseArrayElements ? parseJsBindingPattern(tokens, j, hooks) : (nestedClose !== -1 ? nestedClose + 1 : j + 1);
+      } else {
+        j++;
+        continue;
+      }
+      j = skipDefaultInitializer(tokens, j, close);
     }
-    return j + 1;
+    return close + 1;
   }
 
   return idx + 1;
+}
+
+export function collectPatternBindings(tokens, idx, out) {
+  const addName = typeof out === "function" ? out : name => out.add(name);
+  return parseJsBindingPattern(tokens, idx, { onBinding: name => addName(name) });
 }
 
 
@@ -1801,11 +1910,16 @@ export function createMockResizeObserver() {
 
 // --- Shared async & Response micro-helpers ---
 
-export function jsonResponse(body, status = 200, headers = {}) {
-  return new Response(typeof body === "string" ? body : JSON.stringify(body), {
+export function mockResponse(body, { status = 200, contentType, headers = {} } = {}) {
+  const isRaw = body == null || typeof body === "string" || body instanceof ArrayBuffer || ArrayBuffer.isView(body) || (typeof Blob !== "undefined" && body instanceof Blob) || (typeof ReadableStream !== "undefined" && body instanceof ReadableStream);
+  return new Response(isRaw ? body : JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...headers }
+    headers: { ...(contentType ? { "content-type": contentType } : {}), ...headers }
   });
+}
+
+export function jsonResponse(body, status = 200, headers = {}) {
+  return mockResponse(body, { status, contentType: "application/json; charset=utf-8", headers });
 }
 
 export function flushMicrotasks(turns = 8) {
