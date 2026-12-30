@@ -8,7 +8,7 @@ import {
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule, { buildWorshipStations, worshipCache, getWorshipCacheKey, isWorshipCacheValid, isActiveScheduleCompletionDayKey, resolveExecutionWindow, classifyWorshipItem } from "../../assets/js/worship-engine.js";
-import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset } from "../../assets/js/tz-calc.js";
+import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset, matchesWindowHijriDay } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS } from "../../assets/js/alert-prefs.js";
 import { state, coreHooks, lazyHooks, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
 import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay } from "../../assets/js/alert-rules.js";
@@ -94,7 +94,7 @@ const NIGHT_WORDING_RE = /(?:وليالي|وليلة|ليالي|ليلة|أسح�
 const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
 
 // Semantic timing guard patterns & canonical IDs (scoped to entry_kind === "practice")
-const POST_OBLIGATORY_PRAYER_RE = /(?:بعد|عقب)\s+(?:كل\s+)?(?:صلاة\s+(?:مفروضة|واجبة)|الصلوات\s+الفرائض|(?:ال)?فريضة|الفرائض)/;
+const POST_OBLIGATORY_PRAYER_RE = /(?:بعد|عقب)\s+(?:كل\s+)?(?:صلاة\s+(?:مفروضة|واجبة)|الصلوات\s+الفرائض|(?:ال)?فريضة(?!\s+(?:الصبح|الفجر|الظهر|العصر|المغرب|العشاء))|الفرائض)/;
 const CANONICAL_POST_PRAYER_IDS = new Set([104, 134]);
 const SUNRISE_WORDING_RE = /(?:طلوع\s+الشمس|الشروق|الطلوعين)/;
 const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب)/;
@@ -576,26 +576,30 @@ function validateTimingWindows(datasets) {
       ew: {
         recurrence: "annual",
         hijri_month: 12,
-        phase: "both",
+        phase: "day",
         is_eve: false,
+        eve_dates: undefined,
+        prayer_triggers: undefined,
         trigger_position: "after",
         start_anchor: "fajr",
         end_anchor: "sunrise",
         start_offset_mins: 0,
         end_offset_mins: 0,
-        label_ar: "سنوي • أيام 1 إلى 9 ذي الحجة وليالي 2 إلى 9 ذي الحجة (بعد صلاة الفجر والمغرب)"
+        label_ar: "سنوي • أيام 1 إلى 9 ذي الحجة (بعد فريضة الصبح، وقبل المغرب في الأيام 1 إلى 8 حتى عصر يوم عرفة)"
       },
       check: (it, ew) => {
-        const pt = Array.isArray(ew?.prayer_triggers) ? ew.prayer_triggers : [];
-        const ed = Array.isArray(ew?.eve_dates) ? ew.eve_dates : [];
+        const w = Array.isArray(ew?.windows) ? ew.windows : [];
         const cr = Array.isArray(it?.calendar_rules) ? it.calendar_rules : [];
         return ew?.hijri_day_range?.start === 1 && ew?.hijri_day_range?.end === 9 &&
-          pt.length === 2 && pt.includes("fajr") && pt.includes("maghrib") &&
-          ed.length === 1 && ed[0]?.hijri_month === 12 && ed[0]?.hijri_day_range?.start === 2 && ed[0]?.hijri_day_range?.end === 9 &&
-          cr.some(r => r?.type === "hijri_date" && r.month === 12 && r.start_day === 1 && r.end_day === 9 && !r.is_eve) &&
-          cr.some(r => r?.type === "hijri_date" && r.month === 12 && r.start_day === 2 && r.end_day === 9 && r.is_eve === true);
+          w.length === 2 &&
+          w[0]?.start_anchor === "fajr" && w[0]?.end_anchor === "sunrise" && w[0]?.prayer_trigger === "fajr" &&
+          w[0]?.hijri_day_range?.start === 1 && w[0]?.hijri_day_range?.end === 9 &&
+          w[1]?.start_anchor === "sunset" && w[1]?.end_anchor === "maghrib" && w[1]?.start_offset_mins === -15 &&
+          w[1]?.hijri_day_range?.start === 1 && w[1]?.hijri_day_range?.end === 8 &&
+          cr.length === 1 &&
+          cr.some(r => r?.type === "hijri_date" && r.month === 12 && r.start_day === 1 && r.end_day === 9 && !r.is_eve);
       },
-      msg: (_id, it, ew) => `ID 182 (1-9 Dhu al-Hijjah Imam al-Sadiq dua): expected mixed-phase prayer_triggers=['fajr','maghrib'] with eve_dates 12:2..9 and fajr->sunrise bounds (got ew=${JSON.stringify(ew)}, cr=${JSON.stringify(it?.calendar_rules)})`
+      msg: (_id, it, ew) => `ID 182 (1-9 Dhu al-Hijjah Imam al-Sadiq dua): expected daytime-only Fajr (days 1-9, prayer_trigger='fajr') + pre-Maghrib sunset-15m->maghrib (days 1-8) windows with no eve_dates or prayer_triggers (got ew=${JSON.stringify(ew)}, cr=${JSON.stringify(it?.calendar_rules)})`
     },
     {
       ids: ["39", "391", "396", "397", "398", "399", "400", "412", "425"],
@@ -716,9 +720,9 @@ function validateTimingWindows(datasets) {
       msg: (_id, _it, ew) => `ID 555: excluded duplicate of ID 447 must keep single morning window (fajr +14m -> sunrise) with no dual windows[] (got ${JSON.stringify(ew)})`
     },
     {
-      ids: ["573"], ew: { recurrence: "daily", trigger_position: "after", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 0, end_offset_mins: 0 },
+      ids: ["573"], ew: { recurrence: "daily", trigger_position: "before", start_anchor: "dhuhr", end_anchor: "asr", start_offset_mins: 0, end_offset_mins: 0, label_ar: "يومي • عند الزوال بعد صلاة الزوال وقبل صلاة الظهر" },
       check: (_it, ew) => Array.isArray(ew?.prayer_triggers) && ew.prayer_triggers.length === 1 && ew.prayer_triggers[0] === "dhuhr",
-      msg: (_id, _it, ew) => `ID 573: must use trigger_position='after' on dhuhr..asr with 0 offsets (got ${JSON.stringify(ew)})`
+      msg: (_id, _it, ew) => `ID 573: must use trigger_position='before' on dhuhr..asr with 0 offsets and pre-Dhuhr label (got ${JSON.stringify(ew)})`
     },
     {
       ids: ["125"], ew: { hijri_month: 8, is_eve: true },
@@ -2819,11 +2823,22 @@ function validateOccasionFallback(datasets) {
       );
       assert(annualNocturnal.matchDay === false && annualNocturnal.matchNight === true, `annual nocturnal start_anchor must infer eve-only match (got ${JSON.stringify(annualNocturnal)})`);
 
-      // 5. shared prayer-trigger start offset defaults: -5 before, 0 during, +10 after
+      // 5. shared prayer-trigger start offset defaults: -5 before (honoring explicit 0), 0 during, +10 after
       assert(resolvePrayerTriggerStartOffset({ trigger_position: "before" }) === -5, "Omitted before prayer-trigger offset must default to -5");
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "before", start_offset_mins: 0 }) === 0, "Explicit 0 before prayer-trigger offset must be honored");
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "before", start_offset_mins: -5 }) === -5, "Negative before prayer-trigger offset must be preserved");
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "before", start_offset_mins: 5 }) === -5, "Positive before prayer-trigger offset must fall back to -5");
       assert(resolvePrayerTriggerStartOffset({ trigger_position: "during" }) === 0, "Omitted during prayer-trigger offset must default to 0");
       assert(resolvePrayerTriggerStartOffset({ trigger_position: "after" }) === 10, "Omitted after prayer-trigger offset must default to +10");
       assert(resolvePrayerTriggerStartOffset({}) === 10, "Default omitted prayer-trigger offset must default to +10");
+
+      // 5b. per-window Hijri day filtering helper
+      assert(matchesWindowHijriDay({ start_anchor: "fajr" }, { year: 1448, month: 12, day: 9 }) === true, "Window without Hijri day bounds must match any day");
+      assert(matchesWindowHijriDay({ hijri_day_range: { start: 1, end: 8 } }, null) === true, "Window with Hijri day bounds must match when Hijri context is null");
+      assert(matchesWindowHijriDay({ hijri_day_range: { start: 1, end: 8 } }, { year: 1448, month: 12, day: 8 }) === true, "Window with hijri_day_range 1..8 must match day 8");
+      assert(matchesWindowHijriDay({ hijri_day_range: { start: 1, end: 8 } }, { year: 1448, month: 12, day: 9 }) === false, "Window with hijri_day_range 1..8 must exclude day 9");
+      assert(matchesWindowHijriDay({ hijri_days: [1, 5, 9] }, { year: 1448, month: 12, day: 5 }) === true, "Window with hijri_days [1,5,9] must match day 5");
+      assert(matchesWindowHijriDay({ hijri_days: [1, 5, 9] }, { year: 1448, month: 12, day: 6 }) === false, "Window with hijri_days [1,5,9] must exclude day 6");
 
       const dhuhrTime = new Date("2026-06-25T09:10:00Z");
       const firedAfter = resolveTimedDeedFireTimesForItem(
@@ -3539,9 +3554,9 @@ async function validateFastingTaxonomy(datasets) {
       assert(!WorshipSchedule.isPrayerPhaseStation("shuruq") && !WorshipSchedule.isPrayerPhaseStation("morning_deeds") && !WorshipSchedule.isPrayerPhaseStation("eve_deeds") && !WorshipSchedule.isPrayerPhaseStation("iftar"), "Non-prayer stations (including shuruq) must not use prayer sections");
       assert(WorshipSchedule.PRAYER_PHASES.some(p => p.key === "general" && p.label === "أعمال هذا الوقت"), "PRAYER_PHASES must include the neutral general phase");
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
-      for (const id of [36, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [36, 408, 571, 572, 573]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [3, 8, 365, 413, 424, 436, 437, 573]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [3, 8, 365, 413, 424, 436, 437]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [404, 444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Non-trigger deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
   );
@@ -3814,7 +3829,7 @@ function validateDynamicStationAttachment(datasets) {
         ctx182Evening.timingCtx.dayHijri = { year: 1448, month: 12, day: 5 };
         ctx182Evening.timingCtx.nextNightHijri = { year: 1448, month: 12, day: 6 };
         const g182 = resolveDeedStationDirect(byId.get(182), ctx182Evening, false);
-        assert(g182.resolvedWindow?.startAnchor === "maghrib" && g182.parentStationId === "maghrib", "ID 182 evening: expected maghrib on maghrib");
+        assert(g182.resolvedWindow?.startAnchor === "sunset" && g182.resolvedWindow?.endAnchor === "maghrib" && g182.parentStationId === "ghuroob", "ID 182 evening: expected sunset->maghrib on ghuroob");
       }
       {
         const shiftedBase = baghdadTimes(t1400.toISOString(), { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}), nightPrayer: 45 } });
@@ -4068,9 +4083,9 @@ function validateDynamicStationAttachment(datasets) {
           rules: [],
           check: sl => {
             assert((sl.grouped.get("subh") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in subh drawer`);
-            assert((sl.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in maghrib drawer`);
+            assert((sl.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in ghuroob drawer`);
             assert(!(sl.grouped.get("morning_deeds") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must NOT appear in morning_deeds drawer`);
-            assert(!(sl.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must NOT appear in ghuroob drawer`);
+            assert(!(sl.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must NOT appear in maghrib drawer`);
           }
         })),
         {
@@ -4245,7 +4260,7 @@ function validateDynamicStationAttachment(datasets) {
                 nightMonthLen: monthLen(nextNightHijri.year, nextNightHijri.month)
               });
               for (const id of checkIds) {
-                const expectedDrawers = new Set(instances.filter(inst => inst.id === id).map(inst => TRIG_TO_DRAWER[inst.triggerKey]).filter(Boolean));
+                const expectedDrawers = new Set(instances.filter(inst => inst.id === id).map(inst => TRIG_TO_DRAWER[inst.triggerKey] || TRIG_TO_DRAWER[String(inst.triggerKey || "").replace(/_\d+$/, "")]).filter(Boolean));
                 const actualDrawers = new Set(OBLIG_DRAWERS.filter(stId => (worshipCache.groupedMafatih.get(stId) || []).some(d => d?.rawItem?.id === id)));
                 assert(
                   expectedDrawers.size === actualDrawers.size && [...expectedDrawers].every(stId => actualDrawers.has(stId)),
@@ -4351,7 +4366,12 @@ function validateDynamicStationAttachment(datasets) {
           buildWorshipStations(new Date(dayPt.fajr.getTime() + offsetMins * 60000));
           for (const deed of worshipCache.groupedMafatih.get("subh") || []) {
             const ew = deed.rawItem?.execution_window;
-            const hasFajrTrig = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"));
+            const hasFajrTrig = Boolean(
+              ew && (
+                (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr")) ||
+                (Array.isArray(ew.windows) && ew.windows.some(w => w?.prayer_trigger === "fajr"))
+              )
+            );
             if (!hasFajrTrig && !WorshipSchedule.normArSafe(deed.name || "").includes("تعقيب صلاه الصبح")) {
               nonPrayerSubhLeaks++;
               if (leakSamples.length < 5) leakSamples.push(`day ${dayIdx} (${simHijri.month}-${simHijri.day}) fajr+${offsetMins}m ID ${deed.rawItem?.id}`);
@@ -4889,19 +4909,21 @@ async function validateNightDeedsAndDayBoundaries(ds) {
       assert(dayAnytimeIds.includes(id), `Bedtime/untimed regression: daytime anytimeDeeds missing ID ${id}`);
     }
 
-    // 2b. Annual mixed-phase post-Fajr & post-Maghrib deed ID 182 (1-8 Dhu al-Hijjah both; 9 Dhu al-Hijjah Arafah Fajr-only)
+    // 2b. Annual daytime post-Fajr & pre-Maghrib deed ID 182 (1-8 Dhu al-Hijjah subh+ghuroob; 9 Dhu al-Hijjah Arafah subh-only)
     const dhulHijjahDay = new Date("2026-05-20T07:00:00Z"); // 10:00 Baghdad
     const dhSlice = buildSlice(dhulHijjahDay, { hijri: { year: 1447, month: 12, day: 3 }, invalidate: true });
     const dhSubhIds = (dhSlice.grouped.get("subh") || []).map(d => d?.rawItem?.id);
+    const dhGhuroobIds = (dhSlice.grouped.get("ghuroob") || []).map(d => d?.rawItem?.id);
     const dhMaghribIds = (dhSlice.grouped.get("maghrib") || []).map(d => d?.rawItem?.id);
-    assert(dhSubhIds.includes(182) && dhMaghribIds.includes(182), "Mixed-phase annual ID 182 must appear in both subh and maghrib drawers on 3 Dhu al-Hijjah");
+    assert(dhSubhIds.includes(182) && dhGhuroobIds.includes(182) && !dhMaghribIds.includes(182), "Daytime annual ID 182 must appear in subh and ghuroob (not maghrib) drawers on 3 Dhu al-Hijjah");
     {
       const item182 = full.find(x => x.id === 182);
       const day8Date = new Date("2027-05-15T07:00:00Z"); // 10:00 Baghdad = 8 Dhu al-Hijjah 1448
       const day9Date = new Date("2027-05-16T07:00:00Z"); // 10:00 Baghdad = 9 Dhu al-Hijjah 1448 (Arafah)
       const day8Slice = buildSlice(day8Date, { hijri: { year: 1448, month: 12, day: 8 }, invalidate: true });
       const day9Slice = buildSlice(day9Date, { hijri: { year: 1448, month: 12, day: 9 }, invalidate: true });
-      assert((day8Slice.grouped.get("subh") || []).some(d => d?.rawItem?.id === 182) && (day8Slice.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 182), "8 Dhu al-Hijjah 1448: ID 182 must appear in both subh and maghrib drawers");
+      assert((day8Slice.grouped.get("subh") || []).some(d => d?.rawItem?.id === 182) && (day8Slice.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), "8 Dhu al-Hijjah 1448: ID 182 must appear in both subh and ghuroob drawers");
+      assert(!(day8Slice.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 182), "8 Dhu al-Hijjah 1448: ID 182 must NOT appear in maghrib drawer");
       assert((day9Slice.grouped.get("subh") || []).some(d => d?.rawItem?.id === 182), "9 Dhu al-Hijjah 1448 (Arafah): ID 182 must appear in subh drawer");
       assert(!(day9Slice.grouped.get("maghrib") || []).some(d => d?.rawItem?.id === 182) && !(day9Slice.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), "9 Dhu al-Hijjah 1448 (Arafah): ID 182 must NOT appear in maghrib or ghuroob drawers");
       const day8Alerts = resolveTimedDeedInstancesForDay({
@@ -4914,7 +4936,7 @@ async function validateNightDeedsAndDayBoundaries(ds) {
         nightMonthLen: monthLen(1448, 12)
       });
       const day8Keys = day8Alerts.map(a => a.triggerKey).sort();
-      assert(day8Keys.length === 2 && day8Keys[0] === "fajr" && day8Keys[1] === "maghrib", `8 Dhu al-Hijjah 1448: ID 182 alerts must be ['fajr','maghrib'] (got ${JSON.stringify(day8Keys)})`);
+      assert(day8Keys.length === 2 && day8Keys[0] === "fajr_0" && day8Keys[1] === "sunset_1" && day8Alerts.every(a => a.isNight === false), `8 Dhu al-Hijjah 1448: ID 182 alerts must be daytime ['fajr_0','sunset_1'] (got ${JSON.stringify(day8Alerts.map(a => ({ k: a.triggerKey, n: a.isNight })))})`);
       const day9Alerts = resolveTimedDeedInstancesForDay({
         items: [item182],
         schedule: baghdadTimes(day9Date),
@@ -4925,7 +4947,7 @@ async function validateNightDeedsAndDayBoundaries(ds) {
         nightMonthLen: monthLen(1448, 12)
       });
       const day9Keys = day9Alerts.map(a => a.triggerKey);
-      assert(day9Keys.length === 1 && day9Keys[0] === "fajr", `9 Dhu al-Hijjah 1448 (Arafah): ID 182 must emit fajr alert only with zero maghrib/sunset_1 alerts (got ${JSON.stringify(day9Keys)})`);
+      assert(day9Keys.length === 1 && day9Keys[0] === "fajr_0" && day9Alerts[0].isNight === false, `9 Dhu al-Hijjah 1448 (Arafah): ID 182 must emit daytime fajr_0 alert only with zero maghrib/sunset_1 alerts (got ${JSON.stringify(day9Keys)})`);
     }
 
     // 3. Rajab night (2026-12-27 19:00 Baghdad = 19 Rajab 1448 night): genuine nocturnal deeds (96, 103, 105)

@@ -1,5 +1,5 @@
 // Domain module: Alert scheduling, Hijri occasion payloads, Adhan/sound mode & timed-deed trigger rules (shared by browser & Worker).
-import { isValidDateObj, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import { isValidDateObj, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, matchesWindowHijriDay, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { OBLIGATORY_ALERT_SOUND_KEYS, VALID_PRE_ALERT_MINUTES, normalizeAlertPrefs, ADHAN_CLIPS } from "./alert-prefs.js";
 import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, formatArCount, normAr } from "./state.js";
 
@@ -243,7 +243,7 @@ function isNocturnalWindowAnchor(startAnchor, endAnchor) {
     || (startAnchor === "sunset" && endAnchor === "next_fajr");
 }
 
-function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, matchNight = true, civilDow = null, nightDow = null } = {}) {
+function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, matchNight = true, civilDow = null, nightDow = null, dayHijri = null, nextNightHijri = null } = {}) {
   const ew = it?.execution_window;
   if (!ew || !pt) return [];
   const out = [];
@@ -262,12 +262,14 @@ function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, mat
       const slotKey = String(slotMin);
       out.push({ time: date, slotKey, triggerKey: String(triggerKey || slotKey), isNight: Boolean(isNight) });
     },
-    true
+    true,
+    dayHijri,
+    nextNightHijri
   );
   return out;
 }
 
-function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger, includeMeta = false) {
+function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger, includeMeta = false, dayHijri = null, nextNightHijri = null) {
   const emitTrigger = (fireMs, triggerKey, isNight) => {
     if (!Number.isFinite(fireMs)) return;
     const slotMin = getDeedSlotMinute(fireMs);
@@ -309,6 +311,7 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
         const refDow = isNightWin ? nightDow : civilDow;
         if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
       }
+      if (!matchesWindowHijriDay(w, isNightWin ? nextNightHijri : dayHijri)) continue;
       const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
       if (base) {
         const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
@@ -363,7 +366,9 @@ function traverseTimedDeedTriggersForDay(dayOpts, onTrigger, includeMeta = false
       civilDow,
       nightDow,
       onTrigger,
-      includeMeta
+      includeMeta,
+      dayHijri,
+      nextNightHijri
     );
     if (onItemDone) onItemDone(it);
   }

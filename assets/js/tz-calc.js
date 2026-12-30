@@ -1082,11 +1082,12 @@ function collectPassiveAlertTimestamps({
               if (!w || !w.start_anchor) continue;
               if (w.phase === "night" && !matchNight) continue;
               if (w.phase === "day" && !matchDay) continue;
-              const isNightWin = w.phase === "night" || isNocturnalAnchor(w.start_anchor) || w.start_anchor === "isha";
+              const isNightWin = w.phase === "night" || (w.phase !== "day" && (w.start_anchor === "maghrib" || w.start_anchor === "isha" || w.start_anchor === "midnight" || w.start_anchor === "last_third" || (w.start_anchor === "sunset" && w.end_anchor === "next_fajr")));
               if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
                 const refDow = isNightWin ? resolvedNightDow : civilDow;
                 if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
               }
+              if (!matchesWindowHijriDay(w, isNightWin ? nextNightHijri : dayHijri)) continue;
               const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
               if (base) pushTimedMs(base.getTime() + (Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0) * 60000);
             }
@@ -1136,7 +1137,7 @@ function resolveBaseAnchorDate(anchor, pt, sunnah) {
 function resolvePrayerTriggerStartOffset(ew) {
   const pos = ew?.trigger_position || "after";
   if (Number.isInteger(ew?.start_offset_mins)) {
-    return pos === "before" ? (ew.start_offset_mins < 0 ? ew.start_offset_mins : -5) : ew.start_offset_mins;
+    return pos === "before" ? (ew.start_offset_mins <= 0 ? ew.start_offset_mins : -5) : ew.start_offset_mins;
   }
   if (pos === "before") return -5;
   if (pos === "during") return 0;
@@ -1317,6 +1318,21 @@ function matchesHijriDateSpec(spec, h, mLen, dow) {
   return false;
 }
 
+function matchesWindowHijriDay(w, h) {
+  if (!w || typeof w !== "object") return false;
+  const hasDays = Array.isArray(w.hijri_days) && w.hijri_days.length > 0;
+  const hasRange = Boolean(w.hijri_day_range && typeof w.hijri_day_range === "object");
+  if (!hasDays && !hasRange) return true;
+  if (!h || !Number.isInteger(h.day)) return true;
+  if (hasDays && w.hijri_days.includes(h.day)) return true;
+  if (hasRange) {
+    const start = Number(w.hijri_day_range.start);
+    const end = Number(w.hijri_day_range.end);
+    if (Number.isFinite(start) && Number.isFinite(end) && h.day >= start && h.day <= end) return true;
+  }
+  return false;
+}
+
 function matchesHijriDateList(list, h, mLen, dow) {
   if (!Array.isArray(list) || !list.length || !h) return false;
   for (let i = 0; i < list.length; i++) {
@@ -1449,6 +1465,7 @@ export {
   resolveBaseAnchorDate,
   resolvePrayerTriggerStartOffset,
   isNightPrayerTrigger,
+  matchesWindowHijriDay,
   resolveMonthLengths,
   resolveTimedDeedPhaseMask,
   resolveTimedDeedPhaseMatch,

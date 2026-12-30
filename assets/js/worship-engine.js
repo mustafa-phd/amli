@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeImsakStart, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeImsakStart, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, matchesWindowHijriDay, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits, isDailyScheduledItem } from "./state.js";
 import { shouldIncludeWuduForStation } from "./shell-dom.js";
 import AstroEngine, {
@@ -582,6 +582,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   let stationId;
   if (anchorToMap === "fajr") {
     const isExplicitSubh = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"))
+      || Boolean(resolvedWindow && resolvedWindow.trigger === "fajr")
       || titleNorm.includes("تعقيب صلاه الصبح");
     const isMorningDeed = !isExplicitSubh && (
       hasSpan("fajr", "sunrise") ||
@@ -1051,8 +1052,10 @@ function isTaqibatDeed(deed) {
     result = false;
   } else {
     const typeNorm = raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "");
-    if (pos === "during" || pos === "before") {
+    if (pos === "during") {
       result = false;
+    } else if (pos === "before") {
+      result = typeNorm.includes("تعقيب");
     } else if (pos === "after") {
       result = Array.isArray(ew.prayer_triggers)
         && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
@@ -1629,7 +1632,7 @@ function resolvePrayerTriggerWindow(ew, ctx, isEveWindow = false) {
     maghrib: { start: effMaghribStart, end: maghribEnd, endAnchor: "midnight" },
     isha: { start: effectiveIshaStart, end: effEndOfNight, endAnchor: "midnight" }
   };
-  const explicitEnd = (pos !== "before" && ew.end_anchor)
+  const explicitEnd = ew.end_anchor
     ? resolveAnchorTime(ew.end_anchor, ctx, true, useOngoingNight)
     : null;
   const hasValidExplicitEnd = Boolean(explicitEnd && !Number.isNaN(explicitEnd.getTime()));
@@ -1640,9 +1643,14 @@ function resolvePrayerTriggerWindow(ew, ctx, isEveWindow = false) {
     const base = prayerWindows[trigger];
     if (!base || !base.start || Number.isNaN(base.start.getTime())) continue;
     if (pos === "before") {
-      const s = addMins(base.start, startOff < 0 ? startOff : -5);
-      const e = addMins(base.start, endOff > 0 ? endOff : 5);
-      candidates.push({ start: s, end: e, trigger, startAnchor: trigger, endAnchor: trigger });
+      const s = addMins(base.start, startOff);
+      if (hasValidExplicitEnd && triggers.length === 1 && explicitEnd > base.start) {
+        const e = addMins(explicitEnd, endOff);
+        candidates.push({ start: s, end: clampWindowEnd(s, e), trigger, startAnchor: trigger, endAnchor: ew.end_anchor });
+      } else {
+        const e = addMins(base.start, endOff > 0 ? endOff : 5);
+        candidates.push({ start: s, end: e, trigger, startAnchor: trigger, endAnchor: trigger });
+      }
     } else {
       let baseEnd = base.end;
       let effEndAnchor = base.endAnchor;
@@ -1809,22 +1817,25 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
     const hasDow = Number.isInteger(ctx.islamicDow);
     const civilDow = hasDow ? (ctx.isAfterSunset ? ((ctx.islamicDow + 6) % 7) : ctx.islamicDow) : null;
+    const isNocturnalSubWindow = w => Boolean(
+      w.is_eve === true ||
+      w.phase === "night" ||
+      w.start_anchor === "maghrib" ||
+      w.start_anchor === "isha" ||
+      w.start_anchor === "midnight" ||
+      w.start_anchor === "last_third" ||
+      w.end_anchor === "next_fajr"
+    );
     const dowFiltered = hasDow
       ? ew.windows.filter(w => {
         if (!w || !Array.isArray(w.weekdays) || w.weekdays.length === 0) return true;
-        const isNocturnalSub = Boolean(
-          w.is_eve === true ||
-          w.phase === "night" ||
-          w.start_anchor === "maghrib" ||
-          w.start_anchor === "isha" ||
-          w.start_anchor === "midnight" ||
-          w.start_anchor === "last_third" ||
-          w.end_anchor === "next_fajr"
-        );
-        return w.weekdays.includes(isNocturnalSub ? ctx.islamicDow : civilDow);
+        return w.weekdays.includes(isNocturnalSubWindow(w) ? ctx.islamicDow : civilDow);
       })
       : ew.windows;
-    const baseWindows = dowFiltered.length > 0 ? dowFiltered : ew.windows;
+    const dowBase = dowFiltered.length > 0 ? dowFiltered : ew.windows;
+    const baseWindows = (ctx.dayHijri || ctx.nextNightHijri)
+      ? dowBase.filter(w => w && matchesWindowHijriDay(w, isNocturnalSubWindow(w) ? ctx.nextNightHijri : ctx.dayHijri))
+      : dowBase;
     const hasPhaseTagged = baseWindows.some(w => w && (w.phase === "night" || w.phase === "day"));
     const targetPhase = isMatchedAsEve ? "night" : (ew.recurrence === "daily" ? solarPhase : "day");
     const pool = hasPhaseTagged
@@ -1837,11 +1848,15 @@ function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
       if (!w || !w.start_anchor || !w.end_anchor) continue;
       const specWin = resolveWindowSpec(w, { isEveWindow: isEveWindow || w.is_eve === true, isCandidate: true });
       if (!specWin || !specWin.start || Number.isNaN(specWin.start.getTime())) continue;
-      candidates.push({
+      const cand = {
         ...specWin,
         startAnchor: w.start_anchor,
         endAnchor: w.end_anchor
-      });
+      };
+      if (typeof w.prayer_trigger === "string" && w.prayer_trigger) {
+        cand.trigger = w.prayer_trigger;
+      }
+      candidates.push(cand);
     }
     if (candidates.length > 0) {
       return {

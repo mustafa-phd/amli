@@ -380,6 +380,18 @@ function isCuratedPhaseConsistentLabel(ew, existingLabel) {
   ) {
     return existingLabel === "سنوي • شهر نيسان الرومي (14 نيسان – 13 أيار بالتقويم الشمسي)";
   }
+  if (
+    ew.phase === "day" &&
+    ew.is_eve !== true &&
+    ew.hijri_month === 12 &&
+    ew.hijri_day_range?.start === 1 &&
+    ew.hijri_day_range?.end === 9 &&
+    Array.isArray(ew.windows) &&
+    ew.windows.some(w => w?.prayer_trigger === "fajr" && w?.hijri_day_range?.start === 1 && w?.hijri_day_range?.end === 9) &&
+    ew.windows.some(w => w?.start_anchor === "sunset" && w?.end_anchor === "maghrib" && w?.hijri_day_range?.start === 1 && w?.hijri_day_range?.end === 8)
+  ) {
+    return existingLabel === "سنوي • أيام 1 إلى 9 ذي الحجة (بعد فريضة الصبح، وقبل المغرب في الأيام 1 إلى 8 حتى عصر يوم عرفة)";
+  }
   return false;
 }
 

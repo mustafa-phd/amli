@@ -145,7 +145,6 @@ export function getFadilaHeading(item) {
     typeof item.title === "string" && /بعد\s+(?:كل\s+)?(?:صلاة|الفريضة)/.test(item.title)
   );
   if (isPostPrayerTaqibat) return "فضيلة هذا التعقيب";
-  if (shelf === "أعمال ومناسك") return "فضيلة هذا العمل";
   return "فضيلة هذا العمل";
 }
 
