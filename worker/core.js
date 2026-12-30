@@ -238,10 +238,6 @@ function extractPragmaColumnNames(result) {
   return names;
 }
 
-function isDuplicateColumnError(err) {
-  return /duplicate column name/i.test(String(err?.message || err || ""));
-}
-
 function isD1SchemaError(err) {
   return /(?:no such (?:table|column)|has no column named)/i.test(String(err?.message || err || ""));
 }
@@ -285,7 +281,7 @@ async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
     try {
       await db.prepare(alterSqls[i]).run();
     } catch (err) {
-      if (!isDuplicateColumnError(err)) throw err;
+      if (!/duplicate column name/i.test(String(err?.message || err || ""))) throw err;
     }
   }
 
@@ -394,12 +390,8 @@ function resetFcmTokenCache() {
   hmacKeyCache.clear();
 }
 
-function getBucketProofHmacKey(privateKeyPem, cryptoImpl = globalThis.crypto) {
-  return hmacKeyCache.get(privateKeyPem, cryptoImpl);
-}
-
 async function signHmacPayload(privateKeyPem, payload, cryptoImpl = globalThis.crypto) {
-  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
+  const key = await hmacKeyCache.get(privateKeyPem, cryptoImpl);
   const sig = await cryptoImpl.subtle.sign("HMAC", key, utf8Encoder.encode(payload));
   return bytesToBase64Url(new Uint8Array(sig));
 }
@@ -491,10 +483,6 @@ function parseServiceAccount(raw) {
   };
 }
 
-function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
-  return rs256KeyCache.get(pem, cryptoImpl);
-}
-
 async function signGoogleServiceAccountJwt(serviceAccount, {
   nowSec = Math.floor(Date.now() / 1000),
   scope = FCM_MESSAGING_SCOPE,
@@ -509,7 +497,7 @@ async function signGoogleServiceAccountJwt(serviceAccount, {
     exp: nowSec + 3600
   }));
   const signingInput = `${header}.${payload}`;
-  const key = await importRs256PrivateKey(serviceAccount.privateKey, cryptoImpl);
+  const key = await rs256KeyCache.get(serviceAccount.privateKey, cryptoImpl);
   const signature = await cryptoImpl.subtle.sign(
     "RSASSA-PKCS1-v1_5",
     key,
@@ -1138,10 +1126,6 @@ function parsePreOffsetsJson(rawJson) {
   }
 }
 
-function getReplenishThresholdIso(now = new Date()) {
-  return new Date(now.getTime() + REPLENISH_THRESHOLD_DAYS * 86_400_000).toISOString().slice(0, 10);
-}
-
 /**
  * Derives the first uncovered civil-day offset relative to `TzDate.getCivilDate(now, timezone)`.
  * Clamps to `0` when `scheduleThroughUtc` is null, malformed, or earlier than today's local civil date.
@@ -1394,20 +1378,6 @@ function chunkJsonArrayRows(items, serializeItem, {
   return chunks;
 }
 
-function normalizeBudgetLimit(available) {
-  return Number.isFinite(available)
-    ? Math.max(0, Math.trunc(available))
-    : (available === -Infinity ? 0 : Infinity);
-}
-
-function emptyTrimmedBudgetResult(trimmed) {
-  return { rows: [], jsonChunks: [], scheduleThroughUtc: null, committedDays: 0, trimmed };
-}
-
-function emptyBudgetedStatementsResult() {
-  return { stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true };
-}
-
 /**
  * Trims precomputed schedule rows at complete civil-date boundaries so that their
  * `json_each` bulk INSERT statements fit within `availableInsertStmts`.
@@ -1417,14 +1387,21 @@ function emptyBudgetedStatementsResult() {
  */
 function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null, seedBytes = 2 } = {}) {
   const hasSeed = Array.isArray(seedRows);
-  const withSeedMeta = res => hasSeed
-    ? { ...res, closedJsonChunks: [], openSerializedRows: seedRows, openBytes: seedBytes }
-    : res;
-  if (!Array.isArray(rows) || !rows.length) return withSeedMeta(emptyTrimmedBudgetResult(false));
-  const limit = normalizeBudgetLimit(availableInsertStmts);
-  if (limit <= 0) return withSeedMeta(emptyTrimmedBudgetResult(true));
+  const emptyRes = trimmed => ({
+    rows: [],
+    jsonChunks: [],
+    scheduleThroughUtc: null,
+    committedDays: 0,
+    trimmed,
+    ...(hasSeed ? { closedJsonChunks: [], openSerializedRows: seedRows, openBytes: seedBytes } : {})
+  });
+  if (!Array.isArray(rows) || !rows.length) return emptyRes(false);
+  const limit = Number.isFinite(availableInsertStmts)
+    ? Math.max(0, Math.trunc(availableInsertStmts))
+    : (availableInsertStmts === -Infinity ? 0 : Infinity);
+  if (limit <= 0) return emptyRes(true);
 
-  const runs = [];
+  let groups = [];
   const seenDays = new Set();
   let outOfOrder = false;
   let currentDayKey = extractCivilDateKeyFromTag(rows[0]?.tag);
@@ -1432,38 +1409,36 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
   seenDays.add(currentDayKey);
   for (let i = 1; i < rows.length; i++) {
     const tag = rows[i]?.tag;
-    if (currentDayKey.length === 10 && typeof tag === "string" && tag.startsWith(currentDayKey)) {
-      continue;
-    }
+    if (currentDayKey.length === 10 && typeof tag === "string" && tag.startsWith(currentDayKey)) continue;
     const dayKey = extractCivilDateKeyFromTag(tag);
     if (dayKey === currentDayKey) continue;
     if (seenDays.has(dayKey)) {
       outOfOrder = true;
       break;
     }
-    runs.push({ dayKey: currentDayKey, start: runStart, end: i });
+    groups.push({ dayKey: currentDayKey, srcRows: rows, start: runStart, end: i });
     seenDays.add(dayKey);
     currentDayKey = dayKey;
     runStart = i;
   }
 
-  let byDay = null;
   if (outOfOrder) {
-    byDay = [];
+    groups = [];
     const dayIndex = new Map();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       const dayKey = extractCivilDateKeyFromTag(r?.tag);
       let idx = dayIndex.get(dayKey);
       if (idx === undefined) {
-        idx = byDay.length;
+        idx = groups.length;
         dayIndex.set(dayKey, idx);
-        byDay.push({ dayKey, rows: [] });
+        groups.push({ dayKey, srcRows: [], start: 0, end: 0 });
       }
-      byDay[idx].rows.push(r);
+      groups[idx].srcRows.push(r);
+      groups[idx].end++;
     }
   } else {
-    runs.push({ dayKey: currentDayKey, start: runStart, end: rows.length });
+    groups.push({ dayKey: currentDayKey, srcRows: rows, start: runStart, end: rows.length });
   }
 
   const keptRows = outOfOrder ? [] : null;
@@ -1476,20 +1451,15 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
   let lastDayKey = null;
   let committedDays = 0;
   let trimmed = false;
-  const groupCount = outOfOrder ? byDay.length : runs.length;
 
-  for (let i = 0; i < groupCount; i++) {
+  for (const { dayKey, srcRows, start, end } of groups) {
     const savedSerializedLen = serializedRows.length;
     const savedClosedLen = closedRanges.length;
     const savedOpenStart = openStart;
     const savedOpenRows = openRows;
     const savedOpenBytes = openBytes;
-    const dayKey = outOfOrder ? byDay[i].dayKey : runs[i].dayKey;
-    const srcRows = outOfOrder ? byDay[i].rows : rows;
-    const jStart = outOfOrder ? 0 : runs[i].start;
-    const jEnd = outOfOrder ? byDay[i].rows.length : runs[i].end;
     let exceeded = false;
-    for (let j = jStart; j < jEnd; j++) {
+    for (let j = start; j < end; j++) {
       const encoded = serializeScheduleBulkRow(srcRows[j]);
       const itemBytes = utf8ByteLength(encoded);
       const sepBytes = openRows > 0 ? 1 : 0;
@@ -1517,40 +1487,22 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
       trimmed = true;
       break;
     }
-    if (outOfOrder) {
-      keptRows.push(...byDay[i].rows);
-    } else {
-      keptCount = jEnd;
-    }
+    if (outOfOrder) keptRows.push(...srcRows);
+    else keptCount = end;
     if (dayKey) lastDayKey = dayKey;
     committedDays++;
   }
-  const closedJsonChunks = new Array(closedRanges.length);
-  for (let i = 0; i < closedRanges.length; i++) {
-    const [start, end] = closedRanges[i];
-    closedJsonChunks[i] = `[${serializedRows.slice(start, end).join(",")}]`;
-  }
-  if (hasSeed) {
-    return {
-      rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
-      closedJsonChunks,
-      openSerializedRows: openRows > 0 ? serializedRows.slice(openStart) : [],
-      openBytes: openRows > 0 ? openBytes : 2,
-      scheduleThroughUtc: lastDayKey,
-      committedDays,
-      trimmed
-    };
-  }
-  const jsonChunks = openRows > 0
-    ? [...closedJsonChunks, `[${serializedRows.slice(openStart).join(",")}]`]
-    : closedJsonChunks;
-  return {
+  const closedJsonChunks = closedRanges.map(([start, end]) => `[${serializedRows.slice(start, end).join(",")}]`);
+  const openSlice = openRows > 0 ? serializedRows.slice(openStart) : [];
+  const base = {
     rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
-    jsonChunks,
     scheduleThroughUtc: lastDayKey,
     committedDays,
     trimmed
   };
+  return hasSeed
+    ? { ...base, closedJsonChunks, openSerializedRows: openSlice, openBytes: openRows > 0 ? openBytes : 2 }
+    : { ...base, jsonChunks: openRows > 0 ? [...closedJsonChunks, `[${openSlice.join(",")}]`] : closedJsonChunks };
 }
 
 /**
@@ -1565,22 +1517,25 @@ function buildPruneEmptyBucketsStatements(
   { bucketId = null } = {}
 ) {
   const targetBucketId = typeof bucketId === "string" ? bucketId.trim() : "";
+  const pendingFuturePred = "+status = 'pending' AND fire_at_utc >= ?";
+  const noSubCorrelatedPred = "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)";
+  const clearBucketTail = `subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND ${noSubCorrelatedPred}`;
   if (targetBucketId) {
     return [
       db.prepare(
-        `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0) AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)`
+        `DELETE FROM push_schedules WHERE bucket_id = ? AND ${pendingFuturePred} AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0) AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)`
       ).bind(targetBucketId, nowSec, targetBucketId, targetBucketId),
       db.prepare(
-        `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE bucket_id = ? AND subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)`
+        `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE bucket_id = ? AND ${clearBucketTail}`
       ).bind(nowSec, targetBucketId)
     ];
   }
   return [
     db.prepare(
-      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE subscriber_count <= 0 AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)) AND +status = 'pending' AND fire_at_utc >= ?`
+      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE subscriber_count <= 0 AND ${noSubCorrelatedPred}) AND ${pendingFuturePred}`
     ).bind(nowSec),
     db.prepare(
-      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)`
+      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE ${clearBucketTail}`
     ).bind(nowSec)
   ];
 }
@@ -1640,7 +1595,10 @@ function buildBudgetedBucketScheduleStatements(
   nowSec = Math.floor(Date.now() / 1000),
   { scheduleSchemaVersion = null } = {}
 ) {
-  const limit = normalizeBudgetLimit(availableStmts);
+  const limit = Number.isFinite(availableStmts)
+    ? Math.max(0, Math.trunc(availableStmts))
+    : (availableStmts === -Infinity ? 0 : Infinity);
+  const emptyRes = () => ({ stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true });
   const buildResult = (jsonChunks, keptRows, throughUtc, committedDays, trimmed) => ({
     stmts: buildBucketScheduleStatementsFromChunks(
       db,
@@ -1658,15 +1616,15 @@ function buildBudgetedBucketScheduleStatements(
   if (!Array.isArray(rows) || !rows.length) {
     return limit >= 1
       ? buildResult([], Array.isArray(rows) ? rows : [], scheduleThroughUtc, null, false)
-      : emptyBudgetedStatementsResult();
+      : emptyRes();
   }
-  if (limit < 2) return emptyBudgetedStatementsResult();
+  if (limit < 2) return emptyRes();
   const budgeted = trimRowsToCivilDayBudget(rows, limit - 1);
   if (!budgeted.trimmed) {
     return buildResult(budgeted.jsonChunks, rows, scheduleThroughUtc, null, false);
   }
   if (!budgeted.rows.length || !budgeted.scheduleThroughUtc) {
-    return emptyBudgetedStatementsResult();
+    return emptyRes();
   }
   return buildResult(budgeted.jsonChunks, budgeted.rows, budgeted.scheduleThroughUtc, budgeted.committedDays, true);
 }
@@ -1853,10 +1811,11 @@ async function dispatchDueSchedules(env, {
     const preCheckMs = nowFn();
     const preCheckSec = Math.floor(preCheckMs / 1000);
     const activeGroups = [];
-    const buildExpiredOutcomes = group => group.items.map(item => {
+    const makeExpiredOutcome = item => {
       summary.expired++;
       return makeOutcome(item.id, "failed", "Expired before dispatch");
-    });
+    };
+    const buildExpiredOutcomes = group => group.items.map(makeExpiredOutcome);
     for (const group of groups) {
       if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
         pendingOutcomes.push(...buildExpiredOutcomes(group));
@@ -1910,10 +1869,7 @@ async function dispatchDueSchedules(env, {
       if (budget.remaining() <= 0) {
         const checkMs = nowFn();
         enqueueRemainingGroups(groupIdx, item => {
-          if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) {
-            summary.expired++;
-            return makeOutcome(item.id, "failed", "Expired before dispatch");
-          }
+          if (checkMs - item.fire_at_utc * 1000 >= MAX_STALE_SEC * 1000) return makeExpiredOutcome(item);
           summary.retried++;
           return makeOutcome(item.id, "pending", "Worker subrequest budget exhausted");
         });
@@ -1967,52 +1923,44 @@ async function dispatchDueSchedules(env, {
         }
       }
 
-      if (unauthorizedIndices.length > 0 && !tokenRefreshed) {
-        tokenRefreshed = true;
-        const rejectIndices = (indices, reason) => {
+      if (unauthorizedIndices.length > 0) {
+        const rejectIndices = (indices, reasonOrFn) => {
           for (const idx of indices) {
+            const reason = typeof reasonOrFn === "function" ? reasonOrFn(dispatchResults[idx].reason) : reasonOrFn;
             dispatchResults[idx] = { status: "rejected", reason };
           }
         };
-        try {
-          const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
-            opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
-            budget
-          );
-          if (!refreshedToken) {
-            rejectIndices(
-              unauthorizedIndices,
-              createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh")
+        if (!tokenRefreshed) {
+          tokenRefreshed = true;
+          try {
+            const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
+              opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
+              budget
             );
-          } else {
-            currentAccessToken = refreshedToken;
-            const retryableSlots = budget.remaining();
-            const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
-            const skippedIndices = unauthorizedIndices.slice(retryableSlots);
-            if (indicesToRetry.length > 0) {
-              const retryResults = await Promise.allSettled(
-                indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
-              );
-              for (let r = 0; r < indicesToRetry.length; r++) {
-                dispatchResults[indicesToRetry[r]] = retryResults[r];
+            if (!refreshedToken) {
+              rejectIndices(unauthorizedIndices, createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh"));
+            } else {
+              currentAccessToken = refreshedToken;
+              const retryableSlots = budget.remaining();
+              const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
+              const skippedIndices = unauthorizedIndices.slice(retryableSlots);
+              if (indicesToRetry.length > 0) {
+                const retryResults = await Promise.allSettled(
+                  indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
+                );
+                for (let r = 0; r < indicesToRetry.length; r++) {
+                  dispatchResults[indicesToRetry[r]] = retryResults[r];
+                }
+              }
+              if (skippedIndices.length > 0) {
+                rejectIndices(skippedIndices, createBudgetExhaustedError("Subrequest budget exhausted before 401 retry"));
               }
             }
-            if (skippedIndices.length > 0) {
-              rejectIndices(
-                skippedIndices,
-                createBudgetExhaustedError("Subrequest budget exhausted before 401 retry")
-              );
-            }
+          } catch (refreshErr) {
+            rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
           }
-        } catch (refreshErr) {
-          rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
-        }
-      } else if (unauthorizedIndices.length > 0) {
-        for (const idx of unauthorizedIndices) {
-          dispatchResults[idx] = {
-            status: "rejected",
-            reason: wrapRetryableError(dispatchResults[idx].reason, "FCM send failed (401)", 401)
-          };
+        } else {
+          rejectIndices(unauthorizedIndices, r => wrapRetryableError(r, "FCM send failed (401)", 401));
         }
       }
 
@@ -2093,7 +2041,7 @@ async function replenishAndCleanupSchedules(env, {
   const cleanupCutoffSec = nowSec - CLEANUP_RETENTION_SEC;
   const inactiveBucketCutoffSec = nowSec - INACTIVE_BUCKET_RETENTION_SEC;
   const staleBucketCutoffSec = nowSec - STALE_BUCKET_RETENTION_SEC;
-  const thresholdIso = getReplenishThresholdIso(now);
+  const thresholdIso = new Date(now.getTime() + REPLENISH_THRESHOLD_DAYS * 86_400_000).toISOString().slice(0, 10);
   const d1Budget = createD1QueryBudget(maxD1Queries);
 
   let pruneRowsRes = null;

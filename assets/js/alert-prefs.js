@@ -59,15 +59,6 @@ function normalizeStationSoundModes(raw) {
 const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"];
 const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
 
-function normalizeUserMutedAlerts(raw) {
-  const out = {};
-  if (!isPlainRecord(raw)) return out;
-  for (const key of AUTO_SYNC_ALERT_KEYS) {
-    if (raw[key] === true) out[key] = true;
-  }
-  return out;
-}
-
 function normalizeAlertPrefs(raw) {
   const src = isPlainRecord(raw) ? raw : {};
   const rawVer = Number(src.defaultsVersion);
@@ -83,17 +74,14 @@ function normalizeAlertPrefs(raw) {
   out.preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
   out.soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
   out.stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
-  out.userMutedAlerts = normalizeUserMutedAlerts(src.userMutedAlerts);
-  return out;
-}
-
-function buildSwAlertPrefs(rawPrefs) {
-  const prefs = normalizeAlertPrefs(rawPrefs);
-  const swAlertPrefs = { enabled: prefs.enabled !== false };
-  for (const key of ALERT_BOOL_KEYS) {
-    if (key !== "enabled") swAlertPrefs[key] = Boolean(prefs[key]);
+  const muted = {};
+  if (isPlainRecord(src.userMutedAlerts)) {
+    for (const key of AUTO_SYNC_ALERT_KEYS) {
+      if (src.userMutedAlerts[key] === true) muted[key] = true;
+    }
   }
-  return swAlertPrefs;
+  out.userMutedAlerts = muted;
+  return out;
 }
 
 function buildSwAlertScheduleBase(rawPrefs, {
@@ -105,8 +93,11 @@ function buildSwAlertScheduleBase(rawPrefs, {
   ...extra
 } = {}) {
   const prefs = normalizeAlertPrefs(rawPrefs);
-  const swAlertPrefs = buildSwAlertPrefs(prefs);
-  const alertsEnabled = swAlertPrefs.enabled;
+  const alertsEnabled = prefs.enabled !== false;
+  const swAlertPrefs = { enabled: alertsEnabled };
+  for (const key of ALERT_BOOL_KEYS) {
+    if (key !== "enabled") swAlertPrefs[key] = Boolean(prefs[key]);
+  }
   const keys = Array.isArray(validDayKeys) ? validDayKeys : (dayKey ? [dayKey] : []);
   return {
     dayKey,

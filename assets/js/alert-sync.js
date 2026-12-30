@@ -100,14 +100,6 @@ function buildExcusedStateSignature(now) {
   return `${pause}|${baseKey}:${flags}`;
 }
 
-function shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted) {
-  return Boolean(
-    prefs &&
-    prefs.enabled !== false &&
-    ((Array.isArray(alertStations) && alertStations.length > 0) || excusedMuted || prefs.hijriOccasions === true)
-  );
-}
-
 function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = null) {
   if (!prefs || prefs.enabled === false || prefs.hijriOccasions !== true) return [];
   if (!TzDate.isValidDateObj(targetDate)) return [];
@@ -232,19 +224,10 @@ const alertStationsCache = {
   result: []
 };
 
-function isFastingFilterEnabled(type) {
-  const f = normalizeTimerFilters(state.timerFilters);
-  return type === "obligatory" ? Boolean(f.fastObligatory) : Boolean(f.fastRecommended);
-}
-
-function fastFilterSig() {
-  const f = normalizeTimerFilters(state.timerFilters);
-  return `${f.fastObligatory ? 1 : 0}${f.fastRecommended ? 1 : 0}`;
-}
-
 function serializeAlertPrefsForCache(prefs) {
   if (!prefs || typeof prefs !== "object") return "none";
-  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.nawafil ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${fastFilterSig()}`;
+  const f = normalizeTimerFilters(state.timerFilters);
+  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.nawafil ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${f.fastObligatory ? 1 : 0}${f.fastRecommended ? 1 : 0}`;
 }
 
 function hasAnyTimedDeedAlertPref(prefs) {
@@ -412,8 +395,13 @@ function collectAlertStationsFromList(
       continue;
     }
     if (checkExcused(st)) continue;
-    if (st.fastingType && !isFastingFilterEnabled(st.fastingType)) continue;
-    const prefKey = getStationAlertPrefKey(st.id);
+    if (st.fastingType) {
+      const f = normalizeTimerFilters(state.timerFilters);
+      if (!(st.fastingType === "obligatory" ? f.fastObligatory : f.fastRecommended)) continue;
+    }
+    const prefKey = Object.hasOwn(DIRECT_ALERT_PREF_MAP, st.id)
+      ? DIRECT_ALERT_PREF_MAP[st.id]
+      : (NAWAFIL_ALERT_STATION_SET.has(st.id) ? "nawafil" : null);
     if (!prefKey || !prefs[prefKey]) continue;
     if (!byId.has(st.id)) byId.set(st.id, st);
   }
@@ -460,11 +448,6 @@ function getValidFiredAlertDayKeys(todayKey) {
   return [-1, 0, 1].map(d => TzDate.shiftCivilDate(baseCivil, d).key);
 }
 
-function getStationAlertPrefKey(stationId) {
-  if (Object.hasOwn(DIRECT_ALERT_PREF_MAP, stationId)) return DIRECT_ALERT_PREF_MAP[stationId];
-  return NAWAFIL_ALERT_STATION_SET.has(stationId) ? "nawafil" : null;
-}
-
 function getAlertSpecialStations(now) {
   if (worshipCache && worshipCache.alertSpecials && isWorshipCacheValid(now)) {
     return worshipCache.alertSpecials;
@@ -474,10 +457,6 @@ function getAlertSpecialStations(now) {
   if (!baseTimes) return null;
   const scheduleCtx = resolveCurrentScheduleTimeContext(now, cachedBase);
   return WorshipSchedule.buildAlertSpecialStations(scheduleCtx.dayPt);
-}
-
-function getStandaloneTimedDeedItems() {
-  return STANDALONE_TIMED_DEEDS;
 }
 
 function buildAlertStations(now, stations, alertPrefsOverride) {
@@ -544,11 +523,9 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
 }
 
 function appendClockTimedDeedsForDay(target, { baseTimes, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen, nightOnly = false, prefs, seenKeys = null }) {
-  if (!hasAnyTimedDeedAlertPref(prefs)) return;
-  const items = getStandaloneTimedDeedItems();
-  if (!items.length) return;
+  if (!hasAnyTimedDeedAlertPref(prefs) || !STANDALONE_TIMED_DEEDS.length) return;
   const deedInstances = resolveTimedDeedInstancesForDay({
-    items,
+    items: STANDALONE_TIMED_DEEDS,
     schedule: baseTimes,
     dayHijri,
     nextNightHijri,
@@ -615,21 +592,14 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
 function buildNextDayAlertStations(now, prefs) {
   if (!prefs || prefs.enabled === false) return [];
   const tz = getActiveTimeZone();
-  const nextDate = TzDate.shiftCalendarDate(now, 1, tz);
-  return buildCivilDayAlertStations(nextDate, prefs, tz, {
-    isStationExcused: st => isAlertStationExcusedMuted(st, nextDate)
-  });
+  return buildCivilDayAlertStations(TzDate.shiftCalendarDate(now, 1, tz), prefs, tz);
 }
 
 function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!prefs || prefs.enabled === false) return [];
   const todayBase = getBaseTimes(now, undefined, tz);
   if (!todayBase?.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
-  if (now < todayBase.pt.fajr) {
-    return buildCivilDayAlertStations(now, prefs, tz, {
-      isStationExcused: st => isAlertStationExcusedMuted(st, now)
-    });
-  }
+  if (now < todayBase.pt.fajr) return buildCivilDayAlertStations(now, prefs, tz);
   if (!hasAnyTimedDeedAlertPref(prefs)) return [];
   const targetNightHijri = computeShiftedHijriDate(now, 1, tz);
   if (!targetNightHijri) return [];
@@ -654,7 +624,11 @@ function collectUpcomingAlertStations(
   currentAlerts,
   { includeNextDay = false, excusedMuted = isExcusedModeActiveForToday(now) } = {}
 ) {
-  const included = shouldIncludeUpcomingAlerts(prefs, currentAlerts, excusedMuted);
+  const included = Boolean(
+    prefs &&
+    prefs.enabled !== false &&
+    ((Array.isArray(currentAlerts) && currentAlerts.length > 0) || excusedMuted || prefs.hijriOccasions === true)
+  );
   if (!included) return { included: false, sameDayAlerts: [], nextDayAlerts: [] };
   const sameDayAlerts = buildPreFajrSameDayAlertStations(now, prefs, timezone);
   const nextDayAlerts = includeNextDay ? buildNextDayAlertStations(now, prefs) : [];
@@ -1129,19 +1103,22 @@ function commitForegroundCycleGuard(now, nowMs, coreStations, alertStations, syn
   }
 }
 
-function startResumeSwCacheHydration(now = new Date()) {
-  if (typeof caches === "undefined" || typeof caches.open !== "function") {
+function ensureSwFiredHydration(now, { reuseResumePromise = false, shouldCommit = null, onDone = null } = {}) {
+  if (typeof caches === "undefined" || typeof caches.open !== "function") return null;
+  const barrier = (reuseResumePromise && swResumeHydrationPromise) || hydrateFiredAlertsFromSwCache(now);
+  return barrier.catch(() => 0).finally(() => {
+    if (shouldCommit && !shouldCommit()) return;
     swCacheStale = false;
-    swResumeHydrationPromise = null;
-    return null;
-  }
+    if (onDone) onDone();
+  });
+}
+
+function startResumeSwCacheHydration(now = new Date()) {
   const gen = ++swResumeHydrationGen;
   swCacheStale = true;
-  const p = hydrateFiredAlertsFromSwCache(now)
-    .catch(() => 0)
-    .finally(() => {
-      if (gen !== swResumeHydrationGen) return;
-      swCacheStale = false;
+  const p = ensureSwFiredHydration(now, {
+    shouldCommit: () => gen === swResumeHydrationGen,
+    onDone() {
       if (swResumeHydrationPromise === p) swResumeHydrationPromise = null;
       const queued = pendingResumeCycle;
       pendingResumeCycle = null;
@@ -1149,9 +1126,14 @@ function startResumeSwCacheHydration(now = new Date()) {
       const { now: qNow, coreStations, alertStations, syncSw } = queued;
       checkStationNotifications(qNow, coreStations, alertStations, { isColdHydration: false, _swCacheHydrated: true });
       scheduleNextStationAlert(qNow, coreStations, alertStations);
-      const qNowMs = TzDate.isValidDateObj(qNow) ? qNow.getTime() : NaN;
-      commitForegroundCycleGuard(qNow, qNowMs, coreStations, alertStations, syncSw);
-    });
+      commitForegroundCycleGuard(qNow, TzDate.isValidDateObj(qNow) ? qNow.getTime() : NaN, coreStations, alertStations, syncSw);
+    }
+  });
+  if (!p) {
+    swCacheStale = false;
+    swResumeHydrationPromise = null;
+    return null;
+  }
   swResumeHydrationPromise = p;
   return p;
 }
@@ -1202,11 +1184,6 @@ function isStationCoveredByActivePush(st) {
 const PRIMARY_ALERT_STATION_IDS = new Set(["subh", "dhuhr", "maghrib"]);
 const SECONDARY_ALERT_STATION_IDS = new Set(["asr", "isha"]);
 
-function getAlertSoundPriorityRank(mode) {
-  if (!mode || mode === "off") return 0;
-  return isAdhanClipMode(mode) ? 3 : 2;
-}
-
 function getStationCorePriorityTier(station, { includeObligatoryIftar = false } = {}) {
   if (!station) return 0;
   const id = String(getBaseAlertStationId(station)).trim().toLowerCase();
@@ -1233,7 +1210,7 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
       isDeedAlert: Boolean(st.isDeedAlert),
       fastingType: st.fastingType || ""
     });
-    const soundRank = getAlertSoundPriorityRank(mode);
+    const soundRank = (!mode || mode === "off") ? 0 : (isAdhanClipMode(mode) ? 3 : 2);
     const stationRank = getStationCorePriorityTier(st);
     if (
       !best ||
@@ -1360,13 +1337,6 @@ function getForegroundNotifPriorityRank(st) {
   return st.isPreAlert ? 2 : 1;
 }
 
-function withAlertClaimLock(fn) {
-  if (typeof navigator !== "undefined" && typeof navigator.locks?.request === "function") {
-    return navigator.locks.request(ALERT_CLAIM_LOCK_NAME, async () => fn());
-  }
-  return fn();
-}
-
 function checkStationNotifications(now, stations, prebuiltAlertStations = null, { isColdHydration = false, _swCacheHydrated = false } = {}) {
   const effectiveColdHydration = Boolean(isColdHydration || pendingColdHydration);
   pendingColdHydration = false;
@@ -1385,17 +1355,13 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     if (nextOnly.length) alertStations = [...baseAlertStations, ...nextOnly];
   }
   const needsResumeBarrier = !effectiveColdHydration && (swCacheStale || swResumeHydrationPromise !== null);
-  if ((effectiveColdHydration || needsResumeBarrier) && !_swCacheHydrated && typeof caches !== "undefined" && typeof caches.open === "function") {
+  if ((effectiveColdHydration || needsResumeBarrier) && !_swCacheHydrated) {
     const gen = swResumeHydrationGen;
-    const barrier = swResumeHydrationPromise || hydrateFiredAlertsFromSwCache(now);
-    barrier
-      .catch(() => 0)
-      .finally(() => {
-        if (!effectiveColdHydration && gen !== swResumeHydrationGen) return;
-        swCacheStale = false;
-        checkStationNotifications(now, stations, alertStations, { isColdHydration: effectiveColdHydration, _swCacheHydrated: true });
-      });
-    return;
+    if (ensureSwFiredHydration(now, {
+      reuseResumePromise: true,
+      shouldCommit: () => effectiveColdHydration || gen === swResumeHydrationGen,
+      onDone: () => checkStationNotifications(now, stations, alertStations, { isColdHydration: effectiveColdHydration, _swCacheHydrated: true })
+    })) return;
   }
   ensureFiredAlertsLoaded(now);
   const timezone = getActiveTimeZone();
@@ -1425,7 +1391,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
   }
   if (!pendingSilentTags.length && !pendingCandidates.length) return;
 
-  return withAlertClaimLock(() => {
+  const claimAlerts = () => {
     invalidateStorageCacheKey(FIRED_ALERTS_KEY);
     const freshFired = loadFiredAlerts(keyPrefix);
     for (const [k, v] of Object.entries(freshFired)) {
@@ -1535,7 +1501,10 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
         });
       }
     }
-  });
+  };
+  return (typeof navigator !== "undefined" && typeof navigator.locks?.request === "function")
+    ? navigator.locks.request(ALERT_CLAIM_LOCK_NAME, async () => claimAlerts())
+    : claimAlerts();
 }
 
 function computeNextCivilMidnightMs(now, nowMs, timezone) {
@@ -1601,14 +1570,6 @@ function captureForegroundCycleSnapshot(coreStations, excusedSig) {
   };
 }
 
-function isForegroundCycleGuardValid(guard, snap, nowMs, syncSw) {
-  if (nowMs >= guard.nextBoundaryMs) return false;
-  for (const key of Object.keys(snap)) {
-    if (guard[key] !== snap[key]) return false;
-  }
-  return !syncSw || getNotifPermission() !== "granted" || (guard.swSynced && lastSwScheduleSig !== null);
-}
-
 function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   if (foregroundHydrationState === "hydrating") {
     return buildAlertStations(now, coreStations);
@@ -1619,30 +1580,34 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   if (guard && Number.isFinite(nowMs)) {
     if (nowMs < guard.lastNowMs) {
       foregroundCycleGuard = null;
-    } else if (isForegroundCycleGuardValid(guard, captureForegroundCycleSnapshot(coreStations, excusedSig), nowMs, syncSw)) {
-      guard.lastNowMs = nowMs;
-      return guard.alertStations;
+    } else {
+      const snap = captureForegroundCycleSnapshot(coreStations, excusedSig);
+      const guardValid =
+        nowMs < guard.nextBoundaryMs &&
+        Object.keys(snap).every(key => guard[key] === snap[key]) &&
+        (!syncSw || getNotifPermission() !== "granted" || (guard.swSynced && lastSwScheduleSig !== null));
+      if (guardValid) {
+        guard.lastNowMs = nowMs;
+        return guard.alertStations;
+      }
     }
   }
 
   if (foregroundHydrationState === "idle") {
-    if (typeof caches !== "undefined" && typeof caches.open === "function") {
+    const gen = foregroundHydrationGen;
+    let coldAlertStations = null;
+    if (ensureSwFiredHydration(now, {
+      shouldCommit: () => gen === foregroundHydrationGen,
+      onDone() {
+        foregroundHydrationState = "done";
+        checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration: true, _swCacheHydrated: true });
+        scheduleNextStationAlert(now, coreStations, coldAlertStations);
+      }
+    })) {
       foregroundHydrationState = "hydrating";
       foregroundCycleGuard = null;
-      const gen = foregroundHydrationGen;
-      const coldAlertStations = buildAlertStations(now, coreStations);
-      if (syncSw) {
-        syncScheduleToServiceWorker(now, coreStations, false, coldAlertStations);
-      }
-      hydrateFiredAlertsFromSwCache(now)
-        .catch(() => 0)
-        .finally(() => {
-          if (gen !== foregroundHydrationGen) return;
-          foregroundHydrationState = "done";
-          swCacheStale = false;
-          checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration: true, _swCacheHydrated: true });
-          scheduleNextStationAlert(now, coreStations, coldAlertStations);
-        });
+      coldAlertStations = buildAlertStations(now, coreStations);
+      if (syncSw) syncScheduleToServiceWorker(now, coreStations, false, coldAlertStations);
       return coldAlertStations;
     }
     foregroundHydrationState = "done";
@@ -1652,9 +1617,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
     foregroundCycleGuard = null;
     const resumeAlertStations = buildAlertStations(now, coreStations);
     pendingResumeCycle = { now, coreStations, alertStations: resumeAlertStations, syncSw };
-    if (!swResumeHydrationPromise) {
-      startResumeSwCacheHydration(now);
-    }
+    if (!swResumeHydrationPromise) startResumeSwCacheHydration(now);
     return resumeAlertStations;
   }
   const alertStations = buildAlertStations(now, coreStations);
@@ -1713,14 +1676,6 @@ function urlBase64ToUint8Array(base64String) {
     output[i] = rawData.charCodeAt(i);
   }
   return output;
-}
-
-function uint8ArraysEqual(a, b) {
-  if (!a || !b || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
 }
 
 function syncPushContextToServiceWorker(context) {
@@ -1863,7 +1818,7 @@ async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = fal
     let keyMismatch = forceRotate;
     if (!keyMismatch && sub.options?.applicationServerKey) {
       const existingKey = new Uint8Array(sub.options.applicationServerKey);
-      if (!uint8ArraysEqual(existingKey, expectedKey)) keyMismatch = true;
+      if (existingKey.length !== expectedKey.length || existingKey.some((v, i) => v !== expectedKey[i])) keyMismatch = true;
     }
     if (keyMismatch) {
       if (typeof sub.unsubscribe === "function") {

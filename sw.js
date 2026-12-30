@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v177';
+const CACHE_NAME = 'amli-v178';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -180,9 +180,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/tracker.min.css': '4027bade5d575729',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': 'ea8adcde40cdc53d',
-  './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
+  './assets/js/alert-prefs.min.js': '59d7aa8f77ae2f92',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
-  './assets/js/alert-sync.min.js': 'bcab61a3e4f7ebf2',
+  './assets/js/alert-sync.min.js': 'ad6f70fec81d7b0f',
   './assets/js/astro-engine.min.js': '3ab2086035afb839',
   './assets/js/backup.min.js': 'a2cde48f4370fc10',
   './assets/js/catalog-store.min.js': '164fd146a69580aa',
@@ -225,19 +225,13 @@ const PRECACHE_HASHES = Object.freeze({
   './settings.html': '0ac1c7f3781e109d',
   './tracker.html': '765b43b93027d312'
 });
-function normalizeAssetHashKey(url) {
-  const q = url.indexOf('?');
-  return q >= 0 ? url.slice(0, q) : url;
-}
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
-function toPrecacheHashKey(pathname) {
-  if (!pathname) return '';
-  if (pathname.startsWith(ROOT_PATH)) return `./${pathname.slice(ROOT_PATH.length)}`;
-  return pathname.startsWith('/') ? `.${pathname}` : `./${pathname}`;
-}
 function getExpectedAssetVersion(pathname) {
-  const hashKey = toPrecacheHashKey(pathname);
+  if (!pathname) return '';
+  const hashKey = pathname.startsWith(ROOT_PATH)
+    ? `./${pathname.slice(ROOT_PATH.length)}`
+    : (pathname.startsWith('/') ? `.${pathname}` : `./${pathname}`);
   const fullHash = Object.hasOwn(PRECACHE_HASHES, hashKey) ? PRECACHE_HASHES[hashKey] : '';
   return fullHash ? fullHash.slice(0, 8) : '';
 }
@@ -517,7 +511,8 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
 
   async function tryCarryOver(url) {
     if (!prevCache || !prevHashes || !prevByPathname) return false;
-    const hashKey = normalizeAssetHashKey(url);
+    const q = url.indexOf('?');
+    const hashKey = q >= 0 ? url.slice(0, q) : url;
     const newHash = PRECACHE_HASHES[hashKey];
     if (!newHash || prevHashes[hashKey] !== newHash) return false;
     let pathname;
@@ -972,13 +967,6 @@ function writeAlertCacheJson(relKey, value) {
   }, false);
 }
 
-function deleteAlertCacheKey(relKey) {
-  return withAlertCache(relKey, async (cache, url) => {
-    await cache.delete(url);
-    return true;
-  }, false);
-}
-
 let lastWrittenPushContextJson = null;
 
 async function writePushContextIfChanged(context) {
@@ -1091,19 +1079,12 @@ async function getSameOriginWindowClients() {
   }
 }
 
-function selectPreferredWindowClient(clients) {
-  if (!Array.isArray(clients) || !clients.length) return null;
-  const messagingClients = clients.filter(c => typeof c?.postMessage === 'function');
-  if (!messagingClients.length) return null;
-  return messagingClients.find(c => c.focused === true)
-    || messagingClients.find(c => c.visibilityState === 'visible')
-    || messagingClients[0];
-}
-
 async function postToPreferredWindowClient(message) {
   if (!message) return false;
-  const sameOriginClients = await getSameOriginWindowClients();
-  const target = selectPreferredWindowClient(sameOriginClients);
+  const messagingClients = (await getSameOriginWindowClients()).filter(c => typeof c?.postMessage === 'function');
+  const target = messagingClients.find(c => c.focused === true)
+    || messagingClients.find(c => c.visibilityState === 'visible')
+    || messagingClients[0];
   if (!target) return false;
   try {
     target.postMessage(message);
@@ -1124,14 +1105,11 @@ async function broadcastToWindowClients(message, { excludeClientId = '' } = {}) 
   }
 }
 
-async function notifyWindowClientsAlertFired(tags, dayKey = '', opts = undefined) {
-  if (!Array.isArray(tags) || !tags.length) return;
-  await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey }, opts);
-}
-
 async function commitFiredAlertsInSw(fired, tags, dayKey = '', opts = undefined) {
   await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-  await notifyWindowClientsAlertFired(tags, dayKey, opts);
+  if (Array.isArray(tags) && tags.length) {
+    await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey }, opts);
+  }
 }
 
 function formatSwPreAlertBody(preAlertMinutes, stationName, formattedTime) {
@@ -1615,7 +1593,10 @@ self.addEventListener('message', e => {
   } else if (data.type === 'CLEAR_PUSH_CONTEXT') {
     waitForWork(e, enqueueFiredCacheOp(async () => {
       lastWrittenPushContextJson = null;
-      await deleteAlertCacheKey(PUSH_CONTEXT_KEY);
+      await withAlertCache(PUSH_CONTEXT_KEY, async (cache, url) => {
+        await cache.delete(url);
+        return true;
+      }, false);
       const existing = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
       if (!existing || existing.enabled !== false) {
         await writeAlertCacheJson(ALERT_SCHEDULE_KEY, {
@@ -1947,10 +1928,8 @@ function canonicalizePushField(val) {
   return out;
 }
 
-function buildPushContextDriftSnapshot(c) {
-  const src = c && typeof c === 'object' ? c : {};
-  return JSON.stringify(canonicalizePushField({
-    sig: typeof src.sig === 'string' ? src.sig : '',
+function extractPushScheduleFields(src) {
+  return {
     coords: src.coords ?? null,
     timezone: typeof src.timezone === 'string' ? src.timezone : '',
     cityLabel: typeof src.cityLabel === 'string' ? src.cityLabel : '',
@@ -1961,11 +1940,15 @@ function buildPushContextDriftSnapshot(c) {
     fastRecommended: Boolean(src.fastRecommended),
     showAsrFadila: Boolean(src.showAsrFadila),
     showIshaOpt: Boolean(src.showIshaOpt)
-  }));
+  };
 }
 
-function hasPushContextDrifted(prevCtx, liveCtx) {
-  return buildPushContextDriftSnapshot(prevCtx) !== buildPushContextDriftSnapshot(liveCtx);
+function buildPushContextDriftSnapshot(c) {
+  const src = c && typeof c === 'object' ? c : {};
+  return JSON.stringify(canonicalizePushField({
+    sig: typeof src.sig === 'string' ? src.sig : '',
+    ...extractPushScheduleFields(src)
+  }));
 }
 
 async function handlePushSubscriptionChange(event) {
@@ -2013,16 +1996,7 @@ async function handlePushSubscriptionChange(event) {
     previousBucketId: ctx.bucketId || undefined,
     previousBucketProof: ctx.bucketProof || undefined,
     previousFcmToken: ctx.fcmToken || undefined,
-    coords: ctx.coords,
-    timezone: ctx.timezone,
-    cityLabel: ctx.cityLabel || '',
-    hijriOffset: Number.isInteger(ctx.hijriOffset) ? ctx.hijriOffset : 0,
-    calcSettings: ctx.calcSettings,
-    alertPrefs: ctx.alertPrefs,
-    excusedMuted: Boolean(ctx.excusedMuted),
-    fastRecommended: Boolean(ctx.fastRecommended),
-    showAsrFadila: Boolean(ctx.showAsrFadila),
-    showIshaOpt: Boolean(ctx.showIshaOpt)
+    ...extractPushScheduleFields(ctx)
   };
   const filterStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === 'string' && t) : []);
   const persistAndBroadcast = ({ fcmToken, bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) =>
@@ -2046,7 +2020,7 @@ async function handlePushSubscriptionChange(event) {
         }
         return false;
       }
-      const drifted = hasPushContextDrifted(ctx, liveCtx);
+      const drifted = buildPushContextDriftSnapshot(ctx) !== buildPushContextDriftSnapshot(liveCtx);
       const effectiveSyncComplete = syncComplete !== false && !drifted;
       const effectiveSig = effectiveSyncComplete ? (typeof sig === 'string' ? sig : '') : '';
       const effectiveUpdatedAt = effectiveSyncComplete ? (Number(updatedAt) || Date.now()) : 0;
@@ -2108,19 +2082,20 @@ async function handlePushSubscriptionChange(event) {
       } catch {
         return false;
       }
+      const applyResponseTokens = payload => {
+        if (typeof payload?.fcmToken === 'string' && payload.fcmToken) currentToken = payload.fcmToken;
+        if (typeof payload?.bucketId === 'string' && payload.bucketId) currentBucketId = payload.bucketId;
+        if (typeof payload?.bucketProof === 'string' && payload.bucketProof) currentBucketProof = payload.bucketProof;
+      };
       if (!res || !res.ok) {
         const errData = res ? await res.json().catch(() => null) : null;
-        if (typeof errData?.fcmToken === 'string' && errData.fcmToken) currentToken = errData.fcmToken;
-        if (typeof errData?.bucketId === 'string' && errData.bucketId) currentBucketId = errData.bucketId;
-        if (typeof errData?.bucketProof === 'string' && errData.bucketProof) currentBucketProof = errData.bucketProof;
+        applyResponseTokens(errData);
         if (Array.isArray(errData?.appliedTopics)) lastAppliedTopics = filterStrings(errData.appliedTopics);
         return false;
       }
       const data = await res.json().catch(() => null);
       if (!data?.ok || !data.fcmToken) return false;
-      currentToken = data.fcmToken;
-      if (typeof data.bucketId === 'string' && data.bucketId) currentBucketId = data.bucketId;
-      if (typeof data.bucketProof === 'string' && data.bucketProof) currentBucketProof = data.bucketProof;
+      applyResponseTokens(data);
 
       if (data.syncComplete === false) {
         lastAppliedTopics = filterStrings(data.appliedTopics);

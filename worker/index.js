@@ -206,19 +206,46 @@ async function syncTopicsOrError({
   useProbe = false,
   allow410 = false
 }) {
+  const partitionPendingRemoves = list => {
+    const required = [];
+    const bestEffort = [];
+    for (const t of list) {
+      if (bestEffortSet.has(t)) bestEffort.push(t);
+      else required.push(t);
+    }
+    return { required, bestEffort };
+  };
+
+  const finalizeBatch = (appliedTopics, pendingAddTopics, pendingRemoves, extra = {}) => {
+    const { required: pendingRemoveTopics, bestEffort: pendingBestEffortRemoveTopics } = Array.isArray(pendingRemoves)
+      ? partitionPendingRemoves(pendingRemoves)
+      : pendingRemoves;
+    const failedAdds = extra.failedAdds || [];
+    const failedRemoves = extra.failedRemoves || [];
+    const ok = !extra.error && !failedAdds.length && !failedRemoves.length;
+    return buildTopicSyncResult({
+      ok,
+      error: ok ? null : (extra.error || new Error((failedAdds[0] || failedRemoves[0])?.error || "Partial FCM topic sync failure")),
+      tokenInvalid: extra.tokenInvalid,
+      syncComplete: ok && !pendingAddTopics.length && !pendingRemoveTopics.length && !pendingBestEffortRemoveTopics.length,
+      appliedTopics,
+      pendingAddTopics,
+      pendingRemoveTopics,
+      pendingBestEffortRemoveTopics,
+      failedAdds,
+      failedRemoves
+    });
+  };
+
   const buildFailure = (err, baseTopics, failedAddTopics, failedRemoveTopics) => {
     const tokenInvalid = Boolean(err?.isInvalidToken);
     const errMsg = err?.message || "Unknown error";
-    return buildTopicSyncResult({
-      ok: false,
+    const toFailed = topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid });
+    return finalizeBatch([...baseTopics], [...failedAddTopics], { required: [...failedRemoveTopics], bestEffort: [] }, {
       error: err,
       tokenInvalid,
-      syncComplete: false,
-      appliedTopics: [...baseTopics],
-      pendingAddTopics: [...failedAddTopics],
-      pendingRemoveTopics: [...failedRemoveTopics],
-      failedAdds: failedAddTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid })),
-      failedRemoves: failedRemoveTopics.map(topic => ({ topic, error: errMsg, isInvalidToken: tokenInvalid }))
+      failedAdds: failedAddTopics.map(toFailed),
+      failedRemoves: failedRemoveTopics.map(toFailed)
     });
   };
 
@@ -262,26 +289,8 @@ async function syncTopicsOrError({
       const batchCap = available === Infinity ? Infinity : Math.max(0, available - refreshReserve);
       const { addsToRun, pendingAdds, removesToRun, pendingRemoves } = sliceTopicBatch(batchAdd, batchRemove, batchCap);
 
-      const partitionPendingRemoves = list => {
-        const required = [];
-        const bestEffort = [];
-        for (const t of list) {
-          if (bestEffortSet.has(t)) bestEffort.push(t);
-          else required.push(t);
-        }
-        return { required, bestEffort };
-      };
-
       if (addsToRun.length === 0 && removesToRun.length === 0) {
-        const { required, bestEffort } = partitionPendingRemoves(pendingRemoves);
-        return buildTopicSyncResult({
-          ok: true,
-          syncComplete: pendingAdds.length === 0 && required.length === 0 && bestEffort.length === 0,
-          appliedTopics: [...baseTopics],
-          pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: required,
-          pendingBestEffortRemoveTopics: bestEffort
-        });
+        return finalizeBatch([...baseTopics], pendingAdds, pendingRemoves);
       }
 
       const appliedSet = new Set(baseTopics);
@@ -296,19 +305,10 @@ async function syncTopicsOrError({
 
       if ((unauthAdds.length > 0 || unauthRemoves.length > 0) && !tokenRefreshed) {
         tokenRefreshed = true;
-        let retryAdds = [];
-        let retryRemoves = [];
-        let deferAdds = unauthAdds;
-        let deferRemoves = unauthRemoves;
         const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getAccessToken, budget);
-        if (refreshedToken) {
-          accessToken = refreshedToken;
-          const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, budget ? budget.remaining() : Infinity);
-          retryAdds = sliced.addsToRun;
-          retryRemoves = sliced.removesToRun;
-          deferAdds = sliced.pendingAdds;
-          deferRemoves = sliced.pendingRemoves;
-        }
+        if (refreshedToken) accessToken = refreshedToken;
+        const { addsToRun: retryAdds, removesToRun: retryRemoves, pendingAdds: deferAdds, pendingRemoves: deferRemoves } =
+          sliceTopicBatch(unauthAdds, unauthRemoves, refreshedToken ? (budget ? budget.remaining() : Infinity) : 0);
         pendingAdds.unshift(...deferAdds);
         pendingRemoves.unshift(...deferRemoves);
         failedAdds = failedAdds.filter(f => f.status !== 401);
@@ -321,35 +321,13 @@ async function syncTopicsOrError({
         }
       }
 
-      const appliedTopics = Array.from(appliedSet);
-      const { required: pendingRequiredRemoves, bestEffort: pendingBestEffortRemoves } = partitionPendingRemoves(pendingRemoves);
-      const hardFailedRemoves = failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken);
-      const firstFailure = failedAdds[0] || hardFailedRemoves[0];
-      if (!firstFailure) {
-        return buildTopicSyncResult({
-          ok: true,
-          syncComplete: pendingAdds.length === 0 && pendingRequiredRemoves.length === 0 && pendingBestEffortRemoves.length === 0,
-          appliedTopics,
-          pendingAddTopics: pendingAdds,
-          pendingRemoveTopics: pendingRequiredRemoves,
-          pendingBestEffortRemoveTopics: pendingBestEffortRemoves
-        });
-      }
-      return buildTopicSyncResult({
-        ok: false,
-        error: new Error(firstFailure?.error || "Partial FCM topic sync failure"),
+      return finalizeBatch(Array.from(appliedSet), pendingAdds, pendingRemoves, {
         tokenInvalid,
-        syncComplete: false,
-        appliedTopics,
-        pendingAddTopics: pendingAdds,
-        pendingRemoveTopics: pendingRequiredRemoves,
-        pendingBestEffortRemoveTopics: pendingBestEffortRemoves,
         failedAdds,
-        failedRemoves: hardFailedRemoves
+        failedRemoves: failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken)
       });
     } catch (err) {
-      const hardRemoves = batchRemove.filter(t => !bestEffortSet.has(t));
-      return buildFailure(err, baseTopics, batchAdd, hardRemoves);
+      return buildFailure(err, baseTopics, batchAdd, batchRemove.filter(t => !bestEffortSet.has(t)));
     }
   };
 
@@ -365,27 +343,20 @@ async function syncTopicsOrError({
         topicSync = probeSync;
       } else {
         const restSync = await runBoundedBatch(restAdd, restRemove, probeSync.appliedTopics, { reserveRefresh: true });
-        const failedAdds = [...probeSync.failedAdds, ...restSync.failedAdds];
-        const failedRemoves = [...probeSync.failedRemoves, ...restSync.failedRemoves];
-        const pendingAddTopics = [...probeSync.pendingAddTopics, ...restSync.pendingAddTopics];
-        const pendingRemoveTopics = [...probeSync.pendingRemoveTopics, ...restSync.pendingRemoveTopics];
-        const pendingBestEffortRemoveTopics = [
-          ...(probeSync.pendingBestEffortRemoveTopics || []),
-          ...(restSync.pendingBestEffortRemoveTopics || [])
-        ];
-        const ok = failedAdds.length === 0 && failedRemoves.length === 0;
-        topicSync = buildTopicSyncResult({
-          ok,
-          error: ok ? null : (probeSync.error || restSync.error),
-          tokenInvalid: Boolean(probeSync.tokenInvalid || restSync.tokenInvalid),
-          syncComplete: ok && pendingAddTopics.length === 0 && pendingRemoveTopics.length === 0 && pendingBestEffortRemoveTopics.length === 0,
-          appliedTopics: restSync.appliedTopics,
-          pendingAddTopics,
-          pendingRemoveTopics,
-          pendingBestEffortRemoveTopics,
-          failedAdds,
-          failedRemoves
-        });
+        topicSync = finalizeBatch(
+          restSync.appliedTopics,
+          [...probeSync.pendingAddTopics, ...restSync.pendingAddTopics],
+          {
+            required: [...probeSync.pendingRemoveTopics, ...restSync.pendingRemoveTopics],
+            bestEffort: [...(probeSync.pendingBestEffortRemoveTopics || []), ...(restSync.pendingBestEffortRemoveTopics || [])]
+          },
+          {
+            error: probeSync.error || restSync.error,
+            tokenInvalid: probeSync.tokenInvalid || restSync.tokenInvalid,
+            failedAdds: [...probeSync.failedAdds, ...restSync.failedAdds],
+            failedRemoves: [...probeSync.failedRemoves, ...restSync.failedRemoves]
+          }
+        );
       }
     } else {
       topicSync = await runBoundedBatch(uniqueAdd, allRemoves, previousTopics, { reserveRefresh: true });
@@ -414,20 +385,27 @@ async function handlePushConfig(env) {
   );
 }
 
+async function parsePushRequest(request, env, unconfiguredResponse) {
+  const cfg = getPushConfig(env);
+  if (!cfg) return { ok: false, response: unconfiguredResponse };
+  const parsedBody = await readJsonBody(request);
+  if (!parsedBody.ok) return parsedBody;
+  return { ok: true, cfg, body: parsedBody.body };
+}
+
 async function handlePushSubscribe(request, env, {
   ctx = null,
   now = new Date(),
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
-  const cfg = getPushConfig(env);
-  if (!cfg) {
-    return errorResponse("Push backend not configured", 503, { configured: false });
-  }
-
-  const parsedBody = await readJsonBody(request);
-  if (!parsedBody.ok) return parsedBody.response;
-  const body = parsedBody.body;
+  const parsed = await parsePushRequest(
+    request,
+    env,
+    errorResponse("Push backend not configured", 503, { configured: false })
+  );
+  if (!parsed.ok) return parsed.response;
+  const { cfg, body } = parsed;
 
   let bucketInput;
   try {
@@ -515,8 +493,8 @@ async function handlePushSubscribe(request, env, {
   );
   const existingBucketPromise = skipInitialD1Read ? Promise.resolve(null) : readExistingBucket();
 
-  const registerSubscription = () =>
-    settleAsync(() =>
+  const registerSubscription = async (label = "registration") => {
+    const res = await settleAsync(() =>
       registerWebPushForFcmToken({
         subscription: body.subscription,
         projectId: cfg.serviceAccount.projectId,
@@ -527,6 +505,8 @@ async function handlePushSubscribe(request, env, {
         cryptoImpl
       })
     );
+    return res.ok ? res : { ok: false, response: errorResponse(`FCM ${label} failed: ${res.error.message}`, 502) };
+  };
 
   const getBudgetedAccessToken = (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts });
   const syncTopics = opts => syncTopicsOrError({
@@ -542,16 +522,14 @@ async function handlePushSubscribe(request, env, {
   if (isFreshToken) {
     // Cold Wave 1: overlap Firebase registration, OAuth2 access token, and read-only D1 bucket lookup.
     const [regRes, tokenRes, bucketRes] = await Promise.all([
-      registerSubscription(),
+      registerSubscription("registration"),
       needsTopicSync
         ? settleAsync(() => getBudgetedAccessToken())
         : Promise.resolve({ ok: true, value: null }),
       existingBucketPromise
     ]);
 
-    if (!regRes.ok) {
-      return errorResponse(`FCM registration failed: ${regRes.error.message}`, 502);
-    }
+    if (!regRes.ok) return regRes.response;
     fcmToken = regRes.value;
 
     if (needsTopicSync) {
@@ -661,10 +639,8 @@ async function handlePushSubscribe(request, env, {
 
     if (!syncOutcome.ok) {
       if (syncOutcome.topicSync.tokenInvalid && body?.subscription?.endpoint) {
-        const reRegRes = await registerSubscription();
-        if (!reRegRes.ok) {
-          return errorResponse(`FCM re-registration failed: ${reRegRes.error.message}`, 502);
-        }
+        const reRegRes = await registerSubscription("re-registration");
+        if (!reRegRes.ok) return reRegRes.response;
         fcmToken = reRegRes.value;
         if (topics.length > 0) {
           const retryOutcome = await syncTopics({
@@ -927,14 +903,9 @@ async function handlePushUnsubscribe(request, env, {
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
-  const cfg = getPushConfig(env);
-  if (!cfg) {
-    return jsonResponse({ ok: true, configured: false });
-  }
-
-  const parsedBody = await readJsonBody(request);
-  if (!parsedBody.ok) return parsedBody.response;
-  const body = parsedBody.body;
+  const parsed = await parsePushRequest(request, env, jsonResponse({ ok: true, configured: false }));
+  if (!parsed.ok) return parsed.response;
+  const { cfg, body } = parsed;
 
   const fcmToken = trimStr(body?.fcmToken);
   const topics = uniqueValidTopics(body?.topics);
@@ -986,17 +957,14 @@ const workerHandler = {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      if (url.pathname === "/api/push/config") {
-        if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405);
-        return await handlePushConfig(env);
-      }
-      if (url.pathname === "/api/push/subscribe") {
-        if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-        return await handlePushSubscribe(request, env, { ctx, ...(ctx?.now ? { now: ctx.now } : {}) });
-      }
-      if (url.pathname === "/api/push/unsubscribe") {
-        if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-        return await handlePushUnsubscribe(request, env, ctx?.now ? { now: ctx.now } : undefined);
+      const pushRoutes = {
+        "/api/push/config": ["GET", () => handlePushConfig(env)],
+        "/api/push/subscribe": ["POST", () => handlePushSubscribe(request, env, { ctx, ...(ctx?.now ? { now: ctx.now } : {}) })],
+        "/api/push/unsubscribe": ["POST", () => handlePushUnsubscribe(request, env, ctx?.now ? { now: ctx.now } : undefined)]
+      };
+      const route = pushRoutes[url.pathname];
+      if (route) {
+        return request.method === route[0] ? await route[1]() : jsonResponse({ error: "Method not allowed" }, 405);
       }
       if (url.pathname.startsWith("/api/push/")) {
         return jsonResponse({ error: "Not found" }, 404);
