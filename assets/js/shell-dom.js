@@ -1578,20 +1578,6 @@ export function filterHomeDeedsWithQuery(deeds, {
   return { normQuery, ...result };
 }
 
-export function prewarmStylesheet(href) {
-  if (!href || typeof document === "undefined" || !document.head || typeof document.createElement !== "function") return false;
-  const conn = typeof navigator !== "undefined" ? navigator.connection : null;
-  if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return false;
-  const base = href.split("?")[0];
-  if (typeof document.querySelector === "function" && document.querySelector(`link[href^="${base}"]`)) return false;
-  const lk = document.createElement("link");
-  lk.rel = "preload";
-  lk.as = "style";
-  lk.href = href;
-  document.head.appendChild(lk);
-  return true;
-}
-
 export function ensureSharedShell() {
   armLazyFocusScrollGuard();
 }

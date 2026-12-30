@@ -3077,6 +3077,90 @@ async function validateAlertsSchedule() {
     );
   }
 
+  // Regression: cold browser renderWorshipTimes paints hero clock synchronously and yields one macrotask before mounting sections, cancelling stale cold mounts on back-to-back calls
+  {
+    const savedCoreHooks = { ...coreHooks };
+    await import("../../assets/js/pages/times.js?cold-split-test=1");
+    const coldRenderWorshipTimes = coreHooks.renderWorshipTimes;
+    Object.keys(coreHooks).forEach(k => { if (!(k in savedCoreHooks)) delete coreHooks[k]; });
+    Object.assign(coreHooks, savedCoreHooks);
+
+    let fgAlertCalls = 0;
+    const FixedDate = createFakeDateClass(Date.parse("2026-07-21T03:00:00Z"));
+    const { doc: cDoc, byId: cById } = createMockDocument({
+      elements: [
+        ["heroClockWrap", "div"], ["worshipSections", "div"], ["dailySummaryBar", "div"],
+        ["dailyProgressCount", "span"], ["dailyUntimedWrap", "div"], ["locationPillText", "span"]
+      ]
+    });
+    const cHeroWrap = cById.get("heroClockWrap");
+    for (const [id, tag] of [
+      ["locationPillBtn", "button"], ["qiblaBtn", "button"], ["bigClockCard", "button"],
+      ["bigClockIcon", "svg"], ["bigClockName", "div"], ["bigClockCd", "div"],
+      ["miniClockBtn", "button"], ["miniClockIcon", "svg"], ["miniClockText", "span"], ["miniClockCd", "span"]
+    ]) {
+      const node = cDoc.createElement(tag);
+      node.id = id;
+      cHeroWrap.appendChild(node);
+    }
+    await withMockEnv(
+      {
+        timers: true,
+        state: ["location", "coords", "locationStatus", "stations", "stationsDayKey", "hijri", "hijriOffset", "dataLoaded", "activeTab", "renderedTabs", "dirtyTabs"],
+        globals: {
+          Date: FixedDate,
+          document: cDoc,
+          process: undefined,
+          window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {}, removeEventListener: () => {} },
+          requestAnimationFrame: cb => { cb(); return 1; },
+          cancelAnimationFrame: () => {}
+        },
+        coreHooks: { syncLocationUI: () => {}, markFirstPaintReady: () => {} },
+        lazyHooks: { runForegroundAlertCycle: () => { fgAlertCalls += 1; } }
+      },
+      ({ timers: cTimers }) => {
+        const heroWrap = cById.get("heroClockWrap");
+        const sectionsEl = cById.get("worshipSections");
+        state.activeTab = "times";
+        state.dataLoaded = true;
+        state.locationStatus = "ready";
+        state.hijri = { year: 1448, month: 2, day: 6 };
+        state.hijriOffset = 0;
+
+        // Cold render 1 (Baghdad) -> updates hero clock synchronously, defers section mount by 1 macrotask
+        applyCityState({ lat: 33.315, lng: 44.366 }, "بغداد", "العراق", BAGHDAD_TZ);
+        coreHooks.invalidateWorshipCache();
+        coldRenderWorshipTimes();
+        const miniTextNode = heroWrap.querySelector("#miniClockText");
+        assert(Boolean(miniTextNode && miniTextNode.textContent && miniTextNode.textContent.trim().length > 0), "Cold browser renderWorshipTimes must paint #miniClockText synchronously before yielding");
+        const coldSyncModes = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(coldSyncModes.length === 0, `Cold browser renderWorshipTimes must defer section mount off the hero-clock task (modes=${JSON.stringify(coldSyncModes)})`);
+        assert(fgAlertCalls === 0, `Cold browser renderWorshipTimes must not run alert cycle before section mount (calls=${fgAlertCalls})`);
+
+        // Back-to-back cold render 2 (London) before Baghdad's deferred section mount runs
+        applyCityState({ lat: 51.5074, lng: -0.1278 }, "لندن", "المملكة المتحدة", "Europe/London");
+        coreHooks.invalidateWorshipCache();
+        coldRenderWorshipTimes();
+        const stillUnmounted = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(stillUnmounted.length === 0, `Superseded cold renderWorshipTimes must still defer section mount until macrotask (modes=${JSON.stringify(stillUnmounted)})`);
+
+        cTimers.flushAll();
+        const afterFirstTickModes = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(afterFirstTickModes.length === 1, `First cold macrotask must mount only the primary section before deferred batches (modes=${JSON.stringify(afterFirstTickModes)})`);
+        assert(fgAlertCalls === 0, `Post-render alert cycle must remain deferred until after primary section mount (calls=${fgAlertCalls})`);
+
+        for (let i = 0; i < 20 && cTimers.flushAll() > 0; i++) {}
+        assert(fgAlertCalls === 1, `Back-to-back cold renders must cancel the first pending mount and run alert cycle once (calls=${fgAlertCalls})`);
+        const finalModes = sectionsEl.children.filter(c => c.dataset?.sectionMode).map(c => c.dataset.sectionMode);
+        assert(finalModes.length >= 2, `After draining cold deferred timers, sections must mount (modes=${JSON.stringify(finalModes)})`);
+        const wrapIds = sectionsEl.querySelectorAll(".w-card-wrap[data-station-id]").map(n => n.dataset.stationId);
+        assert(wrapIds.length === new Set(wrapIds).size && wrapIds.length > 0, `Back-to-back cold renders must leave zero duplicate .w-card-wrap nodes (ids=${JSON.stringify(wrapIds)})`);
+        const groupIds = sectionsEl.querySelectorAll(".prayer-group[data-prayer-group]").map(n => n.dataset.prayerGroup);
+        assert(groupIds.length === new Set(groupIds).size, `Back-to-back cold renders must leave zero duplicate .prayer-group nodes (ids=${JSON.stringify(groupIds)})`);
+      }
+    );
+  }
+
   // Round 47 Batch 4 regression suite: bounded alert dispatch, secondary-page deed merge,
   // notification routing/close, offline audio cleanup, cold-start chime banner, and lazy AudioContext resume
   {

@@ -151,6 +151,7 @@ const worshipBootState = {
 };
 let deferredSecondaryPassTimerId = null;
 let deferredSectionTimerId = null;
+let deferredSectionRenderGen = 0;
 let deferredBaseWarmTimerId = null;
 let deferredCatalogWarmTimerId = null;
 const DEFERRED_CARD_BATCH_SIZE = 4;
@@ -162,6 +163,7 @@ function cancelDeferredSecondaryPass() {
   deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
 }
 function cancelDeferredSectionMount() {
+  deferredSectionRenderGen += 1;
   deferredSectionTimerId = clearTimer(deferredSectionTimerId);
 }
 function cancelPendingColdBootWork() {
@@ -2120,13 +2122,27 @@ function renderWorshipTimes() {
     refreshMonthlyTimetableIfOpen();
     if (state.renderedTabs.tracker) renderTrackerChecklist(now);
   };
-  renderWorshipSections(now, state.stations);
-  if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-  if (canDeferSecondaryRender()) {
+  const schedulePostRenderSecondary = () => {
     deferredSecondaryPassTimerId = setTimeout(() => {
       deferredSecondaryPassTimerId = null;
       runPostRenderSecondary();
     }, 0);
+  };
+  if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
+  if (!worshipBootState.firstCardPaintDone && canDeferSecondaryRender()) {
+    const renderGen = deferredSectionRenderGen;
+    const stationsSnapshot = state.stations;
+    deferredSectionTimerId = setTimeout(() => {
+      deferredSectionTimerId = null;
+      if (renderGen !== deferredSectionRenderGen || worshipBootState.barrierActive || !hasResolvedLocation() || state.stations !== stationsSnapshot) return;
+      renderWorshipSections(now, state.stations);
+      schedulePostRenderSecondary();
+    }, 0);
+    return;
+  }
+  renderWorshipSections(now, state.stations);
+  if (canDeferSecondaryRender()) {
+    schedulePostRenderSecondary();
     return;
   }
   runPostRenderSecondary();
