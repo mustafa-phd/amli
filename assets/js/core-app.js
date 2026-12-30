@@ -152,9 +152,19 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
 let _npRef = null, _npVal = "";
 const _getNotifCtor = () => (typeof window !== "undefined" && "Notification" in window ? window.Notification : (typeof Notification !== "undefined" ? Notification : null));
+function shouldUnlockGestureAudio() {
+  if (getNotifPermission() !== "granted") return false;
+  const p = getEffectiveAlertPrefs();
+  return p.enabled !== false && hasActiveAlertAudio(p);
+}
+function armGestureAudioUnlock() {
+  if (!shouldUnlockGestureAudio()) return;
+  bindGestureAudioUnlock(shouldUnlockGestureAudio);
+}
 function _onNotifPermChanged() {
   syncNotifBtn();
   if (_npVal !== "granted") return;
+  armGestureAudioUnlock();
   triggerBackgroundAlertSync({ force: true });
   const sm = getEffectiveAlertPrefs().soundMode;
   if (typeof sm === "string" && sm.startsWith("adhan_")) cacheAdhanClip(sm).catch(_noop);
@@ -1322,7 +1332,7 @@ function bootPage(pageConfig = {}) {
       }
     });
     if (hasWinEvents) {
-      bindGestureAudioUnlock(() => { const p = getEffectiveAlertPrefs(); return p.enabled !== false && hasActiveAlertAudio(p); });
+      armGestureAudioUnlock();
       window.addEventListener("pagehide", () => { if (readAdhanLease()?.tabId === ADHAN_TAB_ID) writeAdhanLease(null); lazyHooks.onForegroundLifecycle?.("hidden"); clearDeferredAlertTriggers(); flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);

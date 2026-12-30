@@ -9,6 +9,7 @@ import {
   formatArCount,
   AR_DEED_FORMS,
   isDesktopViewport,
+  isIosDevice,
   cancelRaf,
   clearTimer,
   lazyHooks,
@@ -1647,19 +1648,27 @@ function unlockGestureAudio({ primeAudio = true } = {}) {
 }
 
 let gestureAudioUnlockWin = null;
+function needsGestureAudioPriming() {
+  if (isIosDevice()) return true;
+  return typeof navigator === "undefined" || !navigator || !navigator.userActivation;
+}
 function bindGestureAudioUnlock(shouldUnlock) {
   if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  if (!needsGestureAudioPriming()) return;
   if (gestureAudioUnlockWin === window) return;
   gestureAudioUnlockWin = window;
   const win = window;
   const onGesture = () => {
-    try { win.removeEventListener("pointerdown", onGesture, true); } catch {}
-    try { win.removeEventListener("keydown", onGesture, true); } catch {}
-    if (typeof shouldUnlock === "function" && !shouldUnlock()) return;
+    try { win.removeEventListener("click", onGesture, false); } catch {}
+    try { win.removeEventListener("keydown", onGesture, false); } catch {}
+    if (typeof shouldUnlock === "function" && !shouldUnlock()) {
+      if (gestureAudioUnlockWin === win) gestureAudioUnlockWin = null;
+      return;
+    }
     unlockGestureAudio();
   };
-  win.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
-  win.addEventListener("keydown", onGesture, { capture: true, passive: true });
+  win.addEventListener("click", onGesture, { passive: true });
+  win.addEventListener("keydown", onGesture, { passive: true });
 }
 
 const WUDU_STEPS = [

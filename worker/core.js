@@ -261,20 +261,15 @@ async function execD1SchemaStatements(db, sqlList, d1Budget) {
   return results;
 }
 
-const D1_SCHEMA_MIGRATION_INIT_SQL = Object.freeze([
-  ...D1_POST_ALTER_INDEX_SQL,
-  ...D1_SCHEMA_INIT_BASE_SQL
-]);
-
 async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
   let initResults;
   let deferredPostAlterIndexes = false;
   try {
-    initResults = await execD1SchemaStatements(db, D1_SCHEMA_MIGRATION_INIT_SQL, d1Budget);
+    initResults = await execD1SchemaStatements(db, D1_SCHEMA_INIT_SQL, d1Budget);
   } catch (err) {
     if (!isD1SchemaError(err)) throw err;
     deferredPostAlterIndexes = true;
-    initResults = await execD1SchemaStatements(db, D1_SCHEMA_INIT_BASE_SQL, d1Budget);
+    initResults = await execD1SchemaStatements(db, D1_SCHEMA_INIT_BASE_SQL.slice(1), d1Budget);
   }
 
   const alterSqls = [];
