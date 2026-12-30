@@ -531,7 +531,7 @@ for (const group of MORPHOLOGICAL_EQUIV_GROUPS) {
   for (const term of group) {
     const k = normAr(term);
     const defKey = k.startsWith("ال") ? k : `ال${k}`;
-    if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, defKey)) {
+    if (Object.hasOwn(SEARCH_QUERY_SYNONYMS, defKey)) {
       mergeSynonymTargets(defKey, group);
     } else {
       mergeSynonymTargets(k, group);
@@ -608,13 +608,13 @@ function normalizeArQueryProclitic(term) {
 
 function lookupSynonymDirectOrDefToggle(term) {
   if (!term) return null;
-  if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, term)) {
+  if (Object.hasOwn(SEARCH_QUERY_SYNONYMS, term)) {
     return { key: term, syns: SEARCH_QUERY_SYNONYMS[term] };
   }
   if (!term.includes(" ")) {
     const bare = stripDefiniteAl(term);
     const alt = bare !== null ? bare : `ال${term}`;
-    if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, alt)) {
+    if (Object.hasOwn(SEARCH_QUERY_SYNONYMS, alt)) {
       return { key: alt, syns: SEARCH_QUERY_SYNONYMS[alt] };
     }
   }
@@ -652,7 +652,7 @@ function lookupMultiWordSynonyms(parts, idx, prefix) {
   for (let i = 0; i < cands.length; i++) {
     const phrase = prefix ? `${prefix} ${cands[i]}` : cands[i];
     if (isLast) {
-      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, phrase)) {
+      if (Object.hasOwn(SEARCH_QUERY_SYNONYMS, phrase)) {
         if (DEFINITE_ONLY_SYNONYM_KEYS.has(phrase) && !normalizeArQueryProclitic(parts[0]).startsWith("ال")) {
           continue;
         }

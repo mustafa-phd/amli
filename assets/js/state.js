@@ -593,7 +593,7 @@ export function createDefaultTasbihState() {
   };
 }
 
-export const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
+const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   145: "ramadan_sahar",
   147: "ramadan_tasbihat10",
   184: "dhulhijjah_tahlil10",

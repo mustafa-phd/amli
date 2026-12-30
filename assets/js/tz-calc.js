@@ -1382,7 +1382,6 @@ export {
   resolveTimedDeedPhaseMatch,
   formatApproxCoords,
   fmtCountdown,
-  CALC_METHOD_LABELS,
   CALC_METHODS,
   getCalcMethodMeta
 };

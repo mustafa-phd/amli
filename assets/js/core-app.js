@@ -318,7 +318,7 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
     const d = e?.data;
     if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "", d);
     else if (d?.type === "STOP_ADHAN") { writeAdhanLease(null); stopAdhanPlayback({ broadcast: false }); }
-    else if (d?.type === "ALERT_FIRED" || d?.type === "SW_ALERT_FIRED") {
+    else if (d?.type === "ALERT_FIRED") {
       const incoming = Array.isArray(d.tags) ? d.tags : (typeof d.tag === "string" && d.tag ? [d.tag] : []);
       if (incoming.length) {
         const now = new Date();

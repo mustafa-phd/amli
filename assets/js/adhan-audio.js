@@ -177,12 +177,7 @@ async function pruneUnusedAdhanCache(keepClipIds, cacheHandle = null) {
 }
 
 function schedulePruneUnusedAdhanCache(keepSet, cache) {
-  const run = () => { pruneUnusedAdhanCache(keepSet, cache).catch(() => {}); };
-  if (typeof queueMicrotask === "function") {
-    queueMicrotask(run);
-  } else {
-    Promise.resolve().then(run);
-  }
+  queueMicrotask(() => { pruneUnusedAdhanCache(keepSet, cache).catch(() => {}); });
 }
 
 function cacheAdhanClip(clipId) {
