@@ -69,18 +69,29 @@ function runWithOverlaysCss(fn) {
 
 const SW_REGISTER_FALLBACK_MS = 4000;
 const _hadSwCtrl = typeof navigator !== "undefined" && Boolean(navigator.serviceWorker?.controller);
-let _swUpAt = 0, _swReload = false, _pendingSwVer = "";
+function _bumpAdhanGen() { return (lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1); }
+const ADHAN_LIFECYCLE_STATES = new Set(["idle", "pending", "loading", "playing", "awaiting_gesture"]);
+let _swUpAt = 0, _swReload = false, _pendingSwVer = "", _adhanState = "idle";
+const getAdhanLifecycleState = () => _adhanState;
+const isAdhanSessionActive = () => _adhanState !== "idle" || Boolean(lazyHooks.isAdhanPlaying?.());
+function setAdhanLifecycleState(nextState, gen = null, { flush = true } = {}) {
+  if (!ADHAN_LIFECYCLE_STATES.has(nextState)) return _adhanState;
+  if (Number.isInteger(gen) && gen !== lazyHooks._adhanGen) return _adhanState;
+  _adhanState = nextState;
+  if (nextState === "idle" && flush) flushPendingSwReload();
+  return _adhanState;
+}
 function reloadForSwVersion(v) {
   if (!_hadSwCtrl || _swReload || !v || !window?.location?.reload) return;
   try {
     if (sessionStorage.getItem("amli_sw_rv") === v || sessionStorage.getItem("amli_sw_warm") === `amli-v${v}`) return;
-    if (lazyHooks.isAdhanPlaying?.()) { _pendingSwVer = v; return; }
+    if (isAdhanSessionActive()) { _pendingSwVer = v; return; }
     sessionStorage.setItem("amli_sw_rv", v);
   } catch { return; }
   _pendingSwVer = ""; _swReload = true; window.location.reload();
 }
 function flushPendingSwReload() {
-  if (_pendingSwVer && !lazyHooks.isAdhanPlaying?.()) {
+  if (_pendingSwVer && !isAdhanSessionActive()) {
     const v = _pendingSwVer; _pendingSwVer = "";
     reloadForSwVersion(v);
   }
@@ -153,7 +164,6 @@ const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: 
 let _npRef = null, _npVal = "";
 const _getNotifCtor = () => (typeof window !== "undefined" && "Notification" in window ? window.Notification : (typeof Notification !== "undefined" ? Notification : null));
 function shouldUnlockGestureAudio() {
-  if (getNotifPermission() !== "granted") return false;
   const p = getEffectiveAlertPrefs();
   return p.enabled !== false && hasActiveAlertAudio(p);
 }
@@ -337,7 +347,9 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
   try {
     const p = new URLSearchParams(window.location.search || ""), stop = p.has("stopAdhan"), id = p.get("playAdhan");
     if (!id && !stop) return;
-    const opts = { fastingType: p.get("fastingType") || "", alertKind: p.get("alertKind") || "", fromUserGesture: true };
+    const gen = !stop && id ? _bumpAdhanGen() : null;
+    if (gen !== null) setAdhanLifecycleState("pending", gen);
+    const opts = { fastingType: p.get("fastingType") || "", alertKind: p.get("alertKind") || "", fromUserGesture: true, ...(gen !== null ? { generation: gen } : {}) };
     for (const k of ["playAdhan", "stopAdhan", "fastingType", "alertKind"]) p.delete(k);
     const s = p.toString();
     window.history?.replaceState?.(null, "", `${window.location.pathname}${s ? `?${s}` : ""}${window.location.hash || ""}`);
@@ -1206,7 +1218,7 @@ function scheduleDeferredAlertSync({ secondary: sec = false } = {}) {
     _daA = 1;
     schedulePostPaintIdleWork(() => { _loadLazy("astro-engine").then(() => { _daA = 0; _ds({ secondary: sec }); }).catch(() => { _daA = 0; }); }, 2e3, 120);
   }
-  const { coords, calcSettings, showAsrFadila, showIshaOpt } = state, now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, { ...(src ? { src } : { coords, calcSettings, timeZone: getActiveTimeZone() }), showAsrFadila, showIshaOpt }) : { catchupDue: false, boundaryMs: Infinity };
+  const { coords, calcSettings, showAsrFadila, showIshaOpt } = state, now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, { ...(src ? { src } : { coords, calcSettings, timeZone: getActiveTimeZone() }), hijriOffset: getHijriOffset(), showAsrFadila, showIshaOpt }) : { catchupDue: false, boundaryMs: Infinity };
   if (catchupDue) { _daLoad(false, true, sec); return; }
   if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_daC || _daD !== document)) {
     if (_daC) { _daC(); _daC = _daD = null; }
@@ -1418,8 +1430,22 @@ const _lazyCall = (k, fn) => (...a) => _loadLazy(k).then(m => m[fn](...a));
 const _bindLazy = (k, ks) => Object.fromEntries(ks.split(" ").map(fn => [fn, _lazyCall(k, fn)]));
 const { openHijriAdjustModal, openMonthlyTimetableModal } = _bindLazy("imsakiyah-modal", "openHijriAdjustModal openMonthlyTimetableModal");
 const decodeBackupCode = _lazyCall("backup", "decodePortableBackupCode");
-const _bumpAdhanGen = () => (lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1);
-const _withAdhanGen = (fn, i) => (...a) => { const g = _bumpAdhanGen(), o = a[i]; a[i] = o && typeof o === "object" ? { ...o, generation: g } : { generation: g }; return _loadLazy("adhan-audio").then(m => m[fn](...a)); };
+const _withAdhanGen = (fn, i) => (...a) => {
+  const o = a[i];
+  let g;
+  if (o && typeof o === "object" && Number.isInteger(o.generation)) {
+    if (o.generation !== lazyHooks._adhanGen) return Promise.resolve({ played: false, reason: "cancelled" });
+    g = o.generation;
+  } else {
+    g = _bumpAdhanGen();
+    setAdhanLifecycleState("pending", g);
+    a[i] = o && typeof o === "object" ? { ...o, generation: g } : { generation: g };
+  }
+  return _loadLazy("adhan-audio").then(m => m[fn](...a)).catch(() => {
+    setAdhanLifecycleState("idle", g);
+    return { played: false, reason: "unavailable" };
+  });
+};
 const playAdhanClip = _withAdhanGen("playAdhanClip", 1), handlePlayAdhanTrigger = _withAdhanGen("handlePlayAdhanTrigger", 2);
 const isAdhanClipCached = id => _ap().then(m => m.isAdhanClipCached(id));
 const { cacheAdhanClip, pruneUnusedAdhanCache } = _bindLazy("adhan-audio", "cacheAdhanClip pruneUnusedAdhanCache");
@@ -1458,6 +1484,7 @@ const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "open
 function stopAdhanPlayback(opts = {}) {
   _bumpAdhanGen();
   if (typeof lazyHooks.stopAdhanPlayback === "function") return lazyHooks.stopAdhanPlayback(opts);
+  setAdhanLifecycleState("idle");
   if (opts?.broadcast !== false) emitAdhanBus({ type: "STOP_ADHAN" });
 }
 const { cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
@@ -1568,7 +1595,7 @@ Object.assign(coreHooks, {
   isValidHijriDateKey, resolveHijriDate, resolveCivilHijriDate, getIslamicDayKey, getCivilWorshipDayKey,
   dayMatchCache, normalizeReaderAutoScrollSpeed, isWakeLockSupported,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, loadCollectionsPrefsModule,
-  emitAdhanBus, adhanTabId: ADHAN_TAB_ID, flushPendingSwReload, scheduleNextSunsetRollover,
+  emitAdhanBus, adhanTabId: ADHAN_TAB_ID, flushPendingSwReload, getAdhanLifecycleState, setAdhanLifecycleState, isAdhanSessionActive, scheduleNextSunsetRollover,
   checkStationNotifications: _mkLazyAlertHook("checkStationNotifications", undefined, true),
   scheduleNextStationAlert: _mkLazyAlertHook("scheduleNextStationAlert", null, true),
   syncScheduleToServiceWorker: _mkLazyAlertHook("syncScheduleToServiceWorker", null),
@@ -1587,5 +1614,5 @@ coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
 if (typeof coreHooks.openGlobalSearchModal !== "function") coreHooks.openGlobalSearchModal = openGlobalSearchModal;
 
 export {
-bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync,scheduleDeferredAlertSync,clearDeferredAlertTriggers,triggerPassiveAlertBoundaryLoad,getDeferredAlertBoundaryMs
+bootPage,dayMatchCache,itemDetailCache,toast,dismissToast,applyTheme,applyContrast,closeHeaderPopovers,syncNotifBtnVisibility,syncNotifBtn,formatApproxCoords,syncAlertPrefsUI,monthLen,addHijriDays,addHijriDateKeyDays,formatHijriDateAr,hijriToGregorian,getHijriDateKey,normalizeHijriOffset,openHijriAdjustModal,setHijriOffset,computeAutoHijriDate,getIslamicDayContext,getIslamicDayKey,resolveCivilHijriDate,getCivilWorshipDayKey,getActiveTimeZone,syncHijriRollover,getItemProgress,toggleItemCompleteAll,renderProgressBadgeHtml,buildAccessibleButtonLabel,fmtTime,fmtCountdown,normAr,normArSearch,getItemTemporalLabel,getItemSearchFields,schedulePostPaintIdleWork,markFirstPaintReady,getNotifPermission,setNotifPermissionCache,precomputeSearchFields,debounce,escapeHtml,isPublishablePractice,isReferenceNote,resolveCanonicalItem,setStepChecked,hasArabicText,getCanonicalShelf,shouldIncludeWuduForStation,getAccordionItems,getItemAccordionCount,syncProgressViews,fmtTimeWithSeconds,showModal,closeModal,resetSharedModalState,openItemReader,getRequestedDeedIdFromUrl,resolveDeedByIdForUrl,openLocationModal,openCalcSettingsModal,openQiblaDialog,openBackupModal,showPrayerNotification,isWorshipDayExcused,setWorshipDayExcused,setExcusedPauseActive,autoDetectLocationByIpIfUnset,syncLocationUI,syncSettingsCalcSummary,getCalcMethodMeta,applyCalcSettingsUpdate,getEffectiveAlertPrefs,triggerBackgroundAlertSync,openMonthlyTimetableModal,loadAlertSyncModule,loadDeedModalModule,toggleHeaderPopover,unlockAlertAudio,isAdhanClipCached,cacheAdhanClip,pruneUnusedAdhanCache,clampReaderFontSize,computeUiFontScale,normalizeReaderLineHeight,saveReaderPrefsToStorage,loadReaderPrefs,isStructuralNote,openTasbihModal,openTasbihInTracker,ensureCitationsLoaded,SYNCED_STORAGE_KEY_DOMAINS,SYNCED_STORAGE_KEYS,ALL_SYNC_DOMAINS,observedStorageRaw,safeGetStorageItem,rehydrateReaderPrefsFromStorage,hasActivePageConfig,rehydrateWorshipHistoryInPlace,rehydrateManifestHashesFromStorage,invalidateWorshipCache,readCalcSettings,readHijriOffset,renderWorshipTimes,refreshWorshipProgressUI,syncHijriDisplay,syncReaderSaveButton,refreshQiblaLocationUI,SETTINGS_RETURN_STORAGE_KEY,renderTrackerTab,renderTasbihUI,scheduleNextSunsetRollover,isIosSafariBrowser,playAlertChime,playAdhanClip,stopAdhanPlayback,handleAdhanBannerPlayClick,inspectCachedBuckets,downloadOfflineLibraryPack,clearOfflineLibraryPack,loadCatalogInBackground,loadCatalogManifest,syncDlgSourceButton,closeDlgSourcePopover,renderProvenanceHtml,applyReaderPrefs,getCalcSettingsKey,DEFAULT_CALC_SETTINGS,CALC_METHODS,renderTrackerChecklist,recordWorshipDhikr,flushWorshipHistorySave,flushPendingTasbihPersistence,saveWorshipHistory,loadWorshipHistory,computeWorshipStreaks,resetWorshipHistory,syncStationToWorshipHistory,captureObservedStorageSnapshot,handleCrossTabStorageEvent,reconcileStorageChangesOnVisible,ensureOverlaysCss,runWithOverlaysCss,ensureDeedSharedCss,bindModalWarmup,hasActiveAlertAudio,shouldEagerLoadAlertSync,scheduleDeferredAlertSync,clearDeferredAlertTriggers,triggerPassiveAlertBoundaryLoad,getDeferredAlertBoundaryMs,armGestureAudioUnlock,getAdhanLifecycleState,isAdhanSessionActive
 };

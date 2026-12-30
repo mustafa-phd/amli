@@ -21,7 +21,8 @@ import {
   stopAdhanPlayback,
   getNotifPermission,
   setNotifPermissionCache,
-  loadAlertSyncModule
+  loadAlertSyncModule,
+  armGestureAudioUnlock
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
@@ -400,6 +401,7 @@ async function handleNotifEnableClick(e) {
   const wasDisabled = prevPrefs.enabled === false;
   if (wasDisabled) {
     state.alertPrefs = saveAlertPrefs({ ...prevPrefs, enabled: true });
+    armGestureAudioUnlock();
   }
   if (!hasNotificationApi()) {
     if (wasDisabled) {
@@ -515,6 +517,7 @@ if (alertSoundSelectEl) {
     stopAdhanPlayback();
     const nextMode = alertSoundSelectEl.value;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
+    armGestureAudioUnlock();
     syncAdhanCacheForSelectedMode(nextMode);
   };
 }
