@@ -51,7 +51,16 @@ let activeAdhanBlobUrl = null;
 let activePlaybackId = "";
 let adhanBannerMeasureRafId = null;
 let suppressSwReloadFlush = false;
+const CHIME_RESUME_TIMEOUT_MS = 250;
 const inflightAdhanCacheFetches = new Map();
+
+function setAdhanLifecycle(nextState, gen = null, opts) {
+  if (typeof coreHooks.setAdhanLifecycleState === "function") {
+    coreHooks.setAdhanLifecycleState(nextState, gen, opts);
+  } else if (nextState === "idle" && opts?.flush !== false) {
+    coreHooks.flushPendingSwReload?.();
+  }
+}
 
 function emitAdhanBusEvent(msg) {
   if (typeof coreHooks.emitAdhanBus === "function") {
@@ -82,6 +91,7 @@ function unlockAlertAudio() {
 function showChimeFallbackBanner(mode, opts = {}) {
   const defaultLabel = (mode === "dua" || opts?.alertKind === "dua") ? "تنبيه الدعاء" : "تنبيه وقت الصلاة";
   const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : defaultLabel;
+  setAdhanLifecycle("awaiting_gesture");
   showAdhanBanner(`اضغط لتشغيل ${label}`, {
     needsGesture: true,
     clipId: mode,
@@ -125,9 +135,20 @@ function playAlertChime(modeOverride, opts = {}) {
     const ctx = getOrCreateAlertAudioContext();
     if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
     if (ctx.state === "suspended") {
-      if (opts && opts.fromUserGesture && typeof ctx.resume === "function") {
-        return Promise.resolve(ctx.resume())
+      if (typeof ctx.resume === "function") {
+        let tid = null;
+        const resumePromise = Promise.resolve(ctx.resume());
+        const bounded = opts?.fromUserGesture
+          ? resumePromise
+          : Promise.race([
+              resumePromise,
+              new Promise((_, reject) => {
+                tid = setTimeout(() => reject(new Error("chime-resume-timeout")), CHIME_RESUME_TIMEOUT_MS);
+              })
+            ]);
+        return bounded
           .then(() => {
+            if (tid !== null) clearTimeout(tid);
             if (ctx.state === "suspended") {
               showChimeFallbackBanner(mode, opts);
               return false;
@@ -135,6 +156,7 @@ function playAlertChime(modeOverride, opts = {}) {
             return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
           })
           .catch(() => {
+            if (tid !== null) clearTimeout(tid);
             showChimeFallbackBanner(mode, opts);
             return false;
           });
@@ -251,10 +273,13 @@ function handleAdhanBannerPlayClick(playBtn) {
     playAdhanClip(soundMode, { fromUserGesture: true, stationName: label });
   } else if (soundMode && soundMode !== "off") {
     unlockAlertAudio();
-    playAlertChime(soundMode, { fromUserGesture: true, stationName: label, alertKind });
     hideAdhanBanner();
+    Promise.resolve(playAlertChime(soundMode, { fromUserGesture: true, stationName: label, alertKind }))
+      .then(played => { if (played) setAdhanLifecycle("idle"); })
+      .catch(() => setAdhanLifecycle("idle"));
   } else {
     hideAdhanBanner();
+    setAdhanLifecycle("idle");
   }
 }
 
@@ -379,7 +404,7 @@ function stopAdhanPlayback(opts = {}) {
   if (opts?.broadcast !== false) {
     emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId: prevPlaybackId });
   }
-  if (!suppressSwReloadFlush) coreHooks.flushPendingSwReload?.();
+  if (!suppressSwReloadFlush) setAdhanLifecycle("idle");
 }
 
 function handleRemoteAdhanPlaying(msg = {}) {
@@ -447,7 +472,10 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   }
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const clipId = clipIdOverride || prefs.soundMode;
-  if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
+  if (!isAdhanClipMode(clipId)) {
+    setAdhanLifecycle("idle", Number.isInteger(opts?.generation) ? opts.generation : null);
+    return { played: false, cached: false, reason: "invalid" };
+  }
   const clip = ADHAN_CLIPS[clipId];
   const rawName = typeof opts.stationName === "string" ? opts.stationName.trim() : "";
   const label = rawName ? (/^(?:ال)?أذان/.test(rawName) ? rawName : `الأذان — ${rawName}`) : clip.label;
@@ -457,9 +485,16 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   try { stopAdhanPlayback({ silent: true }); } finally { suppressSwReloadFlush = false; }
   const gen = lazyHooks._adhanGen;
   const isStale = () => gen !== lazyHooks._adhanGen;
+  const failClipUnavailable = () => {
+    const res = failUnavailable();
+    if (!isStale()) setAdhanLifecycle("idle", gen);
+    return res;
+  };
+  setAdhanLifecycle("loading", gen);
 
   const showAutoplayBlockedBanner = (cached = false) => {
     if (isStale()) return cancelledResult();
+    setAdhanLifecycle("awaiting_gesture", gen);
     showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   };
@@ -468,14 +503,16 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
     if (allowNetwork) {
-      if (!resolveAdhanClipUrl(clipId)) return failUnavailable();
+      if (!resolveAdhanClipUrl(clipId)) return failClipUnavailable();
       const cached = await cacheAdhanClip(clipId).catch(() => false);
       if (isStale()) return cancelledResult();
+      setAdhanLifecycle("idle", gen);
       return { played: false, cached, reason: "no-audio-api" };
     }
     const cached = await isAdhanClipCached(clipId);
     if (isStale()) return cancelledResult();
-    if (!cached) return failUnavailable();
+    if (!cached) return failClipUnavailable();
+    setAdhanLifecycle("idle", gen);
     return { played: false, cached: true, reason: "no-audio-api" };
   }
 
@@ -506,7 +543,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       if (activeAdhanAudio === audio) {
         clearLocalAdhanPlayback();
         emitAdhanBusEvent({ type: "STOP_ADHAN", playbackId });
-        coreHooks.flushPendingSwReload?.();
+        setAdhanLifecycle("idle", gen);
       }
     };
     audio.onended = cleanupOnDone;
@@ -526,6 +563,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       cleanupStaleAudio(audio, blobUrl);
       return { cancelled: true };
     }
+    setAdhanLifecycle("playing", gen);
     emitAdhanBusEvent({
       type: "ADHAN_PLAYING",
       playbackId,
@@ -563,7 +601,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
   if (allowNetwork) {
     const resolvedUrl = resolveAdhanClipUrl(clipId);
-    if (!resolvedUrl) return failUnavailable();
+    if (!resolvedUrl) return failClipUnavailable();
     const attempt = await attemptStartAudio(resolvedUrl, null);
     if (attempt.ok) {
       if (isSwControlledPage()) {
@@ -587,7 +625,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     if (isBlob && url) revokeBlobUrl(url);
     return cancelledResult();
   }
-  if (!url) return failUnavailable();
+  if (!url) return failClipUnavailable();
 
   const attempt = await attemptStartAudio(url, isBlob ? url : null, { cachedOnAutoplay: cached, cleanupOnError: true });
   if (attempt.ok) return { played: true, cached };
@@ -597,6 +635,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   if (corruptUrl) {
     openAdhanAudioCache().then(c => c?.delete?.(corruptUrl)).catch(() => {});
   }
+  setAdhanLifecycle("idle", gen);
   return { played: false, cached: false, reason: "decode-error" };
 }
 
@@ -608,22 +647,26 @@ const ADHAN_STATION_LABELS = Object.freeze({
 async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) {
   const gen = resolvePlaybackGeneration(opts);
   if (gen === null) return { played: false, reason: "cancelled" };
+  const settleMuted = () => {
+    setAdhanLifecycle("idle", gen);
+    return { played: false, reason: "muted" };
+  };
   const prefs = coreHooks.getEffectiveAlertPrefs();
-  if (prefs?.enabled === false) return { played: false, reason: "muted" };
+  if (prefs?.enabled === false) return settleMuted();
   const rawId = typeof prayerId === "string" ? prayerId.trim().toLowerCase() : "";
   const prefKey = rawId === "fajr"
     ? "fajr"
     : (Object.hasOwn(DIRECT_ALERT_PREF_MAP, rawId) ? DIRECT_ALERT_PREF_MAP[rawId] : "");
-  if (prefKey && prefs?.[prefKey] === false) return { played: false, reason: "muted" };
+  if (prefKey && prefs?.[prefKey] === false) return settleMuted();
   if (rawId && EXCUSED_MUTE_STATION_IDS.has(rawId) && (state.excusedPauseActive || isExcusedPauseActiveCached())) {
-    return { played: false, reason: "muted" };
+    return settleMuted();
   }
   const triggerOpts = {
     fastingType: typeof opts?.fastingType === "string" ? opts.fastingType : "",
     alertKind: typeof opts?.alertKind === "string" ? opts.alertKind : ""
   };
   const resolvedMode = resolveStationSoundMode(prayerId, prefs, triggerOpts);
-  if (resolvedMode === "off") return { played: false, reason: "muted" };
+  if (resolvedMode === "off") return settleMuted();
   const defaultLabel = prayerId === "imsak" && triggerOpts.fastingType === "obligatory"
     ? "إمساك الصيام الواجب"
     : (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
@@ -632,8 +675,12 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
   if (isAdhanClipMode(resolvedMode)) {
     return playAdhanClip(resolvedMode, { fromUserGesture, stationId: prayerId, stationName, generation: gen });
   }
+  setAdhanLifecycle("loading", gen);
   const played = Boolean(await playAlertChime(resolvedMode, { fromUserGesture, stationName, alertKind: triggerOpts.alertKind }));
   if (gen !== lazyHooks._adhanGen) return { played: false, reason: "cancelled" };
+  if (played || coreHooks.getAdhanLifecycleState?.() !== "awaiting_gesture") {
+    setAdhanLifecycle("idle", gen);
+  }
   return { played, reason: played ? "chime" : "blocked" };
 }
 

@@ -36,7 +36,8 @@ import {
   readHijriOffset,
   renderWorshipTimes,
   refreshWorshipProgressUI,
-  triggerBackgroundAlertSync
+  triggerBackgroundAlertSync,
+  armGestureAudioUnlock
 } from "./core-app.js";
 
 const pendingSyncDomains = new Set();
@@ -241,6 +242,7 @@ function applyCrossTabUiRefresh(flags) {
   if (flags.needAlertPrefsUI) {
     runSafe(syncAlertPrefsUI);
     runSafe(syncNotifBtn);
+    runSafe(armGestureAudioUnlock);
   }
   if (flags.needAlertResync || flags.needAlertPrefsUI) {
     runSafe(() => {

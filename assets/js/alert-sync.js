@@ -477,9 +477,7 @@ function getAlertSpecialStations(now) {
 }
 
 function getStandaloneTimedDeedItems() {
-  return Array.isArray(state.data) && state.data.length > 0
-    ? state.data.filter(isClockStandaloneTimedDeed)
-    : STANDALONE_TIMED_DEEDS;
+  return STANDALONE_TIMED_DEEDS;
 }
 
 function buildAlertStations(now, stations, alertPrefsOverride) {
@@ -508,7 +506,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     isStationExcused: st => isAlertStationExcusedMuted(st, now),
     ...hijriCtx
   });
-  if (hasAnyTimedDeedAlertPref(prefs) && (!Array.isArray(state.data) || state.data.length === 0)) {
+  if (hasAnyTimedDeedAlertPref(prefs)) {
     const baseTimes = getCachedBaseTimes(now)?.baseTimes || getBaseTimes(now, undefined, tz);
     if (baseTimes?.pt && baseTimes.sunnah) {
       const seenKeys = new Set(result.filter(st => st?.isDeedAlert && st.id).map(st => st.id));
@@ -739,7 +737,7 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
     const copy = buildStationNotificationCopy({ stationId: baseStationId, stationName: st.name, formattedTime, isPreAlert: true, preAlertMinutes: st.preAlertMinutes, fastingType });
     return buildDesc({
       kind: "pre",
-      alertKind: "prayer",
+      alertKind: copy.alertKind,
       copy,
       meta: { baseStationId, ...(fastingExtra || {}) },
       swExtra: { baseStationId, isPreAlert: true, preAlertMinutes: st.preAlertMinutes, ...(fastingExtra || {}), title: copy.title, body: copy.body },
@@ -1229,7 +1227,7 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
   let bestMode = "off";
   for (const st of candidates) {
     if (!st) continue;
-    const mode = resolveStationSoundMode(st.id, prefs, {
+    const mode = resolveStationSoundMode(getBaseAlertStationId(st), prefs, {
       isPreAlert,
       isHijriOccasion: Boolean(st.isHijriOccasion),
       isDeedAlert: Boolean(st.isDeedAlert),
@@ -1511,7 +1509,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
       : pickWinningAlertStation(firedPreAlertStations, prefs, { isPreAlert: true });
     if (resolvedMode !== "off") {
       const targetKind = targetStation
-        ? resolveAlertKind(targetStation.id, {
+        ? resolveAlertKind(getBaseAlertStationId(targetStation), {
             isPreAlert: !hasMain,
             isHijriOccasion: Boolean(targetStation.isHijriOccasion),
             isDeedAlert: Boolean(targetStation.isDeedAlert),

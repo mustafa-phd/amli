@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v172';
+const CACHE_NAME = 'amli-v173';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -185,21 +185,21 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '5f99ec1efcd93400',
   './assets/css/tracker.min.css': '1ecb66cce130c436',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': 'eefc223a45b5e3ce',
+  './assets/js/adhan-audio.min.js': '56905a6603c04f6a',
   './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
-  './assets/js/alert-sync.min.js': 'dd0d1300d1eb3f12',
-  './assets/js/astro-engine.min.js': 'a45ec923baeda7a3',
+  './assets/js/alert-sync.min.js': 'bcab61a3e4f7ebf2',
+  './assets/js/astro-engine.min.js': 'a279d2f3179e1fc8',
   './assets/js/backup.min.js': '6d5f7961089af90d',
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '25548c5b51f62fa1',
-  './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
+  './assets/js/core-app.min.js': '2b99ed1cf2ceba70',
+  './assets/js/cross-tab-sync.min.js': '18c12618a30af296',
   './assets/js/imsakiyah-modal.min.js': '3437a107fbb72d4f',
   './assets/js/location-hub.min.js': 'a2c2626969fecb86',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
-  './assets/js/notif-ui.min.js': 'f76f7792aa4d9074',
+  './assets/js/notif-ui.min.js': '5efa408cb0d79288',
   './assets/js/pages/aml.min.js': '40c3231855e64b62',
   './assets/js/pages/calendar.min.js': 'de4748225d0f490b',
   './assets/js/pages/library.min.js': 'd2e8fc99ce329124',
@@ -212,13 +212,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/saved-deed-meta.min.js': 'afc346e4e1f1a83a',
   './assets/js/search-helpers.min.js': '72728404efd6afed',
-  './assets/js/shell-dom.min.js': 'b314633d9bf83d3c',
+  './assets/js/shell-dom.min.js': '1bdfe3ffd65ea6b9',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': 'f4d49f58e5cb2129',
   './assets/js/tasbih-modal.min.js': '983bed920fa0bfb5',
   './assets/js/tasbih-state.min.js': '5fc70d03358af0ef',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': '79528071bbcaaeef',
+  './assets/js/tz-calc.min.js': 'f1c366e3ab099fb3',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',
   './assets/js/worship-engine.min.js': '16b3ed7e0c2c77fe',
   './assets/js/worship-history.min.js': '0b7df1b99d11db8c',
@@ -1366,6 +1366,21 @@ async function loadPrunedFiredMap(schedule, extraTags = []) {
   return pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
 }
 
+let pushNotificationShownCount = 0;
+
+async function showBareVisibleNotification(title, body) {
+  if (typeof self.registration?.showNotification !== 'function') return false;
+  try {
+    await self.registration.showNotification(title || 'إعمالي', {
+      body: body || 'تحديث تنبيهات الصلاة'
+    });
+    pushNotificationShownCount++;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function displaySwNotification(title, {
   body,
   tag,
@@ -1375,7 +1390,8 @@ async function displaySwNotification(title, {
   renotify = undefined,
   requireInteraction = undefined,
   vibrate = null,
-  fallbackOptions = null
+  fallbackOptions = null,
+  allowBareFallback = false
 }) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   const baseOptions = {
@@ -1401,15 +1417,17 @@ async function displaySwNotification(title, {
   const retryOptions = fallbackOptions || (hasExtended ? baseOptions : null);
   try {
     await self.registration.showNotification(title, options);
+    pushNotificationShownCount++;
     return true;
   } catch {
-    if (!retryOptions) return false;
-    try {
-      await self.registration.showNotification(title, retryOptions);
-      return true;
-    } catch {
-      return false;
+    if (retryOptions) {
+      try {
+        await self.registration.showNotification(title, retryOptions);
+        pushNotificationShownCount++;
+        return true;
+      } catch {}
     }
+    return allowBareFallback ? showBareVisibleNotification(title, body) : false;
   }
 }
 
@@ -1545,7 +1563,8 @@ function showSilentCoalescedNotification({
       tag: resolvedTag,
       silent: true,
       renotify: false
-    }
+    },
+    allowBareFallback: true
   });
 }
 
@@ -1902,7 +1921,10 @@ async function handleIncomingPush(pushData) {
       url: typeof raw.url === 'string' ? raw.url : '',
       extraData
     });
-    if (!shown) return false;
+    if (!shown) {
+      await showBareVisibleNotification(title, body);
+      return false;
+    }
     fired[tag] = true;
     await commitFiredAlertsInSw(fired, [tag], schedule?.dayKey || fallbackDatePrefix);
     return true;
@@ -2076,77 +2098,78 @@ async function handlePushSubscriptionChange(event) {
   let lastAppliedTopics = [];
   let pendingRemoveTopics = [];
   let pendingBestEffortRemoveTopics = [];
+  let syncCompleted = false;
 
-  for (let pass = 0; pass < MAX_SW_ROTATION_SYNC_PASSES; pass++) {
-    const reqBody = pass === 0
-      ? { ...basePayload, subscription: subJson, previousTopics: [] }
-      : {
-          ...basePayload,
-          fcmToken: currentToken,
-          previousTopics: Array.from(new Set([...lastAppliedTopics, ...pendingRemoveTopics])),
-          ...(pendingBestEffortRemoveTopics.length ? { bestEffortRemoveTopics: pendingBestEffortRemoveTopics } : {})
-        };
-    let res;
-    try {
-      res = await postPushApiJson('/api/push/subscribe', reqBody);
-    } catch {
-      if (currentToken) {
-        await persistPartialFailure(currentToken, lastAppliedTopics, currentBucketId, currentBucketProof);
+  try {
+    for (let pass = 0; pass < MAX_SW_ROTATION_SYNC_PASSES; pass++) {
+      const reqBody = pass === 0
+        ? { ...basePayload, subscription: subJson, previousTopics: [] }
+        : {
+            ...basePayload,
+            fcmToken: currentToken,
+            previousTopics: Array.from(new Set([...lastAppliedTopics, ...pendingRemoveTopics])),
+            ...(pendingBestEffortRemoveTopics.length ? { bestEffortRemoveTopics: pendingBestEffortRemoveTopics } : {})
+          };
+      let res;
+      try {
+        res = await postPushApiJson('/api/push/subscribe', reqBody);
+      } catch {
+        return false;
       }
-      return false;
-    }
-    if (!res || !res.ok) {
-      const errData = res ? await res.json().catch(() => null) : null;
-      const errApplied = filterStrings(errData?.appliedTopics);
-      const partialToken = (typeof errData?.fcmToken === 'string' && errData.fcmToken) || currentToken;
-      const partialBucketId = (typeof errData?.bucketId === 'string' && errData.bucketId) || currentBucketId;
-      const partialBucketProof = (typeof errData?.bucketProof === 'string' && errData.bucketProof) || currentBucketProof;
-      if (partialToken && (errData?.appliedTopics || lastAppliedTopics.length > 0)) {
-        await persistPartialFailure(partialToken, errData?.appliedTopics ? errApplied : lastAppliedTopics, partialBucketId, partialBucketProof);
+      if (!res || !res.ok) {
+        const errData = res ? await res.json().catch(() => null) : null;
+        if (typeof errData?.fcmToken === 'string' && errData.fcmToken) currentToken = errData.fcmToken;
+        if (typeof errData?.bucketId === 'string' && errData.bucketId) currentBucketId = errData.bucketId;
+        if (typeof errData?.bucketProof === 'string' && errData.bucketProof) currentBucketProof = errData.bucketProof;
+        if (Array.isArray(errData?.appliedTopics)) lastAppliedTopics = filterStrings(errData.appliedTopics);
+        return false;
       }
-      return false;
+      const data = await res.json().catch(() => null);
+      if (!data?.ok || !data.fcmToken) return false;
+      currentToken = data.fcmToken;
+      if (typeof data.bucketId === 'string' && data.bucketId) currentBucketId = data.bucketId;
+      if (typeof data.bucketProof === 'string' && data.bucketProof) currentBucketProof = data.bucketProof;
+
+      if (data.syncComplete === false) {
+        lastAppliedTopics = filterStrings(data.appliedTopics);
+        pendingRemoveTopics = filterStrings(data.pendingRemoveTopics);
+        pendingBestEffortRemoveTopics = filterStrings(data.pendingBestEffortRemoveTopics);
+        continue;
+      }
+
+      const nextTopics = filterStrings(data.topics);
+      syncCompleted = true;
+      return await persistAndBroadcast({
+        fcmToken: currentToken,
+        bucketId: currentBucketId,
+        bucketProof: currentBucketProof,
+        topics: nextTopics,
+        sig: typeof ctx.sig === 'string' ? ctx.sig : '',
+        updatedAt: Date.now(),
+        syncComplete: true
+      });
     }
-    const data = await res.json().catch(() => null);
-    if (!data?.ok || !data.fcmToken) return false;
-    currentToken = data.fcmToken;
-    if (typeof data.bucketId === 'string' && data.bucketId) currentBucketId = data.bucketId;
-    if (typeof data.bucketProof === 'string' && data.bucketProof) currentBucketProof = data.bucketProof;
-
-    if (data.syncComplete === false) {
-      lastAppliedTopics = filterStrings(data.appliedTopics);
-      pendingRemoveTopics = filterStrings(data.pendingRemoveTopics);
-      pendingBestEffortRemoveTopics = filterStrings(data.pendingBestEffortRemoveTopics);
-      continue;
+    return false;
+  } finally {
+    if (!syncCompleted && currentToken) {
+      await persistPartialFailure(currentToken, lastAppliedTopics, currentBucketId, currentBucketProof);
     }
-
-    const nextTopics = filterStrings(data.topics);
-    return await persistAndBroadcast({
-      fcmToken: currentToken,
-      bucketId: currentBucketId,
-      bucketProof: currentBucketProof,
-      topics: nextTopics,
-      sig: typeof ctx.sig === 'string' ? ctx.sig : '',
-      updatedAt: Date.now(),
-      syncComplete: true
-    });
   }
-
-  if (currentToken) {
-    await persistPartialFailure(currentToken, lastAppliedTopics, currentBucketId, currentBucketProof);
-  }
-  return false;
 }
 
 self.addEventListener('push', e => {
+  const beforeCount = pushNotificationShownCount;
+  const fallback = () => showSilentCoalescedNotification({
+    title: 'إعمالي',
+    body: 'تحديث تنبيهات الصلاة',
+    tag: `${formatUtcDateKey(new Date())}-push-fallback`,
+    extraData: { fromPush: true, fallback: true }
+  }).catch(() => false);
   e.waitUntil(
-    handleIncomingPush(e?.data).catch(() =>
-      showSilentCoalescedNotification({
-        title: 'إعمالي',
-        body: 'تحديث تنبيهات الصلاة',
-        tag: `${formatUtcDateKey(new Date())}-push-fallback`,
-        extraData: { fromPush: true, fallback: true }
-      }).catch(() => false)
-    )
+    Promise.resolve()
+      .then(() => handleIncomingPush(e?.data))
+      .then(shown => (shown === false && pushNotificationShownCount === beforeCount ? fallback() : shown))
+      .catch(fallback)
   );
 });
 

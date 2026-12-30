@@ -9,7 +9,6 @@ import {
   formatArCount,
   AR_DEED_FORMS,
   isDesktopViewport,
-  isIosDevice,
   cancelRaf,
   clearTimer,
   lazyHooks,
@@ -1634,13 +1633,8 @@ function unlockGestureAudio({ primeAudio = true } = {}) {
 }
 
 let gestureAudioUnlockWin = null;
-function needsGestureAudioPriming() {
-  if (isIosDevice()) return true;
-  return typeof navigator === "undefined" || !navigator || !navigator.userActivation;
-}
 function bindGestureAudioUnlock(shouldUnlock) {
   if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
-  if (!needsGestureAudioPriming()) return;
   if (gestureAudioUnlockWin === window) return;
   gestureAudioUnlockWin = window;
   const win = window;
