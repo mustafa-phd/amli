@@ -475,8 +475,8 @@ function normalizeScheduleInputs(coords, options = {}, extraOptions = null) {
   return { lat, lng, params, timeZone };
 }
 
-function resolveDateTripletParts(date, lng, timeZone) {
-  const civil = TzDate.getCivilDate(date, timeZone);
+function resolveDateTripletParts(date, lng, timeZone, precomputedCivil = null, isZonedNoon = false) {
+  const civil = precomputedCivil || TzDate.getCivilDate(date, timeZone);
   const Y = civil.year;
   const M = civil.month;
   const D = civil.day;
@@ -484,7 +484,7 @@ function resolveDateTripletParts(date, lng, timeZone) {
   let dayOffset = 0;
   if (Number.isFinite(lng)) {
     const utcNoonMs = Date.UTC(Y, M - 1, D, 12, 0, 0);
-    const zonedNoonMs = TzDate.civilDateToZonedNoon(civil, timeZone).getTime();
+    const zonedNoonMs = (isZonedNoon && date instanceof Date ? date : TzDate.civilDateToZonedNoon(civil, timeZone)).getTime();
     const tzOffsetHours = (utcNoonMs - zonedNoonMs) / MS_HR;
     dayOffset = Math.round((tzOffsetHours - lng / 15) / 24);
   }
@@ -557,6 +557,10 @@ function computeDaySchedule(coords, date, options = {}, extraOptions = null) {
 
 function computeMonthSchedules(coords, dates, options = {}, extraOptions = null) {
   const { lat, lng, params, timeZone } = normalizeScheduleInputs(coords, options, extraOptions);
+  const civilDates = extraOptions && typeof extraOptions === "object" && Array.isArray(extraOptions.civilDates)
+    ? extraOptions.civilDates
+    : null;
+  const zonedNoonDates = Boolean(extraOptions && typeof extraOptions === "object" && extraOptions.zonedNoonDates);
 
   const singleDayCache = new Map();
   const getSingleDayClone = (y, m, d) => {
@@ -571,7 +575,7 @@ function computeMonthSchedules(coords, dates, options = {}, extraOptions = null)
 
   const results = new Array(dates.length);
   for (let i = 0; i < dates.length; i++) {
-    const { base, next, prev } = resolveDateTripletParts(dates[i], lng, timeZone);
+    const { base, next, prev } = resolveDateTripletParts(dates[i], lng, timeZone, civilDates ? civilDates[i] : null, zonedNoonDates);
     const pt = getSingleDayClone(base[0], base[1], base[2]);
     const nextPt = getSingleDayClone(next[0], next[1], next[2]);
     const prevPt = getSingleDayClone(prev[0], prev[1], prev[2]);

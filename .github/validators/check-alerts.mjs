@@ -14,7 +14,7 @@ import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeImsakStart, computeShuruqStart, computeNafilahStartTimes } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs } from "../../assets/js/alert-prefs.js";
-import { onFirstUserInteraction } from "../../assets/js/shell-dom.js";
+import { onFirstUserInteraction, bindGestureAudioUnlock } from "../../assets/js/shell-dom.js";
 import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
@@ -3427,6 +3427,97 @@ async function validateAlertsSchedule() {
             );
           });
           lazyHooks._sharedAudioCtx = null;
+
+          // Gesture audio unlock gating: fresh visits ("default"/"denied") allocate 0 AudioContext/Audio on pointerdown;
+          // sticky-activation browsers skip bindGestureAudioUnlock even when "granted"; iOS Safari unlocks on bubble-phase click
+          {
+            const CHROME_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+            const IOS_SAFARI_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+            let ctxResumes = 0;
+            let audioConstructs = 0;
+            class CountingAudio {
+              constructor(src = "") {
+                audioConstructs++;
+                this.src = src;
+                this.muted = false;
+                this.preload = "";
+                this.currentTime = 0;
+              }
+              play() { return Promise.resolve(); }
+              pause() {}
+            }
+            const CountingCtx = installMockAudioContext(setGlobal, {
+              initialState: "suspended",
+              onResume: () => { ctxResumes++; }
+            }, { attachToWindow: false });
+
+            const setupGestureWin = (navObj, permState) => {
+              const win = createMockEventTarget({
+                location: { href: "https://amli.local/" },
+                AudioContext: CountingCtx,
+                Audio: CountingAudio
+              });
+              setGlobal("Audio", CountingAudio);
+              setGlobal("AudioContext", CountingCtx);
+              setGlobal("navigator", navObj);
+              installMockNotification({ permission: permState, windowObj: win });
+              setGlobal("window", win);
+              lazyHooks._sharedAudioCtx = null;
+              lazyHooks._unlockedAudioEl = null;
+              return win;
+            };
+
+            // (1) Sticky-activation Chromium with "granted" skips gesture priming entirely
+            ctxResumes = 0;
+            audioConstructs = 0;
+            const stickyWin = setupGestureWin({ userActivation: { hasBeenActive: false }, userAgent: CHROME_UA }, "granted");
+            bindGestureAudioUnlock(() => true);
+            assert(
+              stickyWin.listenerCount("pointerdown") === 0 && stickyWin.listenerCount("click") === 0 && stickyWin.listenerCount("keydown") === 0,
+              `Sticky-activation browsers must skip bindGestureAudioUnlock listeners (pd=${stickyWin.listenerCount("pointerdown")}, click=${stickyWin.listenerCount("click")}, keydown=${stickyWin.listenerCount("keydown")})`
+            );
+            stickyWin.dispatch("pointerdown");
+            stickyWin.dispatch("click");
+            assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0, `Sticky-activation browsers must allocate 0 AudioContext/Audio on first tap (resumes=${ctxResumes}, audio=${audioConstructs})`);
+
+            // (2) iOS Safari with "default" or "denied" permission via bootPage must bind 0 gesture audio listeners and allocate 0 AudioContext/Audio
+            for (const permState of ["default", "denied"]) {
+              ctxResumes = 0;
+              audioConstructs = 0;
+              const freshDoc = createMockDocument({ page: "times" }).doc;
+              freshDoc.readyState = "complete";
+              setGlobal("document", freshDoc);
+              const freshWin = setupGestureWin({ userActivation: { hasBeenActive: false }, userAgent: IOS_SAFARI_UA }, permState);
+              state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
+              bootPage({ page: "times", onRender: () => {} });
+              assert(
+                freshWin.listenerCount("pointerdown") === 0 && freshWin.listenerCount("click") === 0 && freshWin.listenerCount("keydown") === 0,
+                `Fresh visit with permission="${permState}" must bind 0 gesture audio listeners on window (pd=${freshWin.listenerCount("pointerdown")}, click=${freshWin.listenerCount("click")}, keydown=${freshWin.listenerCount("keydown")})`
+              );
+              freshWin.dispatch("pointerdown");
+              freshWin.dispatch("click");
+              assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0, `Fresh visit with permission="${permState}" must allocate 0 AudioContext/Audio (resumes=${ctxResumes}, audio=${audioConstructs})`);
+            }
+
+            // (3) iOS Safari with "granted" binds bubble-phase click/keydown (never pointerdown) and unlocks on click
+            ctxResumes = 0;
+            audioConstructs = 0;
+            const iosWin = setupGestureWin({ userActivation: { hasBeenActive: false }, userAgent: IOS_SAFARI_UA }, "granted");
+            bindGestureAudioUnlock(() => true);
+            assert(
+              iosWin.listenerCount("pointerdown") === 0 && iosWin.listenerCount("click") === 1 && iosWin.listenerCount("keydown") === 1,
+              `iOS Safari with granted permission must bind click/keydown instead of pointerdown (pd=${iosWin.listenerCount("pointerdown")}, click=${iosWin.listenerCount("click")}, keydown=${iosWin.listenerCount("keydown")})`
+            );
+            iosWin.dispatch("pointerdown");
+            assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0, `iOS Safari pointerdown must not trigger synchronous audio unlock (resumes=${ctxResumes}, audio=${audioConstructs})`);
+            iosWin.dispatch("click");
+            assert(
+              ctxResumes === 1 && lazyHooks._sharedAudioCtx instanceof CountingCtx && audioConstructs === 1 && iosWin.listenerCount("click") === 0 && iosWin.listenerCount("keydown") === 0,
+              `iOS Safari bubble-phase click must unlock AudioContext + Audio once and detach listeners (resumes=${ctxResumes}, audio=${audioConstructs}, click=${iosWin.listenerCount("click")})`
+            );
+            lazyHooks._sharedAudioCtx = null;
+            lazyHooks._unlockedAudioEl = null;
+          }
         });
       });
     }
@@ -3491,7 +3582,7 @@ function createMockD1(options = {}) {
     db.exec(readText("migrations/0002_push_buckets_indexes.sql"));
   } else if (schemaMode === "migrations") {
     for (const migPath of D1_MIGRATION_FILES) db.exec(readText(migPath));
-  } else {
+  } else if (schemaMode !== "empty") {
     for (const stmt of D1_SCHEMA_INIT_SQL) {
       if (!/^PRAGMA\b/i.test(stmt.trim())) db.exec(`${stmt};`);
     }
@@ -7813,12 +7904,22 @@ export async function validateWebPush() {
       }
     );
 
-    // 11b. Already-migrated schema skips ALTER TABLE statements
+    // 11b. Already-migrated schema and fresh empty DB both succeed in 1 batch with 0 ALTER/direct calls
     const migratedDb = createMockD1();
     await ensureD1Schema(migratedDb);
     assert(
       migratedDb.stats.schemaBatchCalls === 1 && migratedDb.stats.alterSqls.length === 0 && migratedDb.stats.schemaDirectCalls === 0,
       `Already-migrated schema must run 1 batch and skip ALTER TABLE (batches=${migratedDb.stats.schemaBatchCalls}, alters=${migratedDb.stats.alterSqls.length}, direct=${migratedDb.stats.schemaDirectCalls})`
+    );
+    const emptyDb = createMockD1({ schemaMode: "empty" });
+    await ensureD1Schema(emptyDb);
+    const emptyBucketIndexes = emptyDb.db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'push_buckets'`)
+      .all()
+      .map(r => r.name);
+    assert(
+      emptyDb.stats.schemaBatchCalls === 1 && emptyDb.stats.alterSqls.length === 0 && emptyDb.stats.schemaDirectCalls === 0 && emptyBucketIndexes.includes("idx_push_buckets_active_schema"),
+      `Fresh empty DB must initialize tables and idx_push_buckets_active_schema in 1 batch (batches=${emptyDb.stats.schemaBatchCalls}, alters=${emptyDb.stats.alterSqls.length}, direct=${emptyDb.stats.schemaDirectCalls})`
     );
 
     // 11c. Racing isolates (duplicate column name error on ALTER TABLE) succeed idempotently

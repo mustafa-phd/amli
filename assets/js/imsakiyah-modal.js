@@ -28,6 +28,9 @@ let precomputeHandle = null;
 let precomputeUsesIdle = false;
 let precomputeSettleTimer = null;
 let precomputeToken = 0;
+let deferredRenderToken = 0;
+let deferredRenderRaf = null;
+let deferredRenderFlush = null;
 const IMSAKIYAH_PRECOMPUTE_SETTLE_MS = 400;
 const IMSAKIYAH_INITIAL_ROWS = 8;
 const IMSAKIYAH_CHUNK_SIZE = 8;
@@ -229,9 +232,52 @@ function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZ
   return `${safeYear}|${safeMonth}|${lat},${lng}|${calcSig}|${timeZone || ""}|${todayKey}|${safeOffset}`;
 }
 
+function cancelPendingMonthlyRender() {
+  deferredRenderToken += 1;
+  if (deferredRenderRaf != null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(deferredRenderRaf);
+    deferredRenderRaf = null;
+  }
+  deferredRenderFlush = null;
+}
+
+function flushDeferredMonthlyRender() {
+  if (typeof deferredRenderFlush !== "function") return false;
+  const flush = deferredRenderFlush;
+  deferredRenderFlush = null;
+  if (deferredRenderRaf != null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(deferredRenderRaf);
+    deferredRenderRaf = null;
+  }
+  flush();
+  return true;
+}
+
 function clearMonthlyTimetableCache() {
   cancelMonthlyTimetablePrecompute();
+  cancelPendingMonthlyRender();
   monthlyTimetableCache.clear();
+}
+
+function normalizeMonthlyTimetableQuery({
+  year,
+  month,
+  coords = state.coords,
+  calcSettings = state.calcSettings,
+  timeZone = getActiveTimeZone(),
+  todayHijri = getTodayHijriForDisplay(new Date()),
+  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0
+} = {}) {
+  const safeYear = Math.trunc(Number(year) || todayHijri.year);
+  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
+  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
+  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset: safeOffset });
+  return { safeYear, safeMonth, safeOffset, cacheKey };
+}
+
+function getCachedMonthlyTimetable(query = {}) {
+  const { cacheKey } = normalizeMonthlyTimetableQuery(query);
+  return monthlyTimetableCache.get(cacheKey) || null;
 }
 
 function computeMonthlyTimetable({
@@ -244,10 +290,15 @@ function computeMonthlyTimetable({
   hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
   now = new Date()
 } = {}) {
-  const safeYear = Math.trunc(Number(year) || todayHijri.year);
-  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
-  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
-  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset: safeOffset });
+  const { safeYear, safeMonth, safeOffset, cacheKey } = normalizeMonthlyTimetableQuery({
+    year,
+    month,
+    coords,
+    calcSettings,
+    timeZone,
+    todayHijri,
+    hijriOffset
+  });
   if (monthlyTimetableCache.has(cacheKey)) {
     return monthlyTimetableCache.get(cacheKey);
   }
@@ -275,11 +326,14 @@ function computeMonthlyTimetable({
     dayDates[i] = TzDate.civilDateToZonedNoon(civil, timeZone);
   }
   const prevZonedNoon = TzDate.shiftCalendarDate(firstZonedNoon, -1, timeZone);
+  const prevCivil = TzDate.getCivilDate(prevZonedNoon, timeZone);
+  const scheduleExtraOpts = { civilDates: [prevCivil, ...dayCivils], zonedNoonDates: true };
+  if (timeZone) scheduleExtraOpts.timeZone = timeZone;
   const schedules = AstroEngine.computeMonthSchedules(
     coords,
     [prevZonedNoon, ...dayDates],
     params,
-    timeZone ? { timeZone } : undefined
+    scheduleExtraOpts
   );
 
   const monthName = HIJRI_MONTHS[safeMonth - 1] || "";
@@ -376,15 +430,30 @@ function getMonthlyRowTimeTexts(row, timeCols = getActiveImsakiyahTimeColumns())
   });
 }
 
+function getImsakiyahCueIconTemplate() {
+  if (!imsakiyahCueIconTpl) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = ic("dark_mode", "s14").trim();
+    imsakiyahCueIconTpl = tpl.content.firstElementChild;
+  }
+  return imsakiyahCueIconTpl;
+}
+
 function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
   const dayLabelText = document.createTextNode("");
   const dayLabelEl = el("span", { class: "imsakiyah-day-name" }, dayLabelText);
   const hijriDateText = document.createTextNode("");
-  const hijriDateEl = el("span", { class: "imsakiyah-date-hijri" }, hijriDateText);
-  const dayMainEl = el("div", { class: "imsakiyah-day-main" }, dayLabelEl, hijriDateEl);
+  const cueIcon = getImsakiyahCueIconTemplate();
+  const cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true", hidden: true }, cueIcon ? cueIcon.cloneNode(true) : "");
+  const srFastEl = el("span", { class: "sr-only", hidden: true }, "يوم صيام");
+  const hijriDateEl = el("span", { class: "imsakiyah-date-hijri" }, hijriDateText, cueEl, srFastEl);
+  const todayBadgeEl = el("span", { class: "imsakiyah-today-badge", hidden: true }, "اليوم");
+  const dayMainEl = el("div", { class: "imsakiyah-day-main" }, dayLabelEl, hijriDateEl, todayBadgeEl);
   const gregDateText = document.createTextNode("");
   const gregDateEl = el("span", { class: "imsakiyah-date-greg" }, gregDateText);
-  const dateSubEl = el("div", { class: "imsakiyah-date-sub" }, gregDateEl);
+  const fastBadgeText = document.createTextNode("");
+  const fastBadgeEl = el("span", { class: "imsakiyah-fast-badge is-recommended", hidden: true }, fastBadgeText);
+  const dateSubEl = el("div", { class: "imsakiyah-date-sub" }, gregDateEl, fastBadgeEl);
   const dateCell = el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl);
 
   const timeCellTexts = Array.from({ length: timeColCount }, () => document.createTextNode(""));
@@ -395,12 +464,12 @@ function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
     dayMainEl,
     dayLabelEl,
     dayLabelText,
-    cueEl: null,
-    srFastEl: null,
-    todayBadgeEl: null,
+    cueEl,
+    srFastEl,
+    todayBadgeEl,
     dateSubEl,
-    fastBadgeEl: null,
-    fastBadgeText: null,
+    fastBadgeEl,
+    fastBadgeText,
     hijriDateEl,
     hijriDateText,
     gregDateEl,
@@ -444,53 +513,19 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
     slots.dayLabelText.nodeValue = dayParts.dayLabel;
   }
 
-  if (dayParts.isFasting) {
-    if (!slots.cueEl) {
-      if (!imsakiyahCueIconTpl) {
-        const tpl = document.createElement("template");
-        tpl.innerHTML = ic("dark_mode", "s14").trim();
-        imsakiyahCueIconTpl = tpl.content.firstElementChild;
-      }
-      slots.cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
-      slots.srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
-      slots.hijriDateEl.appendChild(slots.cueEl);
-      slots.hijriDateEl.appendChild(slots.srFastEl);
-    }
-  } else if (slots.cueEl) {
-    slots.cueEl.remove();
-    slots.srFastEl.remove();
-    slots.cueEl = null;
-    slots.srFastEl = null;
-  }
-
-  if (isToday) {
-    if (!slots.todayBadgeEl) {
-      slots.todayBadgeEl = el("span", { class: "imsakiyah-today-badge" }, "اليوم");
-      slots.dayMainEl.appendChild(slots.todayBadgeEl);
-    }
-  } else if (slots.todayBadgeEl) {
-    slots.todayBadgeEl.remove();
-    slots.todayBadgeEl = null;
-  }
+  const hideFasting = !dayParts.isFasting;
+  setHiddenIfChanged(slots.cueEl, hideFasting);
+  setHiddenIfChanged(slots.srFastEl, hideFasting);
+  setHiddenIfChanged(slots.todayBadgeEl, !isToday);
 
   if (dayParts.hasOccasionBadge) {
-    if (!slots.fastBadgeEl) {
-      slots.fastBadgeText = document.createTextNode(dayParts.occasionText);
-      slots.fastBadgeEl = el("span", {
-        class: "imsakiyah-fast-badge is-recommended",
-        title: dayParts.occasionText || undefined
-      }, slots.fastBadgeText);
-      slots.dateSubEl.appendChild(slots.fastBadgeEl);
-    } else {
-      if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
-        slots.fastBadgeText.nodeValue = dayParts.occasionText;
-      }
-      if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
+    if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
+      slots.fastBadgeText.nodeValue = dayParts.occasionText;
     }
-  } else if (slots.fastBadgeEl) {
-    slots.fastBadgeEl.remove();
-    slots.fastBadgeEl = null;
-    slots.fastBadgeText = null;
+    if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
+    setHiddenIfChanged(slots.fastBadgeEl, false);
+  } else {
+    setHiddenIfChanged(slots.fastBadgeEl, true);
   }
 
   if (slots.hijriDateText.nodeValue !== dateTexts.hijriText) slots.hijriDateText.nodeValue = dateTexts.hijriText;
@@ -529,11 +564,15 @@ function cancelMonthlyRowBatch(tbody) {
 }
 
 function flushMonthlyRowBatch(tbody = $("#imsakiyahTable tbody")) {
-  if (!tbody || typeof tbody._flushMonthlyRows !== "function") return false;
-  const flush = tbody._flushMonthlyRows;
-  tbody._flushMonthlyRows = null;
-  flush();
-  return true;
+  let flushed = flushDeferredMonthlyRender();
+  const targetTbody = tbody || $("#imsakiyahTable tbody");
+  if (targetTbody && typeof targetTbody._flushMonthlyRows === "function") {
+    const flush = targetTbody._flushMonthlyRows;
+    targetTbody._flushMonthlyRows = null;
+    flush();
+    flushed = true;
+  }
+  return flushed;
 }
 
 function detachImsakiyahBeforePrintListener(modalState = state.activeModal) {
@@ -545,6 +584,7 @@ function detachImsakiyahBeforePrintListener(modalState = state.activeModal) {
 }
 
 function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
+  cancelPendingMonthlyRender();
   cancelMonthlyTimetablePrecompute();
   disconnectImsakiyahScrollObserver(modalState);
   detachImsakiyahBeforePrintListener(modalState);
@@ -604,7 +644,10 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     }
     return buildMonthlyTimetableRowEl(rows[i], timeCols);
   };
-  const syncEnd = typeof requestAnimationFrame === "function" ? Math.min(total, IMSAKIYAH_INITIAL_ROWS) : total;
+  const patchAllInPlace = canPatchInPlace && existingRows.length > IMSAKIYAH_INITIAL_ROWS;
+  const syncEnd = (patchAllInPlace || typeof requestAnimationFrame !== "function")
+    ? total
+    : Math.min(total, IMSAKIYAH_INITIAL_ROWS);
   let syncFrag = null;
   for (let i = 0; i < syncEnd; i++) {
     const newRow = patchIndex(i);
@@ -756,7 +799,42 @@ function getImsakiyahSheetRefs(sheet) {
   return refs;
 }
 
+function buildMonthlyTimetableSheetHtml({ monthTitleText, legendItemsHtml, month, wrapAriaLabel, tableAriaLabel, totalCols, colsSig, timeCols }) {
+  return `
+    <div class="imsakiyah-sheet" id="imsakiyahSheet">
+      <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
+        <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
+          ${ic("chevron_right", "s20")}
+        </button>
+        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(monthTitleText)}</h4>
+        <button type="button" class="times-date-step-btn sl" id="imsakiyahNextMonthBtn" aria-label="الشهر الهجري التالي" title="الشهر التالي">
+          ${ic("chevron_left", "s20")}
+        </button>
+      </div>
+      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">${legendItemsHtml}</div>
+      <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
+      <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
+        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
+          <table class="imsakiyah-table" id="imsakiyahTable" role="table" aria-label="${escapeHtml(tableAriaLabel)}" data-cols="${totalCols}" data-cols-sig="${escapeHtml(colsSig)}">
+            <colgroup>${buildMonthlyTimetableColgroupInnerHtml(timeCols)}</colgroup>
+            <thead role="rowgroup">${buildMonthlyTimetableHeadRowHtml(timeCols)}</thead>
+            <tbody role="rowgroup"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="imsakiyah-actions">
+        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
+          ${ic("print", "s18")}
+          <span>طباعة الإمساكية</span>
+        </button>
+      </div>
+      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>تنبيه: لإظهار الأعمدة الاختيارية الأخرى (الشروق، العصر، العشاء، ومنتصف الليل)، يمكنك تفعيلها من زر «فلترة».</span></p>
+    </div>
+  `;
+}
+
 function renderMonthlyTimetableBody(options = {}) {
+  cancelPendingMonthlyRender();
   if (!state.activeModal || !state.activeModal.isMonthlyTimetable) return;
   const dlgBody = $("#dlgBody");
   if (!dlgBody) return;
@@ -802,16 +880,69 @@ function renderMonthlyTimetableBody(options = {}) {
   const todayHijri = getTodayHijriForDisplay(now);
   const { year, month } = state.activeModal;
   const tz = getActiveTimeZone();
-
-  const tableData = computeMonthlyTimetable({
+  const timeCols = getActiveImsakiyahTimeColumns(state);
+  const colsSig = timeCols.map(c => c.key).join(",");
+  const totalCols = timeCols.length + 1;
+  const query = {
     year,
     month,
     coords: state.coords,
     calcSettings: state.calcSettings,
     timeZone: tz,
-    todayHijri,
-    now
-  });
+    todayHijri
+  };
+  const cachedData = getCachedMonthlyTimetable(query);
+
+  if (!cachedData && options.deferUncached && typeof requestAnimationFrame === "function") {
+    const { safeYear, safeMonth } = normalizeMonthlyTimetableQuery(query);
+    const monthName = HIJRI_MONTHS[safeMonth - 1] || "";
+    const monthTitleText = `${monthName} ${safeYear} هـ`;
+    const wrapAriaLabel = `جدول الإمساكية لشهر ${monthName} ${safeYear} هـ`;
+    const tableAriaLabel = `جدول أوقات الصلاة لشهر ${monthName} ${safeYear} هـ`;
+    const legendItemsHtml = buildMonthlyTimetableLegendHtml(0, 0, "", monthTitleText);
+
+    disconnectImsakiyahScrollObserver(state.activeModal);
+    preserveFocusAcrossRender(
+      dlgBody,
+      () => {
+        dlgBody.innerHTML = buildMonthlyTimetableSheetHtml({
+          monthTitleText,
+          legendItemsHtml,
+          month: safeMonth,
+          wrapAriaLabel,
+          tableAriaLabel,
+          totalCols,
+          colsSig,
+          timeCols
+        });
+        bindMonthlyTimetableHandlers(dlgBody);
+      },
+      { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
+    );
+
+    const token = deferredRenderToken;
+    const shellSheet = $("#imsakiyahSheet", dlgBody);
+    const shellTbody = (shellSheet && $("#imsakiyahTable tbody", shellSheet)) || $("#imsakiyahTable tbody", dlgBody);
+    const commitDeferredRender = () => {
+      if (token !== deferredRenderToken || !state.activeModal || !state.activeModal.isMonthlyTimetable || !hasResolvedLocation()) {
+        return;
+      }
+      if (shellTbody) shellTbody._flushMonthlyRows = null;
+      renderMonthlyTimetableBody({ announce: options.announce });
+    };
+    deferredRenderFlush = commitDeferredRender;
+    if (shellTbody) {
+      shellTbody._flushMonthlyRows = () => flushMonthlyRowBatch(shellTbody);
+    }
+    deferredRenderRaf = requestAnimationFrame(() => {
+      deferredRenderRaf = null;
+      if (deferredRenderFlush === commitDeferredRender) deferredRenderFlush = null;
+      commitDeferredRender();
+    });
+    return;
+  }
+
+  const tableData = cachedData || computeMonthlyTimetable({ ...query, now });
 
   let obligatoryCount = 0;
   let recommendedCount = 0;
@@ -832,9 +963,6 @@ function renderMonthlyTimetableBody(options = {}) {
   const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
   const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
 
-  const timeCols = getActiveImsakiyahTimeColumns(state);
-  const colsSig = timeCols.map(c => c.key).join(",");
-  const totalCols = timeCols.length + 1;
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   const precomputeAdjacentMonths = () => scheduleMonthlyTimetablePrecompute({
@@ -886,37 +1014,16 @@ function renderMonthlyTimetableBody(options = {}) {
   preserveFocusAcrossRender(
     dlgBody,
     () => {
-      dlgBody.innerHTML = `
-    <div class="imsakiyah-sheet" id="imsakiyahSheet">
-      <div class="imsakiyah-nav" role="group" aria-label="التنقل بين الأشهر الهجرية">
-        <button type="button" class="times-date-step-btn sl" id="imsakiyahPrevMonthBtn" aria-label="الشهر الهجري السابق" title="الشهر السابق">
-          ${ic("chevron_right", "s20")}
-        </button>
-        <h4 class="imsakiyah-month-title" id="imsakiyahMonthLabel" aria-live="polite">${escapeHtml(monthTitleText)}</h4>
-        <button type="button" class="times-date-step-btn sl" id="imsakiyahNextMonthBtn" aria-label="الشهر الهجري التالي" title="الشهر التالي">
-          ${ic("chevron_left", "s20")}
-        </button>
-      </div>
-      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">${legendItemsHtml}</div>
-      <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
-      <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
-        <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
-          <table class="imsakiyah-table" id="imsakiyahTable" role="table" aria-label="${escapeHtml(tableAriaLabel)}" data-cols="${totalCols}" data-cols-sig="${escapeHtml(colsSig)}">
-            <colgroup>${buildMonthlyTimetableColgroupInnerHtml(timeCols)}</colgroup>
-            <thead role="rowgroup">${buildMonthlyTimetableHeadRowHtml(timeCols)}</thead>
-            <tbody role="rowgroup"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="imsakiyah-actions">
-        <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
-          ${ic("print", "s18")}
-          <span>طباعة الإمساكية</span>
-        </button>
-      </div>
-      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>تنبيه: لإظهار الأعمدة الاختيارية الأخرى (الشروق، العصر، العشاء، ومنتصف الليل)، يمكنك تفعيلها من زر «فلترة».</span></p>
-    </div>
-  `;
+      dlgBody.innerHTML = buildMonthlyTimetableSheetHtml({
+        monthTitleText,
+        legendItemsHtml,
+        month,
+        wrapAriaLabel,
+        tableAriaLabel,
+        totalCols,
+        colsSig,
+        timeCols
+      });
       const tbody = $("#imsakiyahTable tbody", dlgBody);
       if (tbody) {
         patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
@@ -954,7 +1061,7 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
 
   const modalRoot = $("#modalRoot");
   if (modalRoot) modalRoot.classList.add("modal-root--timetable");
-  renderMonthlyTimetableBody();
+  renderMonthlyTimetableBody({ deferUncached: true });
   showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) });
 }
 

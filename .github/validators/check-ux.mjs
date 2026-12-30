@@ -2821,20 +2821,55 @@ async function validateCalendarUx() {
           assert(r.trAttrs.includes("is-fasting-obligatory") && r.hijriCueHtml.includes("imsakiyah-fast-cue") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name, crescent cue beside Hijri date, and MM-DD Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
         }
 
-        // 10f. Lazy-mounted Imsakiyah row DOM: regular rows omit hidden badge placeholders and patchMonthlyTimetableRows mounts/removes badges cleanly across months
+        // 10f. Pre-allocated hidden Imsakiyah row badge/cue slots: regular rows keep slots hidden and month switches toggle visibility in place with zero child node churn
         const domTbody = createMockElement("tbody");
         sheetMap.set("#imsakiyahTable tbody", domTbody);
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Rajab
         lazyHooks.renderMonthlyTimetableBody();
         assert(domTbody.children.length >= 29, `DOM Rajab tbody must mount >=29 rows (got ${domTbody.children.length})`);
         const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
-        assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && !domRegularRow._imsakiyahSlots.cueEl && !domRegularRow._imsakiyahSlots.todayBadgeEl && !domRegularRow._imsakiyahSlots.fastBadgeEl), "Regular Imsakiyah rows must lazy-mount optional badges (no eager cueEl/todayBadgeEl/fastBadgeEl placeholders)");
-        const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastBadgeEl);
-        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl && domOccasionRow._imsakiyahSlots.cueEl && domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl), "Rajab DOM occasion rows must mount fastBadgeEl inside dateSubEl beside Gregorian date and crescent cueEl directly inside hijriDateEl");
-        // Switch to Ramadan (obligatory fasting: crescent cue mounted on all rows, occasion badges unmounted)
+        assert(
+          Boolean(
+            domRegularRow &&
+            domRegularRow._imsakiyahSlots &&
+            domRegularRow._imsakiyahSlots.cueEl?.hidden === true &&
+            domRegularRow._imsakiyahSlots.srFastEl?.hidden === true &&
+            domRegularRow._imsakiyahSlots.todayBadgeEl?.hidden === true &&
+            domRegularRow._imsakiyahSlots.fastBadgeEl?.hidden === true
+          ),
+          "Regular Imsakiyah rows must pre-allocate hidden cueEl/srFastEl/todayBadgeEl/fastBadgeEl slots"
+        );
+        const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastBadgeEl && !tr._imsakiyahSlots.fastBadgeEl.hidden);
+        assert(
+          Boolean(
+            domOccasionRow &&
+            domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl &&
+            domOccasionRow._imsakiyahSlots.cueEl &&
+            !domOccasionRow._imsakiyahSlots.cueEl.hidden &&
+            domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl
+          ),
+          "Rajab DOM occasion rows must unhide fastBadgeEl inside dateSubEl beside Gregorian date and crescent cueEl directly inside hijriDateEl"
+        );
+        const preSwitchSlotRefs = domTbody.children.slice(0, 29).map(tr => ({
+          cueEl: tr._imsakiyahSlots.cueEl,
+          srFastEl: tr._imsakiyahSlots.srFastEl,
+          todayBadgeEl: tr._imsakiyahSlots.todayBadgeEl,
+          fastBadgeEl: tr._imsakiyahSlots.fastBadgeEl
+        }));
+        // Switch to Ramadan (obligatory fasting: crescent cue unhidden on all rows, occasion badges hidden in place with zero DOM node churn)
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(domTbody.children.every(tr => tr._imsakiyahSlots && Boolean(tr._imsakiyahSlots.cueEl) && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && !tr._imsakiyahSlots.fastBadgeEl), "Switching to Ramadan must mount crescent cueEl inside hijriDateEl on all obligatory rows and unmount Rajab occasion badges in place");
+        assert(
+          domTbody.children.every(tr => tr._imsakiyahSlots && tr._imsakiyahSlots.cueEl?.hidden === false && tr._imsakiyahSlots.srFastEl?.hidden === false && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && tr._imsakiyahSlots.fastBadgeEl?.hidden === true),
+          "Switching to Ramadan must unhide crescent cueEl/srFastEl inside hijriDateEl on all obligatory rows and hide Rajab occasion badges in place"
+        );
+        assert(
+          preSwitchSlotRefs.every((refs, idx) => {
+            const s = domTbody.children[idx]?._imsakiyahSlots;
+            return s && s.cueEl === refs.cueEl && s.srFastEl === refs.srFastEl && s.todayBadgeEl === refs.todayBadgeEl && s.fastBadgeEl === refs.fastBadgeEl;
+          }),
+          "Month switch must reuse pre-allocated badge/cue DOM nodes with zero node additions or removals"
+        );
         // 10g. Dynamic Imsakiyah columns: Sunrise removed; Isha, Midnight (Night Prayer), Shuruq Prayer, and Asr added in chronological order when enabled
         const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false, timerFilters: { nightPrayer: false } }).map(c => c.key);
         assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "imsak", "fajr", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
@@ -2860,7 +2895,7 @@ async function validateCalendarUx() {
         lazyHooks.renderMonthlyTimetableBody();
         assert(tableElMock.getAttribute("data-cols") === "5" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 4 && !mockThead.innerHTML.includes(">الشروق<"), "Disabling extra toggles must restore 5-column layout (4 time cells + 1 merged date cell) and omit الشروق");
 
-        // 10h. Progressive Imsakiyah streaming with createFakeFrameScheduler: visible-first 8 rows sync, rAF chunking, rapid-switch cancellation, and print/beforeprint flush
+        // 10h. Progressive initial mount, single-pass full-table month-switch patching, shell-first deferred uncached open, and print/beforeprint flush
         {
           const frames = createFakeFrameScheduler();
           const streamTbody = createMockElement("tbody");
@@ -2875,13 +2910,13 @@ async function validateCalendarUx() {
               try {
                 dlgBody.appendChild(streamTbody);
                 sheetMap.set("#imsakiyahTable tbody", streamTbody);
-                // Open/mount Rajab: first 8 rows mount synchronously, remaining rows stream in rAF
+                // Initial mount into empty tbody: first 8 rows mount synchronously, remaining rows stream in rAF
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
                 lazyHooks.renderMonthlyTimetableBody();
                 assert(streamTbody.children.length === 8 && frames.getPendingCount() > 0, `Progressive open must mount 8 rows synchronously and queue remaining rows in rAF (got rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
                 assert(typeof streamTbody._cancelBatch === "function" && typeof streamTbody._flushMonthlyRows === "function", "Progressive open must expose active batch cancel and print flush hooks while streaming");
 
-                // Rapid month switch mid-stream cancels previous batch and patches/appends 8 visible rows synchronously
+                // Rapid month switch mid-stream cancels previous batch and patches 8 mounted rows synchronously
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Ramadan
                 lazyHooks.renderMonthlyTimetableBody();
                 assert(streamTbody.children.length === 8 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Rapid month switch to Ramadan must cancel Rajab batch and patch first 8 rows synchronously (got rows=${streamTbody.children.length})`);
@@ -2889,13 +2924,43 @@ async function validateCalendarUx() {
                 assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
                 assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
 
-                // Month switch with full existing rows patches first 8 rows synchronously and flushes remaining rows synchronously on print
+                // Month switch with full mounted table patches all 29-30 rows in a single synchronous pass with 0 pending rAF chunks
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
                 lazyHooks.renderMonthlyTimetableBody();
-                assert(frames.getPendingCount() > 0 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false, "Patching full table on month switch must update first 8 rows synchronously and defer rows 9..end to rAF");
-                assert(streamTbody.children[12].classList.contains("is-fasting-obligatory") === true, "Off-screen row 13 must remain unpatched until rAF or print flush");
+                assert(
+                  frames.getPendingCount() === 0 &&
+                  streamTbody.children.length >= 29 &&
+                  streamTbody.children[0].classList.contains("is-fasting-obligatory") === false &&
+                  streamTbody.children[12].classList.contains("is-fasting-obligatory") === false,
+                  `Patching full table on month switch must update all rows in one synchronous pass with 0 pending rAF chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`
+                );
+
+                // Shell-first deferred open for an uncached month: defers computation to next rAF, supports synchronous print flush, and keeps cached opens synchronous
+                imsakiyahMod.clearMonthlyTimetableCache();
+                streamTbody.replaceChildren();
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 10 }; // Shawwal (uncached)
+                lazyHooks.renderMonthlyTimetableBody({ deferUncached: true });
+                assert(
+                  streamTbody.children.length === 0 && frames.getPendingCount() === 1 && typeof streamTbody._flushMonthlyRows === "function",
+                  `Uncached deferred open must paint shell first with empty tbody and 1 queued rAF (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`
+                );
+                // Print flush while deferred open is pending must synchronously compute and populate all rows
                 streamTbody._flushMonthlyRows();
-                assert(frames.getPendingCount() === 0 && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, "Print flush must synchronously patch all remaining off-screen rows and cancel pending rAF frames");
+                assert(
+                  frames.getPendingCount() === 0 && streamTbody.children.length >= 29,
+                  `Print flush during pending deferred open must populate all >=29 rows synchronously (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`
+                );
+
+                // Opening an already-cached month with deferUncached:true stays synchronous (no extra deferred open frame)
+                streamTbody.replaceChildren();
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 10 }; // Shawwal (now cached)
+                lazyHooks.renderMonthlyTimetableBody({ deferUncached: true });
+                assert(
+                  streamTbody.children.length === 8,
+                  `Cached open must render rows synchronously without deferring computation (got rows=${streamTbody.children.length})`
+                );
+                frames.flush();
+                assert(streamTbody.children.length >= 29, `Cached open rAF flush must complete all >=29 rows (got ${streamTbody.children.length})`);
               } finally {
                 frames.clear();
                 streamTbody.remove?.();
