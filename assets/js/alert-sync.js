@@ -1173,14 +1173,6 @@ function onForegroundLifecycle(phase, now = new Date()) {
   }
 }
 
-function handleForegroundVisibilityChange(now = new Date()) {
-  if (typeof document !== "undefined" && document.hidden) {
-    onForegroundLifecycle("hidden", now);
-  } else {
-    onForegroundLifecycle("visible", now);
-  }
-}
-
 const FOREGROUND_PUSH_DEFER_MS = 12_000;
 const ALERT_CLAIM_LOCK_NAME = "amli-alert-claim-v1";
 
@@ -1771,10 +1763,6 @@ function buildPushSyncSignatureFromInputs({
   return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
-function buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt) {
-  return buildPushSyncSignatureFromInputs({ coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt });
-}
-
 function readLivePushSyncInputs(prefs = getEffectiveAlertPrefs()) {
   const coords = state.coords;
   if (!coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lng))) return null;
@@ -2303,11 +2291,10 @@ export {
   mergeFiredAlertTags,
   hydrateFiredAlertsFromSwCache,
   onForegroundLifecycle,
-  handleForegroundVisibilityChange,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
   PUSH_SYNC_SCHEMA_VERSION,
-  buildPushSyncSignature,
+  buildPushSyncSignatureFromInputs,
   reconcileRotatedPushSubscription,
   urlBase64ToUint8Array,
   fetchPushConfig,
