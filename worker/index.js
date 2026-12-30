@@ -118,8 +118,8 @@ function buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash) {
 
 function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
   return db.prepare(
-    `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0)`
-  ).bind(bucketId, nowSec, bucketId);
+    `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0) AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)`
+  ).bind(bucketId, nowSec, bucketId, bucketId);
 }
 
 function buildReleaseBucketStatements(db, bucketId, subscriberHash, nowSec) {
@@ -805,19 +805,7 @@ async function handlePushSubscribe(request, env, {
           ),
           subscriber_count = MAX(
             1,
-            push_buckets.subscriber_count + CASE
-              WHEN NOT EXISTS (
-                SELECT 1 FROM push_bucket_subscribers
-                WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
-              ) AND NOT (
-                ? = 1 AND EXISTS (
-                  SELECT 1 FROM push_bucket_subscribers
-                  WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
-                )
-              ) THEN 1
-              ELSE 0
-            END,
-            (SELECT COUNT(*) FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)
+            push_buckets.subscriber_count
             + CASE WHEN NOT EXISTS (
                 SELECT 1 FROM push_bucket_subscribers
                 WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?
@@ -842,9 +830,6 @@ async function handlePushSubscribe(request, env, {
         nowSec,
         nowSec,
         bucketInput.hijriOffset,
-        subscriberHash,
-        sameBucketRotFlag,
-        prevSubscriberHash,
         subscriberHash,
         sameBucketRotFlag,
         prevSubscriberHash

@@ -134,7 +134,11 @@ function createD1QueryBudget(limit = MAX_D1_QUERIES_PER_INVOCATION) {
 
 const ensuredD1Schemas = new WeakMap();
 
-const D1_SCHEMA_INIT_SQL = Object.freeze([
+const D1_POST_ALTER_INDEX_SQL = Object.freeze([
+  `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_schema ON push_buckets (schedule_schema_version, COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`
+]);
+
+const D1_SCHEMA_INIT_BASE_SQL = Object.freeze([
   `CREATE TABLE IF NOT EXISTS push_buckets (
     bucket_id TEXT PRIMARY KEY,
     lat REAL NOT NULL,
@@ -184,9 +188,16 @@ const D1_SCHEMA_INIT_SQL = Object.freeze([
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_last_active ON push_buckets (last_active_utc, subscriber_count)`,
   `DROP INDEX IF EXISTS idx_push_buckets_inactive`,
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_due ON push_buckets (COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`,
-  `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc, bucket_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_bucket_updated_at ON push_bucket_subscribers (bucket_id, updated_at_utc)`,
   `PRAGMA table_info(push_buckets)`,
   `PRAGMA table_info(push_schedules)`
+]);
+
+const D1_SCHEMA_INIT_SQL = Object.freeze([
+  D1_SCHEMA_INIT_BASE_SQL[0],
+  ...D1_POST_ALTER_INDEX_SQL,
+  ...D1_SCHEMA_INIT_BASE_SQL.slice(1)
 ]);
 
 const D1_REQUIRED_COLUMNS = Object.freeze([
@@ -236,23 +247,39 @@ function isD1SchemaError(err) {
   return /(?:no such (?:table|column)|has no column named)/i.test(String(err?.message || err || ""));
 }
 
-async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
-  const initStmts = D1_SCHEMA_INIT_SQL.map(sql => db.prepare(sql));
-  let initResults;
-  if (d1Budget) d1Budget.record(initStmts.length);
+async function execD1SchemaStatements(db, sqlList, d1Budget) {
+  const stmts = sqlList.map(sql => db.prepare(sql));
+  if (d1Budget) d1Budget.record(stmts.length);
   if (typeof db.batch === "function") {
-    initResults = await db.batch(initStmts);
-  } else {
-    initResults = [];
-    for (let i = 0; i < initStmts.length; i++) {
-      const stmt = initStmts[i];
-      initResults.push(typeof stmt.all === "function" ? await stmt.all() : await stmt.run());
-    }
+    return db.batch(stmts);
+  }
+  const results = [];
+  for (let i = 0; i < stmts.length; i++) {
+    const stmt = stmts[i];
+    results.push(typeof stmt.all === "function" ? await stmt.all() : await stmt.run());
+  }
+  return results;
+}
+
+const D1_SCHEMA_MIGRATION_INIT_SQL = Object.freeze([
+  ...D1_POST_ALTER_INDEX_SQL,
+  ...D1_SCHEMA_INIT_BASE_SQL
+]);
+
+async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
+  let initResults;
+  let deferredPostAlterIndexes = false;
+  try {
+    initResults = await execD1SchemaStatements(db, D1_SCHEMA_MIGRATION_INIT_SQL, d1Budget);
+  } catch (err) {
+    if (!isD1SchemaError(err)) throw err;
+    deferredPostAlterIndexes = true;
+    initResults = await execD1SchemaStatements(db, D1_SCHEMA_INIT_BASE_SQL, d1Budget);
   }
 
   const alterSqls = [];
   for (const spec of D1_REQUIRED_COLUMNS) {
-    const existingCols = extractPragmaColumnNames(initResults?.[initStmts.length - spec.pragmaOffsetFromEnd]);
+    const existingCols = extractPragmaColumnNames(initResults?.[initResults.length - spec.pragmaOffsetFromEnd]);
     if (existingCols.size === 0) continue;
     for (const col of spec.columns) {
       if (!existingCols.has(col.name)) alterSqls.push(col.alterSql);
@@ -267,11 +294,18 @@ async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
       if (!isDuplicateColumnError(err)) throw err;
     }
   }
+
+  if (deferredPostAlterIndexes) {
+    for (let i = 0; i < D1_POST_ALTER_INDEX_SQL.length; i++) {
+      if (d1Budget) d1Budget.record(1);
+      await db.prepare(D1_POST_ALTER_INDEX_SQL[i]).run();
+    }
+  }
 }
 
 /**
  * Ensures the D1 database has all required tables, columns, and indexes across
- * migrations 0001..0006. Cached per `db` instance in a module-level `WeakMap`
+ * migrations 0001..0010. Cached per `db` instance in a module-level `WeakMap`
  * so warm requests short-circuit at 0ms; transient errors clear the entry to retry.
  */
 function ensureD1Schema(db, options = {}) {
@@ -2077,9 +2111,17 @@ async function replenishAndCleanupSchedules(env, {
   const initialResults = await withD1SchemaRecovery(db, () => {
     const dueBucketsStmt = db.prepare(`
       SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
-      FROM push_buckets
-      WHERE subscriber_count > 0
-        AND (COALESCE(schedule_through_utc, '') < ? OR schedule_schema_version < ?)
+      FROM (
+        SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
+        FROM push_buckets
+        WHERE subscriber_count > 0
+          AND COALESCE(schedule_through_utc, '') < ?
+        UNION
+        SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
+        FROM push_buckets
+        WHERE subscriber_count > 0
+          AND schedule_schema_version < ?
+      )
       ORDER BY COALESCE(schedule_through_utc, '') ASC
       LIMIT ?
     `).bind(thresholdIso, CURRENT_SCHEDULE_SCHEMA_VERSION, REPLENISH_BUCKET_LIMIT);
@@ -2089,16 +2131,16 @@ async function replenishAndCleanupSchedules(env, {
           db.prepare(`DELETE FROM push_schedules WHERE fire_at_utc < ?`).bind(cleanupCutoffSec),
           db.prepare(`
             UPDATE push_buckets
-            SET subscriber_count = MAX(
-                  0,
-                  subscriber_count - stale.stale_count,
-                  (
-                    SELECT COUNT(*)
+            SET subscriber_count = CASE
+                  WHEN subscriber_count - stale.stale_count > 0 THEN subscriber_count - stale.stale_count
+                  WHEN EXISTS (
+                    SELECT 1
                     FROM push_bucket_subscribers
                     WHERE bucket_id = push_buckets.bucket_id
                       AND updated_at_utc >= ?
-                  )
-                ),
+                  ) THEN 1
+                  ELSE 0
+                END,
                 updated_at_utc = ?
             FROM (
               SELECT bucket_id, COUNT(*) AS stale_count
