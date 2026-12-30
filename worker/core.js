@@ -187,6 +187,7 @@ const D1_SCHEMA_INIT_BASE_SQL = Object.freeze([
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_last_active ON push_buckets (last_active_utc, subscriber_count)`,
   `DROP INDEX IF EXISTS idx_push_buckets_inactive`,
   `CREATE INDEX IF NOT EXISTS idx_push_buckets_active_due ON push_buckets (COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0`,
+  `CREATE INDEX IF NOT EXISTS idx_push_buckets_empty_scheduled ON push_buckets (bucket_id) WHERE subscriber_count <= 0 AND schedule_through_utc IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc, bucket_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_bucket_updated_at ON push_bucket_subscribers (bucket_id, updated_at_utc)`,
   `PRAGMA table_info(push_buckets)`,
@@ -295,7 +296,7 @@ async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
 
 /**
  * Ensures the D1 database has all required tables, columns, and indexes across
- * migrations 0001..0010. Cached per `db` instance in a module-level `WeakMap`
+ * migrations 0001..0011. Cached per `db` instance in a module-level `WeakMap`
  * so warm requests short-circuit at 0ms; transient errors clear the entry to retry.
  */
 function ensureD1Schema(db, options = {}) {
@@ -1532,7 +1533,7 @@ function buildPruneEmptyBucketsStatements(
   }
   return [
     db.prepare(
-      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE subscriber_count <= 0 AND ${noSubCorrelatedPred}) AND ${pendingFuturePred}`
+      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE ${clearBucketTail}) AND ${pendingFuturePred}`
     ).bind(nowSec),
     db.prepare(
       `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE ${clearBucketTail}`
@@ -2051,19 +2052,33 @@ async function replenishAndCleanupSchedules(env, {
     const dueBucketsStmt = db.prepare(`
       SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
       FROM (
-        SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
-        FROM push_buckets
-        WHERE subscriber_count > 0
-          AND COALESCE(schedule_through_utc, '') < ?
+        SELECT * FROM (
+          SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
+          FROM push_buckets
+          WHERE subscriber_count > 0
+            AND COALESCE(schedule_through_utc, '') < ?
+          ORDER BY COALESCE(schedule_through_utc, '') ASC
+          LIMIT ?
+        )
         UNION
-        SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
-        FROM push_buckets
-        WHERE subscriber_count > 0
-          AND schedule_schema_version < ?
+        SELECT * FROM (
+          SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
+          FROM push_buckets
+          WHERE subscriber_count > 0
+            AND schedule_schema_version < ?
+          ORDER BY schedule_schema_version ASC, COALESCE(schedule_through_utc, '') ASC
+          LIMIT ?
+        )
       )
       ORDER BY COALESCE(schedule_through_utc, '') ASC
       LIMIT ?
-    `).bind(thresholdIso, CURRENT_SCHEDULE_SCHEMA_VERSION, REPLENISH_BUCKET_LIMIT);
+    `).bind(
+      thresholdIso,
+      REPLENISH_BUCKET_LIMIT,
+      CURRENT_SCHEDULE_SCHEMA_VERSION,
+      REPLENISH_BUCKET_LIMIT,
+      REPLENISH_BUCKET_LIMIT
+    );
 
     const initialBatch = runCleanup
       ? [
