@@ -1,6 +1,7 @@
 // Shared shell overlay, dialog, popover, chrome-height, focus, batching & deed-filter DOM helpers.
 import {
   $,
+  setTextIfChanged,
   ic,
   setSvgIcon,
   state,
@@ -1191,8 +1192,8 @@ export function syncDeedCompletionStatus(btn, isDone) {
       sr.className = "sr-only deed-done-sr";
       sr.textContent = " — مكتمل";
       btn.appendChild(sr);
-    } else if (sr.textContent !== " — مكتمل") {
-      sr.textContent = " — مكتمل";
+    } else {
+      setTextIfChanged(sr, " — مكتمل");
     }
   } else if (sr) {
     sr.remove();
@@ -1214,6 +1215,7 @@ export function appendNodesInFrames(container, items, options = {}) {
     initialCount = 10,
     chunkSize = 10,
     frameBudgetMs = 0,
+    sync = false,
     renderNode = null,
     onChunk = null,
     onComplete = null
@@ -1255,7 +1257,7 @@ export function appendNodesInFrames(container, items, options = {}) {
     return end;
   };
 
-  if (typeof requestAnimationFrame !== "function") {
+  if (sync || typeof requestAnimationFrame !== "function") {
     appendSlice(0, total);
     if (typeof onComplete === "function") onComplete();
     return () => {};
@@ -1680,6 +1682,40 @@ function getSharedAudioContext({ resume = false } = {}) {
   }
 }
 
+function playAudioToneNotes(ctx, notes, baseTime = typeof ctx?.currentTime === "number" ? ctx.currentTime : 0) {
+  if (!ctx || !Array.isArray(notes) || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") {
+    return false;
+  }
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const startAt = baseTime + (n.start || 0);
+    const endAt = startAt + n.dur;
+    osc.type = n.type || "sine";
+    if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+      osc.frequency.setValueAtTime(n.freq, startAt);
+      if (n.endFreq != null && typeof osc.frequency.exponentialRampToValueAtTime === "function") {
+        osc.frequency.exponentialRampToValueAtTime(n.endFreq, endAt);
+      }
+    }
+    if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
+      gain.gain.setValueAtTime(0.0001, startAt);
+      if (typeof gain.gain.linearRampToValueAtTime === "function") {
+        gain.gain.linearRampToValueAtTime(n.gain, startAt + (n.attack ?? 0.03));
+      }
+      if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
+        gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      }
+    }
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(endAt + (n.stopTail ?? 0.02));
+  }
+  return true;
+}
+
 function resetToastAction(btn) {
   if (!btn) return;
   btn.hidden = true; btn.textContent = ""; btn.onclick = null;
@@ -1872,6 +1908,7 @@ export {
   bindGestureAudioUnlock,
   WUDU_STEPS,
   getSharedAudioContext,
+  playAudioToneNotes,
   toast,
   dismissToast,
   canLoadStylesheets,

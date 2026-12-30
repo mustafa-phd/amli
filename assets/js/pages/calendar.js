@@ -2,7 +2,7 @@
 import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml } from "../shell-dom.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged, isDesktopViewport } from "../state.js";
-import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown } from "../ui-helpers.js";
+import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown, getDeedType } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -43,10 +43,6 @@ let globalSearchUserExpanded = false;
 
 function getInitialGlobalSearchPageSize(matchesDesktop = isDesktopViewport()) {
   return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_PAGE_SIZE : GLOBAL_SEARCH_MOBILE_PAGE_SIZE;
-}
-
-function getGlobalSearchSyncCount(matchesDesktop = isDesktopViewport()) {
-  return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_SYNC_COUNT : GLOBAL_SEARCH_MOBILE_SYNC_COUNT;
 }
 
 function getItemGlobalHaystack(it) {
@@ -772,7 +768,7 @@ function getGlobalSearchCardDisplay(it) {
   const cached = gsCardDisplayCache.get(it);
   if (cached) return cached;
   const shelf = getCanonicalShelf(it);
-  const itemType = typeof it.type === "string" ? it.type.trim() : "";
+  const itemType = getDeedType(it);
   const metaText = formatDeedMetaSubtitle(shelf, itemType);
   const entry = {
     title: normalizeUiDigits(it.title || ""),
@@ -1011,24 +1007,17 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
     }
 
     const needsSyncAllCards = focusInGrid || focusIndexOnLoadMoreEnd >= 0;
-    const syncCount = getGlobalSearchSyncCount();
-    if (!needsSyncAllCards && visible.length > syncCount) {
-      gsCancelBatch = appendNodesInFrames(grid, visible, {
-        initialCount: syncCount,
-        chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
-        frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
-        renderNode: createGlobalSearchCard,
-        onComplete: () => {
-          gsCancelBatch = null;
-        }
-      });
-    } else {
-      const frag = document.createDocumentFragment();
-      for (let i = 0; i < visible.length; i++) {
-        frag.appendChild(createGlobalSearchCard(visible[i]));
+    const syncCount = isDesktopViewport() ? GLOBAL_SEARCH_DESKTOP_SYNC_COUNT : GLOBAL_SEARCH_MOBILE_SYNC_COUNT;
+    gsCancelBatch = appendNodesInFrames(grid, visible, {
+      initialCount: syncCount,
+      chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+      frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
+      sync: needsSyncAllCards || visible.length <= syncCount,
+      renderNode: createGlobalSearchCard,
+      onComplete: () => {
+        gsCancelBatch = null;
       }
-      grid.appendChild(frag);
-    }
+    });
     gsCachedCombined = combined;
     gsCachedQNorm = qNorm;
     gsCachedRenderedCount = visible.length;

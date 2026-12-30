@@ -85,7 +85,7 @@
 .w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;list-style:none;margin:0;padding:0;max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain;contain:layout style}
 .w-drawer-item-row{min-width:0;display:flex;content-visibility:auto;contain-intrinsic-size:auto 54px}
 .w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 12px;border-radius:var(--shape-xs);background:var(--c-sc-low);color:var(--c-on-surface);text-align:start;--sl:var(--c-on-surface);transition:border-radius var(--spring-fast)}
-.w-drawer-item:active{border-radius:var(--shape-lg)}
+.w-drawer-item:active,.shelf-deed-btn:active{border-radius:var(--shape-lg)}
 .w-drawer-item.is-done{background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-low))}
 .w-drawer-item.is-done .w-drawer-item-title,.shelf-deed-btn.is-done .shelf-deed-title,.w-card-wrap.is-done .w-name{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-drawer-item.is-done .w-drawer-item-title,.shelf-deed-btn.is-done .shelf-deed-title{color:var(--c-on-surface-variant)}
@@ -112,8 +112,7 @@
   @keyframes w-skel-pulse{0%,100%{opacity:.95}50%{opacity:.55}}
 }
 .daily-untimed-shelf{margin-top:0;border-radius:var(--shape-lg);background:var(--c-sc-lowest);box-shadow:var(--e1)}
-.daily-untimed-shelf.is-open{background:var(--c-sc-low)}
-.daily-untimed-shelf .anytime-shelf-toggle{background:var(--c-sc-low)}
+.daily-untimed-shelf.is-open,.daily-untimed-shelf .anytime-shelf-toggle{background:var(--c-sc-low)}
 .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (min-width:640px){
   .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:420px}
@@ -130,7 +129,6 @@
 .anytime-shelf-panel{padding:0 12px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));contain:layout style}
 .anytime-shelf-grid{display:grid;gap:8px;padding-top:10px;contain:layout style}
 .shelf-deed-btn{width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:56px;padding:10px 12px;border-radius:var(--shape-md);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));color:var(--c-on-surface);text-align:start;min-width:0;--sl:var(--c-on-surface);content-visibility:auto;contain-intrinsic-size:auto 64px;transition:border-radius var(--spring-fast)}
-.shelf-deed-btn:active{border-radius:var(--shape-lg)}
 .shelf-deed-btn.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-lowest));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant)))}
 .shelf-deed-title{font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .shelf-deed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:400 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant)}

@@ -3,7 +3,7 @@ import { isValidHijriDateKey } from "../tz-calc.js";
 import * as TasbihStateMod from "../tasbih-state.js";
 import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight, escapeHtml } from "../shell-dom.js";
 import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
-import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache } from "../ui-helpers.js";
+import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, setHiddenIfChanged, getDeedType, getCollectionErrorMessage, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache } from "../ui-helpers.js";
 import {
   bootPage,
   ensureDeedSharedCss,
@@ -78,15 +78,10 @@ function isNonActionable(it) {
   return isStructuralNote(it) || isReferenceNote(it);
 }
 
-function getMergedItem(it) {
-  const cached = itemDetailCache.get(it.id);
-  return cached ? { ...it, ...cached } : it;
-}
-
 function getItemDesc(it) {
   if (it && typeof it.about === "string" && it.about.trim()) return it.about.trim();
   const context = getNonGenericMain(it) || getCanonicalShelf(it);
-  const itemType = it && typeof it.type === "string" ? it.type.trim() : "";
+  const itemType = getDeedType(it);
   const parts = [itemType, context].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
   return parts.length ? `${parts.join(" • ")}.` : "";
 }
@@ -122,10 +117,6 @@ const FADILA_HEADINGS = {
   "فضائل وثواب وخواص": "فضيلة هذا العمل"
 };
 
-function getFadilaHeading(type) {
-  return FADILA_HEADINGS[type] || "فضيلة هذا العمل";
-}
-
 const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
 const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
 const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
@@ -152,12 +143,13 @@ function isBoilerplateGuidePerformance(text) {
 }
 
 function getItemSteps(it) {
-  const merged = getMergedItem(it);
+  const cached = itemDetailCache.get(it.id);
+  const merged = cached ? { ...it, ...cached } : it;
   if (isNonActionable(merged)) return [];
   const g = merged.guide || {};
   const steps = [];
   if (typeof merged.fadila === "string" && merged.fadila.trim()) {
-    steps.push({ title: getFadilaHeading(merged.type), text: merged.fadila.trim() });
+    steps.push({ title: FADILA_HEADINGS[merged.type] || "فضيلة هذا العمل", text: merged.fadila.trim() });
   }
   const hasDetailPayload = Object.hasOwn(merged, "arabic_text");
   const missingText = (hasDetailPayload || isPendingTextPractice(merged)) && !hasArabicText(merged);
@@ -727,7 +719,7 @@ async function shareActiveItem() {
       if (err && err.name === "AbortError") return;
     }
   }
-  await copyUrlWithFeedback(url);
+  await copyWithFeedback(url, "تم نسخ رابط العمل إلى الحافظة", "تعذر نسخ رابط العمل");
 }
 
 async function copyWithFeedback(value, okMsg, failMsg) {
@@ -741,10 +733,6 @@ async function copyWithFeedback(value, okMsg, failMsg) {
   } catch {
     toast(failMsg);
   }
-}
-
-function copyUrlWithFeedback(url) {
-  return copyWithFeedback(url, "تم نسخ رابط العمل إلى الحافظة", "تعذر نسخ رابط العمل");
 }
 
 let readerWakeLockSentinel = null;
@@ -1095,15 +1083,6 @@ function showResumeChipIfEligible(merged) {
   chip.hidden = false;
 }
 
-function renderSourcesLoadingHtml() {
-  return `
-    <div class="dlg-state" role="status" aria-live="polite">
-      ${ic("hourglass_top", "s20")}
-      <p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p>
-    </div>
-  `;
-}
-
 function renderSourcesErrorHtml() {
   return `
     <div class="dlg-state" role="alert">
@@ -1273,7 +1252,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
         const startActive = typeof document !== "undefined" ? document.activeElement : null;
         const startedInProv = fromRetry || Boolean(startActive && provBox.contains?.(startActive));
         provBox.setAttribute("aria-busy", "true");
-        provBox.innerHTML = renderSourcesLoadingHtml();
+        provBox.innerHTML = `<div class="dlg-state" role="status" aria-live="polite">${ic("hourglass_top", "s20")}<p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p></div>`;
         refreshReaderScrollMetrics();
         coreHooks.loadProvenancePopoverModule()
           .then(async mod => {
@@ -1636,11 +1615,11 @@ function flushReaderScrollFrame() {
   if (lastReaderScrollTopBtnHidden !== shouldHideTopBtn) {
     lastReaderScrollTopBtnHidden = shouldHideTopBtn;
     const scrollTopBtn = getReaderUiEls().scrollTopBtn;
-    if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
+    if (scrollTopBtn) {
       if (shouldHideTopBtn) {
-        hideAndMoveFocus(scrollTopBtn, [$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
+        if (!scrollTopBtn.hidden) hideAndMoveFocus(scrollTopBtn, [$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
       } else {
-        scrollTopBtn.hidden = false;
+        setHiddenIfChanged(scrollTopBtn, false);
       }
     }
   }
@@ -1724,7 +1703,7 @@ if (newColForm) {
     const input = $("#readerNewColInput");
     const res = createCollection(input ? input.value : "");
     if (!res.ok) {
-      const msg = res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة";
+      const msg = getCollectionErrorMessage(res.reason);
       setReaderNewColError(msg);
       toast(msg);
       input?.focus?.();

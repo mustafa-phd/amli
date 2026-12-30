@@ -1,6 +1,6 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, scheduleElementFocus, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, buildAccessibleButtonLabel, escapeHtml } from "./shell-dom.js";
-import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
+import { $, el, setTextIfChanged, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
 import { $$, bindHooks, bindClick, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
@@ -201,32 +201,28 @@ function clearTasbihAutoClose() {
   tasbihRestorePresetId = null;
 }
 
-function restorePreviousTasbihPreset(targetPresetId) {
-  if (!targetPresetId) return;
-  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
-  const nextId = isValidActiveTasbihPresetId(targetPresetId, { customPresets }) ? targetPresetId : "custom";
-  if (state.tasbih.presetId === nextId) return;
-  const nextEntry = normalizeTasbihPresetEntry(presetProgress[nextId], nextId, customTarget, customPresets);
-  applyTasbihStateWithEntry({
-    latest,
-    presetId: nextId,
-    entry: nextEntry,
-    customTarget,
-    customPresets,
-    presetProgress
-  });
+function commitTasbihPresetSwitch(base, presetId, { forceReset = false } = {}) {
+  const { latest, customPresets, customTarget, presetProgress } = base;
+  const nextEntry = forceReset
+    ? createZeroTasbihProgressEntry()
+    : normalizeTasbihPresetEntry(presetProgress[presetId], presetId, customTarget, customPresets);
+  applyTasbihStateWithEntry({ latest, presetId, entry: nextEntry, customTarget, customPresets, presetProgress });
   markTasbihDirtyFields("counter");
   saveTasbihState();
+}
+
+function restorePreviousTasbihPreset(targetPresetId) {
+  if (!targetPresetId) return;
+  const base = getMergedTasbihStorageBase({ includeActiveProgress: true });
+  const nextId = isValidActiveTasbihPresetId(targetPresetId, { customPresets: base.customPresets }) ? targetPresetId : "custom";
+  if (state.tasbih.presetId === nextId) return;
+  commitTasbihPresetSwitch(base, nextId);
 }
 
 function hasActiveTasbihProgress(tasbih = state.tasbih) {
   if (!tasbih) return false;
   const info = getTasbihStageInfo(tasbih);
   return info.totalCount > 0 || tasbih.stage > 0 || tasbih.count > 0 || Boolean(tasbih.completed);
-}
-
-function focusEl(el, opts) {
-  if (el && typeof el.focus === "function") el.focus(opts);
 }
 
 function getActiveHtmlEl() {
@@ -239,21 +235,9 @@ function getCustomPresets(tasbih = state.tasbih) {
   return tasbih && Array.isArray(tasbih.customPresets) ? tasbih.customPresets : [];
 }
 
-function ensureTasbihSubModals() {
-  if (typeof document === "undefined" || document.getElementById("tasbihResetModalRoot")) return;
-  insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML);
-  bindTasbihSubModalControls();
-}
-
 function syncTasbihSubModalTrigger(btn, targetId, expanded) {
   if (!btn) return;
   syncDisclosureTrigger(btn, { targetId, canExpand: true, expanded: Boolean(expanded) });
-}
-
-function syncSubModalTriggersClosed(defaultBtnSel, target, targetId) {
-  const defaultBtn = $(defaultBtnSel);
-  syncTasbihSubModalTrigger(defaultBtn, targetId, false);
-  if (target && target !== defaultBtn) syncTasbihSubModalTrigger(target, targetId, false);
 }
 
 function syncTasbihTriggers(expanded) {
@@ -345,22 +329,14 @@ const tasbihDropdown = createDismissibleDropdown({
   onBeforeOpen: () => syncTasbihPresetMenu(getTasbihSurfaceRefs()),
   onAfterOpen: menu => {
     isTasbihDropdownOpen = true;
-    focusEl(menu.querySelector?.('[aria-current="true"]') || menu.querySelector?.(".tasbih-dropdown-item"), { preventScroll: true });
+    focusElementSafely(menu.querySelector?.('[aria-current="true"]') || menu.querySelector?.(".tasbih-dropdown-item"));
   },
   onAfterClose: () => { isTasbihDropdownOpen = false; },
-  focusTrigger: trigger => focusEl(trigger, { preventScroll: true })
+  focusTrigger: trigger => focusElementSafely(trigger)
 });
 
 function closeTasbihDropdown({ restoreFocus = false } = {}) {
   tasbihDropdown.close({ restoreFocus });
-}
-
-function openTasbihDropdown() {
-  return tasbihDropdown.open();
-}
-
-function toggleTasbihDropdown() {
-  return tasbihDropdown.toggle({ restoreFocusOnClose: true });
 }
 
 function closeTasbihSubModalByKey(key, { restoreFocus = false, fallbackFocus = null } = {}) {
@@ -371,14 +347,21 @@ function closeTasbihSubModalByKey(key, { restoreFocus = false, fallbackFocus = n
   const effectiveTarget = restoreFocus && target?.isConnected ? target : fallbackFocus;
   const root = $(`#${entry.rootId}`);
   if (root && !root.hidden) closeNativeDialog(root);
-  if ((restoreFocus || fallbackFocus) && effectiveTarget?.isConnected) focusEl(effectiveTarget, { preventScroll: true });
-  if (entry.defaultTriggerSel) syncSubModalTriggersClosed(entry.defaultTriggerSel, target, entry.rootId);
+  if ((restoreFocus || fallbackFocus) && effectiveTarget?.isConnected) focusElementSafely(effectiveTarget);
+  if (entry.defaultTriggerSel) {
+    const defaultBtn = $(entry.defaultTriggerSel);
+    syncTasbihSubModalTrigger(defaultBtn, entry.rootId, false);
+    if (target && target !== defaultBtn) syncTasbihSubModalTrigger(target, entry.rootId, false);
+  }
 }
 
 function prepareTasbihSubModalRoot(key) {
   closeTasbihDropdown();
   if (key !== "reset") hideTasbihResetConfirm();
-  ensureTasbihSubModals();
+  if (typeof document !== "undefined" && !document.getElementById("tasbihResetModalRoot")) {
+    insertBeforeAnchorOrBody(TASBIH_SUBMODALS_HTML);
+    bindTasbihSubModalControls();
+  }
   ensureOverlaysCss();
   return $(`#${TASBIH_SUBMODAL_REGISTRY[key].rootId}`);
 }
@@ -399,7 +382,7 @@ function presentTasbihSubModal(key, root, triggerEl, { preferDefaultTrigger = fa
     }
   }
   const focusTarget = entry.focusSels.map(sel => $(sel)).find(Boolean);
-  focusEl(focusTarget);
+  focusElementSafely(focusTarget);
   return true;
 }
 
@@ -480,14 +463,14 @@ function appendTasbihCustomStageRow(stage = { label: "", target: "" }, { focusIn
       syncTasbihCustomStagesVisibility();
       setTasbihCustomFormError("");
       const remaining = $$(".tasbih-stage-label-input", listEl);
-      focusEl(remaining[remaining.length - 1] || $("#tasbihCustomAddStageBtn"));
+      focusElementSafely(remaining[remaining.length - 1] || $("#tasbihCustomAddStageBtn"));
     }
   });
   removeBtn.innerHTML = ic("close", "s16");
   row = el("div", { class: "tasbih-stage-row" }, labelInput, targetInput, removeBtn);
   listEl.appendChild(row);
   syncTasbihCustomStagesVisibility();
-  if (focusInput) focusEl(labelInput);
+  if (focusInput) focusElementSafely(labelInput);
   return row;
 }
 
@@ -619,8 +602,8 @@ function restoreTasbihSnapshot(snapshot) {
 
 function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = false } = {}) {
   cancelPendingTasbihTapAnnouncement();
-  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
-  if (!isValidActiveTasbihPresetId(presetId, { customPresets })) return;
+  const base = getMergedTasbihStorageBase({ includeActiveProgress: true });
+  if (!isValidActiveTasbihPresetId(presetId, { customPresets: base.customPresets })) return;
   const samePreset = state.tasbih.presetId === presetId;
   if (!preserveAutoClose && !samePreset) {
     clearTasbihAutoClose();
@@ -628,19 +611,7 @@ function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = 
   closeTasbihDropdown();
   hideTasbihResetConfirm();
   if (!samePreset || forceReset) {
-    const nextEntry = forceReset
-      ? createZeroTasbihProgressEntry()
-      : normalizeTasbihPresetEntry(presetProgress[presetId], presetId, customTarget, customPresets);
-    applyTasbihStateWithEntry({
-      latest,
-      presetId,
-      entry: nextEntry,
-      customTarget,
-      customPresets,
-      presetProgress
-    });
-    markTasbihDirtyFields("counter");
-    saveTasbihState();
+    commitTasbihPresetSwitch(base, presetId, { forceReset });
   } else {
     flushTasbihStateSave();
   }
@@ -710,11 +681,6 @@ function updateTasbihCustomPreset(presetId, { label, target, stages } = {}) {
   markTasbihDirtyFields("customPresets");
   commitCustomPresetChange(`تم تحديث الذكر: ${updated.label}`, `تم تحديث الذكر ${updated.label}`);
   return { ok: true, preset: updated };
-}
-
-function beginEditTasbihCustomPreset(presetId, triggerEl = null) {
-  const found = getCustomPresets().find(p => p && p.id === presetId);
-  return found ? openTasbihCustomModal({ editPresetId: found.id, triggerEl }) : false;
 }
 
 function saveTasbihCustomPreset({ label, target, stages } = {}) {
@@ -1075,20 +1041,14 @@ function syncTasbihProgressActionButtons(refs, shouldDisable, force = false) {
   const activeEl = typeof document !== "undefined" ? document.activeElement : null;
   for (const btn of [undoBtn, resetBtn]) {
     if (!btn) continue;
-    if (shouldDisable && activeEl === btn) focusEl(tapBtn, { preventScroll: true });
+    if (shouldDisable && activeEl === btn) focusElementSafely(tapBtn);
     btn.disabled = shouldDisable;
   }
   if (resetBtn) resetBtn.setAttribute("aria-disabled", String(shouldDisable));
 }
 
 function setSingleTextNodeValue(node, value) {
-  if (!node) return;
-  const str = String(value);
-  if (node.childNodes && node.childNodes.length === 1 && node.firstChild && node.firstChild.nodeType === 3) {
-    if (node.firstChild.nodeValue !== str) node.firstChild.nodeValue = str;
-    return;
-  }
-  if (node.textContent !== str) node.textContent = str;
+  setTextIfChanged(node, value);
 }
 
 function syncTasbihDailyTotal(refs, total) {
@@ -1096,7 +1056,7 @@ function syncTasbihDailyTotal(refs, total) {
   if (!dailyTotalPill) return;
   const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
   if (dailyBdi) {
-    setSingleTextNodeValue(dailyBdi, total);
+    setTextIfChanged(dailyBdi, total);
   } else {
     dailyTotalPill.textContent = `تسبيح اليوم: ${total}`;
   }
@@ -1121,7 +1081,7 @@ function syncTasbihCounterDisplay(refs, info, { force = false, full = false, tod
   const hasMultiTotal = preset.stages.length > 1 && Boolean(totalTarget);
   if (!full && preset.stages.length > 1) {
     const activeNumEl = refs.stageNumEls?.[stageIndex];
-    if (activeNumEl) setSingleTextNodeValue(activeNumEl, `${state.tasbih.count}/${stage.target}`);
+    if (activeNumEl) setTextIfChanged(activeNumEl, `${state.tasbih.count}/${stage.target}`);
   }
   let bdi = refs.totalBdi && refs.totalBdi.isConnected !== false ? refs.totalBdi : (full ? refs.totalLine?.querySelector?.("bdi") || null : null);
   if (hasMultiTotal) {
@@ -1134,11 +1094,11 @@ function syncTasbihCounterDisplay(refs, info, { force = false, full = false, tod
       }
       refs.totalBdi = bdi;
     }
-    if (bdi) setSingleTextNodeValue(bdi, `${totalCount} / ${totalTarget}`);
-    else if (refs.totalLine) setSingleTextNodeValue(refs.totalLine, `المجموع الكلي: ${totalCount} / ${totalTarget}`);
+    if (bdi) setTextIfChanged(bdi, `${totalCount} / ${totalTarget}`);
+    else if (refs.totalLine) setTextIfChanged(refs.totalLine, `المجموع الكلي: ${totalCount} / ${totalTarget}`);
   } else if (full && refs.totalLine) {
     refs.totalLine.hidden = true;
-    setSingleTextNodeValue(bdi || refs.totalLine, "");
+    setTextIfChanged(bdi || refs.totalLine, "");
   }
 
   syncTasbihRingFill(refs, state.tasbih.count, target, force);
@@ -1391,9 +1351,7 @@ function renderTasbihSurface({ forceRebuild = false } = {}) {
   const { preset, stageIndex } = info;
   const customPresets = getCustomPresets();
 
-  if (presetLabel && presetLabel.textContent !== preset.name) {
-    presetLabel.textContent = preset.name;
-  }
+  setTextIfChanged(presetLabel, preset.name);
   presetSelect.setAttribute("aria-label", `${preset.name}، اختيار صيغة التسبيح`);
   if (presetSelect.dataset) {
     presetSelect.dataset.value = preset.id;
@@ -1446,10 +1404,7 @@ function renderTasbihSurface({ forceRebuild = false } = {}) {
         if (isActive) pill.setAttribute("aria-current", "step");
         else pill.removeAttribute("aria-current");
         const numEl = refs.stageNumEls[idx] || (pill.querySelector ? pill.querySelector(".tasbih-stage-num") : null);
-        const nextText = `${stageDoneCount}/${s.target}`;
-        if (numEl && numEl.textContent !== nextText) {
-          numEl.textContent = nextText;
-        }
+        setTextIfChanged(numEl, `${stageDoneCount}/${s.target}`);
       }
     }
   } else {
@@ -1571,11 +1526,11 @@ function bindTasbihSurfaceControls() {
   const presetSelect = $("#tasbihPresetSelect");
   const presetMenu = $("#tasbihPresetMenu");
   if (presetSelect) {
-    presetSelect.onclick = () => toggleTasbihDropdown();
+    presetSelect.onclick = () => tasbihDropdown.toggle({ restoreFocusOnClose: true });
     presetSelect.onkeydown = e => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        openTasbihDropdown();
+        tasbihDropdown.open();
       } else if (e.key === "Escape" && presetMenu && !presetMenu.hidden) {
         e.preventDefault();
         e.stopPropagation();
@@ -1591,7 +1546,8 @@ function bindTasbihSurfaceControls() {
       if (editBtn && presetMenu.contains(editBtn)) {
         if (typeof e.stopPropagation === "function") e.stopPropagation();
         closeTasbihDropdown({ restoreFocus: false });
-        beginEditTasbihCustomPreset(editBtn.dataset.tasbihCustomEdit, $("#tasbihPresetSelect"));
+        const found = getCustomPresets().find(p => p && p.id === editBtn.dataset.tasbihCustomEdit);
+        if (found) openTasbihCustomModal({ editPresetId: found.id, triggerEl: $("#tasbihPresetSelect") });
         return;
       }
       const delBtn = target.closest(".tasbih-saved-del");
@@ -1689,7 +1645,7 @@ function bindTasbihSubModalControls() {
       const fail = (msg, el) => {
         setTasbihCustomFormError(msg, el);
         announceStatus(msg);
-        focusEl(el);
+        focusElementSafely(el);
       };
       if (!sanitizeTasbihCustomLabel(labelEl ? labelEl.value : "")) {
         return fail("يرجى كتابة اسم الذكر قبل الحفظ", labelEl);

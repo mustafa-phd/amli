@@ -715,6 +715,7 @@ export const state = {
   activeModal: null
 };
 
+export const SHELF_TOOLBAR_MIN_DEEDS = 6;
 export const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=e15f2c13";
 export const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 export function setTextIfChanged(node, text) {

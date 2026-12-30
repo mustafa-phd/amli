@@ -13,7 +13,7 @@
   Cache-Control: public, max-age=0, must-revalidate
   Link: <https://get.geojs.io>; rel=preconnect; crossorigin
   Link: </assets/css/base.min.css?v=0a418d93>; rel=preload; as=style
-  Link: </assets/css/times.min.css?v=5f99ec1e>; rel=preload; as=style
+  Link: </assets/css/times.min.css?v=1b19c175>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
   Link: </data/mafatih_home_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
   Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
@@ -21,7 +21,7 @@
   Cache-Control: public, max-age=0, must-revalidate
   Link: <https://get.geojs.io>; rel=preconnect; crossorigin
   Link: </assets/css/base.min.css?v=0a418d93>; rel=preload; as=style
-  Link: </assets/css/times.min.css?v=5f99ec1e>; rel=preload; as=style
+  Link: </assets/css/times.min.css?v=1b19c175>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
   Link: </data/mafatih_home_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
   Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
@@ -62,12 +62,12 @@
 /tracker
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/css/base.min.css?v=0a418d93>; rel=preload; as=style
-  Link: </assets/css/tracker.min.css?v=1ecb66cc>; rel=preload; as=style
+  Link: </assets/css/tracker.min.css?v=4027bade>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /tracker.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/css/base.min.css?v=0a418d93>; rel=preload; as=style
-  Link: </assets/css/tracker.min.css?v=1ecb66cc>; rel=preload; as=style
+  Link: </assets/css/tracker.min.css?v=4027bade>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /settings
   Cache-Control: public, max-age=0, must-revalidate

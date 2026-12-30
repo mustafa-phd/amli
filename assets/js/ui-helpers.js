@@ -1,5 +1,5 @@
-import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked } from "./shell-dom.js";
-import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, isPlainRecord, $, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey } from "./state.js";
+import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked, escapeHtml } from "./shell-dom.js";
+import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, isPlainRecord, $, el, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey } from "./state.js";
 
 const GREGORIAN_MONTHS_AR = Object.freeze([
   "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
@@ -96,6 +96,34 @@ function setAttrIfChanged(node, name, value) {
 
 function runSafe(fn) {
   try { fn(); } catch {}
+}
+
+function getDeedType(it, fallback = "") {
+  const raw = it && typeof it.type === "string" ? it.type.trim() : "";
+  return raw || fallback;
+}
+
+function getCollectionErrorMessage(reason) {
+  return reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة";
+}
+
+function buildLocationEmptyCard({
+  headingTag = "h2",
+  title = "",
+  desc = "",
+  role = "",
+  ariaLabel = "",
+  actions = []
+} = {}) {
+  const attrs = { class: "worship-location-empty" };
+  if (role) attrs.role = role;
+  if (ariaLabel) attrs["aria-label"] = ariaLabel;
+  const card = el("div", attrs);
+  const actionsHtml = actions
+    .map(a => `<button type="button" class="${a.cls || "btn tonal sl"}" id="${a.id}">${ic(a.icon || "location_on", "s18")}<span>${escapeHtml(a.label || "")}</span></button>`)
+    .join("");
+  card.innerHTML = `<div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div><${headingTag} class="wle-title">${escapeHtml(title)}</${headingTag}><p class="wle-desc">${escapeHtml(desc)}</p><div class="wle-actions">${actionsHtml}</div>`;
+  return card;
 }
 
 function isOfflineNow() {
@@ -1381,6 +1409,9 @@ export {
   toggleClassIfChanged,
   setAttrIfChanged,
   runSafe,
+  getDeedType,
+  getCollectionErrorMessage,
+  buildLocationEmptyCard,
   isOfflineNow,
   isExcusedPauseActiveCached,
   saveExcusedPauseActive,
