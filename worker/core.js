@@ -6,10 +6,9 @@
  * - Second-level precision per-minute Cron dispatcher (`dispatchDueSchedules`)
  * - Daily schedule replenishment & cleanup (`replenishAndCleanupSchedules`, dynamically importing `./precompute.js` only when due buckets need rows)
  */
-import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset, addHijriDays, resolveShiftedHijriCivilDate } from "../assets/js/tz-calc.js";
+import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset } from "../assets/js/tz-calc.js";
 import { normalizeAlertPrefs } from "../assets/js/alert-prefs.js";
 import {
-  hasHijriOccasionForPair,
   buildHijriOccasionNotificationPayload,
   NAWAFIL_ALERT_STATION_IDS,
   REMOVED_PUSH_STATION_IDS,
@@ -1158,23 +1157,6 @@ function computeIncrementalStartDayOffset(scheduleThroughUtc, now = new Date(), 
   return diffDays + 1;
 }
 
-function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", horizonDays = PRECOMPUTE_HORIZON_DAYS, hijriOffset = 0) {
-  const hOffset = normalizeHijriOffset(hijriOffset);
-  let prevNextNightHijri = null;
-  for (let dayOffset = 0; dayOffset < horizonDays; dayOffset++) {
-    let dayHijri = prevNextNightHijri;
-    if (!dayHijri) {
-      const targetDate = TzDate.shiftCalendarDate(now, dayOffset, timezone);
-      const civil = TzDate.getCivilDate(targetDate, timezone);
-      dayHijri = resolveShiftedHijriCivilDate(civil.year, civil.month, civil.day, hOffset);
-    }
-    const nextNightHijri = dayHijri ? addHijriDays(dayHijri, 1) : null;
-    prevNextNightHijri = nextNightHijri;
-    if (hasHijriOccasionForPair(dayHijri, nextNightHijri)) return true;
-  }
-  return false;
-}
-
 function filterClockStandaloneDeeds(stationNameJson) {
   let raw;
   if (typeof stationNameJson === "string") {
@@ -1667,24 +1649,6 @@ async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS,
       return db.batch(chunk);
     }, { d1Budget });
   }
-}
-
-/**
- * Upserts precomputed schedule rows and updates `push_buckets.schedule_through_utc`
- * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch)
- * using set-based `json_each` bulk statements.
- */
-async function persistBucketSchedules(
-  db,
-  bucketId,
-  rows,
-  scheduleThroughUtc,
-  nowSec = Math.floor(Date.now() / 1000),
-  { d1Budget = null, scheduleSchemaVersion = null } = {}
-) {
-  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec, { scheduleSchemaVersion });
-  await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
-  return rows.length;
 }
 
 function getSchedulePriorityRank(row) {
@@ -2377,7 +2341,6 @@ export {
   normalizePreOffsetsList,
   parsePreOffsetsJson,
   computeIncrementalStartDayOffset,
-  hasUpcomingHijriOccasionInHorizon,
   filterClockStandaloneDeeds,
   buildPushNotificationPayload,
   utf8ByteLength,
@@ -2389,7 +2352,6 @@ export {
   ensureD1Schema,
   withD1SchemaRecovery,
   executeD1Batches,
-  persistBucketSchedules,
   claimDueSchedules,
   dispatchDueSchedules,
   replenishAndCleanupSchedules

@@ -1,5 +1,5 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
 import { getSharedAudioContext } from "./shell-dom.js";
 import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
@@ -128,10 +128,6 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   504: ["rabb_ighfir75"],
   703: ["rabb_ighfir75"]
 });
-
-const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set(
-  Object.keys(DEDICATED_TASBIH_DEED_PRESET_MAP).map(Number)
-));
 
 // تقسيم المسبحة: ذكر وتسبيح، قراءة سور وآيات (ليست تسبيحاً)، تسبيحات المناسبات، أعمال مركّبة
 const TASBIH_GROUP_DEFS = Object.freeze([
@@ -557,7 +553,6 @@ export {
   TASBIH_PRESET_GROUPS,
   TASBIH_PRESET_GUIDE,
   getTasbihPresetGuide,
-  DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   sanitizeTasbihCustomLabel,
   getTasbihStageInfo,

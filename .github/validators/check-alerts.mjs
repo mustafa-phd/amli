@@ -64,7 +64,6 @@ import {
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
-  ALERT_TONE_PATTERNS,
   getAlertToneNotes,
   isAdhanPlaying,
   handlePlayAdhanTrigger,
@@ -110,11 +109,9 @@ import {
   formatLocalTimeArabic,
   getFcmAccessToken,
   hashSubscriberToken,
-  hasUpcomingHijriOccasionInHorizon,
   isD1SchemaError,
   mutateFcmTopicMembership,
   normalizeBucketInput,
-  persistBucketSchedules,
   quantizeCoord,
   replenishAndCleanupSchedules,
   resetFcmTokenCache,
@@ -138,13 +135,12 @@ import { ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease } from "../../assets/j
 import {
   PUSH_SYNC_SCHEMA_VERSION,
   buildExcusedWindows,
-  buildPushSyncSignature,
+  buildPushSyncSignatureFromInputs,
   buildSwSchedulePayload,
   checkStationNotifications,
   collectAlertStationsFromList,
   fetchPushConfig,
   hydrateFiredAlertsFromSwCache,
-  handleForegroundVisibilityChange,
   onForegroundLifecycle,
   reconcileRotatedPushSubscription,
   rehydrateFiredAlertsFromStorage,
@@ -162,6 +158,19 @@ import {
 const AstroEngine = PrayerTiming;
 const workerHandler = workerEntryModule.default;
 const SW_SOURCE = readText("sw.js");
+
+async function persistBucketSchedules(
+  db,
+  bucketId,
+  rows,
+  scheduleThroughUtc,
+  nowSec = Math.floor(Date.now() / 1000),
+  { d1Budget = null, scheduleSchemaVersion = null } = {}
+) {
+  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec, { scheduleSchemaVersion });
+  await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+  return rows.length;
+}
 
 function createMockSwClient(url, actions, { navPrefix = "navigate:" } = {}) {
   return {
@@ -1312,7 +1321,14 @@ async function validateAlertsAudio() {
   assert(resolveAlertKind("subh") === "adhan" && resolveAlertKind("dhuhr") === "adhan" && resolveAlertKind("imsak", { fastingType: "obligatory" }) === "adhan" && resolveAlertKind("imsak", { fastingType: "recommended" }) === "prayer" && resolveAlertKind("dhuhr", { isPreAlert: true }) === "prayer" && resolveAlertKind("hijri_occ_12_18", { isHijriOccasion: true }) === "dua" && resolveAlertKind("eve_deeds") === "dua", "resolveAlertKind must distinguish adhan (obligatory prayers + obligatory fasting imsak), prayer (pre-alerts + non-obligatory stations), and dua (occasions/devotional deeds)");
   const prayerToneNotes = getAlertToneNotes("prayer");
   const duaToneNotes = getAlertToneNotes("dua");
-  assert(Array.isArray(prayerToneNotes) && Array.isArray(duaToneNotes) && prayerToneNotes.length >= 3 && duaToneNotes.length >= 3 && ALERT_TONE_PATTERNS.prayer === prayerToneNotes && ALERT_TONE_PATTERNS.dua === duaToneNotes && JSON.stringify(prayerToneNotes.map(n => n.freq)) !== JSON.stringify(duaToneNotes.map(n => n.freq)), "Prayer and Dua alert tones must have distinct frequency sequences");
+  const softToneNotes = getAlertToneNotes("soft");
+  const tonalToneNotes = getAlertToneNotes("tonal");
+  assert(
+    Array.isArray(prayerToneNotes) && Array.isArray(duaToneNotes) && prayerToneNotes.length >= 3 && duaToneNotes.length >= 3 &&
+    getAlertToneNotes("soft", "dua") === duaToneNotes && softToneNotes !== tonalToneNotes &&
+    JSON.stringify(prayerToneNotes.map(n => n.freq)) !== JSON.stringify(duaToneNotes.map(n => n.freq)),
+    "Prayer and Dua alert tones must have distinct frequency sequences"
+  );
   const obligImsakCopy = buildStationNotificationCopy({
     stationId: "imsak",
     stationName: "الإمساك",
@@ -7511,8 +7527,30 @@ export async function validateWebPush() {
 
     // Same-day Hijri occasion detection (dayOffset = 0)
     const mabathDayDate = new Date("2027-01-05T03:00:00+03:00"); // 27 Rajab 1448
-    assert(hasUpcomingHijriOccasionInHorizon(mabathDayDate, "Asia/Baghdad", 1, 0) === true, "hasUpcomingHijriOccasionInHorizon must return true for same-day occasion (dayOffset=0)");
-    assert(hasUpcomingHijriOccasionInHorizon(new Date("2027-01-04T03:00:00+03:00"), "Asia/Baghdad", 1, 1) === true, "hasUpcomingHijriOccasionInHorizon must honor hijriOffset for dayOffset=0");
+    const sameDayPre = precomputeBucketSchedules({
+      bucketId: offsetBucket0,
+      lat: 33.3,
+      lng: 44.4,
+      timezone: "Asia/Baghdad",
+      calcSettings: { method: "Jafari" },
+      hijriOffset: 0,
+      preOffsets: [],
+      startDate: mabathDayDate,
+      horizonDays: 1
+    });
+    assert(sameDayPre.rows.some(r => r.station_id === "hijri_occ_7_27"), "precomputeBucketSchedules(horizonDays: 1) must include same-day occasion (dayOffset=0)");
+    const sameDayOffsetPre = precomputeBucketSchedules({
+      bucketId: offsetBucketPlus1,
+      lat: 33.3,
+      lng: 44.4,
+      timezone: "Asia/Baghdad",
+      calcSettings: { method: "Jafari" },
+      hijriOffset: 1,
+      preOffsets: [],
+      startDate: new Date("2027-01-04T03:00:00+03:00"),
+      horizonDays: 1
+    });
+    assert(sameDayOffsetPre.rows.some(r => r.station_id === "hijri_occ_7_27"), "precomputeBucketSchedules(horizonDays: 1) must honor hijriOffset for dayOffset=0");
 
     // Memoized resolveHijriCivilDate invokes HIJRI_INTL at most once per unique civil day
     if (HIJRI_INTL && typeof HIJRI_INTL.formatToParts === "function") {
@@ -7731,7 +7769,7 @@ export async function validateWebPush() {
     }
 
     // 10. Client partial-502 appliedTopics recovery, extended buildExcusedWindows (>4 days),
-    //     buildPushSyncSignature excusedMuted diff, foreground push deferral, merge-safe saveFiredAlerts,
+    //     buildPushSyncSignatureFromInputs excusedMuted diff, foreground push deferral, merge-safe saveFiredAlerts,
     //     and cross-tab FIRED_ALERTS_KEY + timerFilters resync
     {
       const swPosted = [];
@@ -7751,10 +7789,10 @@ export async function validateWebPush() {
         state.worshipHistory = {};
         state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 };
 
-        // 10a. buildPushSyncSignature changes when excusedMuted toggles
-        const sigNormal = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
-        const sigExcused = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, true);
-        assert(sigNormal !== sigExcused, "buildPushSyncSignature must differ when excusedMuted toggles");
+        // 10a. buildPushSyncSignatureFromInputs changes when excusedMuted toggles
+        const sigNormal = buildPushSyncSignatureFromInputs({ coords: state.coords, timezone: "Asia/Baghdad", calcSettings: state.calcSettings, prefs: state.alertPrefs, hijriOffset: 0, excusedMuted: false });
+        const sigExcused = buildPushSyncSignatureFromInputs({ coords: state.coords, timezone: "Asia/Baghdad", calcSettings: state.calcSettings, prefs: state.alertPrefs, hijriOffset: 0, excusedMuted: true });
+        assert(sigNormal !== sigExcused, "buildPushSyncSignatureFromInputs must differ when excusedMuted toggles");
 
         // 10b. HTTP 502 with appliedTopics saves partial topics and clears sig/updatedAt so next pass retries missing diff
         const subCalls = [];
@@ -8065,7 +8103,7 @@ export async function validateWebPush() {
       vapidPublicKey: TEST_VAPID_KEY
     });
 
-    // 12a. PUSH_SYNC_SCHEMA_VERSION === 5, v5| prefix on buildPushSyncSignature, and automatic forced re-sync for unversioned / v1 / v2 / v3 / v4 stored sig
+    // 12a. PUSH_SYNC_SCHEMA_VERSION === 5, v5| prefix on buildPushSyncSignatureFromInputs, and automatic forced re-sync for unversioned / v1 / v2 / v3 / v4 stored sig
     assert(PUSH_SYNC_SCHEMA_VERSION === 5, `PUSH_SYNC_SCHEMA_VERSION must be 5 (got ${PUSH_SYNC_SCHEMA_VERSION})`);
     await withPushWorshipEnv(
       {
@@ -8074,8 +8112,8 @@ export async function validateWebPush() {
       },
       async () => {
         resetPushClientSessionCache();
-        const v5Sig = buildPushSyncSignature(state.coords, "Asia/Baghdad", state.calcSettings, state.alertPrefs, 0, false);
-        assert(v5Sig.startsWith("v5|"), `buildPushSyncSignature must start with v5| prefix (got ${v5Sig})`);
+        const v5Sig = buildPushSyncSignatureFromInputs({ coords: state.coords, timezone: "Asia/Baghdad", calcSettings: state.calcSettings, prefs: state.alertPrefs, hijriOffset: 0, excusedMuted: false });
+        assert(v5Sig.startsWith("v5|"), `buildPushSyncSignatureFromInputs must start with v5| prefix (got ${v5Sig})`);
         const unversionedSig = v5Sig.slice(3);
 
         for (const legacySig of [unversionedSig, `v1|${unversionedSig}`, `v2|${unversionedSig}`, `v3|${unversionedSig}`, `v4|${unversionedSig}`]) {
@@ -9794,7 +9832,7 @@ export async function validateWebPush() {
         bucketId: oldBucketId,
         bucketProof: oldProof,
         topics: oldTopics,
-        sig: buildPushSyncSignature(BAGHDAD_COORDS, "Asia/Baghdad", state.calcSettings, allCatsPrefs, 0, false, true),
+        sig: buildPushSyncSignatureFromInputs({ coords: BAGHDAD_COORDS, timezone: "Asia/Baghdad", calcSettings: state.calcSettings, prefs: allCatsPrefs, hijriOffset: 0, excusedMuted: false, fastRecommended: true }),
         endpoint: "https://fcm.googleapis.com/fcm/send/mig-r55-ep",
         vapidPublicKey: TEST_VAPID_KEY
       });
@@ -10183,10 +10221,10 @@ export async function validateWebPush() {
       const todayIsoKey = coreHooks.getIslamicDayKey(new Date());
       state.worshipHistory = { [todayIsoKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
 
-      const defaultSigSingleDay = buildPushSyncSignature(state.coords, BAGHDAD_TZ, state.calcSettings, state.alertPrefs);
+      const defaultSigSingleDay = buildPushSyncSignatureFromInputs({ coords: state.coords, timezone: BAGHDAD_TZ, calcSettings: state.calcSettings, prefs: state.alertPrefs });
       assert(
         defaultSigSingleDay.includes("|ex0|"),
-        `Single-day excused mode must produce ex0 in buildPushSyncSignature when continuous pause is off (got ${defaultSigSingleDay})`
+        `Single-day excused mode must produce ex0 in buildPushSyncSignatureFromInputs when continuous pause is off (got ${defaultSigSingleDay})`
       );
 
       // Legacy cached ex1 signature with pause off must auto-resync with excusedMuted: false
@@ -11019,7 +11057,7 @@ export async function validateWebPush() {
           // Hide tab: must NOT reset cold hydration state
           mockDoc.hidden = true;
           mockDoc.visibilityState = "hidden";
-          handleForegroundVisibilityChange(new Date("2026-12-25T05:35:00+03:00"));
+          onForegroundLifecycle("hidden", new Date("2026-12-25T05:35:00+03:00"));
 
           const deedDueNow = new Date("2026-12-25T05:40:03+03:00"); // 3s elapsed (< 12s FOREGROUND_PUSH_DEFER_MS)
           const timedDeed = { id: "deed_9", deedId: 9, slotKey: "0540", name: "دعاء الصباح", time: new Date("2026-12-25T05:40:00+03:00"), alertKind: "dua", url: "/aml?id=9", isDeedAlert: true };
@@ -11038,7 +11076,7 @@ export async function validateWebPush() {
           swCacheData["2026-12-25-deed-9-0540"] = true;
           mockDoc.hidden = false;
           mockDoc.visibilityState = "visible";
-          handleForegroundVisibilityChange(deedDueNow);
+          onForegroundLifecycle("visible", deedDueNow);
           await sleepReal(15);
           assert(state.firedToday["2026-12-25-deed-9-0540"] === true, "Returning to visible tab must hydrate newly fired SW tags from CacheStorage");
 

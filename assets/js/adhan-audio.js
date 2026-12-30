@@ -32,12 +32,6 @@ const DUA_ALERT_NOTES = Object.freeze([
   Object.freeze({ freq: 587.33, start: 0.54, dur: 0.70, gain: 0.09, type: "triangle" }),
   Object.freeze({ freq: 493.88, start: 0.92, dur: 0.85, gain: 0.08, type: "sine" })
 ]);
-const ALERT_TONE_PATTERNS = Object.freeze({
-  soft: CHIME_NOTES,
-  tonal: TONAL_NOTES,
-  prayer: PRAYER_ALERT_NOTES,
-  dua: DUA_ALERT_NOTES
-});
 
 function getAlertToneNotes(mode, alertKind = "") {
   if (mode === "dua" || alertKind === "dua") return DUA_ALERT_NOTES;
@@ -658,7 +652,6 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  ALERT_TONE_PATTERNS,
   getAlertToneNotes,
   unlockAlertAudio,
   playAlertChime,

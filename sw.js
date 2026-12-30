@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v170';
+const CACHE_NAME = 'amli-v171';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -185,12 +185,12 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '5f99ec1efcd93400',
   './assets/css/tracker.min.css': '1ecb66cce130c436',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '7c95b14f76373e25',
+  './assets/js/adhan-audio.min.js': '85d33a5a92e01d43',
   './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
-  './assets/js/alert-sync.min.js': '28811d8631489aea',
+  './assets/js/alert-sync.min.js': 'dd0d1300d1eb3f12',
   './assets/js/astro-engine.min.js': 'a45ec923baeda7a3',
-  './assets/js/backup.min.js': 'ee40947dacab364a',
+  './assets/js/backup.min.js': '6d5f7961089af90d',
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
@@ -216,7 +216,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': '7bbb4db8a0367640',
   './assets/js/tasbih-modal.min.js': '983bed920fa0bfb5',
-  './assets/js/tasbih-state.min.js': '01408c84c5d83624',
+  './assets/js/tasbih-state.min.js': '5fc70d03358af0ef',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
   './assets/js/tz-calc.min.js': 'c3841a1be86a29a8',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',

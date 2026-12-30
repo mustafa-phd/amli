@@ -196,9 +196,7 @@ function getBackupModeDesc(isStandaloneQada) {
 }
 
 const getBackupFilename = (now = new Date()) => formatBackupFilename(BACKUP_MODE_DESCRIPTORS.full.filePrefix, now);
-const getQadaBackupFilename = (now = new Date()) => formatBackupFilename(BACKUP_MODE_DESCRIPTORS.qada.filePrefix, now);
 const buildBackupEnvelope = (now = new Date()) => BACKUP_MODE_DESCRIPTORS.full.buildEnvelope(normalizeBackupDate(now));
-const buildStandaloneQadaEnvelope = (now = new Date()) => BACKUP_MODE_DESCRIPTORS.qada.buildEnvelope(normalizeBackupDate(now));
 
 function bytesToBase64Url(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -424,9 +422,6 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
     encrypted
   };
 }
-
-const formatBackupShareText = code => `${BACKUP_MODE_DESCRIPTORS.full.shareHeader}\n\n${code}`;
-const formatQadaBackupShareText = code => `${BACKUP_MODE_DESCRIPTORS.qada.shareHeader}\n\n${code}`;
 
 function extractPortableBackupCode(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -1101,8 +1096,6 @@ async function shareBackupForMode(mode, now = new Date()) {
   return shareBackupText(desc.buildEnvelope(normalizeBackupDate(now)), { standaloneQada: desc.standaloneQada });
 }
 
-async function shareQadaBackupText(now = new Date()) { return shareBackupForMode("qada", now); }
-
 function supportsFileHandleSync() {
   return typeof window !== "undefined" && typeof window.showSaveFilePicker === "function";
 }
@@ -1615,12 +1608,10 @@ export {
   QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   LINKED_BACKUP_UPDATED_AT_KEY,
+  BACKUP_MODE_DESCRIPTORS,
+  formatBackupFilename,
   getBackupFilename,
-  getQadaBackupFilename,
   buildBackupEnvelope,
-  buildStandaloneQadaEnvelope,
-  formatBackupShareText,
-  formatQadaBackupShareText,
   extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
@@ -1629,7 +1620,7 @@ export {
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
   shareBackupText,
-  shareQadaBackupText,
+  shareBackupForMode,
   readStoredBackupHandle,
   storeBackupHandle,
   clearStoredBackupHandle,

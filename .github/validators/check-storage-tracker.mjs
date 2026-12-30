@@ -114,12 +114,10 @@ import {
   QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
   LINKED_BACKUP_UPDATED_AT_KEY,
+  BACKUP_MODE_DESCRIPTORS,
+  formatBackupFilename,
   getBackupFilename,
-  getQadaBackupFilename,
   buildBackupEnvelope,
-  buildStandaloneQadaEnvelope,
-  formatBackupShareText,
-  formatQadaBackupShareText,
   extractPortableBackupCode,
   encodePortableBackupCode,
   decodePortableBackupCode,
@@ -128,7 +126,7 @@ import {
   rehydrateAppStateAfterImport,
   restorePreRestoreSnapshot,
   shareBackupText,
-  shareQadaBackupText,
+  shareBackupForMode,
   readStoredBackupHandle,
   storeBackupHandle,
   clearStoredBackupHandle,
@@ -2026,7 +2024,7 @@ export async function validateBackupUnified() {
     // 9. v199 regression tests: strict .amli MIME & filenames, mandatory Qada in full backup, standalone Qada .amli export/import, descriptive Arabic share text, and linked file auto-sync
     const amliFilename = getBackupFilename(new Date("2026-12-16T12:00:00Z"));
     assert(amliFilename === "amli-backup-2026-12-16.amli", `Expected amli-backup-2026-12-16.amli, got ${amliFilename}`);
-    const qadaFilename = getQadaBackupFilename(new Date("2026-12-16T12:00:00Z"));
+    const qadaFilename = formatBackupFilename(BACKUP_MODE_DESCRIPTORS.qada.filePrefix, new Date("2026-12-16T12:00:00Z"));
     assert(qadaFilename === "amli-qada-2026-12-16.amli", `Expected amli-qada-2026-12-16.amli, got ${qadaFilename}`);
     assert(BACKUP_FILE_MIME === "application/x-amli" && !BACKUP_FILE_MIME.includes("text/plain"), `Expected non-text/plain MIME application/x-amli, got ${BACKUP_FILE_MIME}`);
 
@@ -2041,8 +2039,8 @@ export async function validateBackupUnified() {
     assert(plainDecoded.needsPassphrase === false && plainDecoded.envelope?.data?.[QADA_LEDGER_KEY]?.counts?.subh === 10, "Unencrypted .amli backup must decode cleanly without password");
 
     // 9b. Standalone Qada .amli export & import (unencrypted and encrypted), and replace mode preserves non-Qada data
-    const standaloneQadaEnv = buildStandaloneQadaEnvelope(new Date("2026-12-16T12:00:00Z"));
-    assert(standaloneQadaEnv.version === 1 && standaloneQadaEnv.counts.subh === 10, "buildStandaloneQadaEnvelope must produce standalone Qada payload");
+    const standaloneQadaEnv = BACKUP_MODE_DESCRIPTORS.qada.buildEnvelope(new Date("2026-12-16T12:00:00Z"));
+    assert(standaloneQadaEnv.version === 1 && standaloneQadaEnv.counts.subh === 10, "BACKUP_MODE_DESCRIPTORS.qada.buildEnvelope must produce standalone Qada payload");
     const qadaEncodedPlain = await encodePortableBackupCode(standaloneQadaEnv, "");
     const qadaDecodedPlain = await decodePortableBackupCode(qadaEncodedPlain.code, "");
     const qadaValidated = validateAndNormalizeBackupEnvelope(qadaDecodedPlain.envelope);
@@ -2058,7 +2056,7 @@ export async function validateBackupUnified() {
       assert(qadaValidatedEnc.isStandaloneQada === true && qadaValidatedEnc.counts.qadaRemainingTotal === 36, "Encrypted standalone Qada .amli must decrypt and validate cleanly");
     }
 
-    // 9c & 9c-2. shareBackupText & shareQadaBackupText: descriptive Arabic header + AMLI1 code, clipboard fallback, and round-trip decode
+    // 9c & 9c-2. shareBackupText & shareBackupForMode("qada"): descriptive Arabic header + AMLI1 code, clipboard fallback, and round-trip decode
     const runShareScenario = async ({ label, header, invoke, onShared }) => {
       const sharedPayloads = [];
       await withGlobals({ navigator: { share: async p => { sharedPayloads.push(p); } } }, async () => {
@@ -2089,7 +2087,7 @@ export async function validateBackupUnified() {
     });
     if (globalThis.crypto && globalThis.crypto.subtle) {
       const encCode = await encodePortableBackupCode(envWithQada, "share-pass");
-      const wrappedEnc = `${formatBackupShareText(encCode.code)}\n\nحفظ آمن`;
+      const wrappedEnc = `${BACKUP_SHARE_HEADER}\n\n${encCode.code}\n\nحفظ آمن`;
       assert(extractPortableBackupCode(wrappedEnc) === encCode.code, "extractPortableBackupCode must extract AMLI1:ENC token with Arabic text before and after");
       const decWrappedEnc = await decodePortableBackupCode(wrappedEnc, "share-pass");
       assert(decWrappedEnc.needsPassphrase === false && decWrappedEnc.envelope?.data?.mafatih_theme === "dark", "decodePortableBackupCode must decrypt AMLI1:ENC embedded in Arabic text");
@@ -2098,14 +2096,14 @@ export async function validateBackupUnified() {
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify(sampleQada));
     ls.setItem("mafatih_theme", "dark");
     await runShareScenario({
-      label: "shareQadaBackupText",
+      label: "shareBackupForMode(\"qada\")",
       header: QADA_BACKUP_SHARE_HEADER,
-      invoke: () => shareQadaBackupText(new Date("2026-12-16T12:15:00Z")),
+      invoke: () => shareBackupForMode("qada", new Date("2026-12-16T12:15:00Z")),
       onShared: async (qadaShareRes, text) => {
-        assert(text.includes("سجل القضاء"), "shareQadaBackupText must include descriptive Arabic Qada header before AMLI1 code");
+        assert(text.includes("سجل القضاء"), "shareBackupForMode(\"qada\") must include descriptive Arabic Qada header before AMLI1 code");
         const extractedQadaCode = extractPortableBackupCode(text);
         assert(extractedQadaCode === qadaShareRes.code && extractedQadaCode.startsWith("AMLI1:"), "extractPortableBackupCode must cleanly extract standalone Qada AMLI1 code from shared text");
-        assert(formatQadaBackupShareText(extractedQadaCode) === text, "formatQadaBackupShareText must match shared Qada payload text");
+        assert(`${QADA_BACKUP_SHARE_HEADER}\n\n${extractedQadaCode}` === text, "QADA_BACKUP_SHARE_HEADER format must match shared Qada payload text");
         const decodedQadaFromShared = await decodePortableBackupCode(text, "");
         assert(decodedQadaFromShared.needsPassphrase === false, "Shared Qada text must decode without password");
         const validatedSharedQada = validateAndNormalizeBackupEnvelope(decodedQadaFromShared.envelope);
