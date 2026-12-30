@@ -1038,6 +1038,11 @@ function getStationFilterCategory(st) {
   return "adhkar";
 }
 
+function isObligatoryStation(st) {
+  const cat = getStationFilterCategory(st);
+  return cat === "obligatory" || cat === "fastObligatory";
+}
+
 const TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS = new Set(["fajr", "subh", "dhuhr", "asr", "maghrib", "isha"]);
 const TAQIBAT_SOLAR_ANCHORS = new Set(["sunrise", "sunset", "shuruq", "ghuroob", "midnight"]);
 const taqibatDeedCache = new WeakMap();
@@ -1331,6 +1336,7 @@ const WorshipSchedule = {
   isTimerFilterLocked,
   toggleTimerFilterState,
   getStationFilterCategory,
+  isObligatoryStation,
   isTaqibatDeed,
   filterWorshipSchedule,
   getFastingDayRuling,

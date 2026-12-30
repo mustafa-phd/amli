@@ -697,7 +697,7 @@ function renderDailySummary(stations, now = new Date()) {
   const bar = $("#dailySummaryBar");
   if (!bar) return;
   const fallbackDateKey = getCivilWorshipDayKey(now);
-  const list = Array.isArray(stations) ? stations : [];
+  const list = Array.isArray(stations) ? stations.filter(WorshipSchedule.isObligatoryStation) : [];
   const total = list.length;
   let completed = 0;
   list.forEach(st => {
@@ -715,8 +715,8 @@ function renderDailySummary(stations, now = new Date()) {
     countEl.removeAttribute?.("data-sk");
     countEl.removeAttribute?.("aria-hidden");
   }
-  bar.setAttribute("aria-label", `إنجاز أعمال اليوم: ${completed} من ${total} (${pct}%)`);
-  bar.title = `إنجاز اليوم: ${completed}/${total} (${pct}%)`;
+  bar.setAttribute("aria-label", `إنجاز الأعمال الواجبة اليوم: ${completed} من ${total} (${pct}%)`);
+  bar.title = `إنجاز الأعمال الواجبة اليوم: ${completed}/${total} (${pct}%)`;
 }
 
 function reconcileChildOrder(parent, desiredChildren) {
