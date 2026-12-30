@@ -4,9 +4,8 @@ import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeCalcSett
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
-import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
-import { focusElementSafely } from "../shell-dom.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
+import { focusElementSafely, buildAccessibleButtonLabel, escapeHtml } from "../shell-dom.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr, QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../ui-helpers.js";
 import {
   bootPage,
   hasActivePageConfig,
@@ -16,11 +15,9 @@ import {
   formatHijriDateAr,
   hijriToGregorian,
   getHijriDateKey,
-  buildAccessibleButtonLabel,
   getCivilWorshipDayKey,
   fmtTime,
   getActiveTimeZone,
-  escapeHtml,
   closeModal,
   openTasbihModal,
   schedulePostPaintIdleWork

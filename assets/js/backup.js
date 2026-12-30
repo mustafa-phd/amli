@@ -3,23 +3,19 @@
 import { normalizeCalcSettings, isValidHijriDateKey, isLegacyGregorianDateKey } from "./tz-calc.js";
 import { normalizeAlertPrefs, loadAlertPrefs } from "./alert-prefs.js";
 import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, TIMER_FILTER_KEYS, normalizeTimerFilters, loadTimerFilters, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, buildLocationPayload, buildUnifiedLocationSettingsRecord, normalizePositiveIntIds, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
-import { QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./qada-schema.js";
-import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, setFieldError, clearFieldError, bindTablistKeyboard, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe } from "./ui-helpers.js";
+import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, setFieldError, clearFieldError, bindTablistKeyboard, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe, QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./ui-helpers.js";
+import { clampReaderFontSize, normalizeReaderLineHeight, loadReaderPrefs, buildAccessibleButtonLabel } from "./shell-dom.js";
 import { createCachedIdbOpener, runIdbReadOnlyRequest, runIdbReadWriteTx } from "./catalog-sync.js";
 import {
   toast,
   applyTheme,
   applyContrast,
   readCalcSettings,
-  clampReaderFontSize,
-  normalizeReaderLineHeight,
-  loadReaderPrefs,
   scheduleNextSunsetRollover,
   autoDetectLocationByIpIfUnset,
   closeModal,
   showModal,
   resetSharedModalState,
-  buildAccessibleButtonLabel,
   renderTasbihUI,
   renderTrackerTab,
   syncAlertPrefsUI

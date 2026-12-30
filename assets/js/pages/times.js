@@ -1,22 +1,20 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
+import { fmtCountdown } from "../tz-calc.js";
 import * as StateMod from "../state.js";
 import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
 
-const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange, focusElementSafely, filterHomeDeedsWithQuery } = ShellDomMod;
+const { onFirstUserInteraction, transitionContainerSafely, onChromeHeightChange, focusElementSafely, filterHomeDeedsWithQuery, escapeHtml, buildAccessibleButtonLabel } = ShellDomMod;
 const { $, el, setTextIfChanged, coreHooks, lazyHooks, OBLIGATORY_PRAYER_IDS, WORSHIP_TOGGLES, state, SVG_SPRITE_HREF, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, createLazyModuleLoader, notifyBackupDataChanged, isDesktopViewport, safeSetStorageItem, cancelRaf, clearTimer, DAY_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   bootPage,
   fmtTimeWithSeconds,
-  fmtCountdown,
-  escapeHtml,
   getHijriDateKey,
   getIslamicDayKey,
   getCivilWorshipDayKey,
   resolveCivilHijriDate,
   syncHijriRollover,
   renderProgressBadgeHtml,
-  buildAccessibleButtonLabel,
   getAccordionItems,
   openItemReader,
   openTasbihModal,

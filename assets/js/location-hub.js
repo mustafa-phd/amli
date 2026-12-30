@@ -1,16 +1,15 @@
 // Lazy ES module: location-hub
 
 import AstroEngine from "./astro-engine.js";
-import { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./tz-calc.js";
+import { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS, CALC_METHODS } from "./tz-calc.js";
+import { escapeHtml } from "./shell-dom.js";
 import {
-  CALC_METHODS,
   toast,
   formatApproxCoords,
   syncLocationUI,
   fmtTime,
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
-  escapeHtml,
   showModal,
   resetSharedModalState,
   closeModal

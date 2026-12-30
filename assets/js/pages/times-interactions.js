@@ -13,7 +13,6 @@ import {
   showModal,
   resetSharedModalState,
   closeDlgSourcePopover,
-  shouldIncludeWuduForStation,
   getAccordionItems,
   loadDeedModalModule,
   ensureOverlaysCss,
@@ -23,10 +22,11 @@ import {
   syncLocationUI,
   getItemProgress,
   normArSearch,
-  debounce,
   getActiveTimeZone
 } from "../core-app.js";
 import WorshipSchedule, { worshipCache, getStationTotalSteps } from "../worship-engine.js";
+
+const { debounce, shouldIncludeWuduForStation } = ShellDomMod;
 
 const DEED_SEARCH_DEBOUNCE_MS = 80;
 export const TIMER_FILTER_DEFS = [

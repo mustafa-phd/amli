@@ -1,8 +1,7 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
 import { addHijriDays, addHijriDateKeyDays, getHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, gregorianKeyToHijriKey } from "./tz-calc.js";
 import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress, createDebouncedStorageWriter } from "./state.js";
-import { normalizeQadaLedger } from "./qada-schema.js";
-import { bindHooks, saveExcusedPauseActive, isSafeObjectKey } from "./ui-helpers.js";
+import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, normalizeQadaLedger } from "./ui-helpers.js";
 
 const {
   resolveCivilHijriDate,
@@ -31,22 +30,25 @@ function getItemProgress(dateKey, itemId) {
   return rec;
 }
 
-function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
+function updateItemProgressAndSync(dateKey, itemId, now, fallback, computeNext) {
   const key = resolveCanonicalProgressDateKey(dateKey, now);
   const canonId = resolveCanonicalItemId(itemId);
-  if (!key || !canonId) return { done: false, steps: [], justCompleted: false };
-  const { done, steps, justCompleted, value } = computeNextStepProgress(getProgressRecord(key, canonId), stepIndex, checked, totalSteps);
+  if (!key || !canonId) return fallback;
+  const { value, ...result } = computeNext(getProgressRecord(key, canonId));
   syncStationToWorshipHistory(key, canonId, value, now);
-  return { done, steps, justCompleted };
+  return result;
+}
+
+function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
+  return updateItemProgressAndSync(dateKey, itemId, now, { done: false, steps: [], justCompleted: false }, rec =>
+    computeNextStepProgress(rec, stepIndex, checked, totalSteps)
+  );
 }
 
 function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
-  const key = resolveCanonicalProgressDateKey(dateKey, now);
-  const canonId = resolveCanonicalItemId(itemId);
-  if (!key || !canonId) return { done: false, steps: [] };
-  const { done, steps, value } = computeToggleCompleteAllProgress(getProgressRecord(key, canonId), totalSteps);
-  syncStationToWorshipHistory(key, canonId, value, now);
-  return { done, steps };
+  return updateItemProgressAndSync(dateKey, itemId, now, { done: false, steps: [] }, rec =>
+    computeToggleCompleteAllProgress(rec, totalSteps)
+  );
 }
 
 function normalizeStationRecord(rec, flags = null) {
@@ -251,22 +253,19 @@ function mergeNormalizedWorshipDayEntries(a, b) {
   if (!a) return b;
   if (!b) return a;
   const stations = {};
-  const aKeys = Object.keys(a.stations);
-  for (let i = 0; i < aKeys.length; i++) {
-    const stId = aKeys[i];
-    if (!isSafeObjectKey(stId)) continue;
-    const rec = a.stations[stId];
-    stations[stId] = { done: rec.done, steps: rec.steps.slice() };
-  }
-  const bKeys = Object.keys(b.stations);
-  for (let i = 0; i < bKeys.length; i++) {
-    const stId = bKeys[i];
-    if (!isSafeObjectKey(stId)) continue;
-    const nextRec = b.stations[stId];
-    stations[stId] = Object.hasOwn(stations, stId)
-      ? mergeNormalizedStationRecords(stations[stId], nextRec)
-      : { done: nextRec.done, steps: nextRec.steps.slice() };
-  }
+  const addStations = src => {
+    const keys = Object.keys(src);
+    for (let i = 0; i < keys.length; i++) {
+      const stId = keys[i];
+      if (!isSafeObjectKey(stId)) continue;
+      const rec = src[stId];
+      stations[stId] = Object.hasOwn(stations, stId)
+        ? mergeNormalizedStationRecords(stations[stId], rec)
+        : { done: rec.done, steps: rec.steps.slice() };
+    }
+  };
+  addStations(a.stations);
+  addStations(b.stations);
   const out = {
     stations,
     dhikrTotal: Math.max(a.dhikrTotal, b.dhikrTotal),

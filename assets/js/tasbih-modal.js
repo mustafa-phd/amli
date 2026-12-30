@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog } from "./shell-dom.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, buildAccessibleButtonLabel, escapeHtml } from "./shell-dom.js";
 import { $, el, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
 import { $$, bindHooks, bindClick, setFieldError, clearFieldError, isSafeObjectKey, createDismissibleDropdown } from "./ui-helpers.js";
 import {
@@ -31,8 +31,6 @@ import {
   monthLen,
   dismissToast,
   closeHeaderPopovers,
-  buildAccessibleButtonLabel,
-  escapeHtml,
   closeModal,
   ensureOverlaysCss,
   runWithOverlaysCss

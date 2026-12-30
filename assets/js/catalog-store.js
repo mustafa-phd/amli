@@ -1,10 +1,10 @@
 // Route-scoped ES module: lean catalog loader via SW CacheStorage/fetch, state hydration, and manifest hash checks.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader } from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader, isDailyScheduledItem } from "./state.js";
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
 const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"));
-const savedDeedMetaLoader = createLazyModuleLoader(() => import("./saved-deed-meta.js"));
+const savedDeedMetaLoader = createLazyModuleLoader(() => import("./ui-helpers.js"));
 
 function loadCatalogSyncModule() {
   return catalogSyncLoader.load();
@@ -24,11 +24,7 @@ function hydrateCatalogState(bundle) {
   state.timingWindows = validTiming;
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
   state.dataById = new Map(state.data.map(it => [it.id, it]));
-  state.dailyItems = state.data.filter(it => {
-    if (!it || it.schedule_mode === "excluded") return false;
-    const rec = it.recurrence || (it.execution_window && it.execution_window.recurrence) || (it.temporal === "يومي / أوقات اليوم" ? "daily" : "anytime");
-    return rec === "daily";
-  });
+  state.dailyItems = state.data.filter(isDailyScheduledItem);
   if (isPlainRecord(bundle.calendarSchedule)) {
     state.calendarSchedule = bundle.calendarSchedule;
   } else if (!state.calendarSchedule) {
@@ -427,13 +423,11 @@ Object.assign(coreHooks, {
 });
 
 export {
-  MAFATIH_MANIFEST_HASHES_KEY,
   resolveDeedByIdForUrl,
   readStoredManifestHashes,
   isManifestFileStale,
   rehydrateManifestHashesFromStorage,
   loadCatalogManifest,
   loadCatalogIndex,
-  loadCalendarSchedule,
   loadCatalogInBackground
 };

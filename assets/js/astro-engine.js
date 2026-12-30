@@ -2,7 +2,7 @@
  * Zero-dependency Meeus / NOAA astronomical engine for prayer times,
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
-import TzDate, { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS, DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts, collectPassiveAlertTimestamps, resolveShiftedHijriCivilDate, addHijriDays, monthLen } from "./tz-calc.js";
+import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts, collectPassiveAlertTimestamps, resolveShiftedHijriCivilDate, addHijriDays, monthLen } from "./tz-calc.js";
 import { DAY_MS, ALERT_CATCHUP_MS, coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
@@ -60,15 +60,6 @@ const METHOD_PRESETS = Object.freeze({
   Turkey: mkPreset(18, 0, 17, 0, { sunrise: -7, dhuhr: 5, asr: 4, maghrib: 7 }),
   Other: mkPreset(0, 0, 0)
 });
-
-export {
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_METHOD_IDS,
-  HIGH_LATITUDE_RULE_IDS,
-  ASR_MADHAB_IDS
-};
 
 function unwindAngle(deg) {
   return ((deg % 360) + 360) % 360;
@@ -273,25 +264,22 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const transitH = solveSolarTransitUtcHours(year, month, day, lng);
   const { effLat, sunriseH, sunsetH } = solveHorizonPair(year, month, day, lat, lng, transitH);
 
-  const prevCal = new Date(Date.UTC(year, month - 1, day - 1));
-  const pY = prevCal.getUTCFullYear();
-  const pM = prevCal.getUTCMonth() + 1;
-  const pD = prevCal.getUTCDate();
-  const prevTransitH = solveSolarTransitUtcHours(pY, pM, pD, lng);
-  const { sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
-
-  const nextCal = new Date(Date.UTC(year, month - 1, day + 1));
-  const nY = nextCal.getUTCFullYear();
-  const nM = nextCal.getUTCMonth() + 1;
-  const nD = nextCal.getUTCDate();
-  const nextTransitH = solveSolarTransitUtcHours(nY, nM, nD, lng);
-  const { sunriseH: nextSunriseH } = solveHorizonPair(nY, nM, nD, lat, lng, nextTransitH);
+  const solveAdjacentHorizon = offsetDays => {
+    const cal = new Date(Date.UTC(year, month - 1, day + offsetDays));
+    const y = cal.getUTCFullYear();
+    const m = cal.getUTCMonth() + 1;
+    const d = cal.getUTCDate();
+    const tH = solveSolarTransitUtcHours(y, m, d, lng);
+    const { sunriseH: srH, sunsetH: ssH } = solveHorizonPair(y, m, d, lat, lng, tH);
+    return { dayStartMs: cal.getTime(), sunriseH: srH, sunsetH: ssH };
+  };
+  const prevAdj = solveAdjacentHorizon(-1);
+  const nextAdj = solveAdjacentHorizon(1);
 
   const sunriseMs = dayStartMs + sunriseH * MS_HR;
   const sunsetMs = dayStartMs + sunsetH * MS_HR;
-  const prevDayStartMs = Date.UTC(pY, pM - 1, pD);
-  const prevSunsetMs = prevDayStartMs + prevSunsetH * MS_HR;
-  const nextSunriseMs = Date.UTC(nY, nM - 1, nD) + nextSunriseH * MS_HR;
+  const prevSunsetMs = prevAdj.dayStartMs + prevAdj.sunsetH * MS_HR;
+  const nextSunriseMs = nextAdj.dayStartMs + nextAdj.sunriseH * MS_HR;
   const prevNightMs = Math.max(MS_HR, sunriseMs - prevSunsetMs);
   const nightMs = Math.max(MS_HR, nextSunriseMs - sunsetMs);
 
@@ -797,7 +785,6 @@ Object.assign(coreHooks, {
   getSunsetBoundaries,
   getNextSunsetBoundary,
   invalidateSunsetBoundaryCache,
-  computeDaySchedule,
   _pab: computePassiveAlertBoundary
 });
 
@@ -805,12 +792,6 @@ const AstroEngine = {
   HighLatitudeRule,
   Madhab,
   METHOD_PRESETS,
-  CALC_SETTINGS_VERSION,
-  CALC_ANGLE_MIN,
-  CALC_ANGLE_MAX,
-  CALC_METHOD_IDS,
-  HIGH_LATITUDE_RULE_IDS,
-  ASR_MADHAB_IDS,
   DEFAULT_TIMING_SETTINGS: DEFAULT_CALC_SETTINGS,
   shiftCalendarDate: TzDate.shiftCalendarDate,
   unwindAngle,
