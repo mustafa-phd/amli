@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v171';
+const CACHE_NAME = 'amli-v172';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -185,7 +185,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '5f99ec1efcd93400',
   './assets/css/tracker.min.css': '1ecb66cce130c436',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '85d33a5a92e01d43',
+  './assets/js/adhan-audio.min.js': 'eefc223a45b5e3ce',
   './assets/js/alert-prefs.min.js': '74a7f29b02306c83',
   './assets/js/alert-rules.min.js': '41dd8a9bf1d1140b',
   './assets/js/alert-sync.min.js': 'dd0d1300d1eb3f12',
@@ -194,9 +194,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': 'e25ee20fa6d1dafb',
   './assets/js/catalog-sync.min.js': '54a42a8c8ebdc488',
   './assets/js/collections-prefs.min.js': '93e2b508f4e99a3f',
-  './assets/js/core-app.min.js': '12314931e3ace9bd',
+  './assets/js/core-app.min.js': '25548c5b51f62fa1',
   './assets/js/cross-tab-sync.min.js': 'c8afe80d8b759c51',
-  './assets/js/imsakiyah-modal.min.js': 'eef9048216623461',
+  './assets/js/imsakiyah-modal.min.js': '3437a107fbb72d4f',
   './assets/js/location-hub.min.js': 'a2c2626969fecb86',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
   './assets/js/notif-ui.min.js': 'f76f7792aa4d9074',
@@ -211,27 +211,27 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qada-schema.min.js': '5469338e17fe6418',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/saved-deed-meta.min.js': 'afc346e4e1f1a83a',
-  './assets/js/search-helpers.min.js': '7244453df4435e8b',
-  './assets/js/shell-dom.min.js': 'ae81ce237b00cf1b',
+  './assets/js/search-helpers.min.js': '72728404efd6afed',
+  './assets/js/shell-dom.min.js': 'b314633d9bf83d3c',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
-  './assets/js/state.min.js': '7bbb4db8a0367640',
+  './assets/js/state.min.js': 'f4d49f58e5cb2129',
   './assets/js/tasbih-modal.min.js': '983bed920fa0bfb5',
   './assets/js/tasbih-state.min.js': '5fc70d03358af0ef',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': 'c3841a1be86a29a8',
+  './assets/js/tz-calc.min.js': '79528071bbcaaeef',
   './assets/js/ui-helpers.min.js': '2ea09453a866f0a9',
   './assets/js/worship-engine.min.js': '16b3ed7e0c2c77fe',
   './assets/js/worship-history.min.js': '0b7df1b99d11db8c',
-  './calendar.html': 'fac571baa942f8df',
+  './calendar.html': '9e15972477a9ca02',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '78a1b912a0bd9b79',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '0aa9291c12ba9e9b',
-  './library.html': '6985e1a0e34a1950',
+  './index.html': '4912b09ccb503442',
+  './library.html': '0e06e1dc0e78ced0',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': 'fe67ea1189b5e56d',
-  './tracker.html': '8e61b1e7600938db'
+  './settings.html': '1754e1908e8b8ff7',
+  './tracker.html': '07e9d832a4bc3417'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -674,7 +674,6 @@ self.addEventListener('fetch', e => {
   const url = new URL(reqUrl);
   if (url.origin !== SELF_ORIGIN) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
-  if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) return; // v2 manages itself; never cache its pages as the v1 shell
   if (url.pathname.startsWith('/api/')) return; // never cache Worker API endpoints (/api/push/*)
 
   const scheduleCachePut = (cacheOrPromise, key, response, onFinally = null) => {

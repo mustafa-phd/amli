@@ -496,17 +496,8 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
   const { cls, isToday, fastingType, dayParts, dateTexts, timeVals } = buildMonthlyRowDescriptor(row, timeCols);
   if (tr.className !== cls) tr.className = cls;
 
-  if (isToday) {
-    if (tr.getAttribute("aria-current") !== "date") tr.setAttribute("aria-current", "date");
-  } else if (tr.hasAttribute("aria-current")) {
-    tr.removeAttribute("aria-current");
-  }
-
-  if (fastingType) {
-    if (tr.getAttribute("data-fasting") !== fastingType) tr.setAttribute("data-fasting", fastingType);
-  } else if (tr.hasAttribute("data-fasting")) {
-    tr.removeAttribute("data-fasting");
-  }
+  setAttrIfChanged(tr, "aria-current", isToday ? "date" : null);
+  setAttrIfChanged(tr, "data-fasting", fastingType || null);
 
   const slots = tr._imsakiyahSlots;
   if (slots.dayLabelText.nodeValue !== dayParts.dayLabel) {
@@ -592,8 +583,7 @@ function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
   const tbody = $("#imsakiyahTable tbody");
   if (tbody) {
     cancelMonthlyRowBatch(tbody);
-    if (typeof tbody.replaceChildren === "function") tbody.replaceChildren();
-    else tbody.textContent = "";
+    clearTbodyChildren(tbody);
   }
 }
 
@@ -644,19 +634,22 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     }
     return buildMonthlyTimetableRowEl(rows[i], timeCols);
   };
+  const appendPatchedRange = (start, end) => {
+    let frag = null;
+    for (let i = start; i < end; i++) {
+      const newRow = patchIndex(i);
+      if (newRow) {
+        if (!frag) frag = document.createDocumentFragment();
+        frag.appendChild(newRow);
+      }
+    }
+    if (frag) existingTbody.appendChild(frag);
+  };
   const patchAllInPlace = canPatchInPlace && existingRows.length > IMSAKIYAH_INITIAL_ROWS;
   const syncEnd = (patchAllInPlace || typeof requestAnimationFrame !== "function")
     ? total
     : Math.min(total, IMSAKIYAH_INITIAL_ROWS);
-  let syncFrag = null;
-  for (let i = 0; i < syncEnd; i++) {
-    const newRow = patchIndex(i);
-    if (newRow) {
-      if (!syncFrag) syncFrag = document.createDocumentFragment();
-      syncFrag.appendChild(newRow);
-    }
-  }
-  if (syncFrag) existingTbody.appendChild(syncFrag);
+  appendPatchedRange(0, syncEnd);
   if (syncEnd >= total) {
     if (typeof opts.onComplete === "function") opts.onComplete();
     return;
@@ -688,15 +681,7 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     existingTbody._flushMonthlyRows = () => {
       cancelNodeBatch(existingTbody);
       if (patchedCount < total) {
-        let frag = null;
-        for (let i = patchedCount; i < total; i++) {
-          const newRow = patchIndex(i);
-          if (newRow) {
-            if (!frag) frag = document.createDocumentFragment();
-            frag.appendChild(newRow);
-          }
-        }
-        if (frag) existingTbody.appendChild(frag);
+        appendPatchedRange(patchedCount, total);
         patchedCount = total;
       }
       finish();
@@ -833,6 +818,28 @@ function buildMonthlyTimetableSheetHtml({ monthTitleText, legendItemsHtml, month
   `;
 }
 
+function formatMonthlyTimetableLabels(monthName, year) {
+  const monthTitleText = `${monthName} ${year} هـ`;
+  return {
+    monthTitleText,
+    wrapAriaLabel: `جدول الإمساكية لشهر ${monthTitleText}`,
+    tableAriaLabel: `جدول أوقات الصلاة لشهر ${monthTitleText}`
+  };
+}
+
+function mountMonthlyTimetableSheet(dlgBody, sheetOpts, afterMount = null) {
+  disconnectImsakiyahScrollObserver(state.activeModal);
+  preserveFocusAcrossRender(
+    dlgBody,
+    () => {
+      dlgBody.innerHTML = buildMonthlyTimetableSheetHtml(sheetOpts);
+      if (typeof afterMount === "function") afterMount();
+      bindMonthlyTimetableHandlers(dlgBody);
+    },
+    { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
+  );
+}
+
 function renderMonthlyTimetableBody(options = {}) {
   cancelPendingMonthlyRender();
   if (!state.activeModal || !state.activeModal.isMonthlyTimetable) return;
@@ -895,30 +902,19 @@ function renderMonthlyTimetableBody(options = {}) {
 
   if (!cachedData && options.deferUncached && typeof requestAnimationFrame === "function") {
     const { safeYear, safeMonth } = normalizeMonthlyTimetableQuery(query);
-    const monthName = HIJRI_MONTHS[safeMonth - 1] || "";
-    const monthTitleText = `${monthName} ${safeYear} هـ`;
-    const wrapAriaLabel = `جدول الإمساكية لشهر ${monthName} ${safeYear} هـ`;
-    const tableAriaLabel = `جدول أوقات الصلاة لشهر ${monthName} ${safeYear} هـ`;
+    const { monthTitleText, wrapAriaLabel, tableAriaLabel } = formatMonthlyTimetableLabels(HIJRI_MONTHS[safeMonth - 1] || "", safeYear);
     const legendItemsHtml = buildMonthlyTimetableLegendHtml(0, 0, "", monthTitleText);
 
-    disconnectImsakiyahScrollObserver(state.activeModal);
-    preserveFocusAcrossRender(
-      dlgBody,
-      () => {
-        dlgBody.innerHTML = buildMonthlyTimetableSheetHtml({
-          monthTitleText,
-          legendItemsHtml,
-          month: safeMonth,
-          wrapAriaLabel,
-          tableAriaLabel,
-          totalCols,
-          colsSig,
-          timeCols
-        });
-        bindMonthlyTimetableHandlers(dlgBody);
-      },
-      { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
-    );
+    mountMonthlyTimetableSheet(dlgBody, {
+      monthTitleText,
+      legendItemsHtml,
+      month: safeMonth,
+      wrapAriaLabel,
+      tableAriaLabel,
+      totalCols,
+      colsSig,
+      timeCols
+    });
 
     const token = deferredRenderToken;
     const shellSheet = $("#imsakiyahSheet", dlgBody);
@@ -959,9 +955,7 @@ function renderMonthlyTimetableBody(options = {}) {
     many: "يوم صيام",
     other: "يوم صيام"
   });
-  const monthTitleText = `${tableData.monthName} ${tableData.year} هـ`;
-  const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
-  const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
+  const { monthTitleText, wrapAriaLabel, tableAriaLabel } = formatMonthlyTimetableLabels(tableData.monthName, tableData.year);
 
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
@@ -1009,21 +1003,19 @@ function renderMonthlyTimetableBody(options = {}) {
 
   const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText, monthTitleText);
 
-  disconnectImsakiyahScrollObserver(state.activeModal);
-
-  preserveFocusAcrossRender(
+  mountMonthlyTimetableSheet(
     dlgBody,
+    {
+      monthTitleText,
+      legendItemsHtml,
+      month,
+      wrapAriaLabel,
+      tableAriaLabel,
+      totalCols,
+      colsSig,
+      timeCols
+    },
     () => {
-      dlgBody.innerHTML = buildMonthlyTimetableSheetHtml({
-        monthTitleText,
-        legendItemsHtml,
-        month,
-        wrapAriaLabel,
-        tableAriaLabel,
-        totalCols,
-        colsSig,
-        timeCols
-      });
       const tbody = $("#imsakiyahTable tbody", dlgBody);
       if (tbody) {
         patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
@@ -1032,9 +1024,7 @@ function renderMonthlyTimetableBody(options = {}) {
       } else {
         precomputeAdjacentMonths();
       }
-      bindMonthlyTimetableHandlers(dlgBody);
-    },
-    { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
+    }
   );
   if (options.announce !== false && (prevState === "loading" || prevState === "missing")) {
     announceStatus(`تم تحميل الإمساكية الشهرية لشهر ${tableData.monthName} ${tableData.year} هـ`);

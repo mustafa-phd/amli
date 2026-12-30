@@ -1495,7 +1495,7 @@ export function syncDeedFilterToolbarDom(containerEl, beforeEl, show, filterStat
   return { bar, searchInput, clearBtn, remChip, adoptedEarlyInput };
 }
 
-export function filterDeedsAndFormatStatus(deeds, {
+function filterDeedsAndFormatStatus(deeds, {
   dateKey = "",
   getDeedId = deed => deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : ""),
   getItemProgress = null,
