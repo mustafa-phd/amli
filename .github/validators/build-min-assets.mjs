@@ -19,8 +19,11 @@ import {
   isNonPropertyIdent,
   isPunct,
   isSpreadPunct,
+  normalizeAssetRelPath,
+  parseJsBindingPattern,
   parseSwManifest,
   repoPath,
+  sha256Hex,
   skipDeclaratorInit,
   skipDefaultInitializer,
   tokenizeJs,
@@ -267,80 +270,18 @@ function mangleJsTokens(tokens) {
 
   // Parse a destructuring / binding pattern starting at `idx`, declaring into `scope`.
   // Returns the token index immediately after the pattern.
-  const parseBindingPattern = (idx, scope, kind, pinned) => {
-    const t = tokens[idx];
-    if (!t) return idx;
-    if (t.type === "ident") {
-      declareBinding(scope, t.value, kind, idx, { pinned });
-      return idx + 1;
-    }
-    if (t.type === "punct" && t.value === "{") {
-      const close = findMatchingDelim(tokens, idx, "{", "}");
-      if (close === -1) return idx + 1;
-      tokenMeta[idx] = { kind: "destruct_open" };
+  const parseBindingPattern = (idx, scope, kind, pinned) => parseJsBindingPattern(tokens, idx, {
+    onObjectOpen: (open, close) => {
+      tokenMeta[open] = { kind: "destruct_open" };
       tokenMeta[close] = { kind: "destruct_close" };
-      let j = idx + 1;
-      while (j < close) {
-        if (isSpreadPunct(tokens, j)) {
-          j++;
-          if (tokens[j]?.type === "ident") {
-            declareBinding(scope, tokens[j].value, kind, j, { pinned });
-            j++;
-          }
-          continue;
-        }
-        // Computed key: { [expr]: binding }
-        if (tokens[j].type === "punct" && tokens[j].value === "[") {
-          const brClose = findMatchingDelim(tokens, j, "[", "]");
-          if (brClose !== -1) {
-            j = brClose + 1;
-            if (tokens[j]?.type === "punct" && tokens[j].value === ":") {
-              j = parseBindingPattern(j + 1, scope, kind, pinned);
-            }
-          } else {
-            j++;
-          }
-        } else if (tokens[j].type === "ident" || tokens[j].type === "string" || tokens[j].type === "number") {
-          if (tokens[j + 1]?.type === "punct" && tokens[j + 1].value === ":") {
-            tokenMeta[j] = { kind: "skip" }; // property key
-            j = parseBindingPattern(j + 2, scope, kind, pinned);
-          } else if (tokens[j].type === "ident") {
-            declareBinding(scope, tokens[j].value, kind, j, { pinned, isShorthandDestruct: true });
-            j++;
-          } else {
-            j++;
-          }
-        } else {
-          j++;
-          continue;
-        }
-        // Skip default initializer `= expr` until `,` at depth 0
-        j = skipDefaultInitializer(tokens, j, close);
-        if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
-      }
-      return close + 1;
+    },
+    onObjectKey: (_tok, keyIdx, isAliased) => {
+      if (isAliased) tokenMeta[keyIdx] = { kind: "skip" };
+    },
+    onBinding: (name, tokIdx, { isShorthandDestruct }) => {
+      declareBinding(scope, name, kind, tokIdx, isShorthandDestruct ? { pinned, isShorthandDestruct: true } : { pinned });
     }
-    if (t.type === "punct" && t.value === "[") {
-      const close = findMatchingDelim(tokens, idx, "[", "]");
-      if (close === -1) return idx + 1;
-      let j = idx + 1;
-      while (j < close) {
-        if (tokens[j].type === "punct" && tokens[j].value === ",") {
-          j++;
-          continue;
-        }
-        if (isSpreadPunct(tokens, j)) j++;
-        if (tokens[j]?.type === "ident" || isPunct(tokens[j], ["{", "["])) {
-          j = parseBindingPattern(j, scope, kind, pinned);
-          j = skipDefaultInitializer(tokens, j, close);
-          continue;
-        }
-        j++;
-      }
-      return close + 1;
-    }
-    return idx + 1;
-  };
+  });
 
   // Parse function parameter list `( ... )` into `fnScope`
   const parseParamList = (openParenIdx, closeParenIdx, fnScope) => {
@@ -1182,14 +1123,6 @@ const VERSIONED_JS_SOURCES = Object.freeze([
   "assets/js/state.js"
 ]);
 
-function computeSha256Hex16(bufOrStr) {
-  return createHash("sha256").update(bufOrStr).digest("hex").slice(0, 16);
-}
-
-function normalizeAssetRelPath(rawPath) {
-  return String(rawPath || "").replace(/^(?:\.\/|\/)+/, "");
-}
-
 const JS_VERSIONED_REF_RE = /(["'])(\.\/assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?)\1/g;
 const HTML_VERSIONED_REF_RE = /((?:href|src)\s*=\s*["'])((?:\.\/|\/)assets\/[^"'?#]+)\?v=[0-9A-Za-z._-]+((?:#[^"']*)?["'])/g;
 const HEADERS_VERSIONED_REF_RE = /(<)(\/assets\/[^>?\s]+)\?v=[0-9A-Za-z._-]+((?:#[^>]*)?>)/g;
@@ -1206,21 +1139,9 @@ function rewriteVersionedAssetRefs(text, pattern, getHash8, { closeQuote = false
   });
 }
 
-function syncVersionedRefsInJs(src, getHash8) {
-  return rewriteVersionedAssetRefs(src, JS_VERSIONED_REF_RE, getHash8, { closeQuote: true });
-}
-
-function syncVersionedRefsInHtml(html, getHash8) {
-  return rewriteVersionedAssetRefs(html, HTML_VERSIONED_REF_RE, getHash8);
-}
-
-function syncVersionedRefsInHeaders(headersText, getHash8) {
-  return rewriteVersionedAssetRefs(headersText, HEADERS_VERSIONED_REF_RE, getHash8);
-}
-
 function syncSwManifestAssetHashes(swText, getHash8) {
   return SW_MANIFEST_BLOCK_RES.reduce(
-    (out, re) => out.replace(re, (_, head, body, tail) => `${head}${syncVersionedRefsInJs(body, getHash8)}${tail}`),
+    (out, re) => out.replace(re, (_, head, body, tail) => `${head}${rewriteVersionedAssetRefs(body, JS_VERSIONED_REF_RE, getHash8, { closeQuote: true })}${tail}`),
     swText
   );
 }
@@ -1437,7 +1358,7 @@ function computeSwPrecacheHashes(swText, finalBytesByRel = null) {
       if (!existsSync(absPath)) continue;
       buf = readFileSync(absPath);
     }
-    hashes[key] = computeSha256Hex16(buf);
+    hashes[key] = sha256Hex(buf, 16);
   }
   return hashes;
 }
@@ -1488,7 +1409,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const recordAssetBytes = (relPath, bufOrStr) => {
     const buf = Buffer.isBuffer(bufOrStr) ? bufOrStr : Buffer.from(bufOrStr, "utf8");
     finalBytesByRel.set(relPath, buf);
-    assetHash8ByRel.set(relPath, computeSha256Hex16(buf).slice(0, 8));
+    assetHash8ByRel.set(relPath, sha256Hex(buf, 8));
   };
   const getHash8 = rawPath => {
     const rel = normalizeAssetRelPath(rawPath);
@@ -1537,7 +1458,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   for (const rel of VERSIONED_JS_SOURCES) {
     const abs = repoPath(rel);
     const existingSrc = readFileSync(abs, "utf8");
-    const syncedSrc = syncVersionedRefsInJs(existingSrc, getHash8);
+    const syncedSrc = rewriteVersionedAssetRefs(existingSrc, JS_VERSIONED_REF_RE, getHash8, { closeQuote: true });
     syncedJsSources.set(rel, syncedSrc);
     if (syncedSrc !== existingSrc) {
       assetHashStale.push(rel);
@@ -1581,7 +1502,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
       }
     }
 
-    const afterHashes = syncVersionedRefsInHtml(workingHtml, getHash8);
+    const afterHashes = rewriteVersionedAssetRefs(workingHtml, HTML_VERSIONED_REF_RE, getHash8);
     if (afterHashes !== workingHtml) {
       assetHashStale.push(htmlRel);
       workingHtml = afterHashes;
@@ -1604,7 +1525,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
       headersHashStale = true;
       if (afterBootHash !== null) workingHeaders = afterBootHash;
     }
-    const afterAssetHashes = syncVersionedRefsInHeaders(workingHeaders, getHash8);
+    const afterAssetHashes = rewriteVersionedAssetRefs(workingHeaders, HEADERS_VERSIONED_REF_RE, getHash8);
     if (afterAssetHashes !== workingHeaders) {
       assetHashStale.push("_headers");
       workingHeaders = afterAssetHashes;
@@ -1675,28 +1596,23 @@ if (isDirectExecution(import.meta.url)) {
   const saved = res.totalRawBytes - res.totalMinBytes;
   const pct = res.totalRawBytes > 0 ? ((saved / res.totalRawBytes) * 100).toFixed(1) : "0.0";
   if (checkOnly) {
-    if (
-      res.missing.length ||
-      res.stale.length ||
-      res.orphans.length ||
-      res.inlineBootMissing.length ||
-      res.inlineBootStale.length ||
-      res.htmlChromeMissing.length ||
-      res.htmlChromeStale.length ||
-      res.assetHashStale.length ||
-      res.headersHashStale ||
-      res.swPrecacheHashesStale
-    ) {
-      if (res.missing.length) console.error("Missing minified siblings:", res.missing.join(", "));
-      if (res.stale.length) console.error("Stale minified siblings:", res.stale.join(", "));
-      if (res.orphans.length) console.error("Orphan minified siblings:", res.orphans.join(", "));
-      if (res.inlineBootMissing.length) console.error("Missing inline boot script slot in:", res.inlineBootMissing.join(", "));
-      if (res.inlineBootStale.length) console.error("Stale inline boot script in:", res.inlineBootStale.join(", "));
-      if (res.htmlChromeMissing.length) console.error("Missing shared HTML chrome slot in:", res.htmlChromeMissing.join(", "));
-      if (res.htmlChromeStale.length) console.error("Stale shared HTML chrome in:", res.htmlChromeStale.join(", "));
-      if (res.assetHashStale.length) console.error("Stale per-asset ?v=<8-hex> hashes in:", res.assetHashStale.join(", "));
-      if (res.headersHashStale) console.error(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`);
-      if (res.swPrecacheHashesStale) console.error("Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)");
+    const checkFailures = [
+      [res.missing, "Missing minified siblings:"],
+      [res.stale, "Stale minified siblings:"],
+      [res.orphans, "Orphan minified siblings:"],
+      [res.inlineBootMissing, "Missing inline boot script slot in:"],
+      [res.inlineBootStale, "Stale inline boot script in:"],
+      [res.htmlChromeMissing, "Missing shared HTML chrome slot in:"],
+      [res.htmlChromeStale, "Stale shared HTML chrome in:"],
+      [res.assetHashStale, "Stale per-asset ?v=<8-hex> hashes in:"],
+      [res.headersHashStale, `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`],
+      [res.swPrecacheHashesStale, "Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)"]
+    ].filter(([val]) => (Array.isArray(val) ? val.length > 0 : Boolean(val)));
+    if (checkFailures.length) {
+      for (const [val, label] of checkFailures) {
+        if (Array.isArray(val)) console.error(label, val.join(", "));
+        else console.error(label);
+      }
       process.exit(1);
     }
     console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot + ${res.htmlChromePages} HTML chrome (${res.inlineBootHash}) up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);

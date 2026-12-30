@@ -445,31 +445,22 @@ function formatEveDateSpecsAr(eveDates) {
 }
 
 function deriveAnnualBaseLabelAr(ew) {
-  const isEve = ew.is_eve === true;
-  const incEve = ew.include_eve === true;
+  const pickPhase = (eve, both, day) => (ew.is_eve === true ? eve : ew.include_eve === true ? both : day);
 
   // Solar calendar entries
-  if (
-    ew.solar_range &&
-    Number.isInteger(ew.solar_range.start_month) &&
-    Number.isInteger(ew.solar_range.start_day) &&
-    Number.isInteger(ew.solar_range.end_month) &&
-    Number.isInteger(ew.solar_range.end_day)
-  ) {
-    const startMonth = SOLAR_MONTHS_AR[ew.solar_range.start_month];
-    const endMonth = SOLAR_MONTHS_AR[ew.solar_range.end_month];
-    if (!startMonth || !endMonth) {
-      throw new Error(`Unknown solar_range month: ${JSON.stringify(ew.solar_range)}`);
-    }
-    return `سنوي • ${toArabicDigits(ew.solar_range.start_day)} ${startMonth} – ${toArabicDigits(ew.solar_range.end_day)} ${endMonth} (التقويم الشمسي)`;
+  const sr = ew.solar_range;
+  if (sr && [sr.start_month, sr.start_day, sr.end_month, sr.end_day].every(Number.isInteger)) {
+    const startMonth = SOLAR_MONTHS_AR[sr.start_month];
+    const endMonth = SOLAR_MONTHS_AR[sr.end_month];
+    if (!startMonth || !endMonth) throw new Error(`Unknown solar_range month: ${JSON.stringify(sr)}`);
+    return `سنوي • ${toArabicDigits(sr.start_day)} ${startMonth} – ${toArabicDigits(sr.end_day)} ${endMonth} (التقويم الشمسي)`;
   }
   if (Number.isInteger(ew.solar_month)) {
     const solarMonth = SOLAR_MONTHS_AR[ew.solar_month];
     if (!solarMonth) throw new Error(`Unknown solar_month: ${ew.solar_month}`);
-    if (Number.isInteger(ew.solar_day)) {
-      return `سنوي • ${toArabicDigits(ew.solar_day)} ${solarMonth} (التقويم الشمسي)`;
-    }
-    return `سنوي • شهر ${solarMonth} (التقويم الشمسي)`;
+    return Number.isInteger(ew.solar_day)
+      ? `سنوي • ${toArabicDigits(ew.solar_day)} ${solarMonth} (التقويم الشمسي)`
+      : `سنوي • شهر ${solarMonth} (التقويم الشمسي)`;
   }
 
   // Multi-date annual entries (e.g., ID 128 last night of Shaban + 1st night of Ramadan; ID 261 Eid al-Fitr & Eid al-Adha)
@@ -477,16 +468,10 @@ function deriveAnnualBaseLabelAr(ew) {
     const parts = ew.dates.map(spec => {
       const monthName = HIJRI_MONTHS_GENITIVE[spec.hijri_month];
       if (!monthName) throw new Error(`Unknown hijri_month in dates[]: ${spec.hijri_month}`);
-      if (spec.hijri_last_day) {
-        if (isEve) return `آخر ليلة من شهر ${monthName}`;
-        if (incEve) return `آخر يوم وليلة من شهر ${monthName}`;
-        return `آخر يوم من شهر ${monthName}`;
-      }
+      if (spec.hijri_last_day) return `آخر ${pickPhase("ليلة", "يوم وليلة", "يوم")} من شهر ${monthName}`;
       if (Number.isInteger(spec.hijri_day)) {
         const dayAr = toArabicDigits(spec.hijri_day);
-        if (isEve) return `ليلة ${dayAr} ${monthName}`;
-        if (incEve) return `ليلة ويوم ${dayAr} ${monthName}`;
-        return `${dayAr} ${monthName}`;
+        return `${pickPhase("ليلة ", "ليلة ويوم ", "")}${dayAr} ${monthName}`;
       }
       throw new Error(`Unsupported date spec in dates[]: ${JSON.stringify(spec)}`);
     });
@@ -494,93 +479,35 @@ function deriveAnnualBaseLabelAr(ew) {
   }
 
   const monthName = HIJRI_MONTHS_GENITIVE[ew.hijri_month];
-  if (!monthName) {
-    throw new Error(`Annual execution_window missing valid hijri_month: ${JSON.stringify(ew)}`);
-  }
+  if (!monthName) throw new Error(`Annual execution_window missing valid hijri_month: ${JSON.stringify(ew)}`);
+  const hasEveDates = Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0;
+  const eveSuffix = hasEveDates ? ` و${formatEveDateSpecsAr(ew.eve_dates).join(" و")}` : "";
 
-  // Entire Hijri month
   if (ew.all_month === true) {
-    if (isSaharWindow(ew)) {
-      return `سنوي • أسحار شهر ${monthName} (من الثلث الأخير حتى الفجر)`;
-    }
-    if (isEve) {
-      return `سنوي • طوال ليالي شهر ${monthName}`;
-    }
-    if (incEve) {
-      return `سنوي • طوال أيام وليالي شهر ${monthName}`;
-    }
-    if (Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
-      const eveParts = formatEveDateSpecsAr(ew.eve_dates);
-      return `سنوي • طوال أيام شهر ${monthName} و${eveParts.join(" و")}`;
-    }
-    return `سنوي • طوال أيام شهر ${monthName}`;
+    if (isSaharWindow(ew)) return `سنوي • أسحار شهر ${monthName} (من الثلث الأخير حتى الفجر)`;
+    return `سنوي • طوال ${pickPhase("ليالي", "أيام وليالي", "أيام")} شهر ${monthName}${ew.is_eve === true || ew.include_eve === true ? "" : eveSuffix}`;
   }
-
-  // Last day / last night of a Hijri month
   if (ew.hijri_last_day === true) {
-    if (isEve) {
-      return `سنوي • آخر ليلة من شهر ${monthName}`;
-    }
-    if (incEve) {
-      return `سنوي • آخر يوم وليلة من شهر ${monthName}`;
-    }
-    return `سنوي • آخر يوم من شهر ${monthName}`;
+    return `سنوي • آخر ${pickPhase("ليلة", "يوم وليلة", "يوم")} من شهر ${monthName}`;
   }
-
-  // Hijri month + weekday (e.g., every Sunday of Dhu al-Qadah, first Friday eve of Rajab)
   if (Array.isArray(ew.weekdays) && ew.weekdays.length === 1) {
     const dayName = WEEKDAYS_INDEFINITE_AR[ew.weekdays[0]];
     if (!dayName) throw new Error(`Unknown weekday: ${ew.weekdays[0]}`);
-    if (ew.weekday_occurrence === 1) {
-      if (isEve) return `سنوي • أول ليلة ${dayName} من شهر ${monthName}`;
-      if (incEve) return `سنوي • أول ليلة ويوم ${dayName} من شهر ${monthName}`;
-      return `سنوي • أول يوم ${dayName} من شهر ${monthName}`;
-    }
-    if (isEve) return `سنوي • كل ليلة ${dayName} من شهر ${monthName}`;
-    if (incEve) return `سنوي • كل ليلة ويوم ${dayName} من شهر ${monthName}`;
-    return `سنوي • كل يوم ${dayName} من شهر ${monthName}`;
+    const prefix = ew.weekday_occurrence === 1 ? "أول" : "كل";
+    return `سنوي • ${prefix} ${pickPhase("ليلة", "ليلة ويوم", "يوم")} ${dayName} من شهر ${monthName}`;
   }
-
-  // Range of Hijri days in a month (e.g., 13–15 Ramadan, 1–10 Dhu al-Hijjah)
   if (ew.hijri_day_range && Number.isInteger(ew.hijri_day_range.start) && Number.isInteger(ew.hijri_day_range.end)) {
-    const startAr = toArabicDigits(ew.hijri_day_range.start);
-    const endAr = toArabicDigits(ew.hijri_day_range.end);
-    if (isEve) {
-      const intervalSuffix = hasMaghribToIshaNightWindow(ew) ? " (ما بين المغرب والعشاء)" : "";
-      return `سنوي • ليالي ${startAr} إلى ${endAr} ${monthName}${intervalSuffix}`;
-    }
-    if (incEve) {
-      return `سنوي • أيام وليالي ${startAr} إلى ${endAr} ${monthName}`;
-    }
-    if (Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
-      const eveParts = formatEveDateSpecsAr(ew.eve_dates);
-      return `سنوي • أيام ${startAr} إلى ${endAr} ${monthName} و${eveParts.join(" و")}`;
-    }
-    return `سنوي • من ${startAr} إلى ${endAr} ${monthName}`;
+    const span = `${toArabicDigits(ew.hijri_day_range.start)} إلى ${toArabicDigits(ew.hijri_day_range.end)} ${monthName}`;
+    const intervalSuffix = hasMaghribToIshaNightWindow(ew) ? " (ما بين المغرب والعشاء)" : "";
+    return `سنوي • ${pickPhase(`ليالي ${span}${intervalSuffix}`, `أيام وليالي ${span}`, hasEveDates ? `أيام ${span}${eveSuffix}` : `من ${span}`)}`;
   }
-
-  // Explicit list of Hijri days (e.g., 19, 21, 23 Ramadan)
   if (Array.isArray(ew.hijri_days) && ew.hijri_days.length > 0) {
     const daysAr = ew.hijri_days.map(toArabicDigits).join("، ");
-    if (isEve) {
-      return `سنوي • ليالي ${daysAr} من شهر ${monthName}`;
-    }
-    if (incEve) {
-      return `سنوي • أيام وليالي ${daysAr} من شهر ${monthName}`;
-    }
-    return `سنوي • أيام ${daysAr} من شهر ${monthName}`;
+    return `سنوي • ${pickPhase("ليالي", "أيام وليالي", "أيام")} ${daysAr} من شهر ${monthName}`;
   }
-
-  // Single Hijri day
   if (Number.isInteger(ew.hijri_day)) {
     const dayAr = toArabicDigits(ew.hijri_day);
-    if (isEve) {
-      return `سنوي • ليلة ${dayAr} ${monthName}`;
-    }
-    if (incEve) {
-      return `سنوي • ليلة ويوم ${dayAr} ${monthName}`;
-    }
-    return `سنوي • ${dayAr} ${monthName}`;
+    return `سنوي • ${pickPhase("ليلة ", "ليلة ويوم ", "")}${dayAr} ${monthName}`;
   }
 
   throw new Error(`Unsupported annual execution_window shape: ${JSON.stringify(ew)}`);
@@ -1337,217 +1264,32 @@ const IMAM_EXCLUSION_PATTERNS = [
 ];
 
 // Disambiguated full-name patterns ordered from most specific (longest patronymics)
-// to least specific. Matches are consumed (masked with spaces) so shorter patterns
-// can never re-match patronymic substrings.
+// Ordered most-specific to least-specific; matches are masked with spaces so shorter patterns never re-match patronymic substrings.
 const IMAM_PATTERNS = [
-  // 0. Multi-Imam / multi-Ma'sum patterns (matched and masked before single-Imam rules)
-  {
-    tags: ["الإمام الكاظم", "الإمام الجواد"],
-    patterns: [
-      /(?:ال|لل)امامين الكاظمين/g
-    ]
-  },
-  {
-    tags: ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
-    patterns: [
-      /بالنبي وفاطمه وابنيها/g
-    ]
-  },
-  {
-    tags: ["أمير المؤمنين", "النبي محمد"],
-    patterns: [
-      /اتحاد النبي وعلي/g
-    ]
-  },
-  {
-    tags: ["الإمام الحسن", "الإمام الحسين"],
-    patterns: [
-      /(?:^|\s)للحسنين(?:\s|$)/g
-    ]
-  },
-  {
-    tags: ["النبي محمد", "أمير المؤمنين", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
-    patterns: [
-      /حديث الكسا/g
-    ]
-  },
-  {
-    tags: ["الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق"],
-    patterns: [
-      /ايمه البقيع/g
-    ]
-  },
-  // 1. 3-part patronymics & compound full names (most specific first)
-  {
-    tag: "الإمام العسكري",
-    patterns: [
-      /الحسن بن علي بن محمد/g,
-      /(?:(?:ال|لل)امام )?الحسن العسكري/g,
-      /(?:ال|لل)امام العسكري/g,
-      /العسكري(?: عليه| عليهما| عليهم)/g
-    ]
-  },
-  {
-    tag: "الإمام الجواد",
-    patterns: [
-      /محمد بن علي بن موسي/g,
-      /(?:(?:ال|لل)امام )?محمد التقي الجواد/g,
-      /(?:(?:ال|لل)امام )?محمد التقي/g,
-      /(?:(?:ال|لل)امام )?محمد الجواد/g,
-      /(?:ال|لل)امام الجواد/g
-    ]
-  },
-  {
-    tag: "الإمام الرضا",
-    patterns: [
-      /علي بن موسي الرضا/g,
-      /علي بن موسي/g,
-      /(?:ال|لل)امام الرضا/g
-    ]
-  },
-  {
-    tag: "الإمام الهادي",
-    patterns: [
-      /علي بن محمد الهادي/g,
-      /علي بن محمد النقي/g,
-      /علي بن محمد/g,
-      /(?:(?:ال|لل)امام )?علي النقي/g,
-      /(?:ال|لل)امام الهادي/g
-    ]
-  },
-  {
-    tag: "الإمام السجاد",
-    patterns: [
-      /(?:(?:ال|لل)امام )?علي بن الحسين زين العابدين/g,
-      /(?:(?:ال|لل)امام )?علي بن الحسين/g,
-      /(?:(?:ال|لل)امام )?زين العابدين/g,
-      /(?:ال|لل)امام السجاد/g,
-      /الصحيفه السجاديه/g
-    ]
-  },
-  {
-    tag: "أبو الفضل العباس",
-    patterns: [
-      /ابي الفضل العباس بن علي/g,
-      /ابو الفضل العباس بن علي/g,
-      /العباس بن علي/g,
-      /ابي الفضل العباس/g,
-      /ابو الفضل العباس/g
-    ]
-  },
-  {
-    tag: "الإمام الكاظم",
-    patterns: [
-      /(?:(?:ال|لل)امام )?موسي بن جعفر الكاظم/g,
-      /(?:(?:ال|لل)امام )?موسي بن جعفر/g,
-      /(?:(?:ال|لل)امام )?موسي الكاظم/g,
-      /(?:ال|لل)امام الكاظم/g
-    ]
-  },
-  {
-    tag: "الإمام الصادق",
-    patterns: [
-      /(?:(?:ال|لل)امام )?جعفر بن محمد الصادق/g,
-      /(?:(?:ال|لل)امام )?جعفر بن محمد/g,
-      /(?:(?:ال|لل)امام )?جعفر الصادق/g,
-      /(?:ال|لل)امام الصادق/g
-    ]
-  },
-  {
-    tag: "الإمام الباقر",
-    patterns: [
-      /(?:(?:ال|لل)امام )?محمد الباقر/g,
-      /(?:ال|لل)امام الباقر/g,
-      /محمد بن علي/g
-    ],
-    // Bare "محمد بن علي" inside a title already attributed to الإمام الجواد (e.g. #275) refers to al-Jawad, not al-Baqir
-    skipPatternIfMatched: { patternIndex: 2, tag: "الإمام الجواد" }
-  },
-  {
-    tag: "الإمام الحسن",
-    patterns: [
-      /(?:(?:ال|لل)امام )?الحسن المجتبي/g,
-      /الحسن بن علي/g,
-      /(?:ال|لل)امام الحسن/g,
-      /علي الحسن(?= والحسين)/g
-    ]
-  },
-  {
-    tag: "الإمام الحسين",
-    patterns: [
-      /ابي عبد الله الحسين/g,
-      /ابو عبد الله الحسين/g,
-      /سيد الشهدا/g,
-      /(?:ال|لل)امام الحسين/g,
-      /زياره الحسين/g,
-      /زياره وارث/g,
-      /زياره عاشورا/g,
-      /زياره الاربعين/g,
-      /يوم عاشورا/g,
-      /يوم الاربعين/g,
-      /الحسين عليه السلام/g,
-      /والحسين عليهما السلام/g
-    ]
-  },
-  {
-    tag: "أمير المؤمنين",
-    patterns: [
-      /(?:(?:ال|لل)امام )?امير المومنين علي بن ابي طالب/g,
-      /(?:(?:ال|لل)امام )?امير المومنين علي/g,
-      /علي بن ابي طالب/g,
-      /(?:(?:ال|لل)امام )?(?:ب|ل)?امير المومنين/g,
-      /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g,
-      /عيد الغدير/g
-    ]
-  },
-  {
-    tag: "الإمام المهدي",
-    patterns: [
-      /(?:(?:ال|لل)امام )?صاحب الزمان/g,
-      /(?:(?:ال|لل)امام )?صاحب الامر/g,
-      /(?:(?:ال|لل)امام )?ولي العصر/g,
-      /(?:ب|ل)?امام الزمان/g,
-      /(?:ب|ل)?امام العصر/g,
-      /(?:ال|لل)امام الحجه/g,
-      /(?:ال|لل)امام المهدي/g,
-      /الناحيه المقدسه/g,
-      /(?:(?:ال|لل)امام )?المنتظر/g,
-      /ولي الامر المنتظر/g,
-      /زياره ال يس/g,
-      /دعا الندبه/g,
-      /دعا عظم البلا/g,
-      /دعا عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g,
-      /مولانا القايم/g,
-      /دعا في زمن الغيبه/g,
-      /النواب الاربعه/g
-    ]
-  },
-  {
-    tag: "فاطمة الزهراء",
-    patterns: [
-      /(?:(?:السيده |للسيده |بالسيده ))?فاطمه الزهرا/g,
-      /(?:السيده |للسيده |بالسيده )فاطمه/g,
-      /(?:السيده |للسيده |بالسيده )الزهرا/g,
-      /فاطمه عليها السلام/g,
-      /تسبيح الزهرا/g,
-      /الزهرا/g
-    ]
-  },
-  {
-    tag: "النبي محمد",
-    patterns: [
-      /خاتم الانبيا/g,
-      /رسول الله/g,
-      /(?:ال|لل)نبي الاكرم/g,
-      /(?:ال|لل)نبي محمد/g,
-      /(?:ال|لل)نبي صلي الله/g,
-      /ولاده النبي/g,
-      /في مدح النبي/g,
-      /زياره النبي/g,
-      /(?:ليله|يوم) المبعث/g,
-      /(?:^|\s)بالنبي(?:\s|$)/g
-    ]
-  }
+  // 0. Multi-Imam / multi-Ma'sum patterns
+  [["الإمام الكاظم", "الإمام الجواد"], [/(?:ال|لل)امامين الكاظمين/g]],
+  [["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"], [/بالنبي وفاطمه وابنيها/g]],
+  [["أمير المؤمنين", "النبي محمد"], [/اتحاد النبي وعلي/g]],
+  [["الإمام الحسن", "الإمام الحسين"], [/(?:^|\s)للحسنين(?:\s|$)/g]],
+  [["النبي محمد", "أمير المؤمنين", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"], [/حديث الكسا/g]],
+  [["الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق"], [/ايمه البقيع/g]],
+  // 1. 3-part patronymics & compound full names
+  ["الإمام العسكري", [/الحسن بن علي بن محمد/g, /(?:(?:ال|لل)امام )?الحسن العسكري/g, /(?:ال|لل)امام العسكري/g, /العسكري(?: عليه| عليهما| عليهم)/g]],
+  ["الإمام الجواد", [/محمد بن علي بن موسي/g, /(?:(?:ال|لل)امام )?محمد التقي الجواد/g, /(?:(?:ال|لل)امام )?محمد التقي/g, /(?:(?:ال|لل)امام )?محمد الجواد/g, /(?:ال|لل)امام الجواد/g]],
+  ["الإمام الرضا", [/علي بن موسي الرضا/g, /علي بن موسي/g, /(?:ال|لل)امام الرضا/g]],
+  ["الإمام الهادي", [/علي بن محمد الهادي/g, /علي بن محمد النقي/g, /علي بن محمد/g, /(?:(?:ال|لل)امام )?علي النقي/g, /(?:ال|لل)امام الهادي/g]],
+  ["الإمام السجاد", [/(?:(?:ال|لل)امام )?علي بن الحسين زين العابدين/g, /(?:(?:ال|لل)امام )?علي بن الحسين/g, /(?:(?:ال|لل)امام )?زين العابدين/g, /(?:ال|لل)امام السجاد/g, /الصحيفه السجاديه/g]],
+  ["أبو الفضل العباس", [/ابي الفضل العباس بن علي/g, /ابو الفضل العباس بن علي/g, /العباس بن علي/g, /ابي الفضل العباس/g, /ابو الفضل العباس/g]],
+  ["الإمام الكاظم", [/(?:(?:ال|لل)امام )?موسي بن جعفر الكاظم/g, /(?:(?:ال|لل)امام )?موسي بن جعفر/g, /(?:(?:ال|لل)امام )?موسي الكاظم/g, /(?:ال|لل)امام الكاظم/g]],
+  ["الإمام الصادق", [/(?:(?:ال|لل)امام )?جعفر بن محمد الصادق/g, /(?:(?:ال|لل)امام )?جعفر بن محمد/g, /(?:(?:ال|لل)امام )?جعفر الصادق/g, /(?:ال|لل)امام الصادق/g]],
+  // Bare "محمد بن علي" inside a title already attributed to الإمام الجواد (e.g. #275) refers to al-Jawad, not al-Baqir
+  ["الإمام الباقر", [/(?:(?:ال|لل)امام )?محمد الباقر/g, /(?:ال|لل)امام الباقر/g, /محمد بن علي/g], { patternIndex: 2, tag: "الإمام الجواد" }],
+  ["الإمام الحسن", [/(?:(?:ال|لل)امام )?الحسن المجتبي/g, /الحسن بن علي/g, /(?:ال|لل)امام الحسن/g, /علي الحسن(?= والحسين)/g]],
+  ["الإمام الحسين", [/ابي عبد الله الحسين/g, /ابو عبد الله الحسين/g, /سيد الشهدا/g, /(?:ال|لل)امام الحسين/g, /زياره الحسين/g, /زياره وارث/g, /زياره عاشورا/g, /زياره الاربعين/g, /يوم عاشورا/g, /يوم الاربعين/g, /الحسين عليه السلام/g, /والحسين عليهما السلام/g]],
+  ["أمير المؤمنين", [/(?:(?:ال|لل)امام )?امير المومنين علي بن ابي طالب/g, /(?:(?:ال|لل)امام )?امير المومنين علي/g, /علي بن ابي طالب/g, /(?:(?:ال|لل)امام )?(?:ب|ل)?امير المومنين/g, /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g, /عيد الغدير/g]],
+  ["الإمام المهدي", [/(?:(?:ال|لل)امام )?صاحب الزمان/g, /(?:(?:ال|لل)امام )?صاحب الامر/g, /(?:(?:ال|لل)امام )?ولي العصر/g, /(?:ب|ل)?امام الزمان/g, /(?:ب|ل)?امام العصر/g, /(?:ال|لل)امام الحجه/g, /(?:ال|لل)امام المهدي/g, /الناحيه المقدسه/g, /(?:(?:ال|لل)امام )?المنتظر/g, /ولي الامر المنتظر/g, /زياره ال يس/g, /دعا الندبه/g, /دعا عظم البلا/g, /دعا عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g, /مولانا القايم/g, /دعا في زمن الغيبه/g, /النواب الاربعه/g]],
+  ["فاطمة الزهراء", [/(?:(?:السيده |للسيده |بالسيده ))?فاطمه الزهرا/g, /(?:السيده |للسيده |بالسيده )فاطمه/g, /(?:السيده |للسيده |بالسيده )الزهرا/g, /فاطمه عليها السلام/g, /تسبيح الزهرا/g, /الزهرا/g]],
+  ["النبي محمد", [/خاتم الانبيا/g, /رسول الله/g, /(?:ال|لل)نبي الاكرم/g, /(?:ال|لل)نبي محمد/g, /(?:ال|لل)نبي صلي الله/g, /ولاده النبي/g, /في مدح النبي/g, /زياره النبي/g, /(?:ليله|يوم) المبعث/g, /(?:^|\s)بالنبي(?:\s|$)/g]]
 ];
 
 /**
@@ -1565,24 +1307,17 @@ export function deriveImamTags(item) {
     : normArSearch(`${item?.title || ""} ${item?.about || ""}`);
   if (!working) return [];
 
-  for (const excl of IMAM_EXCLUSION_PATTERNS) {
-    working = working.replace(excl, " ");
-  }
+  for (const excl of IMAM_EXCLUSION_PATTERNS) working = working.replace(excl, " ");
 
   const matched = [];
   const matchedSet = new Set();
+  const addTag = tag => { if (tag && !matchedSet.has(tag)) { matchedSet.add(tag); matched.push(tag); } };
 
-  for (const spec of IMAM_PATTERNS) {
+  for (const [tagsOrTag, patterns, skipRule] of IMAM_PATTERNS) {
     let hit = false;
-    for (let i = 0; i < spec.patterns.length; i++) {
-      if (
-        spec.skipPatternIfMatched &&
-        spec.skipPatternIfMatched.patternIndex === i &&
-        matchedSet.has(spec.skipPatternIfMatched.tag)
-      ) {
-        continue;
-      }
-      const re = spec.patterns[i];
+    for (let i = 0; i < patterns.length; i++) {
+      if (skipRule && skipRule.patternIndex === i && matchedSet.has(skipRule.tag)) continue;
+      const re = patterns[i];
       re.lastIndex = 0;
       if (re.test(working)) {
         hit = true;
@@ -1591,24 +1326,12 @@ export function deriveImamTags(item) {
       }
     }
     if (hit) {
-      const specTags = Array.isArray(spec.tags) ? spec.tags : [spec.tag];
-      for (const tag of specTags) {
-        if (tag && !matchedSet.has(tag)) {
-          matchedSet.add(tag);
-          matched.push(tag);
-        }
-      }
+      for (const tag of Array.isArray(tagsOrTag) ? tagsOrTag : [tagsOrTag]) addTag(tag);
     }
   }
 
-  if (normArSearch(item?.main || "") === "المناجاه الخمس عشره" && !matchedSet.has("الإمام السجاد")) {
-    matchedSet.add("الإمام السجاد");
-    matched.push("الإمام السجاد");
-  }
-  if (item?.id === 67 && !matchedSet.has("فاطمة الزهراء")) {
-    matchedSet.add("فاطمة الزهراء");
-    matched.push("فاطمة الزهراء");
-  }
+  if (normArSearch(item?.main || "") === "المناجاه الخمس عشره") addTag("الإمام السجاد");
+  if (item?.id === 67) addTag("فاطمة الزهراء");
 
   return matched;
 }
@@ -1705,140 +1428,89 @@ function applyTopicalRules(tags, rules, { texts, cat, item, rawMain }) {
 function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const tags = [];
   const cat = getCanonicalShelf(item);
-  // Exclude broad/composite main titles that cause topic bleed
   const rawMain = typeof item?.main === "string" ? item.main.trim() : "";
   const isCompositeMain = isCompositeBleedMain(rawMain);
   const rawAbout = typeof item?.about === "string" ? item.about.trim() : "";
-  const cleanedAbout = isCompositeMain && rawMain && rawAbout.includes(rawMain)
-    ? rawAbout.split(rawMain).join("").trim()
-    : rawAbout;
+  const cleanedAbout = isCompositeMain && rawMain && rawAbout.includes(rawMain) ? rawAbout.split(rawMain).join("").trim() : rawAbout;
   const colonIdx = cleanedAbout.indexOf(":");
   const strippedAbout = colonIdx !== -1 ? cleanedAbout.slice(colonIdx + 1).trim() : cleanedAbout;
+  const titleNorm = normArSearch(item?.title || "");
   const titleAbout = normArSearch(`${item?.title || ""} ${strippedAbout}`);
   const ew = item?.execution_window || {};
   const months = extractStructuredHijriMonths(item);
-
   const safeMain = isCompositeMain ? "" : normArSearch(rawMain);
   const topicalText = safeMain ? `${titleAbout} ${safeMain}` : titleAbout;
+  const fullText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
+  const metaText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""}`);
+  const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(metaText);
+  const isRamadanSahar = !isSorceryEntry && ((months.includes(9) && hasArWord(titleAbout, "سحر|السحر|اسحار|الاسحار")) || /اسحار شهر رمضان|السحر.*رمضان/.test(topicalText));
+  const isNightPrayer = !isSorceryEntry && (hasArWord(titleAbout, "صلاه الليل|نافله الليل") || hasArWord(titleAbout, "التهجد|تهجد|وتر|الوتر|الشفع"));
+  const ruleCtx = {
+    texts: {
+      titleAbout, topicalText, metaText,
+      evilEyeText: titleAbout.replace(/(?:^|[\s،.:؛()«»\-/])[وبلكف]?الم العين(?=$|[\s،.:؛()«»\-/])/g, " "),
+      distressText: topicalText.replace(/ر[ؤو]يه اهل البلا|كلمات الفرج/g, " ")
+    },
+    cat, item, rawMain
+  };
+  const pushRules = rules => { for (const [cond, out] of rules) if (cond) tags.push(...out); };
 
-  // Sensitive topic: Death / Funeral / Deceased (strictly category + title + about)
+  // Sensitive topics: Death / Funeral / Deceased & Fever (strictly category + title + about)
   if (isDeathTopicEntry(item)) {
-    if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "الموت|موت|احتضار|محتضر|المحتضر|ليله الدفن")) tags.push("الموت");
-    if (hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|تلقينه|الدفن|دفن|تكفين|التكفين|كفن|الكفن|تغسيل|التغسيل|حنوط|الحنوط") || /غسل الميت/.test(titleAbout)) tags.push("الجنازة");
-    if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "اموات|الاموات|للاموات|موتي|الموتي|ميت|الميت|للميت|قبور المومنين|اهل القبور|ليله الدفن")) tags.push("الأموات");
+    pushRules([
+      [cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "الموت|موت|احتضار|محتضر|المحتضر|ليله الدفن"), ["الموت"]],
+      [hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|تلقينه|الدفن|دفن|تكفين|التكفين|كفن|الكفن|تغسيل|التغسيل|حنوط|الحنوط") || /غسل الميت/.test(titleAbout), ["الجنازة"]],
+      [cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "اموات|الاموات|للاموات|موتي|الموتي|ميت|الميت|للميت|قبور المومنين|اهل القبور|ليله الدفن"), ["الأموات"]]
+    ]);
   }
-
-  // Sensitive topic: Fever (strictly category + title + about)
   if (isFeverTopicEntry(item)) tags.push(FEVER_TAG);
 
   // Healing / Illness / Wellbeing
-  if (
-    cat === "أدعية الآلام والأسقام" ||
-    hasArWord(
-      titleAbout,
-      "شفاء|الشفاء|مرض|المرض|مريض|المريض|امراض|الامراض|علل|العلل|سقم|السقم|اسقام|الاسقام|داء|الم|الالم|الام|الالام|صداع|الصداع|وجع|الوجع|سعال|السعال|حمي|الحمي|برص|البرص|قولنج|القولنج|زحير|الزحير|عافيه|العافيه|الاسنان|الشقيقه|البطن|البصر|العشي|الصدر|اورام|الثاليل|الجرب|الولاده"
-    )
-  ) {
+  if (cat === "أدعية الآلام والأسقام" || hasArWord(titleAbout, "شفاء|الشفاء|مرض|المرض|مريض|المريض|امراض|الامراض|علل|العلل|سقم|السقم|اسقام|الاسقام|داء|الم|الالم|الام|الالام|صداع|الصداع|وجع|الوجع|سعال|السعال|حمي|الحمي|برص|البرص|قولنج|القولنج|زحير|الزحير|عافيه|العافيه|الاسنان|الشقيقه|البطن|البصر|العشي|الصدر|اورام|الثاليل|الجرب|الولاده")) {
     tags.push("الشفاء", "المرض");
   } else if (/التربه المقدسه/.test(titleAbout)) {
     tags.push("الشفاء");
   }
 
-  // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye / Sustenance / Debt / Relief / Needs
-  const fullText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
-  const metaText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""}`);
-  const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(metaText);
+  // Protection / Amulets / Sorcery / Needs
   if (isSorceryEntry) tags.push("إبطال السحر", "التحصين", "الحفظ");
-  const ruleCtx = {
-    texts: {
-      titleAbout,
-      topicalText,
-      metaText,
-      evilEyeText: titleAbout.replace(/(?:^|[\s،.:؛()«»\-/])[وبلكف]?الم العين(?=$|[\s،.:؛()«»\-/])/g, " "),
-      distressText: topicalText.replace(/ر[ؤو]يه اهل البلا|كلمات الفرج/g, " ")
-    },
-    cat,
-    item,
-    rawMain
-  };
   applyTopicalRules(tags, PROTECTION_AND_NEEDS_RULES, ruleCtx);
 
-  // Night prayer / Tahajjud / Pre-dawn Suhur (disjoint from sorcery and Ramadan Sahar)
-  const isRamadanSahar = !isSorceryEntry && (
-    (months.includes(9) && hasArWord(titleAbout, "سحر|السحر|اسحار|الاسحار")) ||
-    /اسحار شهر رمضان|السحر.*رمضان/.test(topicalText)
-  );
-  const isNightPrayer = !isSorceryEntry && (
-    hasArWord(titleAbout, "صلاه الليل|نافله الليل") ||
-    hasArWord(titleAbout, "التهجد|تهجد|وتر|الوتر|الشفع")
-  );
-  if (isRamadanSahar) tags.push("أسحار رمضان", "وقت السحر");
-  if (isNightPrayer) tags.push("صلاة الليل", "وقت السحر");
-
-  // Travel (exclude historical/narrative reference notes such as #290)
-  const isNarrativeTravelNote = cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات";
-  if (!isNarrativeTravelNote && (hasArWord(topicalText, "سفر|السفر|مسافر|المسافر|ركوب") || /الخروج من المنزل/.test(topicalText))) {
-    tags.push("السفر", "الحفظ");
-  }
-
-  // Sleep / Bedtime (single canonical tag per concept; exclude waking-up duas)
-  const isWakingUpEntry = item?.home_section !== "bedtime" && hasArWord(titleAbout, "استيقاظ|الاستيقاظ");
-  if (!isWakingUpEntry && (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق"))) {
-    tags.push("قبل النوم");
-  }
+  // Night prayer / Suhur / Travel / Sleep
+  pushRules([
+    [isRamadanSahar, ["أسحار رمضان", "وقت السحر"]],
+    [isNightPrayer, ["صلاة الليل", "وقت السحر"]],
+    [!(cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات") && (hasArWord(topicalText, "سفر|السفر|مسافر|المسافر|ركوب") || /الخروج من المنزل/.test(topicalText)), ["السفر", "الحفظ"]],
+    [!(item?.home_section !== "bedtime" && hasArWord(titleAbout, "استيقاظ|الاستيقاظ")) && (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق")), ["قبل النوم"]]
+  ]);
 
   // Family, Study & Life Intent Topics
   applyTopicalRules(tags, FAMILY_AND_INTENT_RULES, ruleCtx);
 
-  // Morning & Evening
+  // Morning & Evening, Fasting, Forgiveness, Gratitude, Salawat, Tasbih
   const ewLabelNorm = normArSearch(ew?.label_ar || "");
   const ewTriggers = Array.isArray(ew?.prayer_triggers) ? ew.prayer_triggers : [];
-  const hasFajrToSunriseSpan = ew?.start_anchor === "fajr" && ew?.end_anchor === "sunrise" && ewTriggers.length === 0;
-  const hasFajrOrFajrMaghribTriggers = ewTriggers.length > 0 && ewTriggers.includes("fajr") && ewTriggers.every(p => p === "fajr" || p === "maghrib");
-  if (
-    /الصباح والمسا|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) ||
-    hasArWord(topicalText, "الصباح|المساء") ||
-    /الصباح والمسا|بعد صلاه الصبح|بعد صلاه الفجر|بين الطلوعين/.test(ewLabelNorm) ||
-    hasFajrToSunriseSpan ||
-    hasFajrOrFajrMaghribTriggers
-  ) {
-    tags.push("الصباح والمساء");
-  }
-
-  // Fasting, Forgiveness & Prostration of gratitude
-  if (isRamadanSahar || hasArWord(titleAbout, "صيام|الصيام|صوم|الصوم|افطار|الافطار|سحور|السحور|صايم") || /فضيله شهر رمضان/.test(titleAbout)) tags.push("الصيام");
-  if (hasArWord(titleAbout, "استغفار|الاستغفار|استغفر|توبه|التوبه|ذنب|ذنوب|الذنوب|ذنوبي|مغفره|المغفره|عفو|عفوك|التايبين|المذنبين")) tags.push("الاستغفار");
-  if (/سجده الشكر|سجود الشكر/.test(titleAbout) || /سجدة الشكر|سجود الشكر/.test(item?.execution_window?.label_ar || "")) tags.push("سجدة الشكر");
-
-  // Salawat on the Prophet (explicit Prophet salawat only; not Imam salawat)
   const openingText = normArSearch((item?.arabic_text || "").slice(0, 400));
   const isProphetSalawatInCat =
     cat === "الصلوات على المعصومين" &&
-    !/^صلوات علي (?!النبي)/.test(normArSearch(item?.title || "")) &&
+    !/^صلوات علي (?!النبي)/.test(titleNorm) &&
     /(?:اللهم صل علي محمد(?! بن علي)|ان تصلي علي محمد(?! بن علي)|يصلون علي النبي)/.test(openingText);
-  if (/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي)/.test(titleAbout) || isProphetSalawatInCat) tags.push("الصلاة على النبي");
-
-  // Tasbih / Dhikr / Taqibat / Quran / Mosques (exclude Istikhara shelf such as bead Istikhara #479)
-  if (
-    cat !== "الاستخارة والتفاؤل" &&
-    (
-      item?.type === "تسبيحات وتهليلات واستغفار" ||
-      hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|حوقله|اذكار|الاذكار") ||
-      (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
-      /بذكر الحوقله|ذكر الله/.test(titleAbout)
-    )
-  ) {
-    tags.push("التسبيح", "الأذكار");
-  }
+  pushRules([
+    [/الصباح والمسا|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء") || /الصباح والمسا|بعد صلاه الصبح|بعد صلاه الفجر|بين الطلوعين/.test(ewLabelNorm) || (ew?.start_anchor === "fajr" && ew?.end_anchor === "sunrise" && ewTriggers.length === 0) || (ewTriggers.length > 0 && ewTriggers.includes("fajr") && ewTriggers.every(p => p === "fajr" || p === "maghrib")), ["الصباح والمساء"]],
+    [isRamadanSahar || hasArWord(titleAbout, "صيام|الصيام|صوم|الصوم|افطار|الافطار|سحور|السحور|صايم") || /فضيله شهر رمضان/.test(titleAbout), ["الصيام"]],
+    [hasArWord(titleAbout, "استغفار|الاستغفار|استغفر|توبه|التوبه|ذنب|ذنوب|الذنوب|ذنوبي|مغفره|المغفره|عفو|عفوك|التايبين|المذنبين"), ["الاستغفار"]],
+    [/سجده الشكر|سجود الشكر/.test(titleAbout) || /سجدة الشكر|سجود الشكر/.test(ew?.label_ar || ""), ["سجدة الشكر"]],
+    [/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي)/.test(titleAbout) || isProphetSalawatInCat, ["الصلاة على النبي"]],
+    [cat !== "الاستخارة والتفاؤل" && (item?.type === "تسبيحات وتهليلات واستغفار" || hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|حوقله|اذكار|الاذكار") || (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) || /بذكر الحوقله|ذكر الله/.test(titleAbout)), ["التسبيح", "الأذكار"]]
+  ]);
   applyTopicalRules(tags, TAQIBAT_QURAN_MOSQUE_RULES, ruleCtx);
 
   // Shrine Cities (strictly scoped to Ziyarah shelf)
-  const titleNorm = normArSearch(item?.title || "");
   if (cat !== "الزيارات" && hasArWord(titleNorm, "زياره|الزياره")) tags.push("الزيارة");
   if (cat === "الزيارات") {
     const imamSet = new Set(Array.isArray(imamTags) ? imamTags : []);
     const hasAnyImam = (...names) => names.some(n => imamSet.has(n));
-    const shrineRules = [
+    pushRules([
       [hasAnyImam("الإمام الحسين", "أبو الفضل العباس") && !/عند قبر امير المومنين/.test(titleAbout), ["كربلاء"]],
       [imamSet.has("أمير المؤمنين"), ["النجف"]],
       [hasAnyImam("الإمام الكاظم", "الإمام الجواد"), ["الكاظمية"]],
@@ -1847,46 +1519,20 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
       [hasAnyImam("الإمام الهادي", "الإمام العسكري") || /سامرا|سرداب|السرداب/.test(topicalText), ["سامراء"]],
       [hasAnyImam("الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق") || /البقيع|ابراهيم بن رسول الله|فاطمه بنت اسد/.test(titleAbout), ["البقيع", "المدينة المنورة"]],
       [imamSet.has("فاطمة الزهراء") || (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه|المبعث/.test(titleAbout)) || /السيد حمزه|شهدا احد/.test(titleAbout), ["المدينة المنورة"]]
-    ];
-    for (const [cond, shrineTags] of shrineRules) {
-      if (cond) tags.push(...shrineTags);
-    }
+    ]);
   } else if (/المدينه المنوره/.test(titleNorm)) {
     tags.push("المدينة المنورة");
   }
 
-  // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
-  const prayerTitleAbout = normArSearch(
-    `${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`
-  ).replace(
-    /(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g,
-    " "
-  );
-  if (
-    cat !== "الصلوات على المعصومين" &&
-    (
-      cat === "الصلوات المستحبة" ||
-      hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") ||
-      (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))
-    )
-  ) {
-    tags.push("الصلاة");
-  }
-  if (hasArWord(titleAbout, "وضوء|الوضوء")) tags.push("الوضوء");
-
-  // Ethics / Etiquette (exclude illness/death shelves and ritual-procedure entries)
-  if (
-    cat !== "أدعية الآلام والأسقام" &&
-    cat !== "آداب وأدعية الموت" &&
-    !/بيت الخلا|الختان/.test(titleAbout) &&
-    hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")
-  ) {
-    tags.push("الأخلاق والآداب");
-  }
-
-  // Recurrence cadence tag as secondary fallback after canonical tags
-  const recTag = RECURRENCE_TAGS[ew.recurrence];
-  if (recTag) tags.push(recTag);
+  // Prayer / Topical Wudu / Ethics / Recurrence
+  const prayerTitleAbout = normArSearch(`${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`)
+    .replace(/(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g, " ");
+  pushRules([
+    [cat !== "الصلوات على المعصومين" && (cat === "الصلوات المستحبة" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
+    [hasArWord(titleAbout, "وضوء|الوضوء"), ["الوضوء"]],
+    [cat !== "أدعية الآلام والأسقام" && cat !== "آداب وأدعية الموت" && !/بيت الخلا|الختان/.test(titleAbout) && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم"), ["الأخلاق والآداب"]],
+    [Boolean(RECURRENCE_TAGS[ew.recurrence]), [RECURRENCE_TAGS[ew.recurrence]]]
+  ]);
 
   return tags;
 }

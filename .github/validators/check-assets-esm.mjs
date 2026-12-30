@@ -4,14 +4,14 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { availableParallelism } from "node:os";
-import { dirname, posix, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import {
   INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
+  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, createRelativeResolver, extractRelativeStaticImports, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, mockResponse, normalizeAssetRelPath, parseJsBindingPattern, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, tokenizeJs, validatorResult, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
@@ -21,37 +21,13 @@ import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
-import {
-  normAr,
-  normArSearch,
-  getCanonicalShelf,
-  getItemTemporalLabel,
-  getItemSearchFields,
-  precomputeSearchFields,
-  addHijriDays,
-  resolveCivilHijriDate,
-  getHijriDateKey,
-  loadWorshipHistory,
-  flushPendingTasbihPersistence,
-  resetWorshipHistory
-} from "../../assets/js/core-app.js";
+import { normAr, normArSearch, getCanonicalShelf, getItemTemporalLabel, getItemSearchFields, precomputeSearchFields, addHijriDays, resolveCivilHijriDate, getHijriDateKey, loadWorshipHistory, flushPendingTasbihPersistence, resetWorshipHistory } from "../../assets/js/core-app.js";
 import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer, getSearchQuerySpec, matchesItemSearchQuery, titleMatchTierExpanded } from "../../assets/js/search-helpers.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
-import {
-  renderTasbihUI,
-  tapTasbih,
-  undoTasbih,
-  resetTasbih,
-  selectTasbihPreset,
-  closeTasbihModal
-} from "../../assets/js/tasbih-modal.js";
-import {
-  openLocationModal,
-  openCalcSettingsModal,
-  ensureCitiesLoaded
-} from "../../assets/js/location-hub.js";
+import { renderTasbihUI, tapTasbih, undoTasbih, resetTasbih, selectTasbihPreset, closeTasbihModal } from "../../assets/js/tasbih-modal.js";
+import { openLocationModal, openCalcSettingsModal, ensureCitiesLoaded } from "../../assets/js/location-hub.js";
 import { loadCatalogInBackground } from "../../assets/js/catalog-store.js";
 
 function createRecordingInstallSandbox(swSrc, options = {}) {
@@ -78,26 +54,6 @@ const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
 });
 
 // --- ESM Import & Export Graph Validator ---
-
-function createRelativeResolver(relPath) {
-  const dir = posix.dirname(relPath);
-  return (spec) => {
-    const clean = spec.split(/[?#]/)[0];
-    if (!clean.startsWith(".")) return null;
-    return posix.normalize(posix.join(dir, clean));
-  };
-}
-
-function extractRelativeStaticImports(relFile) {
-  const tokens = tokenizeJs(readText(relFile), { unquoteStrings: true });
-  const resolveTarget = createRelativeResolver(relFile);
-  const deps = new Set();
-  for (const { specifier } of extractImports(tokens).importedSpecs) {
-    const target = resolveTarget(specifier);
-    if (target && target.endsWith(".js")) deps.add(target);
-  }
-  return Array.from(deps);
-}
 
 function extractExports(tokens) {
   const named = new Set();
@@ -357,31 +313,10 @@ function parseObjectDestructureKeys(tokens, openBraceIdx) {
   const keys = [];
   const closeIdx = findMatchingDelim(tokens, openBraceIdx, "{", "}");
   if (closeIdx === -1) return { keys, closeIdx: openBraceIdx };
-  let i = openBraceIdx + 1;
-  while (i < closeIdx) {
-    if (tokens[i].type === "punct" && tokens[i].value === "...") {
-      i += 2;
-      continue;
-    }
-    if (tokens[i].type === "ident") {
-      keys.push({ name: tokens[i].value, line: tokens[i].line });
-      i++;
-      if (tokens[i]?.type === "punct" && tokens[i].value === ":") {
-        i++;
-        // Skip alias or nested pattern
-        if (tokens[i]?.type === "punct" && (tokens[i].value === "{" || tokens[i].value === "[")) {
-          const end = findMatchingDelim(tokens, i, tokens[i].value, tokens[i].value === "{" ? "}" : "]");
-          i = end !== -1 ? end + 1 : i + 1;
-        } else {
-          i++;
-        }
-      }
-      // Skip default initializer `= expr` until `,` at depth 0
-      i = skipDefaultInitializer(tokens, i, closeIdx);
-      continue;
-    }
-    i++;
-  }
+  parseJsBindingPattern(tokens, openBraceIdx, {
+    recurseObjectValues: false,
+    onObjectKey: tok => { if (tok.type === "ident") keys.push({ name: tok.value, line: tok.line }); }
+  });
   return { keys, closeIdx };
 }
 
@@ -389,36 +324,13 @@ function parseArrayDestructureBindings(tokens, openBracketIdx) {
   const bindings = new Map();
   const closeIdx = findMatchingDelim(tokens, openBracketIdx, "[", "]");
   if (closeIdx === -1) return { bindings, closeIdx: openBracketIdx };
-  let elemIdx = 0;
-  let i = openBracketIdx + 1;
-  while (i < closeIdx) {
-    const t = tokens[i];
-    if (t.type === "punct" && t.value === ",") {
-      elemIdx++;
-      i++;
-      continue;
+  parseJsBindingPattern(tokens, openBracketIdx, {
+    recurseArrayElements: false,
+    onArrayElement: (elemIdx, kind, tok, tokIdx) => {
+      if (kind === "ident") bindings.set(elemIdx, { kind: "ident", name: tok.value, line: tok.line });
+      else if (kind === "object") bindings.set(elemIdx, { kind: "object", keys: parseObjectDestructureKeys(tokens, tokIdx).keys, line: tok.line });
     }
-    if (t.type === "punct" && t.value === "...") {
-      i += 2;
-      continue;
-    }
-    if (t.type === "ident") {
-      bindings.set(elemIdx, { kind: "ident", name: t.value, line: t.line });
-      i++;
-    } else if (t.type === "punct" && t.value === "{") {
-      const { keys, closeIdx: objClose } = parseObjectDestructureKeys(tokens, i);
-      bindings.set(elemIdx, { kind: "object", keys, line: t.line });
-      i = objClose + 1;
-    } else if (t.type === "punct" && t.value === "[") {
-      const end = findMatchingDelim(tokens, i, "[", "]");
-      i = end !== -1 ? end + 1 : i + 1;
-    } else {
-      i++;
-      continue;
-    }
-    // Skip default initializer until `,` at depth 0
-    i = skipDefaultInitializer(tokens, i, closeIdx);
-  }
+  });
   return { bindings, closeIdx };
 }
 
@@ -1164,12 +1076,11 @@ export function validateEsmImports() {
   const minRes = validateEsmGraph(minFiles, { isMinified: true });
   const errors = [...srcRes.errors, ...minRes.errors];
 
-  return {
-    name: "esm-imports",
-    ok: errors.length === 0,
+  return validatorResult(
+    "esm-imports",
     errors,
-    summary: `${srcRes.fileCount} source + ${minRes.fileCount} minified JS modules verified (${srcRes.totalCheckedImports}+${minRes.totalCheckedImports} static imports, ${srcRes.totalCheckedDynamicAccesses} dynamic accesses, ${srcRes.totalCheckedCoreHookReads} coreHooks reads checked)`
-  };
+    `${srcRes.fileCount} source + ${minRes.fileCount} minified JS modules verified (${srcRes.totalCheckedImports}+${minRes.totalCheckedImports} static imports, ${srcRes.totalCheckedDynamicAccesses} dynamic accesses, ${srcRes.totalCheckedCoreHookReads} coreHooks reads checked)`
+  );
 }
 
 // --- Static Assets & Service Worker Cache Safety Validator ---
@@ -1229,12 +1140,7 @@ function parseDetailCacheVersion(src) {
 const HEX8_RE = /^[0-9a-f]{8}$/;
 const HEX16_RE = /^[0-9a-f]{16}$/;
 
-function normalizeHashLookupKey(rawPath) {
-  const clean = String(rawPath || "").split(/[?#]/)[0];
-  if (clean.startsWith("./")) return clean;
-  if (clean.startsWith("/")) return `.${clean}`;
-  return `./${clean}`;
-}
+const normalizeHashLookupKey = rawPath => `./${normalizeAssetRelPath(String(rawPath || "").split(/[?#]/)[0])}`;
 
 function getExpectedHash8(precacheHashes, assetPath) {
   if (!precacheHashes) return null;
@@ -1732,20 +1638,19 @@ export async function validateStaticAssets() {
 
   await syntaxPromise;
 
-  return {
-    name: "static-assets",
-    ok: errors.length === 0,
-    summary: `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length}), ${HTML_PAGES.length} HTML, wrangler, sw.js, ${cacheBustSummary}, 6 security headers + ${REQUIRED_CACHE_CONTROL_RULES.length} Cache-Control rules + 0 inline styles, and ${minSummary} verified`,
-    errors
-  };
+  return validatorResult(
+    "static-assets",
+    errors,
+    `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length}), ${HTML_PAGES.length} HTML, wrangler, sw.js, ${cacheBustSummary}, 6 security headers + ${REQUIRED_CACHE_CONTROL_RULES.length} Cache-Control rules + 0 inline styles, and ${minSummary} verified`
+  );
 }
 
 
 // === Service Worker Cache Safety & Offline Pack Resilience (merged from check-sw-cache-safety.mjs) ===
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
-const htmlRes = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
-const mp3Res = (body, status = 200, extra = {}) => new Response(body, { status, headers: { "content-type": "audio/mpeg", ...extra } });
+const htmlRes = (body, status = 200) => mockResponse(body, { status, contentType: "text/html; charset=utf-8" });
+const mp3Res = (body, status = 200, extra = {}) => mockResponse(body, { status, contentType: "audio/mpeg", headers: extra });
 const bumpSwCacheName = (src, fromName, toName) => src.replace(`const CACHE_NAME = '${fromName}';`, `const CACHE_NAME = '${toName}';`);
 
 async function withOfflinePackEnv({ caches, navigator = {}, fetch, location, coreHooks: hookOverrides = {}, data, sourcesById = new Map() }, fn) {
@@ -1787,7 +1692,7 @@ export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
   const swSrc = readText("sw.js");
   const mkRes = (body, contentType = "text/plain; charset=utf-8", status = 200, extra = {}) =>
-    new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { ...(contentType ? { "content-type": contentType } : {}), ...extra } });
+    mockResponse(body, { status, contentType: contentType || undefined, headers: extra });
   const createSw = (opts = {}, src = swSrc) => loadSwSandbox(src, { origin: ORIGIN, ...opts });
   const activateSw = async (src, store, opts = {}) => {
     const s = createSw({ store, ...opts }, src);
@@ -1919,40 +1824,16 @@ export async function validateSwCacheSafety() {
 
   // 1a. Behavioral test: UPGRADE install uses route-scoped precaching + content-hash delta carry-over (0 fetches for unchanged assets, safe fallback when prior hash metadata is missing)
   const secondaryVersionedAssets = [
-    verUrl("./assets/css/calendar.min.css"),
-    verUrl("./assets/js/pages/calendar.min.js"),
-    verUrl("./assets/css/library.min.css"),
-    verUrl("./assets/js/pages/library.min.js"),
-    verUrl("./assets/css/tracker.min.css"),
-    verUrl("./assets/js/pages/tracker.min.js"),
-    verUrl("./assets/css/settings.min.css"),
-    verUrl("./assets/js/pages/settings.min.js"),
-    verUrl("./assets/css/deed-shared.min.css"),
-    verUrl("./assets/css/aml.min.css"),
-    verUrl("./assets/js/pages/aml.min.js")
-  ];
-  const secondaryUnversionedJs = [
-    "./assets/js/collections-prefs.min.js",
-    "./assets/js/search-helpers.min.js",
-    "./assets/js/worship-history.min.js",
-    "./assets/js/tasbih-state.min.js",
-    "./assets/js/notif-ui.min.js"
-  ];
+    "./assets/css/calendar.min.css", "./assets/js/pages/calendar.min.js", "./assets/css/library.min.css", "./assets/js/pages/library.min.js",
+    "./assets/css/tracker.min.css", "./assets/js/pages/tracker.min.js", "./assets/css/settings.min.css", "./assets/js/pages/settings.min.js",
+    "./assets/css/deed-shared.min.css", "./assets/css/aml.min.css", "./assets/js/pages/aml.min.js"
+  ].map(verUrl);
+  const secondaryUnversionedJs = ["collections-prefs", "search-helpers", "worship-history", "tasbih-state", "notif-ui"].map(n => `./assets/js/${n}.min.js`);
   const overlayWarmupVersioned = [verUrl("./assets/css/overlays.min.css")];
   const overlayWarmupUnversionedJs = [
-    "./assets/js/tasbih-modal.min.js",
-    "./assets/js/location-hub.min.js",
-    "./assets/js/location-ip.min.js",
-    "./assets/js/imsakiyah-modal.min.js",
-    "./assets/js/qibla.min.js",
-    "./assets/js/backup.min.js",
-    "./assets/js/provenance-popover.min.js",
-    "./assets/js/adhan-audio.min.js",
-    "./assets/js/catalog-sync.min.js",
-    "./assets/js/pages/times-interactions.min.js",
-    "./assets/js/alert-sync.min.js",
-    "./assets/js/cross-tab-sync.min.js"
-  ];
+    "tasbih-modal", "location-hub", "location-ip", "imsakiyah-modal", "qibla", "backup",
+    "provenance-popover", "adhan-audio", "catalog-sync", "pages/times-interactions", "alert-sync", "cross-tab-sync"
+  ].map(n => `./assets/js/${n}.min.js`);
   const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
   const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
 
@@ -2236,114 +2117,46 @@ export async function validateSwCacheSafety() {
       return { res, body, delta, lastInit };
     };
 
-    // 2a. Online: requesting current ?v=<hash> when only an old ?v=<oldHash> is cached MUST fetch current from network
-    await assertSwFetch(newAssetUrl, {
-      expectedDelta: 1,
-      expectedBody: `fresh:${newAssetUrl}`,
-      message: `sw.js fetch handler must fetch current ?v=${timesHash} from network instead of serving stale ?v=${oldTimesHash} via ignoreSearch`
-    });
-
-    // 2b. Offline: requesting an uncached ?v=<futureHash> when current is cached MUST fall back via ignoreSearch
+    // 2a–2d. Online/offline versioned ?v= isolation, unversioned JS caching, HTML navigation network-first, and navigation preload
     const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`;
-    await assertSwFetch(futureAssetUrl, {
-      offline: true,
-      expectedBody: b => b === `fresh:${newAssetUrl}` || b === `stale:v${prevVer}`,
-      message: "sw.js fetch handler must fall back to cached version via ignoreSearch when offline"
-    });
-
-    // 2c. Unversioned JS: cache-miss fetches with { cache: 'no-cache' }, warm hit serves cache-first from release-scoped CACHE_NAME, forceRefresh revalidates, offline serves cached copy
     const unversionedJsUrl = `${ORIGIN}/assets/js/tasbih-modal.js`;
-    await assertSwFetch(unversionedJsUrl, {
-      expectedDelta: 1,
-      expectedCacheInit: "no-cache",
-      expectedBody: `fresh:${unversionedJsUrl}`,
-      message: "sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' }"
-    });
-    await assertSwFetch(unversionedJsUrl, {
-      expectedDelta: 0,
-      expectedBody: `fresh:${unversionedJsUrl}`,
-      message: `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches`
-    });
-    await assertSwFetch(unversionedJsUrl, {
-      options: { cache: "reload" },
-      expectedDelta: 1,
-      expectedBody: `fresh:${unversionedJsUrl}`,
-      message: "sw.js must revalidate unversioned JS on forceRefresh reload"
-    });
-    await assertSwFetch(unversionedJsUrl, {
-      offline: true,
-      expectedBody: `fresh:${unversionedJsUrl}`,
-      message: "sw.js must fall back to cached unversioned JS when offline"
-    });
-
-    // 2d. Online: HTML navigation (tracker.html) is network-first with { cache: 'no-cache' } so deploys take effect immediately,
-    //     updating cache on same-version HTML and falling back cleanly to cached HTML when offline.
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
+    const preloadHtml = "<!doctype html><html><body>preloaded-tracker</body></html>";
+    const rejectedPreload = Promise.reject(new Error("Preload aborted"));
+    rejectedPreload.catch(() => {});
     await activeCache.put("./tracker.html", htmlRes("<html>cached-tracker</html>"));
-    await assertSwFetch(navHtmlUrl, {
-      options: { mode: "navigate" },
-      expectedDelta: 1,
-      expectedCacheInit: "no-cache",
-      expectedBody: `fresh:${navHtmlUrl}`,
-      message: "sw.js must fetch HTML navigation network-first with { cache: 'no-cache' } when online"
-    });
-    const updatedNav = await activeCache.match("./tracker.html");
-    const updatedNavBody = updatedNav ? await updatedNav.clone().text() : "";
-    assert(updatedNavBody === `fresh:${navHtmlUrl}`, `sw.js must update cached HTML after same-version network-first navigation (cache has ${updatedNavBody})`);
-    await assertSwFetch(navHtmlUrl, {
-      offline: true,
-      options: { mode: "navigate" },
-      expectedBody: `fresh:${navHtmlUrl}`,
-      message: "sw.js must serve cached HTML on navigation when offline"
-    });
 
-    // 2d-preload. Navigation preload: reuse e.preloadResponse with 0 extra fetch() calls, fall back on undefined/rejection,
-    //             and skip cache overwrite + trigger registration.update() on mismatched asset hashes in preloaded HTML.
+    const swFetchScenarios = [
+      [newAssetUrl, { expectedDelta: 1, expectedBody: `fresh:${newAssetUrl}`, message: `sw.js fetch handler must fetch current ?v=${timesHash} from network instead of serving stale ?v=${oldTimesHash} via ignoreSearch` }],
+      [futureAssetUrl, { offline: true, expectedBody: b => b === `fresh:${newAssetUrl}` || b === `stale:v${prevVer}`, message: "sw.js fetch handler must fall back to cached version via ignoreSearch when offline" }],
+      [unversionedJsUrl, { expectedDelta: 1, expectedCacheInit: "no-cache", expectedBody: `fresh:${unversionedJsUrl}`, message: "sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' }" }],
+      [unversionedJsUrl, { expectedDelta: 0, expectedBody: `fresh:${unversionedJsUrl}`, message: `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches` }],
+      [unversionedJsUrl, { options: { cache: "reload" }, expectedDelta: 1, expectedBody: `fresh:${unversionedJsUrl}`, message: "sw.js must revalidate unversioned JS on forceRefresh reload" }],
+      [unversionedJsUrl, { offline: true, expectedBody: `fresh:${unversionedJsUrl}`, message: "sw.js must fall back to cached unversioned JS when offline" }],
+      [navHtmlUrl, { options: { mode: "navigate" }, expectedDelta: 1, expectedCacheInit: "no-cache", expectedBody: `fresh:${navHtmlUrl}`, message: "sw.js must fetch HTML navigation network-first with { cache: 'no-cache' } when online", cacheCheck: ["./tracker.html", `fresh:${navHtmlUrl}`, "sw.js must update cached HTML after same-version network-first navigation"] }],
+      [navHtmlUrl, { offline: true, options: { mode: "navigate" }, expectedBody: `fresh:${navHtmlUrl}`, message: "sw.js must serve cached HTML on navigation when offline" }],
+      [navHtmlUrl, { options: { mode: "navigate", preloadResponse: Promise.resolve(htmlRes(preloadHtml)) }, expectedDelta: 0, expectedBody: preloadHtml, message: "sw.js must reuse resolved e.preloadResponse with 0 extra fetch() calls", cacheCheck: ["./tracker.html", preloadHtml, "sw.js must update cached HTML from same-version e.preloadResponse"] }],
+      [navHtmlUrl, { options: { mode: "navigate", preloadResponse: Promise.resolve(undefined) }, expectedDelta: 1, expectedCacheInit: "no-cache", expectedBody: `fresh:${navHtmlUrl}`, message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse resolves to undefined" }],
+      [navHtmlUrl, { options: { mode: "navigate", preloadResponse: rejectedPreload }, expectedDelta: 1, expectedCacheInit: "no-cache", expectedBody: `fresh:${navHtmlUrl}`, message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse rejects" }]
+    ];
+    for (const [url, spec] of swFetchScenarios) {
+      await assertSwFetch(url, spec);
+      if (spec.cacheCheck) {
+        const [cacheKey, expectedCached, cacheMsg] = spec.cacheCheck;
+        const cached = await activeCache.match(cacheKey);
+        const cachedBody = cached ? await cached.clone().text() : "";
+        assert(cachedBody === expectedCached, `${cacheMsg} (cache has ${cachedBody})`);
+      }
+    }
+
+    // 2d-preload mismatch: skip cache overwrite + trigger registration.update() on mismatched asset hashes in preloaded HTML
     {
-      const preloadHtml = "<!doctype html><html><body>preloaded-tracker</body></html>";
-      await assertSwFetch(navHtmlUrl, {
-        options: { mode: "navigate", preloadResponse: Promise.resolve(htmlRes(preloadHtml)) },
-        expectedDelta: 0,
-        expectedBody: preloadHtml,
-        message: "sw.js must reuse resolved e.preloadResponse with 0 extra fetch() calls"
-      });
-      const cachedPreload = await activeCache.match("./tracker.html");
-      const cachedPreloadBody = cachedPreload ? await cachedPreload.clone().text() : "";
-      assert(cachedPreloadBody === preloadHtml, `sw.js must update cached HTML from same-version e.preloadResponse (cache has ${cachedPreloadBody})`);
-
-      await assertSwFetch(navHtmlUrl, {
-        options: { mode: "navigate", preloadResponse: Promise.resolve(undefined) },
-        expectedDelta: 1,
-        expectedCacheInit: "no-cache",
-        expectedBody: `fresh:${navHtmlUrl}`,
-        message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse resolves to undefined"
-      });
-
-      const rejectedPreload = Promise.reject(new Error("Preload aborted"));
-      rejectedPreload.catch(() => {});
-      await assertSwFetch(navHtmlUrl, {
-        options: { mode: "navigate", preloadResponse: rejectedPreload },
-        expectedDelta: 1,
-        expectedCacheInit: "no-cache",
-        expectedBody: `fresh:${navHtmlUrl}`,
-        message: "sw.js must fall back to fetch(e.request, { cache: 'no-cache' }) when e.preloadResponse rejects"
-      });
-
-      let preloadUpdateCalls = 0;
-      let preloadNetHits = 0;
-      const preloadMismatchSw = createSw({
-        fetchImpl: async () => {
-          preloadNetHits++;
-          return htmlRes("<html>should-not-fetch</html>");
-        }
-      });
+      let preloadUpdateCalls = 0, preloadNetHits = 0;
+      const preloadMismatchSw = createSw({ fetchImpl: async () => { preloadNetHits++; return htmlRes("<html>should-not-fetch</html>"); } });
       preloadMismatchSw.context.self.registration.update = () => { preloadUpdateCalls++; return Promise.resolve(); };
       const preloadMismatchCache = await preloadMismatchSw.seedCache(cacheName, [["./tracker.html", htmlRes("<html>cached-same-ver</html>")]]);
       const mismatchedPreloadHtml = `<!doctype html><script src="./assets/js/pages/times.min.js?v=${futureTimesHash}"></script>`;
-      const { body: mismatchPreloadBody } = await fetchText(preloadMismatchSw, navHtmlUrl, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(htmlRes(mismatchedPreloadHtml))
-      });
+      const { body: mismatchPreloadBody } = await fetchText(preloadMismatchSw, navHtmlUrl, { mode: "navigate", preloadResponse: Promise.resolve(htmlRes(mismatchedPreloadHtml)) });
       const afterMismatchCached = await preloadMismatchCache.match("./tracker.html");
       const afterMismatchBody = afterMismatchCached ? await afterMismatchCached.clone().text() : "";
       assert(
@@ -2375,18 +2188,15 @@ export async function validateSwCacheSafety() {
         fetchImpl: async (input, init = {}) => {
           const urlStr = typeof input === "string" ? input : input.url;
           syncFetchLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
-          if (urlStr.includes(`?v=${futureTimesHash}`)) return syncDeferred.promise;
-          return mkRes(`fresh:${urlStr}`, JS_CT);
+          return urlStr.includes(`?v=${futureTimesHash}`) ? syncDeferred.promise : mkRes(`fresh:${urlStr}`, JS_CT);
         }
       });
       syncSw.context.self.registration.update = () => { syncUpdateCalls++; return Promise.resolve(); };
       const syncCache = await syncSw.store.caches.open(cacheName);
       const syncStateUrl = `${ORIGIN}/assets/js/state.min.js`;
       await syncCache.put(syncStateUrl, mkRes("stale:state:sync", JS_CT));
-      // Dispatch mismatched ?v=<8-hex> request without awaiting its network response
       const mismatchEv = syncSw.dispatchFetch(`${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`);
       assert(syncUpdateCalls === 1, `sw.js must trigger update() synchronously on mismatched ?v=<8-hex> asset (updateCalls=${syncUpdateCalls})`);
-      // Immediately fetch unversioned state.min.js while mismatched asset is still in flight
       const { body: syncStateBody } = await fetchText(syncSw, syncStateUrl);
       const stateInit = syncFetchLog.find(c => c.url === syncStateUrl);
       assert(syncStateBody === `fresh:${syncStateUrl}` && stateInit?.cache === "no-cache", `sw.js must synchronously activate pendingUpgradeDetected so unversioned state.min.js bypasses stale cache with no-cache (body=${syncStateBody}, cache=${stateInit?.cache})`);
@@ -2396,32 +2206,18 @@ export async function validateSwCacheSafety() {
 
     const staleStateUrl = `${ORIGIN}/assets/js/state.min.js`;
     const staleHomeDataUrl = `${ORIGIN}/data/mafatih_home_index.json`;
+    const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`;
     await activeCache.put(staleStateUrl, mkRes(`stale:state:v${cacheVer}`, JS_CT));
     await activeCache.put(staleHomeDataUrl, mkRes(`stale:home:v${cacheVer}`, "application/json"));
-    const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.min.js?v=${futureTimesHash}`;
-    await assertSwFetch(nextVerAssetUrl, {
-      expectedBody: `fresh:${nextVerAssetUrl}`,
-      message: `sw.js must fetch newer ?v=${futureTimesHash} asset online`
-    });
-    await assertSwFetch(staleStateUrl, {
-      expectedBody: `fresh:${staleStateUrl}`,
-      message: `sw.js must serve fresh network state.min.js after observing mismatched ?v=${futureTimesHash} asset online`
-    });
-    await assertSwFetch(staleHomeDataUrl, {
-      expectedCacheInit: "no-cache",
-      expectedBody: `fresh:${staleHomeDataUrl}`,
-      message: `sw.js must serve fresh network JSON data after observing mismatched ?v=${futureTimesHash} asset online`
-    });
-    await assertSwFetch(staleStateUrl, {
-      offline: true,
-      expectedBody: `stale:state:v${cacheVer}`,
-      message: "sw.js must still fall back to cached state.min.js when offline during upgrade"
-    });
-    await assertSwFetch(staleHomeDataUrl, {
-      offline: true,
-      expectedBody: `stale:home:v${cacheVer}`,
-      message: "sw.js must still fall back to cached JSON data when offline during upgrade"
-    });
+    for (const [url, spec] of [
+      [nextVerAssetUrl, { expectedBody: `fresh:${nextVerAssetUrl}`, message: `sw.js must fetch newer ?v=${futureTimesHash} asset online` }],
+      [staleStateUrl, { expectedBody: `fresh:${staleStateUrl}`, message: `sw.js must serve fresh network state.min.js after observing mismatched ?v=${futureTimesHash} asset online` }],
+      [staleHomeDataUrl, { expectedCacheInit: "no-cache", expectedBody: `fresh:${staleHomeDataUrl}`, message: `sw.js must serve fresh network JSON data after observing mismatched ?v=${futureTimesHash} asset online` }],
+      [staleStateUrl, { offline: true, expectedBody: `stale:state:v${cacheVer}`, message: "sw.js must still fall back to cached state.min.js when offline during upgrade" }],
+      [staleHomeDataUrl, { offline: true, expectedBody: `stale:home:v${cacheVer}`, message: "sw.js must still fall back to cached JSON data when offline during upgrade" }]
+    ]) {
+      await assertSwFetch(url, spec);
+    }
 
     // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
     // while e.waitUntil() still caches same-version HTML and skips caching while calling self.registration.update() on version mismatch.
@@ -3298,12 +3094,11 @@ export async function validateSwCacheSafety() {
     assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) && Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Subsequent activate after mid-scan error must retry cleanup, evict legacy deed 99, and write v2 cleanup marker");
   }
 
-  return {
-    name: "sw-cache-safety",
-    ok: errors.length === 0,
+  return validatorResult(
+    "sw-cache-safety",
     errors,
-    summary: "SW route-scoped upgrade precaching, content-hash delta carry-over, legacy fallback, WARM_SECONDARY_ROUTES, online/offline ignoreSearch isolation, and resilient times.js state.js import verified"
-  };
+    "SW route-scoped upgrade precaching, content-hash delta carry-over, legacy fallback, WARM_SECONDARY_ROUTES, online/offline ignoreSearch isolation, and resilient times.js state.js import verified"
+  );
 }
 
 // --- Performance Validator (Runtime + Budgets & Preloads) ---
@@ -3608,12 +3403,11 @@ function validateHydrationPerf(datasets) {
     }
   }
 
-  return {
-    name: "hydration-perf",
-    ok: errors.length === 0,
+  return validatorResult(
+    "hydration-perf",
     errors,
-    summary: `${index.length} items verified (0 search/classifier diffs, ${compiledPatterns.length} RegExps compiled for ${uniquePatterns.size} unique stems)`
-  };
+    `${index.length} items verified (0 search/classifier diffs, ${compiledPatterns.length} RegExps compiled for ${uniquePatterns.size} unique stems)`
+  );
 }
 
 // === PART 2: Tasbih Tap Hot-Path Performance ===
@@ -3854,12 +3648,11 @@ function validateTasbihTapPerf() {
     assert(!(seen.length !== 705 || seen[0] !== 0 || seen[704] !== 704), `createChunkedIdlePrecomputer must process all 705 items in order (got ${seen.length})`);
   }
 
-  return {
-    name: "tasbih-tap-perf",
-    ok: errors.length === 0,
+  return validatorResult(
+    "tasbih-tap-perf",
     errors,
-    summary: `25-tap burst: 0 innerHTML rebuilds, 0 sync storage writes, 0 redundant 90-day prunes, ${streakScanCalls} streak scan(s); stage/flush/preset/reset persistence verified`
-  };
+    `25-tap burst: 0 innerHTML rebuilds, 0 sync storage writes, 0 redundant 90-day prunes, ${streakScanCalls} streak scan(s); stage/flush/preset/reset persistence verified`
+  );
 }
 
 // === PART 3: Location Hub Performance ===
@@ -4225,12 +4018,11 @@ async function validateLocationHubPerf() {
     }
   );
 
-  return {
-    ok: errors.length === 0,
-    name: "location-hub-perf",
-    summary: "DocumentFragment city list batching (0 btn.innerHTML), rAF search coalescing + cancel on clear/close, memoized indexed fallback catalog, guarded manifest hooks, and deduplicated calc preview row reuse verified",
-    errors
-  };
+  return validatorResult(
+    "location-hub-perf",
+    errors,
+    "DocumentFragment city list batching (0 btn.innerHTML), rAF search coalescing + cancel on clear/close, memoized indexed fallback catalog, guarded manifest hooks, and deduplicated calc preview row reuse verified"
+  );
 }
 
 // === PART 4: Reader Auto-Scroll & Reduced-Motion / AppBar Caching ===
@@ -4435,12 +4227,11 @@ function validateReaderAutoScrollPerf() {
     assert(api.isRunning() === false, "Auto-scroll must stop on the next frame when prefers-reduced-motion changes to reduce");
   }
 
-  return {
-    name: "reader-autoscroll-perf",
-    ok: errors.length === 0,
+  return validatorResult(
+    "reader-autoscroll-perf",
     errors,
-    summary: "instant auto-scroll steps, 0 per-frame #readerView/matchMedia lookups, cached MQL change/swap guard, and guarded #appBar scroll listener verified"
-  };
+    "instant auto-scroll steps, 0 per-frame #readerView/matchMedia lookups, cached MQL change/swap guard, and guarded #appBar scroll listener verified"
+  );
 }
 
 async function validatePerfRuntime(datasets) {
@@ -4450,13 +4241,7 @@ async function validatePerfRuntime(datasets) {
     await validateLocationHubPerf(),
     validateReaderAutoScrollPerf()
   ];
-  const errors = results.flatMap(r => r.errors);
-  return {
-    name: "perf-runtime",
-    ok: errors.length === 0,
-    errors,
-    summary: results.map(r => r.summary).join(" | ")
-  };
+  return validatorResult("perf-runtime", results.flatMap(r => r.errors), results.map(r => r.summary).join(" | "));
 }
 
 
@@ -4966,12 +4751,11 @@ async function validatePerfBudgets() {
     assert(timesJs.includes("const DEFERRED_CARD_BATCH_SIZE = 4;") && /function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/.test(timesJs), "times.js must define DEFERRED_CARD_BATCH_SIZE and generation-guarded cancelDeferredSectionMount");
   }
 
-  return {
-    name: "perf-budgets",
-    ok: errors.length === 0,
+  return validatorResult(
+    "perf-budgets",
     errors,
-    summary: `Perf budgets & preloads verified (core-app ${(coreBytes / 1024).toFixed(1)}KB, base.css ${(baseCssBytes / 1024).toFixed(1)}KB/${(baseCssGzip / 1024).toFixed(1)}KB gz, 6-page modulepreload parity, WOFF2 ${(coreFontBytes / 1024).toFixed(1)}KB, tick guards, scoped CSS & IP prefetch)`
-  };
+    `Perf budgets & preloads verified (core-app ${(coreBytes / 1024).toFixed(1)}KB, base.css ${(baseCssBytes / 1024).toFixed(1)}KB/${(baseCssGzip / 1024).toFixed(1)}KB gz, 6-page modulepreload parity, WOFF2 ${(coreFontBytes / 1024).toFixed(1)}KB, tick guards, scoped CSS & IP prefetch)`
+  );
 }
 
 const TIMES_INTERACTION_ONLY_FNS = [
@@ -5021,13 +4805,7 @@ export async function validatePerf(datasets) {
   runSourceChecks(srcAssert, PERF_SOURCE_CHECKS);
   const runtimeRes = await validatePerfRuntime(datasets);
   const budgetsRes = await validatePerfBudgets();
-  const errors = [...srcErrors, ...runtimeRes.errors, ...budgetsRes.errors];
-  return {
-    name: "perf",
-    ok: errors.length === 0,
-    errors,
-    summary: `${runtimeRes.summary} | ${budgetsRes.summary}`
-  };
+  return validatorResult("perf", [...srcErrors, ...runtimeRes.errors, ...budgetsRes.errors], `${runtimeRes.summary} | ${budgetsRes.summary}`);
 }
 
 await runCli(import.meta.url, [validateEsmImports, validateStaticAssets, validateSwCacheSafety, validatePerf], { loadDatasets: true, exitOnPass: true });

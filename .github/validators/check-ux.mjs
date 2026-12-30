@@ -1,10 +1,9 @@
 /**
  * Consolidated UX, Accessibility, Reader, Tasbih & Page-Level UX Validator.
  */
-import {
-  existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks, withPatched,
+import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks, withPatched, validatorResult,
   createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createMockResizeObserver, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
@@ -95,34 +94,9 @@ import {
   resetTasbih, startNewTasbihRound, selectTasbihPreset, saveTasbihCustomPreset,
   updateTasbihCustomPreset, deleteTasbihCustomPreset
 } from "../../assets/js/tasbih-modal.js";
-import {
-  DEED_PICKER_PAGE_SIZE,
-  LIBRARY_GRID_PAGE_SIZE,
-  renderLibraryTab,
-  openCollectionDeedPickerModal,
-  setLibrarySearchQuery,
-  getLibrarySearchQuery,
-  filterLibraryItems
-} from "../../assets/js/pages/library.js";
-import {
-  computeItemSearchFields,
-  createFacetOrderCache,
-  getCanonicalShelf,
-  getSafeMainSearchText,
-  getSearchQuerySpec,
-  matchesItemSearchQuery,
-  normArSearch,
-  sortSearchMatches
-} from "../../assets/js/search-helpers.js";
-import {
-  compileHomeDeedQuery,
-  getShelfDeedSearchHay,
-  loadSearchHelpersModule,
-  matchesHomeDeedQuery,
-  populateDrawerList,
-  sortHomeDeedMatches,
-  syncDeedFilterToolbar
-} from "../../assets/js/pages/times-interactions.js";
+import { DEED_PICKER_PAGE_SIZE, LIBRARY_GRID_PAGE_SIZE, renderLibraryTab, openCollectionDeedPickerModal, setLibrarySearchQuery, getLibrarySearchQuery, filterLibraryItems } from "../../assets/js/pages/library.js";
+import { computeItemSearchFields, createFacetOrderCache, getCanonicalShelf, getSafeMainSearchText, getSearchQuerySpec, matchesItemSearchQuery, normArSearch, sortSearchMatches } from "../../assets/js/search-helpers.js";
+import { compileHomeDeedQuery, getShelfDeedSearchHay, loadSearchHelpersModule, matchesHomeDeedQuery, populateDrawerList, sortHomeDeedMatches, syncDeedFilterToolbar } from "../../assets/js/pages/times-interactions.js";
 
 const PrayerTiming = AstroEngine;
 
@@ -139,50 +113,22 @@ function runThemeBoot({ pathname, theme = "light", sepia = false }) {
 export async function validateUxCore(datasets) {
   const { errors, assert } = createAssert();
 
-  const sources = {
-    swJs: readText("sw.js"),
-    coreJs: readText("assets/js/core-app.js"),
-    stateJs: readText("assets/js/state.js"),
-    shellDomJs: readText("assets/js/shell-dom.js"),
-    notifUiJs: readText("assets/js/notif-ui.js"),
-    hijriModalJs: readText("assets/js/imsakiyah-modal.js"),
-    qiblaJs: readText("assets/js/qibla.js"),
-    locationHubJs: readText("assets/js/location-hub.js"),
-    locationIpJs: readText("assets/js/location-ip.js"),
-    timesJs: readText("assets/js/pages/times.js"),
-    timesInteractionsJs: readText("assets/js/pages/times-interactions.js"),
-    worshipScheduleJs: readText("assets/js/worship-engine.js"),
-    worshipHistoryJs: readText("assets/js/worship-history.js"),
-    catalogStoreJs: readText("assets/js/catalog-store.js"),
-    calendarJs: readText("assets/js/pages/calendar.js"),
-    libraryJs: readText("assets/js/pages/library.js"),
-    settingsJs: readText("assets/js/pages/settings.js"),
-    trackerJs: readText("assets/js/pages/tracker.js"),
-    amlJs: readText("assets/js/pages/aml.js"),
-    tasbihModalJs: readText("assets/js/tasbih-modal.js"),
-    tasbihStateJs: readText("assets/js/tasbih-state.js"),
-    deedModalJs: readText("assets/js/provenance-popover.js"),
-    backupJs: readText("assets/js/backup.js"),
-    crossTabJs: readText("assets/js/cross-tab-sync.js"),
-    offlineDetailsJs: readText("assets/js/catalog-sync.js"),
-    prefsJs: readText("assets/js/collections-prefs.js"),
-    searchHelpersJs: readText("assets/js/search-helpers.js"),
-    baseCss: readText("assets/css/base.css"),
-    overlaysCss: readText("assets/css/overlays.css"),
-    deedSharedCss: readText("assets/css/deed-shared.css"),
-    timesCss: readText("assets/css/times.css"),
-    trackerCss: readText("assets/css/tracker.css"),
-    calendarCss: readText("assets/css/calendar.css"),
-    settingsCss: readText("assets/css/settings.css"),
-    amlCss: readText("assets/css/aml.css"),
-    indexHtml: readText("index.html"),
-    calendarHtml: readText("calendar.html"),
-    libraryHtml: readText("library.html"),
-    trackerHtml: readText("tracker.html"),
-    settingsHtml: readText("settings.html"),
-    amlHtml: readText("aml.html"),
-    spriteSvg: readText("assets/icons/sprite.svg")
-  };
+  const sources = Object.fromEntries([
+    ["swJs", "sw.js"], ["coreJs", "assets/js/core-app.js"], ["stateJs", "assets/js/state.js"], ["shellDomJs", "assets/js/shell-dom.js"],
+    ["notifUiJs", "assets/js/notif-ui.js"], ["hijriModalJs", "assets/js/imsakiyah-modal.js"], ["qiblaJs", "assets/js/qibla.js"],
+    ["locationHubJs", "assets/js/location-hub.js"], ["locationIpJs", "assets/js/location-ip.js"], ["timesJs", "assets/js/pages/times.js"],
+    ["timesInteractionsJs", "assets/js/pages/times-interactions.js"], ["worshipScheduleJs", "assets/js/worship-engine.js"],
+    ["worshipHistoryJs", "assets/js/worship-history.js"], ["catalogStoreJs", "assets/js/catalog-store.js"], ["calendarJs", "assets/js/pages/calendar.js"],
+    ["libraryJs", "assets/js/pages/library.js"], ["settingsJs", "assets/js/pages/settings.js"], ["trackerJs", "assets/js/pages/tracker.js"],
+    ["amlJs", "assets/js/pages/aml.js"], ["tasbihModalJs", "assets/js/tasbih-modal.js"], ["tasbihStateJs", "assets/js/tasbih-state.js"],
+    ["deedModalJs", "assets/js/provenance-popover.js"], ["backupJs", "assets/js/backup.js"], ["crossTabJs", "assets/js/cross-tab-sync.js"],
+    ["offlineDetailsJs", "assets/js/catalog-sync.js"], ["prefsJs", "assets/js/collections-prefs.js"], ["searchHelpersJs", "assets/js/search-helpers.js"],
+    ["baseCss", "assets/css/base.css"], ["overlaysCss", "assets/css/overlays.css"], ["deedSharedCss", "assets/css/deed-shared.css"],
+    ["timesCss", "assets/css/times.css"], ["trackerCss", "assets/css/tracker.css"], ["calendarCss", "assets/css/calendar.css"],
+    ["settingsCss", "assets/css/settings.css"], ["amlCss", "assets/css/aml.css"], ["indexHtml", "index.html"], ["calendarHtml", "calendar.html"],
+    ["libraryHtml", "library.html"], ["trackerHtml", "tracker.html"], ["settingsHtml", "settings.html"], ["amlHtml", "aml.html"],
+    ["spriteSvg", "assets/icons/sprite.svg"]
+  ].map(([k, rel]) => [k, readText(rel)]));
   sources.timesAllJs = `${sources.timesJs}\n${sources.timesInteractionsJs}`;
   sources.timesCssNoPrint = sources.timesCss.replace(/@media print\{[\s\S]*$/m, "");
 
@@ -1648,27 +1594,19 @@ export async function validateUxCore(datasets) {
     }
   );
 
-  return {
-    name: "ux-core",
-    ok: errors.length === 0,
+  return validatorResult(
+    "ux-core",
     errors,
-    summary: `Core UX, Reader/Sepia/Print, Tasbih (${TASBIH_PRESET_ORDER.length} presets, ${Object.keys(DEED_TASBIH_PRESETS).length} deeds), Arabic formatting, Imsakiyah, notifications, Qibla/GPS, Hijri modal, and tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked) verified`
-  };
+    `Core UX, Reader/Sepia/Print, Tasbih (${TASBIH_PRESET_ORDER.length} presets, ${Object.keys(DEED_TASBIH_PRESETS).length} deeds), Arabic formatting, Imsakiyah, notifications, Qibla/GPS, Hijri modal, and tier-aware provenance (${mafatihOnlyCount} mafatih_only, ${structuralNoteCount} structural_note, ${sourceLinkedPendingCount} pending source_linked) verified`
+  );
 }
 
 
 // === WCAG 2.2 Accessibility Validator (merged from check-a11y.mjs) ===
 
 const HC_SCANNED_CSS_FILES = [
-  "assets/css/base.css",
-  "assets/css/overlays.css",
-  "assets/css/times.css",
-  "assets/css/tracker.css",
-  "assets/css/aml.css",
-  "assets/css/settings.css",
-  "assets/css/library.css",
-  "assets/css/calendar.css",
-  "assets/css/deed-shared.css"
+  "assets/css/base.css", "assets/css/overlays.css", "assets/css/times.css", "assets/css/tracker.css",
+  "assets/css/aml.css", "assets/css/settings.css", "assets/css/library.css", "assets/css/calendar.css", "assets/css/deed-shared.css"
 ];
 
 const SKIP_NON_SCREEN_MEDIA = sel => /\bprint\b/i.test(sel) || /forced-colors\s*:\s*active/i.test(sel);
@@ -2389,12 +2327,11 @@ export function validateA11y() {
     assert(adoptedVm.result === adoptedBtn && prevToBadge?.nodeType === 3 && /\s/.test(prevToBadge.nodeValue || "") && adoptedBtn.childNodes.length === 3, "Adopted #worshipOptionsToggle must insert a single whitespace text node before #worshipFilterBtnBadge without duplicating on repeat calls");
   }
 
-  return {
-    name: "a11y",
-    ok: errors.length === 0,
+  return validatorResult(
+    "a11y",
     errors,
-    summary: `WCAG 2.2 verified (${checkedRatios.join(", ")}, ${scannedFormRules} form rules, ${checkedBorderDecls} HC border decls across ${HC_SCANNED_CSS_FILES.length} CSS, ${HTML_PAGES.length} HTML & ${jsFiles.length} JS files)`
-  };
+    `WCAG 2.2 verified (${checkedRatios.join(", ")}, ${scannedFormRules} form rules, ${checkedBorderDecls} HC border decls across ${HC_SCANNED_CSS_FILES.length} CSS, ${HTML_PAGES.length} HTML & ${jsFiles.length} JS files)`
+  );
 }
 
 // --- Page-Level UX Validator (Calendar, Library, Home Search) ---
@@ -2458,38 +2395,17 @@ async function validateCalendarUx() {
         page: "times",
         presets: ["modal", "snack", "hijri"],
         elements: [
-          ["appBar", "header"],
-          ["monthlyTimetableBtn", "button"],
-          ["dailySummaryBar", "div"],
-          ["dailyProgressCount", "span"],
-          ["stickyClockBar", "div"],
-          ["stickyClockMainBtn", "button"],
-          ["stickyClockIcon", "svg"],
-          ["stickyClockLabel", "span"],
-          ["stickyClockName", "span"],
-          ["stickyClockCd", "span"],
-          ["heroClockWrap", "div"],
-          ["dailyUntimedWrap", "div"],
-          ["worshipOptionsDisclosure", "div"],
-          ["worshipOptionsPanel", "div"],
-          ["timerFilterBar", "div"],
-          ["worshipSections", "div"]
+          ["appBar", "header"], ["monthlyTimetableBtn", "button"], ["dailySummaryBar", "div"], ["dailyProgressCount", "span"],
+          ["stickyClockBar", "div"], ["stickyClockMainBtn", "button"], ["stickyClockIcon", "svg"], ["stickyClockLabel", "span"],
+          ["stickyClockName", "span"], ["stickyClockCd", "span"], ["heroClockWrap", "div"], ["dailyUntimedWrap", "div"],
+          ["worshipOptionsDisclosure", "div"], ["worshipOptionsPanel", "div"], ["timerFilterBar", "div"], ["worshipSections", "div"]
         ]
       });
     
       const heroChildIds = [
-        ["locationPillBtn", "button"],
-        ["locationPillText", "span"],
-        ["qiblaBtn", "button"],
-        ["bigClockCard", "button"],
-        ["miniClockBtn", "button"],
-        ["bigClockIcon", "svg"],
-        ["bigClockLabel", "span"],
-        ["bigClockName", "span"],
-        ["bigClockCd", "div"],
-        ["miniClockIcon", "svg"],
-        ["miniClockText", "span"],
-        ["miniClockCd", "span"]
+        ["locationPillBtn", "button"], ["locationPillText", "span"], ["qiblaBtn", "button"], ["bigClockCard", "button"],
+        ["miniClockBtn", "button"], ["bigClockIcon", "svg"], ["bigClockLabel", "span"], ["bigClockName", "span"],
+        ["bigClockCd", "div"], ["miniClockIcon", "svg"], ["miniClockText", "span"], ["miniClockCd", "span"]
       ];
       const heroWrap = byId.get("heroClockWrap");
       const heroMap = new Map();
@@ -2535,54 +2451,32 @@ async function validateCalendarUx() {
     assert(typeof openStationModal === "function", "openStationModal must be exported from times-interactions.js");
 
     // 0. Round 74 cold-boot race regression: early tickWorshipClock before deferredSectionTimerId must NOT orphan summary bar, untimed shelf, markFirstPaintReady, or syncSw alert sync
-    {
-      const savedProcessDesc = Object.getOwnPropertyDescriptor(globalThis, "process");
-      const prevRenderWorshipTimes = coreHooks.renderWorshipTimes;
-      const prevTickWorshipClock = coreHooks.tickWorshipClock;
-      const prevMarkFirstPaintReady = coreHooks.markFirstPaintReady;
-      const prevRunForegroundAlertCycle = lazyHooks.runForegroundAlertCycle;
-      let markFirstPaintReadyCalls = 0;
-      let syncSwAlertCalls = 0;
-      const sectionsEl = byId.get("worshipSections");
-      const summaryBarEl = byId.get("dailySummaryBar");
-      const progressCountEl = byId.get("dailyProgressCount");
-      const untimedWrapEl = byId.get("dailyUntimedWrap");
-      try {
-        Object.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });
-        await import("../../assets/js/pages/times.js?coldboot-race=1");
-        coreHooks.markFirstPaintReady = () => { markFirstPaintReadyCalls++; };
-        lazyHooks.runForegroundAlertCycle = (_now, _stations, opts = {}) => {
-          if (opts && opts.syncSw) syncSwAlertCalls++;
-        };
-        sectionsEl.innerHTML = "";
-        summaryBarEl.innerHTML = "";
-        summaryBarEl.removeAttribute("aria-label");
-        progressCountEl.textContent = "";
-        untimedWrapEl.innerHTML = "";
-        untimedWrapEl.hidden = true;
-
-        coreHooks.renderWorshipTimes();
-        // Early clock tick arrives before deferredSectionTimerId fires
-        coreHooks.tickWorshipClock();
-        // Flush deferred section mount + deferred post-render secondary pass
-        for (let pass = 0; pass < 8 && timerScheduler.timers.size > 0; pass++) {
-          timerScheduler.flushUpTo(0);
-        }
-
-        assert(Boolean((progressCountEl.textContent || "").trim()), "Cold-boot race: #dailyProgressCount must be populated after flushing timers");
-        assert(Boolean(summaryBarEl.getAttribute("aria-label")), "Cold-boot race: #dailySummaryBar aria-label must be populated after flushing timers");
-        assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "Cold-boot race: #dailyUntimedWrap must mount .anytime-shelf after flushing timers");
-        assert(markFirstPaintReadyCalls >= 1, `Cold-boot race: markFirstPaintReady must run at least once (got ${markFirstPaintReadyCalls})`);
-        assert(syncSwAlertCalls >= 1, `Cold-boot race: foreground alert sync (syncSw) must run at least once (got ${syncSwAlertCalls})`);
-      } finally {
-        if (savedProcessDesc) Object.defineProperty(globalThis, "process", savedProcessDesc);
-        coreHooks.renderWorshipTimes = prevRenderWorshipTimes;
-        coreHooks.tickWorshipClock = prevTickWorshipClock;
-        coreHooks.markFirstPaintReady = prevMarkFirstPaintReady;
-        lazyHooks.runForegroundAlertCycle = prevRunForegroundAlertCycle;
-        fetchCalls = 0;
-      }
-    }
+    await withPatched(globalThis, { process: undefined }, () =>
+      withPatched(coreHooks, { renderWorshipTimes: coreHooks.renderWorshipTimes, tickWorshipClock: coreHooks.tickWorshipClock, markFirstPaintReady: coreHooks.markFirstPaintReady }, () =>
+        withPatched(lazyHooks, { runForegroundAlertCycle: lazyHooks.runForegroundAlertCycle }, async () => {
+          let markFirstPaintReadyCalls = 0, syncSwAlertCalls = 0;
+          const [sectionsEl, summaryBarEl, progressCountEl, untimedWrapEl] = ["worshipSections", "dailySummaryBar", "dailyProgressCount", "dailyUntimedWrap"].map(id => byId.get(id));
+          await import("../../assets/js/pages/times.js?coldboot-race=1");
+          coreHooks.markFirstPaintReady = () => { markFirstPaintReadyCalls++; };
+          lazyHooks.runForegroundAlertCycle = (_now, _stations, opts = {}) => { if (opts?.syncSw) syncSwAlertCalls++; };
+          sectionsEl.innerHTML = "";
+          summaryBarEl.innerHTML = "";
+          summaryBarEl.removeAttribute("aria-label");
+          progressCountEl.textContent = "";
+          untimedWrapEl.innerHTML = "";
+          untimedWrapEl.hidden = true;
+          coreHooks.renderWorshipTimes();
+          coreHooks.tickWorshipClock();
+          for (let pass = 0; pass < 8 && timerScheduler.timers.size > 0; pass++) timerScheduler.flushUpTo(0);
+          assert(Boolean((progressCountEl.textContent || "").trim()), "Cold-boot race: #dailyProgressCount must be populated after flushing timers");
+          assert(Boolean(summaryBarEl.getAttribute("aria-label")), "Cold-boot race: #dailySummaryBar aria-label must be populated after flushing timers");
+          assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "Cold-boot race: #dailyUntimedWrap must mount .anytime-shelf after flushing timers");
+          assert(markFirstPaintReadyCalls >= 1, `Cold-boot race: markFirstPaintReady must run at least once (got ${markFirstPaintReadyCalls})`);
+          assert(syncSwAlertCalls >= 1, `Cold-boot race: foreground alert sync (syncSw) must run at least once (got ${syncSwAlertCalls})`);
+        })
+      )
+    );
+    fetchCalls = 0;
 
     // 1. Initial live render & modal-only completion + HH:MM:SS time badges
     coreHooks.renderWorshipTimes();
@@ -2617,15 +2511,9 @@ async function validateCalendarUx() {
     assert(postDstCivil.year === 2026 && postDstCivil.month === 3 && postDstCivil.day === 8, `DST shiftCalendarDate expected 2026-03-08, got ${postDstCivil.key}`);
 
     // 7. Monthly Imsakiyah 29/30-day computation, performance (<250ms), 0 network calls
+    const baseRamadanArgs = { year: 1448, month: 9, coords: state.coords, calcSettings: state.calcSettings, timeZone: "Asia/Baghdad", todayHijri: { year: 1448, month: 9, day: 15 } };
     const t0 = performance.now();
-    const ramadanTable = computeMonthlyTimetable({
-      year: 1448,
-      month: 9,
-      coords: state.coords,
-      calcSettings: state.calcSettings,
-      timeZone: "Asia/Baghdad",
-      todayHijri: { year: 1448, month: 9, day: 15 }
-    });
+    const ramadanTable = computeMonthlyTimetable(baseRamadanArgs);
     const elapsedMs = performance.now() - t0;
 
     assert(ramadanTable.daysCount === 29 || ramadanTable.daysCount === 30, `Ramadan daysCount must be 29 or 30 (got ${ramadanTable.daysCount})`);
@@ -2635,9 +2523,8 @@ async function validateCalendarUx() {
 
     // 7b. تغيير اليوم الهجري (إزاحة الهجري) يحرّك تواريخ الإمساكية ومواعيد الإمساك/الإفطار ولا تبقى قيم قديمة
     {
-      const baseArgs = { year: 1448, month: 9, coords: state.coords, calcSettings: state.calcSettings, timeZone: "Asia/Baghdad", todayHijri: { year: 1448, month: 9, day: 15 } };
-      const shiftBase = computeMonthlyTimetable({ ...baseArgs, hijriOffset: 0 });
-      const shiftPlus = computeMonthlyTimetable({ ...baseArgs, hijriOffset: 1 });
+      const shiftBase = computeMonthlyTimetable({ ...baseRamadanArgs, hijriOffset: 0 });
+      const shiftPlus = computeMonthlyTimetable({ ...baseRamadanArgs, hijriOffset: 1 });
       assert(shiftPlus.rows[0].civil.key !== shiftBase.rows[0].civil.key, "Hijri offset +1 must move 1 Ramadan to the previous Gregorian day");
       assert(new Date(shiftPlus.rows[0].imsak).getTime() !== new Date(shiftBase.rows[0].imsak).getTime(), "Hijri offset change must recompute the imsak time");
       assert(new Date(shiftPlus.rows[0].maghrib).getTime() !== new Date(shiftBase.rows[0].maghrib).getTime(), "Hijri offset change must recompute the iftar (maghrib) time");
@@ -2649,30 +2536,17 @@ async function validateCalendarUx() {
     let todayRowCount = 0;
     for (const r of ramadanTable.rows) {
       if (r.isToday) todayRowCount++;
-      assert(r.imsak instanceof Date && !Number.isNaN(r.imsak.getTime()), `Row ${r.hijriDay} invalid imsak`);
-      assert(r.fajr instanceof Date && !Number.isNaN(r.fajr.getTime()), `Row ${r.hijriDay} invalid fajr`);
-      assert(r.sunrise instanceof Date && !Number.isNaN(r.sunrise.getTime()), `Row ${r.hijriDay} invalid sunrise`);
-      assert(r.dhuhr instanceof Date && !Number.isNaN(r.dhuhr.getTime()), `Row ${r.hijriDay} invalid dhuhr`);
-      assert(r.maghrib instanceof Date && !Number.isNaN(r.maghrib.getTime()), `Row ${r.hijriDay} invalid maghrib`);
-      assert(r.midnight instanceof Date && !Number.isNaN(r.midnight.getTime()), `Row ${r.hijriDay} invalid midnight`);
+      for (const k of ["imsak", "fajr", "sunrise", "dhuhr", "maghrib", "midnight"]) {
+        assert(r[k] instanceof Date && !Number.isNaN(r[k].getTime()), `Row ${r.hijriDay} invalid ${k}`);
+      }
       assert(r.fajr.getTime() - r.imsak.getTime() === 10 * 60000, `Row ${r.hijriDay} imsak must be 10m before fajr`);
       assert((r.isha ? r.maghrib <= r.isha && r.isha < r.midnight : r.maghrib < r.midnight) && r.midnight < r.imsak && r.imsak < r.fajr && r.fajr < r.sunrise && r.sunrise < r.dhuhr, `Row ${r.hijriDay} times must be ordered (sunset-to-sunset)`);
     }
     assert(todayRowCount === 1, `Expected exactly 1 highlighted today row, got ${todayRowCount}`);
 
     // 8. Calc settings change updates monthly timetable
-    const adjustedSettings = {
-      ...state.calcSettings,
-      adjustments: { ...state.calcSettings.adjustments, fajr: 7 }
-    };
-    const adjustedTable = computeMonthlyTimetable({
-      year: 1448,
-      month: 9,
-      coords: state.coords,
-      calcSettings: adjustedSettings,
-      timeZone: "Asia/Baghdad",
-      todayHijri: { year: 1448, month: 9, day: 15 }
-    });
+    const adjustedSettings = { ...state.calcSettings, adjustments: { ...state.calcSettings.adjustments, fajr: 7 } };
+    const adjustedTable = computeMonthlyTimetable({ ...baseRamadanArgs, calcSettings: adjustedSettings });
     const fajrDeltaMin = Math.round((adjustedTable.rows[0].fajr.getTime() - ramadanTable.rows[0].fajr.getTime()) / 60000);
     assert(fajrDeltaMin === 7, `Expected +7m fajr shift after calcSettings adjustment, got ${fajrDeltaMin}m`);
 
@@ -2879,48 +2753,17 @@ async function validateCalendarUx() {
         lazyHooks.renderMonthlyTimetableBody();
         assert(domTbody.children.length >= 29, `DOM Rajab tbody must mount >=29 rows (got ${domTbody.children.length})`);
         const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
-        assert(
-          Boolean(
-            domRegularRow &&
-            domRegularRow._imsakiyahSlots &&
-            domRegularRow._imsakiyahSlots.cueEl?.hidden === true &&
-            domRegularRow._imsakiyahSlots.srFastEl?.hidden === true &&
-            domRegularRow._imsakiyahSlots.todayBadgeEl?.hidden === true &&
-            domRegularRow._imsakiyahSlots.fastBadgeEl?.hidden === true
-          ),
-          "Regular Imsakiyah rows must pre-allocate hidden cueEl/srFastEl/todayBadgeEl/fastBadgeEl slots"
-        );
+        assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && domRegularRow._imsakiyahSlots.cueEl?.hidden === true && domRegularRow._imsakiyahSlots.srFastEl?.hidden === true && domRegularRow._imsakiyahSlots.todayBadgeEl?.hidden === true && domRegularRow._imsakiyahSlots.fastBadgeEl?.hidden === true), "Regular Imsakiyah rows must pre-allocate hidden cueEl/srFastEl/todayBadgeEl/fastBadgeEl slots");
         const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastBadgeEl && !tr._imsakiyahSlots.fastBadgeEl.hidden);
-        assert(
-          Boolean(
-            domOccasionRow &&
-            domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl &&
-            domOccasionRow._imsakiyahSlots.cueEl &&
-            !domOccasionRow._imsakiyahSlots.cueEl.hidden &&
-            domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl
-          ),
-          "Rajab DOM occasion rows must unhide fastBadgeEl inside dateSubEl beside Gregorian date and crescent cueEl directly inside hijriDateEl"
-        );
+        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl && domOccasionRow._imsakiyahSlots.cueEl && !domOccasionRow._imsakiyahSlots.cueEl.hidden && domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl), "Rajab DOM occasion rows must unhide fastBadgeEl inside dateSubEl beside Gregorian date and crescent cueEl directly inside hijriDateEl");
         const preSwitchSlotRefs = domTbody.children.slice(0, 29).map(tr => ({
-          cueEl: tr._imsakiyahSlots.cueEl,
-          srFastEl: tr._imsakiyahSlots.srFastEl,
-          todayBadgeEl: tr._imsakiyahSlots.todayBadgeEl,
-          fastBadgeEl: tr._imsakiyahSlots.fastBadgeEl
+          cueEl: tr._imsakiyahSlots.cueEl, srFastEl: tr._imsakiyahSlots.srFastEl, todayBadgeEl: tr._imsakiyahSlots.todayBadgeEl, fastBadgeEl: tr._imsakiyahSlots.fastBadgeEl
         }));
         // Switch to Ramadan (obligatory fasting: crescent cue unhidden on all rows, occasion badges hidden in place with zero DOM node churn)
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(
-          domTbody.children.every(tr => tr._imsakiyahSlots && tr._imsakiyahSlots.cueEl?.hidden === false && tr._imsakiyahSlots.srFastEl?.hidden === false && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && tr._imsakiyahSlots.fastBadgeEl?.hidden === true),
-          "Switching to Ramadan must unhide crescent cueEl/srFastEl inside hijriDateEl on all obligatory rows and hide Rajab occasion badges in place"
-        );
-        assert(
-          preSwitchSlotRefs.every((refs, idx) => {
-            const s = domTbody.children[idx]?._imsakiyahSlots;
-            return s && s.cueEl === refs.cueEl && s.srFastEl === refs.srFastEl && s.todayBadgeEl === refs.todayBadgeEl && s.fastBadgeEl === refs.fastBadgeEl;
-          }),
-          "Month switch must reuse pre-allocated badge/cue DOM nodes with zero node additions or removals"
-        );
+        assert(domTbody.children.every(tr => tr._imsakiyahSlots && tr._imsakiyahSlots.cueEl?.hidden === false && tr._imsakiyahSlots.srFastEl?.hidden === false && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && tr._imsakiyahSlots.fastBadgeEl?.hidden === true), "Switching to Ramadan must unhide crescent cueEl/srFastEl inside hijriDateEl on all obligatory rows and hide Rajab occasion badges in place");
+        assert(preSwitchSlotRefs.every((refs, idx) => { const s = domTbody.children[idx]?._imsakiyahSlots; return s && s.cueEl === refs.cueEl && s.srFastEl === refs.srFastEl && s.todayBadgeEl === refs.todayBadgeEl && s.fastBadgeEl === refs.fastBadgeEl; }), "Month switch must reuse pre-allocated badge/cue DOM nodes with zero node additions or removals");
         // 10g. Dynamic Imsakiyah columns: Sunrise removed; Isha, Midnight (Night Prayer), Shuruq Prayer, and Asr added in chronological order when enabled
         const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false, timerFilters: { nightPrayer: false } }).map(c => c.key);
         assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "imsak", "fajr", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
@@ -2978,38 +2821,23 @@ async function validateCalendarUx() {
                 // Month switch with full mounted table patches all 29-30 rows in a single synchronous pass with 0 pending rAF chunks
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
                 lazyHooks.renderMonthlyTimetableBody();
-                assert(
-                  frames.getPendingCount() === 0 &&
-                  streamTbody.children.length >= 29 &&
-                  streamTbody.children[0].classList.contains("is-fasting-obligatory") === false &&
-                  streamTbody.children[12].classList.contains("is-fasting-obligatory") === false,
-                  `Patching full table on month switch must update all rows in one synchronous pass with 0 pending rAF chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`
-                );
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, `Patching full table on month switch must update all rows in one synchronous pass with 0 pending rAF chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
 
                 // Shell-first deferred open for an uncached month: defers computation to next rAF, supports synchronous print flush, and keeps cached opens synchronous
                 imsakiyahMod.clearMonthlyTimetableCache();
                 streamTbody.replaceChildren();
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 10 }; // Shawwal (uncached)
                 lazyHooks.renderMonthlyTimetableBody({ deferUncached: true });
-                assert(
-                  streamTbody.children.length === 0 && frames.getPendingCount() === 1 && typeof streamTbody._flushMonthlyRows === "function",
-                  `Uncached deferred open must paint shell first with empty tbody and 1 queued rAF (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`
-                );
+                assert(streamTbody.children.length === 0 && frames.getPendingCount() === 1 && typeof streamTbody._flushMonthlyRows === "function", `Uncached deferred open must paint shell first with empty tbody and 1 queued rAF (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
                 // Print flush while deferred open is pending must synchronously compute and populate all rows
                 streamTbody._flushMonthlyRows();
-                assert(
-                  frames.getPendingCount() === 0 && streamTbody.children.length >= 29,
-                  `Print flush during pending deferred open must populate all >=29 rows synchronously (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`
-                );
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29, `Print flush during pending deferred open must populate all >=29 rows synchronously (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
 
                 // Opening an already-cached month with deferUncached:true stays synchronous (no extra deferred open frame)
                 streamTbody.replaceChildren();
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 10 }; // Shawwal (now cached)
                 lazyHooks.renderMonthlyTimetableBody({ deferUncached: true });
-                assert(
-                  streamTbody.children.length === 8,
-                  `Cached open must render rows synchronously without deferring computation (got rows=${streamTbody.children.length})`
-                );
+                assert(streamTbody.children.length === 8, `Cached open must render rows synchronously without deferring computation (got rows=${streamTbody.children.length})`);
                 frames.flush();
                 assert(streamTbody.children.length >= 29, `Cached open rAF flush must complete all >=29 rows (got ${streamTbody.children.length})`);
               } finally {
@@ -3250,12 +3078,7 @@ async function validateCalendarUx() {
   }
   }
 
-  return {
-    name: "calendar-ux",
-    ok: errors.length === 0,
-    errors,
-    summary: "Day-stepper, Imsakiyah modal performance, and Calendar search accordion & layout rules verified"
-  };
+  return validatorResult("calendar-ux", errors, "Day-stepper, Imsakiyah modal performance, and Calendar search accordion & layout rules verified");
 }
 
 // === PART 2: Library Search & Deed Picker UX ===
@@ -3369,14 +3192,9 @@ async function validateLibrarySearchPicker() {
     page: "library",
     presets: ["modal", "notif", "snack"],
     elements: [
-      ["libraryQuickAddBtn", "button"],
-      ["libraryNewColBtn", "button"],
-      ["libraryCollectionBar", "div"],
-      ["libraryCollectionManage", "div", { hidden: true }],
-      ["librarySearchInput", "input"],
-      ["librarySearchClearBtn", "button", { hidden: true }],
-      ["libraryCollectionGrid", "div"],
-      ["readerView", "div", { hidden: true }]
+      ["libraryQuickAddBtn", "button"], ["libraryNewColBtn", "button"], ["libraryCollectionBar", "div"],
+      ["libraryCollectionManage", "div", { hidden: true }], ["librarySearchInput", "input"],
+      ["librarySearchClearBtn", "button", { hidden: true }], ["libraryCollectionGrid", "div"], ["readerView", "div", { hidden: true }]
     ],
     treeRoots: ["libraryCollectionBar"],
     dynamicIds: [
@@ -3386,9 +3204,7 @@ async function validateLibrarySearchPicker() {
       "libraryEmptyShowAllBtn", "libraryEmptyNewColBtn", "librarySearchResetBtn", "librarySearchPickerBtn"
     ],
     dynamicContainers: ["dlgBody", "libraryCollectionManage", "libraryCollectionGrid"],
-    elementOptions: {
-      querySelector: (_el, sel) => (sel === ".lib-picker-item-check" ? createMockElement("span") : undefined)
-    }
+    elementOptions: { querySelector: (_el, sel) => (sel === ".lib-picker-item-check" ? createMockElement("span") : undefined) }
   });
     const frames = createFakeFrameScheduler();
     const { MockResizeObserver, instances: resizeObservers } = createMockResizeObserver();
@@ -3407,15 +3223,7 @@ async function validateLibrarySearchPicker() {
       { id: 53, title: "تَعْقِيبُ صَلَاةِ الفَجْر", type: "تعقيبات", main: "التعقيبات", about: "تعقيب بعد صلاة الصبح", entry_kind: "practice", content_status: "complete" }
     ];
     for (let i = 4; i <= 20; i++) {
-      sampleItems.push({
-        id: 100 + i,
-        title: `دعاء يومي رقم ${i}`,
-        type: "أدعية",
-        main: "الأدعية اليومية",
-        about: `وصف عمل رقم ${i}`,
-        entry_kind: "practice",
-        content_status: "complete"
-      });
+      sampleItems.push({ id: 100 + i, title: `دعاء يومي رقم ${i}`, type: "أدعية", main: "الأدعية اليومية", about: `وصف عمل رقم ${i}`, entry_kind: "practice", content_status: "complete" });
     }
     precomputeSearchFields(sampleItems);
 
@@ -3665,12 +3473,11 @@ async function validateLibrarySearchPicker() {
     }
   );
 
-  return {
-    ok: errors.length === 0,
-    name: "library-search-picker",
-    summary: "No Recently Read shelf re-added, inline RTL Arabic search + grouped results + zero-match empty state, paginated Collection Deed Picker (15/page + toggleItemInCollection), and cross-tab sync verified",
-    errors
-  };
+  return validatorResult(
+    "library-search-picker",
+    errors,
+    "No Recently Read shelf re-added, inline RTL Arabic search + grouped results + zero-match empty state, paginated Collection Deed Picker (15/page + toggleItemInCollection), and cross-tab sync verified"
+  );
 }
 
 // === PART 3: Home Deed Search & Filter Toolbar UX ===
@@ -4086,126 +3893,87 @@ async function validateHomeDeedSearch(datasets) {
       return discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec)).map(it => it.id);
     };
 
-    // Proclitic non-initial لل parity & BROAD_COMPOUND_TAGS ("الفرج", "قضاء الحوائج")
-    const farajExact = searchIndexIds("دعاء الفرج");
-    const lilFaraj = searchIndexIds("دعاء للفرج");
-    assert(farajExact.length === 6 && lilFaraj.join(",") === farajExact.join(","), `Query "دعاء للفرج" must match "دعاء الفرج" (6 hits), got ${lilFaraj.length} vs ${farajExact.length}`);
-    assert(searchIndexIds("الفرج").length >= 90, `Single-word "الفرج" must keep broad _sGlobal recall (got ${searchIndexIds("الفرج").length})`);
-    for (const [procliticQ, defQ] of [
-      ["دعاء للافطار", "دعاء الإفطار"],
-      ["سجود للشكر", "سجود الشكر"],
-      ["توسيع للرزق", "توسيع الرزق"],
-      ["تفريج للكرب", "تفريج الكرب"]
-    ]) {
-      const pIds = searchIndexIds(procliticQ);
-      const dIds = searchIndexIds(defQ);
-      assert(pIds.length > 0 && pIds.join(",") === dIds.join(","), `Proclitic query ${JSON.stringify(procliticQ)} must match ${JSON.stringify(defQ)} (${pIds.length} vs ${dIds.length})`);
+    // Declarative search parity, recall, inclusion, exclusion, and ranking tables (Rounds 41, 48, 49, 63)
+    const runSorted = q => {
+      const spec = getSearchQuerySpec(q);
+      const matched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec));
+      return { spec, sorted: sortSearchMatches(matched, spec, it => computeItemSearchFields(it)._sTitle) };
+    };
+    const searchParityTable = [
+      ["دعاء للفرج", "دعاء الفرج", { exact: 6 }],
+      ["دعاء للافطار", "دعاء الإفطار", { min: 1 }],
+      ["سجود للشكر", "سجود الشكر", { min: 1 }],
+      ["توسيع للرزق", "توسيع الرزق", { min: 1 }],
+      ["تفريج للكرب", "تفريج الكرب", { min: 1 }],
+      ["ابو عبدالله", "أبو عبد الله", { min: 32 }],
+      ["أبو عبدالله", "أبو عبد الله", { min: 32 }],
+      ["ابوعبدالله", "أبو عبد الله", { min: 32 }],
+      ["ابي عبدالله", "أبو عبد الله", { min: 32 }],
+      ["جمادى الثانية", "جمادى الآخرة", { exact: 2 }],
+      ["الإمام المهدي", "صاحب الزمان", {}],
+      ["لليل", "ليل", { exact: 7 }],
+      ["ولليل", "ليل", { exact: 7 }],
+      ["لليلة", "ليلة", { exact: 52 }],
+      ["للقاء", "لقاء", { exact: 1 }]
+    ];
+    for (const [q1, q2, opts] of searchParityTable) {
+      const ids1 = searchIndexIds(q1), ids2 = searchIndexIds(q2);
+      const countOk = opts.exact != null ? ids1.length === opts.exact : (opts.min != null ? ids1.length >= opts.min : true);
+      assert(countOk && ids1.join(",") === ids2.join(","), `Search parity ${JSON.stringify(q1)} vs ${JSON.stringify(q2)} failed (${ids1.length} vs ${ids2.length})`);
     }
 
-    // Kunyah splitting ("عبدالله" / "ابوعبدالله") & "لعنة" protection
-    const expectedKunyah = searchIndexIds("أبو عبد الله");
-    for (const kq of ["ابو عبدالله", "أبو عبدالله", "ابوعبدالله", "ابي عبدالله"]) {
-      const kIds = searchIndexIds(kq);
-      assert(kIds.length >= 32 && kIds.join(",") === expectedKunyah.join(","), `Kunyah query ${JSON.stringify(kq)} must match "أبو عبد الله" (${kIds.length} vs ${expectedKunyah.length})`);
+    const searchCountAndSetTable = [
+      { q: "الفرج", min: 90, msg: 'Single-word "الفرج" must keep broad _sGlobal recall' },
+      { q: "لعنة", exact: 0, msg: 'Protected lexeme "لعنة" must return 0 false hits' },
+      { q: "التوحيد", exact: 7, include: [493], msg: 'Query "التوحيد" must return 7 hits including #493' },
+      { q: "دعاء للحمل", min: 2, include: [524, 681], exclude: [124, 201, 205, 236], msg: 'Query "دعاء للحمل" must return pregnancy deeds and exclude Mawlid entries' },
+      { q: "الحمل", min: 2, msg: "Pregnancy query 'الحمل' must return pregnancy/birth deeds" },
+      { q: "دعاء للذرية", include: [524, 681], exclude: [124, 201, 205, 236], msg: 'Query "دعاء للذرية" must exclude Mawlid entries #124/#201/#205/#236' },
+      { q: "دعاء يامن ارجوه", include: [104, 617], msg: "Joined vocative 'دعاء يامن ارجوه' must match #104 and #617" },
+      { q: "قضاء الحاجة", min: 15, msg: "Query 'قضاء الحاجة' must restore broad recall via الحاجة/الحوائج symmetry" },
+      { q: "أدعية الفرج", exact: 6, msg: "Query 'أدعية الفرج' must match 'دعاء الفرج' (6 hits)" },
+      { q: "دعاء كميل لأمير المؤمنين", include: [51], msg: "Imam-attributed query must match #51" },
+      { q: "دعاء الصباح لأمير المؤمنين", include: [50], msg: "Imam-attributed query must match #50" },
+      { q: "زيارة الإمام الحسن المجتبى", include: [44], msg: "Query 'زيارة الإمام الحسن المجتبى' must match #44" },
+      { q: "دعاء على الأعداء", include: [252, 500], msg: "Query 'دعاء على الأعداء' must match #252 and #500" },
+      { q: "الولادة", exactIds: [124, 201, 205, 236, 524, 681], msg: 'Query "الولادة" must return all 6 birth entries' },
+      { q: "دعاء السحور", exact: 7, exclude: [544, 614], msg: 'Query "دعاء السحور" must return 7 suhoor hits excluding #544/#614' },
+      { q: "دعاء وقت السحر", exact: 7, exclude: [544, 614], msg: 'Query "دعاء وقت السحر" must return 7 suhoor hits excluding #544/#614' },
+      { q: "أحراز", exclude: [628, 638, 639, 640, 641, 642], msg: 'Query "أحراز" must exclude non-hirz duas under "بعض الأحراز والأدعية الموجزة"' }
+    ];
+    for (const c of searchCountAndSetTable) {
+      const ids = searchIndexIds(c.q);
+      if (c.exact != null) assert(ids.length === c.exact, `${c.msg} (got ${ids.length})`);
+      if (c.min != null) assert(ids.length >= c.min, `${c.msg} (got ${ids.length})`);
+      if (c.exactIds) assert(ids.join(",") === c.exactIds.join(","), `${c.msg} (got ${JSON.stringify(ids)})`);
+      if (c.include) assert(c.include.every(id => ids.includes(id)), `${c.msg} (got ${JSON.stringify(ids)})`);
+      if (c.exclude) assert(!c.exclude.some(id => ids.includes(id)), `${c.msg} (got ${JSON.stringify(ids)})`);
     }
-    assert(searchIndexIds("لعنة").length === 0, `Protected lexeme "لعنة" must return 0 false hits (got ${searchIndexIds("لعنة").length})`);
-
-    // Symmetric synonyms: التوحيد, الحمل / دعاء للحمل, جمادى الثانية, الإمام المهدي
-    const tawhidIds = searchIndexIds("التوحيد");
-    assert(tawhidIds.length === 7 && tawhidIds.includes(493), `Query "التوحيد" must return 7 hits including #493 (got ${JSON.stringify(tawhidIds)})`);
-    assert(searchIndexIds("دعاء للحمل").length >= 2 && searchIndexIds("الحمل").length >= 2, "Pregnancy queries 'الحمل' / 'دعاء للحمل' must return pregnancy/birth deeds");
-    const jumada2 = searchIndexIds("جمادى الثانية");
-    assert(jumada2.length === 2 && jumada2.join(",") === searchIndexIds("جمادى الآخرة").join(","), `Query "جمادى الثانية" must match "جمادى الآخرة" (2 hits, got ${JSON.stringify(jumada2)})`);
-    assert(searchIndexIds("الإمام المهدي").join(",") === searchIndexIds("صاحب الزمان").join(","), `Query "الإمام المهدي" must match "صاحب الزمان"`);
-
-    // Round 63: Arabic search recall, vocative splitting, Imam attribution, weekday tie-breaker & #702 home parity
-    assert(searchIndexIds("دعاء يامن ارجوه").includes(104) && searchIndexIds("دعاء يامن ارجوه").includes(617), "Joined vocative 'دعاء يامن ارجوه' must match #104 and #617");
     assert(normArSearch("بنيامين") === "بنيامين" && normArSearch("يمن") === "يمن", "Vocative يامن split must stay anchored to word boundaries");
-    assert(searchIndexIds("قضاء الحاجة").length >= 15, "Query 'قضاء الحاجة' must restore broad recall via الحاجة/الحوائج symmetry");
-    assert(searchIndexIds("أدعية الفرج").length === 6, "Query 'أدعية الفرج' must match 'دعاء الفرج' (6 hits)");
-    assert(searchIndexIds("دعاء كميل لأمير المؤمنين").includes(51) && searchIndexIds("دعاء الصباح لأمير المؤمنين").includes(50), "Imam-attributed queries must match #51 and #50");
-    assert(searchIndexIds("زيارة الإمام الحسن المجتبى").includes(44), "Query 'زيارة الإمام الحسن المجتبى' must match #44");
-    assert(searchIndexIds("دعاء على الأعداء").includes(252) && searchIndexIds("دعاء على الأعداء").includes(500), "Query 'دعاء على الأعداء' must match #252 and #500");
-    const homeIndexFor702 = readJson("data/mafatih_home_index.json");
-    const home702Row = homeIndexFor702.find(it => it.id === 702);
-    assert(
-      Boolean(home702Row && matchesItemSearchQuery(computeItemSearchFields(home702Row), getSearchQuerySpec("زكاة الفطرة"))),
-      "Home index search parity: #702 must match 'زكاة الفطرة' via projected non-boilerplate about"
-    );
+    const home702Row = readJson("data/mafatih_home_index.json").find(it => it.id === 702);
+    assert(Boolean(home702Row && matchesItemSearchQuery(computeItemSearchFields(home702Row), getSearchQuerySpec("زكاة الفطرة"))), "Home index search parity: #702 must match 'زكاة الفطرة' via projected non-boilerplate about");
 
-    // Round 48: double-lam proclitics, definite الولادة, suhoor adjacency, soft generic form words & Library relevance group order
-    for (const [procliticQ, bareQ, expectedCount] of [
-      ["لليل", "ليل", 7],
-      ["ولليل", "ليل", 7],
-      ["لليلة", "ليلة", 52],
-      ["للقاء", "لقاء", 1]
-    ]) {
-      const pIds = searchIndexIds(procliticQ);
-      const bIds = searchIndexIds(bareQ);
-      assert(pIds.length === expectedCount && pIds.join(",") === bIds.join(","), `Double-lam proclitic ${JSON.stringify(procliticQ)} must match ${JSON.stringify(bareQ)} (${expectedCount} hits, got ${pIds.length})`);
-    }
-    const birthIds = searchIndexIds("الولادة");
-    assert(birthIds.join(",") === "124,201,205,236,524,681", `Query "الولادة" must return all 6 birth entries, got ${JSON.stringify(birthIds)}`);
-    for (const suhoorQ of ["دعاء السحور", "دعاء وقت السحر"]) {
-      const sIds = searchIndexIds(suhoorQ);
-      assert(sIds.length === 7 && !sIds.includes(544) && !sIds.includes(614), `Query ${JSON.stringify(suhoorQ)} must return 7 suhoor hits excluding #544/#614, got ${JSON.stringify(sIds)}`);
-    }
     for (const [softQ, reqIds] of [
-      ["دعاء عند الإفطار", [135]],
-      ["دعاء للحسد", [545]],
-      ["دعاء للصداع", [510]],
-      ["دعاء للحمى", [525, 532]],
-      ["دعاء للشقيقة", [511]],
-      ["دعاء للشفاء من المرض", [597, 598]],
-      ["دعاء للعين والحسد", [545]],
-      ["دعاء لوجع الرأس", [510]],
-      ["أم داوود", [113]],
-      ["دعاء بعد الفجر", [8, 426]],
-      ["دعاء بعد الظهر", [4, 439]],
-      ["دعاء بعد العصر", [5, 440]],
-      ["دعاء بعد المغرب", [6, 442]],
-      ["دعاء بعد العشاء", [7, 443]],
-      ["زيارة أهل القبور", [331]],
-      ["صلاة الهدية للميت", [470, 471]]
+      ["دعاء عند الإفطار", [135]], ["دعاء للحسد", [545]], ["دعاء للصداع", [510]], ["دعاء للحمى", [525, 532]],
+      ["دعاء للشقيقة", [511]], ["دعاء للشفاء من المرض", [597, 598]], ["دعاء للعين والحسد", [545]], ["دعاء لوجع الرأس", [510]],
+      ["أم داوود", [113]], ["دعاء بعد الفجر", [8, 426]], ["دعاء بعد الظهر", [4, 439]], ["دعاء بعد العصر", [5, 440]],
+      ["دعاء بعد المغرب", [6, 442]], ["دعاء بعد العشاء", [7, 443]], ["زيارة أهل القبور", [331]], ["صلاة الهدية للميت", [470, 471]]
     ]) {
       const ids = searchIndexIds(softQ);
       assert(ids.length > 0 && reqIds.every(id => ids.includes(id)), `Natural dua query ${JSON.stringify(softQ)} must return relevant entries ${JSON.stringify(reqIds)}, got ${JSON.stringify(ids)}`);
     }
-    // Round 49: homograph ranking, pregnancy/offspring Mawlid exclusion, composite-heading bleed & travel practice ranking
-    {
-      const runSorted = (q) => {
-        const spec = getSearchQuerySpec(q);
-        const matched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec));
-        return sortSearchMatches(matched, spec, it => computeItemSearchFields(it)._sTitle).map(it => it.id);
-      };
-      const sihrSorted = runSorted("دعاء للسحر");
-      const idx543 = sihrSorted.indexOf(543);
-      const idx141 = sihrSorted.indexOf(141);
-      const idx144 = sihrSorted.indexOf(144);
-      assert(idx543 === 0 && (idx141 === -1 || idx543 < idx141) && (idx144 === -1 || idx543 < idx144), `Query "دعاء للسحر" must rank anti-sorcery #543 ahead of Ramadan Sahar #141/#144, got ${JSON.stringify(sihrSorted.slice(0, 6))}`);
-      for (const pq of ["دعاء للحمل", "دعاء للذرية"]) {
-        const pIds = searchIndexIds(pq);
-        assert(pIds.includes(524) && pIds.includes(681) && ![124, 201, 205, 236].some(id => pIds.includes(id)), `Query ${JSON.stringify(pq)} must exclude Mawlid entries #124/#201/#205/#236, got ${JSON.stringify(pIds)}`);
-      }
-      const ahrazIds = searchIndexIds("أحراز");
-      assert(![628, 638, 639, 640, 641, 642].some(id => ahrazIds.includes(id)), `Query "أحراز" must exclude non-hirz duas under "بعض الأحراز والأدعية الموجزة", got ${JSON.stringify(ahrazIds)}`);
-      const safarSorted = runSorted("دعاء للسفر");
-      const idx645 = safarSorted.indexOf(645);
-      const idx290 = safarSorted.indexOf(290);
-      assert(idx645 === 0 && (idx290 === -1 || idx645 < idx290), `Query "دعاء للسفر" must rank travel practice #645 ahead of reference_note #290, got ${JSON.stringify(safarSorted.slice(0, 6))}`);
+    for (const [q, firstId, afterIds, label] of [
+      ["دعاء للسحر", 543, [141, 144], "rank anti-sorcery #543 ahead of Ramadan Sahar #141/#144"],
+      ["دعاء للسفر", 645, [290], "rank travel practice #645 ahead of reference_note #290"],
+      ["زيارة الكاظمين", 279, [277], "rank #279 first ahead of #277"]
+    ]) {
+      const ids = runSorted(q).sorted.map(it => it.id);
+      assert(ids[0] === firstId && afterIds.every(aid => ids.indexOf(aid) === -1 || ids.indexOf(firstId) < ids.indexOf(aid)), `Query ${JSON.stringify(q)} must ${label}, got ${JSON.stringify(ids.slice(0, 6))}`);
     }
     {
-      const nightSpec = getSearchQuerySpec("صلاة الليل");
-      const nightMatched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), nightSpec));
-      const nightSorted = sortSearchMatches(nightMatched, nightSpec, it => computeItemSearchFields(it)._sTitle);
+      const { sorted: nightSorted } = runSorted("صلاة الليل");
       assert(nightSorted[0]?.type === "صلاة", `Sorted "صلاة الليل" top hit must be in صلاة, got #${nightSorted[0]?.id} (${nightSorted[0]?.type})`);
-      const relGroups = new Map();
-      for (const it of nightSorted) {
-        const tn = it.type || "أعمال أخرى";
-        if (!relGroups.has(tn)) relGroups.set(tn, []);
-        relGroups.get(tn).push(it);
-      }
-      const relGroupNames = Array.from(relGroups.keys());
+      const relGroupNames = Array.from(new Set(nightSorted.map(it => it.type || "أعمال أخرى")));
       assert(relGroupNames[0] === "صلاة", `Library relevance grouping for "صلاة الليل" must place صلاة first, got ${JSON.stringify(relGroupNames)}`);
     }
 
@@ -4257,39 +4025,28 @@ async function validateHomeDeedSearch(datasets) {
 
     // Round 68: Arabic normalization, morphological variants, vocative يا, homonyms, and ranking
     {
-      const runRanked = q => {
-        const spec = getSearchQuerySpec(q);
-        const matched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec));
-        return { spec, sorted: sortSearchMatches(matched, spec, it => computeItemSearchFields(it)._sTitle) };
-      };
       for (const q of [
-        "هم وغم",
-        "دعا كميل", "دعا الصباح", "زياره عاشورا", "دعا البها", "دعا الفرج",
+        "هم وغم", "دعا كميل", "دعا الصباح", "زياره عاشورا", "دعا البها", "دعا الفرج",
         "هموم", "غموم", "كروب", "ذنب", "بلايا", "ظالمين", "مؤمن", "صحة",
-        "ياحسين", "يامهدي", "ياعلي", "يا حسين", "يا زهراء",
-        "حرز النور"
+        "ياحسين", "يامهدي", "ياعلي", "يا حسين", "يا زهراء", "حرز النور"
       ]) {
-        const { sorted } = runRanked(q);
-        assert(sorted.length > 0, `Arabic search variant ${JSON.stringify(q)} must return non-empty matches`);
+        assert(runSorted(q).sorted.length > 0, `Arabic search variant ${JSON.stringify(q)} must return non-empty matches`);
       }
       for (const sq of ["وللسحر", "فللسحر"]) {
-        const { spec, sorted } = runRanked(sq);
+        const { spec, sorted } = runSorted(sq);
         const ids = sorted.map(it => it.id).sort((a, b) => a - b);
         assert(spec.hasProcliticSorcery === true && JSON.stringify(ids) === JSON.stringify([543, 544]), `Query ${JSON.stringify(sq)} must set hasProcliticSorcery=true and return exact [543, 544], got ${JSON.stringify(ids)}`);
       }
-      const hasanRes = runRanked("الحسن المجتبى");
+      const hasanRes = runSorted("الحسن المجتبى");
       assert(hasanRes.sorted.length > 0, 'Query "الحسن المجتبى" must return Imam Hasan al-Mujtaba deeds');
       for (const askariId of [636, 33, 293, 48, 459]) {
         assert(!hasanRes.sorted.some(it => it.id === askariId), `Query "الحسن المجتبى" must exclude Imam Hasan al-Askari deed #${askariId}`);
       }
-      const kadhimIds = runRanked("زيارة الكاظمين").sorted.map(it => it.id);
-      assert(kadhimIds[0] === 279 && kadhimIds.indexOf(279) < kadhimIds.indexOf(277), `Query "زيارة الكاظمين" must rank #279 first ahead of #277, got ${JSON.stringify(kadhimIds.slice(0, 5))}`);
-      const hamlIds = runRanked("حمل").sorted.map(it => it.id);
-      assert(hamlIds.indexOf(681) >= 0 && hamlIds.indexOf(524) >= 0 && !hamlIds.includes(346), `Query "حمل" must include pregnancy practices #681/#524 and exclude funeral-carrying #346, got ${JSON.stringify(hamlIds.slice(0, 5))}`);
-      const verbatimRefIds = runRanked("آداب حمل الجنازة").sorted.map(it => it.id);
-      assert(verbatimRefIds[0] === 346, `Verbatim reference_note query "آداب حمل الجنازة" must keep #346 first, got ${JSON.stringify(verbatimRefIds.slice(0, 3))}`);
-      assert(runRanked("دعاء الفرج").sorted.some(it => it.id === 307), 'Query "دعاء الفرج" must include #307');
-      assert(runRanked("حرز النور").sorted.some(it => it.id === 67), 'Query "حرز النور" must include #67');
+      const hamlIds = runSorted("حمل").sorted.map(it => it.id);
+      assert(hamlIds.includes(681) && hamlIds.includes(524) && !hamlIds.includes(346), `Query "حمل" must include pregnancy practices #681/#524 and exclude funeral-carrying #346, got ${JSON.stringify(hamlIds.slice(0, 5))}`);
+      assert(runSorted("آداب حمل الجنازة").sorted[0]?.id === 346, 'Verbatim reference_note query "آداب حمل الجنازة" must keep #346 first');
+      assert(runSorted("دعاء الفرج").sorted.some(it => it.id === 307), 'Query "دعاء الفرج" must include #307');
+      assert(runSorted("حرز النور").sorted.some(it => it.id === 67), 'Query "حرز النور" must include #67');
     }
 
     // Pre-lazy onReady guard: rawQuery comparison survives normArSearch divergence ("ليلة ١٩", "دعاء ابن", "ابوالفضل", "آلام", "كميل.")
@@ -4302,23 +4059,17 @@ async function validateHomeDeedSearch(datasets) {
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
   {
     const calendarJs = readText("assets/js/pages/calendar.js");
-
-    const cardFnMatch = calendarJs.match(/function createGlobalSearchCard\(it\)\s*\{[\s\S]*?\n\}/);
-    assert(Boolean(cardFnMatch), "calendar.js must define createGlobalSearchCard(it)");
-    if (cardFnMatch) {
-      assert(!cardFnMatch[0].includes(".innerHTML"), "createGlobalSearchCard must NOT use btn.innerHTML");
-      assert(cardFnMatch[0].includes("cloneNode(true)"), "createGlobalSearchCard must clone a cached DOM template");
-      assert(cardFnMatch[0].includes(".textContent"), "createGlobalSearchCard must set textContent on .lib-title and .lib-meta");
-    }
-    const appendFnMatch = calendarJs.match(/function appendNextGlobalSearchPage\(\)\s*\{[\s\S]*?\n\}/);
-    assert(Boolean(appendFnMatch), "calendar.js must define appendNextGlobalSearchPage()");
-    if (appendFnMatch) {
-      assert(!appendFnMatch[0].includes('querySelectorAll(".gs-card")'), "appendNextGlobalSearchPage must NOT scan grid.querySelectorAll('.gs-card')");
-      assert(appendFnMatch[0].includes("grid.childElementCount"), "appendNextGlobalSearchPage must use grid.childElementCount");
-      assert(appendFnMatch[0].includes("appendNodesInFrames("), "appendNextGlobalSearchPage must use shared appendNodesInFrames helper");
-    }
-    const loadMoreBindMatch = calendarJs.match(/bindOnClick\("#globalSearchLoadMoreBtn"[\s\S]*?\n\}\);/);
-    assert(Boolean(loadMoreBindMatch) && !loadMoreBindMatch[0].includes('querySelectorAll(".gs-card")'), "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')");
+    const cardFn = calendarJs.match(/function createGlobalSearchCard\(it\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+    const appendFn = calendarJs.match(/function appendNextGlobalSearchPage\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
+    const loadMoreBind = calendarJs.match(/bindOnClick\("#globalSearchLoadMoreBtn"[\s\S]*?\n\}\);/)?.[0] || "";
+    assert(Boolean(cardFn), "calendar.js must define createGlobalSearchCard(it)");
+    assert(Boolean(appendFn), "calendar.js must define appendNextGlobalSearchPage()");
+    assert(Boolean(loadMoreBind), "#globalSearchLoadMoreBtn handler must exist");
+    runSourceChecks(assert, { cardFn, appendFn, loadMoreBind }, [
+      { file: "cardFn", mustInclude: [["cloneNode(true)", "createGlobalSearchCard must clone a cached DOM template"], [".textContent", "createGlobalSearchCard must set textContent on .lib-title and .lib-meta"]], mustExclude: [[".innerHTML", "createGlobalSearchCard must NOT use btn.innerHTML"]] },
+      { file: "appendFn", mustInclude: [["grid.childElementCount", "appendNextGlobalSearchPage must use grid.childElementCount"], ["appendNodesInFrames(", "appendNextGlobalSearchPage must use shared appendNodesInFrames helper"]], mustExclude: [['querySelectorAll(".gs-card")', "appendNextGlobalSearchPage must NOT scan grid.querySelectorAll('.gs-card')"]] },
+      { file: "loadMoreBind", mustExclude: [['querySelectorAll(".gs-card")', "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')"]] }
+    ]);
 
     const mobileBatchSize = Number(timesJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
     const desktopBatchSize = Number(timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
@@ -4514,20 +4265,11 @@ async function validateHomeDeedSearch(datasets) {
 
   // Zero-reflow chrome height sync & sticky clock lastVisible regression check
   {
-    const timesSrc = readText("assets/js/pages/times.js");
     const stateSrc = readText("assets/js/state.js");
-    assert(
-      timesSrc.includes('stickyClockState.lastVisible = bar.classList.contains("is-visible");') &&
-      !timesSrc.includes("stickyClockState.lastVisible = null;"),
-      "times.js initStickyClockObserver must initialize stickyClockState.lastVisible from DOM classList"
-    );
-    const shellDomSrc = readText("assets/js/shell-dom.js");
-    assert(
-      shellDomSrc.includes("observedStickyClockH: 0") &&
-      shellDomSrc.includes("function syncChromeHeightsFromCache()") &&
-      shellDomSrc.includes("if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();"),
-      "shell-dom.js must cache observedStickyClockH in ResizeObserver and commit cached heights in scheduleChromeHeightSync()"
-    );
+    runSourceChecks(assert, [
+      { file: "assets/js/pages/times.js", mustInclude: [['stickyClockState.lastVisible = bar.classList.contains("is-visible");', "times.js initStickyClockObserver must initialize stickyClockState.lastVisible from DOM classList"]], mustExclude: [["stickyClockState.lastVisible = null;", "times.js initStickyClockObserver must initialize stickyClockState.lastVisible from DOM classList"]] },
+      { file: "assets/js/shell-dom.js", mustInclude: ["observedStickyClockH: 0", "function syncChromeHeightsFromCache()", "if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();"].map(t => [t, "shell-dom.js must cache observedStickyClockH in ResizeObserver and commit cached heights in scheduleChromeHeightSync()"]) }
+    ]);
     let rectCalls = 0;
     const makeChromeEl = (id, h, visible = true) => {
       const el = createMockElement("div", id);
@@ -4608,23 +4350,11 @@ async function validateHomeDeedSearch(datasets) {
       { target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }
     ]);
     chromeFrames.flush();
-    assert(
-      wrapMock.setCount === 0 && wrapMock.paddingBottomWrites === 0 &&
-      snackMock.setCount === 0 && adhanMock.setCount === 0 &&
-      rootScrollTopWrites === 0 && rootScrollBottomWrites === 0 &&
-      chromeChangeNotifications === 0,
-      `Steady-state 412x823 boot must produce zero style writes and zero subscriber notifications (wrapSet=${wrapMock.setCount}, wrapPad=${wrapMock.paddingBottomWrites}, snack=${snackMock.setCount}, rootTop=${rootScrollTopWrites}, rootBot=${rootScrollBottomWrites}, notify=${chromeChangeNotifications})`
-    );
+    assert(wrapMock.setCount === 0 && wrapMock.paddingBottomWrites === 0 && snackMock.setCount === 0 && adhanMock.setCount === 0 && rootScrollTopWrites === 0 && rootScrollBottomWrites === 0 && chromeChangeNotifications === 0, `Steady-state 412x823 boot must produce zero style writes and zero subscriber notifications (wrapSet=${wrapMock.setCount}, wrapPad=${wrapMock.paddingBottomWrites}, snack=${snackMock.setCount}, rootTop=${rootScrollTopWrites}, rootBot=${rootScrollBottomWrites}, notify=${chromeChangeNotifications})`);
     // Non-default bottomNav height must update .wrap via non-inherited paddingBottom (never --bottom-nav-h) and clear when returning to default
     chromeRo.trigger([{ target: bottomEl, borderBoxSize: [{ blockSize: 76 }] }]);
     chromeFrames.flush();
-    assert(
-      wrapMock.setCount === 0 && !wrapMock.props.has("--bottom-nav-h") &&
-      String(wrapMock.style.paddingBottom || "").includes("76px") &&
-      snackMock.props.get("--bottom-nav-h") === "76px" &&
-      adhanMock.props.get("--bottom-nav-h") === "76px",
-      `Non-default bottomNav height must set non-inherited wrap.style.paddingBottom (never --bottom-nav-h on .wrap) and update #snack/#adhanBanner`
-    );
+    assert(wrapMock.setCount === 0 && !wrapMock.props.has("--bottom-nav-h") && String(wrapMock.style.paddingBottom || "").includes("76px") && snackMock.props.get("--bottom-nav-h") === "76px" && adhanMock.props.get("--bottom-nav-h") === "76px", `Non-default bottomNav height must set non-inherited wrap.style.paddingBottom (never --bottom-nav-h on .wrap) and update #snack/#adhanBanner`);
     chromeRo.trigger([{ target: bottomEl, borderBoxSize: [{ blockSize: 69 }] }]);
     chromeFrames.flush();
     assert(wrapMock.style.paddingBottom === "", `Returning bottomNav to default 69px must clear wrap.style.paddingBottom to "", got "${wrapMock.style.paddingBottom}"`);
@@ -4779,12 +4509,11 @@ async function validateHomeDeedSearch(datasets) {
     assert(focused === targetBtn, "Active scheduleElementFocus must focus target on second rAF");
   }
 
-  return {
-    name: "home-deed-search",
-    ok: errors.length === 0,
+  return validatorResult(
+    "home-deed-search",
     errors,
-    summary: `Lazy search-helpers.js loader, fallback-to-upgrade, and 100% parity across ${requiredQueries.length} multi-word/proclitic/synonym queries (${totalCheckedPairs} drawer+shelf deed checks) verified`
-  };
+    `Lazy search-helpers.js loader, fallback-to-upgrade, and 100% parity across ${requiredQueries.length} multi-word/proclitic/synonym queries (${totalCheckedPairs} drawer+shelf deed checks) verified`
+  );
 }
 
 export async function validateUxPages(datasets) {
@@ -4792,12 +4521,7 @@ export async function validateUxPages(datasets) {
   const libRes = await validateLibrarySearchPicker();
   const homeRes = await validateHomeDeedSearch(datasets);
   const errors = [...calRes.errors, ...libRes.errors, ...homeRes.errors];
-  return {
-    name: "ux-pages",
-    ok: errors.length === 0,
-    errors,
-    summary: `${calRes.summary}; ${libRes.summary}; ${homeRes.summary}`
-  };
+  return validatorResult("ux-pages", errors, `${calRes.summary}; ${libRes.summary}; ${homeRes.summary}`);
 }
 
 await runCli(import.meta.url, [validateA11y, validateUxCore, validateUxPages], { loadDatasets: true, exitOnPass: true });
