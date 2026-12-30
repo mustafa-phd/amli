@@ -1,6 +1,6 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
-import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage } from "../ui-helpers.js";
+import { $, el, setTextIfChanged, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
+import { $$, setAttrIfChanged, toggleClassIfChanged, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage } from "../ui-helpers.js";
 import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce } from "../shell-dom.js";
 import {
@@ -1122,18 +1122,77 @@ function createLibrarySectionGroup(typeName, totalCount) {
   const groupHead = el("div", { className: "lib-type-group-head" });
   groupHead.innerHTML = `<h3 class="lib-type-group-title">${escapeHtml(typeName)}</h3><span class="lib-type-group-count">${totalCount}</span>`;
   const groupGrid = el("div", { className: "two-col-grid" });
-  const groupEl = el("div", { className: "lib-type-group" }, groupHead, groupGrid);
+  const groupEl = el("div", { className: "lib-type-group", dataset: { typeName } }, groupHead, groupGrid);
+  groupEl._groupHead = groupHead;
+  groupEl._groupGrid = groupGrid;
+  groupEl._groupTypeName = typeName;
+  groupEl._groupCount = totalCount;
   return { groupEl, groupGrid, rendered: 0 };
 }
 
+function updateLibrarySectionGroupCount(groupEl, typeName, totalCount) {
+  if (groupEl._groupCount === totalCount) return;
+  groupEl._groupCount = totalCount;
+  const countEl = typeof groupEl.querySelector === "function" ? groupEl.querySelector(".lib-type-group-count") : null;
+  if (countEl) {
+    setTextIfChanged(countEl, String(totalCount));
+  } else if (groupEl._groupHead) {
+    groupEl._groupHead.innerHTML = `<h3 class="lib-type-group-title">${escapeHtml(typeName)}</h3><span class="lib-type-group-count">${totalCount}</span>`;
+  }
+}
+
 function renderLibraryCollectionBar(colBar, { cols, activeId, allValidIds, countIdsForDisplay }) {
+  const descriptors = [
+    { colId: "all", label: "الكل", count: allValidIds.length, statusText: `عرض كل المحفوظات (${allValidIds.length})` }
+  ];
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    const colCount = countIdsForDisplay(col.items).length;
+    descriptors.push({ colId: col.id, label: col.name, count: colCount, statusText: `عرض مجموعة ${col.name} (${colCount})` });
+  }
+
+  const existingChildren = colBar.children;
+  let canReconcile = Boolean(existingChildren && existingChildren.length === descriptors.length);
+  if (canReconcile) {
+    for (let i = 0; i < descriptors.length; i++) {
+      if (existingChildren[i]?.dataset?.colId !== descriptors[i].colId) {
+        canReconcile = false;
+        break;
+      }
+    }
+  }
+
   let activeChip = null;
+  if (canReconcile) {
+    for (let i = 0; i < descriptors.length; i++) {
+      const chip = existingChildren[i];
+      const { colId, label, count, statusText } = descriptors[i];
+      const isSelected = activeId === colId;
+      toggleClassIfChanged(chip, "active", isSelected);
+      setAttrIfChanged(chip, "aria-pressed", String(isSelected));
+      chip._statusText = statusText;
+      const countEl = typeof chip.querySelector === "function" ? chip.querySelector(".lib-col-chip-count") : null;
+      if (countEl) {
+        const labelEl = chip.firstElementChild;
+        if (labelEl && labelEl !== countEl) setTextIfChanged(labelEl, label);
+        setTextIfChanged(countEl, String(count));
+      } else {
+        const nextHtml = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
+        if (chip.innerHTML !== nextHtml) chip.innerHTML = nextHtml;
+      }
+      if (isSelected) activeChip = chip;
+    }
+    bindCollectionBarOverflow(colBar);
+    return activeChip;
+  }
+
   preserveFocusAcrossRender(
     colBar,
     () => {
       colBar.innerHTML = "";
       const barFrag = document.createDocumentFragment();
-      const createCollectionChip = (colId, label, count, statusText) => {
+      for (let i = 0; i < descriptors.length; i++) {
+        const { colId, label, count, statusText } = descriptors[i];
         const isSelected = activeId === colId;
         const chip = el("button", {
           type: "button", className: "chip sl focus-inset" + (isSelected ? " active" : ""),
@@ -1142,18 +1201,14 @@ function renderLibraryCollectionBar(colBar, { cols, activeId, allValidIds, count
             if (state.activeLibraryCollectionId === colId) return;
             state.activeLibraryCollectionId = colId;
             renderLibraryTab();
-            announceStatus(statusText);
+            announceStatus(chip._statusText || statusText);
           }
         });
+        chip._statusText = statusText;
         chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
         if (isSelected) activeChip = chip;
-        return chip;
-      };
-      barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
-      cols.forEach(col => {
-        const colCount = countIdsForDisplay(col.items).length;
-        barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
-      });
+        barFrag.appendChild(chip);
+      }
       colBar.appendChild(barFrag);
     },
     {
@@ -1339,19 +1394,24 @@ function renderLibraryTab(options = {}) {
 
     const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
     const cacheScopeKey = `${colScopeKey}|${getCivilWorshipDayKey() || ""}`;
-    if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
+    if (libraryCardCacheScope !== cacheScopeKey) {
       invalidateLibraryCardCache();
       libraryCardCacheScope = cacheScopeKey;
     }
 
     const items = [];
+    const seenCanonicalIds = new Set();
     if (activeIds.length > 0) {
-      const seenCanonicalIds = new Set();
       for (let i = 0; i < activeIds.length; i++) {
         const resolved = getCatalogItemById(activeIds[i]);
         if (!resolved || seenCanonicalIds.has(resolved.id)) continue;
         seenCanonicalIds.add(resolved.id);
         items.push(resolved);
+      }
+    }
+    if (libraryCardCache.size > seenCanonicalIds.size) {
+      for (const cachedId of libraryCardCache.keys()) {
+        if (!seenCanonicalIds.has(cachedId)) libraryCardCache.delete(cachedId);
       }
     }
     const trimmedQuery = librarySearchQuery.trim();
@@ -1397,12 +1457,6 @@ function renderLibraryTab(options = {}) {
     }
     lastLibraryGridSliceSig = nextSliceSig;
 
-    if (grid.children && typeof grid.removeChild === "function") {
-      while (grid.children.length > 0) grid.removeChild(grid.children[grid.children.length - 1]);
-    } else {
-      grid.innerHTML = "";
-    }
-
     const buildCardForItem = it => {
       const cached = libraryCardCache.get(it.id);
       if (cached) return cached;
@@ -1418,8 +1472,71 @@ function renderLibraryTab(options = {}) {
       libraryCardCache.set(it.id, card);
       return card;
     };
+
+    const existingGroupByType = new Map();
+    const canPatchGrid = Boolean(grid.children && typeof grid.removeChild === "function" && typeof grid.insertBefore === "function");
+    if (canPatchGrid) {
+      for (let i = grid.children.length - 1; i >= 0; i--) {
+        const child = grid.children[i];
+        const tName = child?._groupTypeName || child?.dataset?.typeName || "";
+        if (tName && child._groupGrid) {
+          existingGroupByType.set(tName, child);
+        } else {
+          grid.removeChild(child);
+        }
+      }
+    } else if (grid.children && typeof grid.removeChild === "function") {
+      while (grid.children.length > 0) grid.removeChild(grid.children[grid.children.length - 1]);
+    } else {
+      grid.innerHTML = "";
+    }
+
+    const reconcileChildrenInPlace = (parent, desiredNodes) => {
+      const desiredSet = new Set(desiredNodes);
+      for (let i = parent.children.length - 1; i >= 0; i--) {
+        const child = parent.children[i];
+        if (!desiredSet.has(child)) parent.removeChild(child);
+      }
+      for (let i = 0; i < desiredNodes.length; i++) {
+        const node = desiredNodes[i];
+        const cur = parent.children[i];
+        if (cur === node) continue;
+        if (cur) parent.insertBefore(node, cur);
+        else parent.appendChild(node);
+      }
+    };
+
     const groupState = new Map();
     let renderedCount = 0;
+
+    if (canPatchGrid && existingGroupByType.size > 0) {
+      let left = initialBudget;
+      const desiredGroupEls = [];
+      for (let g = 0; g < sortedGroups.length && left > 0; g++) {
+        const [typeName, groupItems] = sortedGroups[g];
+        const take = Math.min(left, groupItems.length);
+        left -= take;
+        renderedCount += take;
+        const desiredCards = [];
+        for (let k = 0; k < take; k++) desiredCards.push(buildCardForItem(groupItems[k]));
+        const reusedEl = existingGroupByType.get(typeName);
+        let entry;
+        if (reusedEl) {
+          updateLibrarySectionGroupCount(reusedEl, typeName, groupItems.length);
+          reconcileChildrenInPlace(reusedEl._groupGrid, desiredCards);
+          entry = { groupEl: reusedEl, groupGrid: reusedEl._groupGrid, rendered: take };
+        } else {
+          entry = createLibrarySectionGroup(typeName, groupItems.length);
+          const cardsFrag = document.createDocumentFragment();
+          for (let k = 0; k < desiredCards.length; k++) cardsFrag.appendChild(desiredCards[k]);
+          entry.groupGrid.appendChild(cardsFrag);
+          entry.rendered = take;
+        }
+        groupState.set(typeName, entry);
+        desiredGroupEls.push(entry.groupEl);
+      }
+      reconcileChildrenInPlace(grid, desiredGroupEls);
+    }
 
     const appendLibrarySlice = (budget, insertBeforeEl = null) => {
       let left = budget;
@@ -1461,7 +1578,7 @@ function renderLibraryTab(options = {}) {
       return firstNewCard;
     };
 
-    appendLibrarySlice(initialBudget);
+    if (renderedCount === 0) appendLibrarySlice(initialBudget);
     if (announce) announceLibraryMatchCount(renderedCount, filteredItems.length);
 
     if (renderedCount < filteredItems.length) {

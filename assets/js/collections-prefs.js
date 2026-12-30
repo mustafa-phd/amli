@@ -204,11 +204,73 @@ function readCollectionsFromStorage({ fresh = false } = {}) {
 let collectedIdsCacheCols = null;
 let collectedIdsCacheSig = "";
 let collectedIdsCacheSet = null;
+const collectionIndexCache = new Map();
 
-function invalidateCollectedIdsCache() {
+function invalidateCollectedIdsCache({ keepPerCollection = false } = {}) {
   collectedIdsCacheCols = null;
   collectedIdsCacheSig = "";
   collectedIdsCacheSet = null;
+  if (!keepPerCollection) collectionIndexCache.clear();
+}
+
+function getCollectionItemIndex(col) {
+  const items = col && Array.isArray(col.items) ? col.items : null;
+  const len = items ? items.length : 0;
+  const first = len ? items[0] : undefined;
+  const last = len > 1 ? items[len - 1] : first;
+  const cached = col ? collectionIndexCache.get(col) : null;
+  if (cached && cached.itemsRef === items && cached.len === len && cached.first === first && cached.last === last) {
+    return cached;
+  }
+  const rawSet = new Set();
+  const canonSet = new Set();
+  if (items) {
+    for (let j = 0; j < len; j++) {
+      const raw = Number(items[j]);
+      if (Number.isInteger(raw)) rawSet.add(raw);
+      const canon = resolveCanonicalNumericId(items[j]);
+      if (canon !== null) canonSet.add(canon);
+    }
+  }
+  const entry = { itemsRef: items, len, first, last, rawSet, canonSet };
+  if (col) collectionIndexCache.set(col, entry);
+  return entry;
+}
+
+function syncCollectionIndexMeta(entry, items) {
+  const len = items.length;
+  entry.itemsRef = items;
+  entry.len = len;
+  entry.first = len ? items[0] : undefined;
+  entry.last = len > 1 ? items[len - 1] : entry.first;
+}
+
+function updateCollectionIndexOnAdd(col, num) {
+  const entry = collectionIndexCache.get(col);
+  if (!entry) return;
+  entry.rawSet.add(num);
+  entry.canonSet.add(num);
+  syncCollectionIndexMeta(entry, col.items);
+}
+
+function updateCollectionIndexOnRemove(col, removedRawIds, canonNum) {
+  const entry = collectionIndexCache.get(col);
+  if (!entry) return;
+  entry.canonSet.delete(canonNum);
+  for (let i = 0; i < removedRawIds.length; i++) {
+    entry.rawSet.delete(removedRawIds[i]);
+  }
+  syncCollectionIndexMeta(entry, col.items);
+}
+
+function isCanonIdInOtherCollections(canonNum, excludedCol = null) {
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    if (!col || col === excludedCol) continue;
+    if (getCollectionItemIndex(col).canonSet.has(canonNum)) return true;
+  }
+  return false;
 }
 
 function getCollectedItemIdsSet() {
@@ -224,14 +286,9 @@ function getCollectedItemIdsSet() {
   }
   const set = new Set();
   for (let i = 0; i < cols.length; i++) {
-    const items = cols[i] && Array.isArray(cols[i].items) ? cols[i].items : null;
-    if (!items) continue;
-    for (let j = 0; j < items.length; j++) {
-      const raw = Number(items[j]);
-      if (Number.isInteger(raw)) set.add(raw);
-      const canon = resolveCanonicalNumericId(items[j]);
-      if (canon !== null) set.add(canon);
-    }
+    const idx = getCollectionItemIndex(cols[i]);
+    for (const id of idx.rawSet) set.add(id);
+    for (const id of idx.canonSet) set.add(id);
   }
   collectedIdsCacheCols = cols;
   collectedIdsCacheSig = sig;
@@ -263,8 +320,8 @@ function reloadCollectionsFromStorage({ force = false, fresh = false } = {}) {
   return state.collections;
 }
 
-function saveCollectionsStore() {
-  invalidateCollectedIdsCache();
+function saveCollectionsStore(metaOpts = null) {
+  invalidateCollectedIdsCache({ keepPerCollection: Boolean(metaOpts && metaOpts.keepPerCollection) });
   syncBookmarksFromCollections(true);
   try {
     const serialized = JSON.stringify(state.collections);
@@ -272,7 +329,9 @@ function saveCollectionsStore() {
       cachedCollectionsRaw = serialized;
     }
   } catch {}
-  syncSavedDeedMetaCache();
+  if (!metaOpts || !metaOpts.skipMetaSync) {
+    syncSavedDeedMetaCache(metaOpts ? { changedIds: metaOpts.changedIds || null, removedIds: metaOpts.removedIds || null, defer: metaOpts.defer !== false } : { defer: true });
+  }
   notifyBackupDataChanged();
 }
 
@@ -280,9 +339,18 @@ function getItemCollectionIds(itemId) {
   const rawNum = Number(itemId);
   const canonNum = resolveCanonicalNumericId(itemId);
   if (canonNum === null) return [];
-  return (state.collections || [])
-    .filter(c => c.items.includes(canonNum) || (Number.isInteger(rawNum) && rawNum !== canonNum && c.items.includes(rawNum)) || c.items.some(id => resolveCanonicalNumericId(id) === canonNum))
-    .map(c => c.id);
+  const cols = state.collections || [];
+  const result = [];
+  const hasDistinctRaw = Number.isInteger(rawNum) && rawNum !== canonNum;
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i];
+    if (!col) continue;
+    const idx = getCollectionItemIndex(col);
+    if (idx.canonSet.has(canonNum) || (hasDistinctRaw && idx.rawSet.has(rawNum))) {
+      result.push(col.id);
+    }
+  }
+  return result;
 }
 
 function isItemInAnyCollection(itemId) {
@@ -311,7 +379,7 @@ function createCollection(rawName) {
     items: []
   };
   state.collections.push(col);
-  saveCollectionsStore();
+  saveCollectionsStore({ skipMetaSync: true, keepPerCollection: true });
   markCollectionsViewsDirty();
   return { ok: true, collection: col };
 }
@@ -325,7 +393,7 @@ function renameCollection(colId, rawName) {
   if (!name) return { ok: false, reason: "empty" };
   if (state.collections.some(c => c.id !== col.id && c.name.trim() === name)) return { ok: false, reason: "duplicate" };
   col.name = name;
-  saveCollectionsStore();
+  saveCollectionsStore({ skipMetaSync: true, keepPerCollection: true });
   markCollectionsViewsDirty();
   return { ok: true, collection: col };
 }
@@ -336,11 +404,14 @@ function deleteCollection(colId) {
   if (idx === -1) return { ok: false, reason: "not_found" };
   const col = state.collections[idx];
   if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
+  const removedCanonIds = Array.from(getCollectionItemIndex(col).canonSet);
   state.collections.splice(idx, 1);
+  collectionIndexCache.delete(col);
   if (state.activeLibraryCollectionId === col.id) {
     state.activeLibraryCollectionId = "all";
   }
-  saveCollectionsStore();
+  const orphanedIds = removedCanonIds.filter(id => !isCanonIdInOtherCollections(id));
+  saveCollectionsStore(orphanedIds.length ? { removedIds: orphanedIds, defer: true, keepPerCollection: true } : { skipMetaSync: true, keepPerCollection: true });
   markCollectionsViewsDirty();
   if (state.activeReader && state.activeReader.item) {
     syncReaderSaveButton(state.activeReader.item);
@@ -348,7 +419,10 @@ function deleteCollection(colId) {
   return { ok: true, collection: col };
 }
 
-function findCanonicalItemIndices(items, canonNum) {
+function findCanonicalItemIndices(items, canonNum, col = null) {
+  if (col && !getCollectionItemIndex(col).canonSet.has(canonNum)) {
+    return [];
+  }
   const matchingIndices = [];
   for (let i = 0; i < items.length; i++) {
     if (resolveCanonicalNumericId(items[i]) === canonNum) matchingIndices.push(i);
@@ -363,7 +437,13 @@ function syncActiveReaderSaveIfMatching(canonNum) {
 }
 
 function removeSortedIndices(arr, indices) {
-  for (let i = indices.length - 1; i >= 0; i--) arr.splice(indices[i], 1);
+  const removed = [];
+  for (let i = indices.length - 1; i >= 0; i--) {
+    const val = Number(arr[indices[i]]);
+    if (Number.isInteger(val)) removed.push(val);
+    arr.splice(indices[i], 1);
+  }
+  return removed;
 }
 
 function toggleItemInCollection(colId, itemId, options = {}) {
@@ -371,16 +451,23 @@ function toggleItemInCollection(colId, itemId, options = {}) {
   const col = state.collections.find(c => c.id === colId);
   const num = resolveCanonicalNumericId(itemId);
   if (!col || num === null) return { ok: false, saved: false };
-  const matchingIndices = findCanonicalItemIndices(col.items, num);
+  const matchingIndices = findCanonicalItemIndices(col.items, num, col);
   let saved;
+  let metaOpts;
   if (matchingIndices.length === 0) {
     col.items.push(num);
+    updateCollectionIndexOnAdd(col, num);
     saved = true;
+    metaOpts = { changedIds: [num], defer: true, keepPerCollection: true };
   } else {
-    removeSortedIndices(col.items, matchingIndices);
+    const removedRaw = removeSortedIndices(col.items, matchingIndices);
+    updateCollectionIndexOnRemove(col, removedRaw, num);
     saved = false;
+    metaOpts = isCanonIdInOtherCollections(num, col)
+      ? { skipMetaSync: true, keepPerCollection: true }
+      : { removedIds: [num], defer: true, keepPerCollection: true };
   }
-  saveCollectionsStore();
+  saveCollectionsStore(metaOpts);
   markCollectionsViewsDirty(options);
   syncActiveReaderSaveIfMatching(num);
   return { ok: true, saved, collection: col };
@@ -398,19 +485,26 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
   for (let c = 0; c < state.collections.length; c++) {
     const col = state.collections[c];
     if (!col || !targetIdSet.has(col.id)) continue;
-    const matchingIndices = findCanonicalItemIndices(col.items, num);
+    const matchingIndices = findCanonicalItemIndices(col.items, num, col);
     if (wantPresent) {
       if (matchingIndices.length === 0) {
         col.items.push(num);
+        updateCollectionIndexOnAdd(col, num);
         updatedCount++;
       }
     } else if (matchingIndices.length > 0) {
-      removeSortedIndices(col.items, matchingIndices);
+      const removedRaw = removeSortedIndices(col.items, matchingIndices);
+      updateCollectionIndexOnRemove(col, removedRaw, num);
       updatedCount++;
     }
   }
   if (updatedCount > 0) {
-    saveCollectionsStore();
+    const metaOpts = wantPresent
+      ? { changedIds: [num], defer: true, keepPerCollection: true }
+      : (isCanonIdInOtherCollections(num)
+          ? { skipMetaSync: true, keepPerCollection: true }
+          : { removedIds: [num], defer: true, keepPerCollection: true });
+    saveCollectionsStore(metaOpts);
     markCollectionsViewsDirty(options);
     syncActiveReaderSaveIfMatching(num);
   }

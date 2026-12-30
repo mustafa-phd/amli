@@ -163,13 +163,32 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
 let _npRef = null, _npVal = "";
 const _getNotifCtor = () => (typeof window !== "undefined" && "Notification" in window ? window.Notification : (typeof Notification !== "undefined" ? Notification : null));
-function shouldUnlockGestureAudio() {
-  const p = getEffectiveAlertPrefs();
-  return p.enabled !== false && hasActiveAlertAudio(p);
+const _isAdhanMode = m => typeof m === "string" && m.startsWith("adhan_");
+function getGestureAudioUnlockPlan(o) {
+  const p = getEffectiveAlertPrefs(o);
+  if (p.enabled === false) return { primeAudio: false, primeContext: false };
+  const sm = p.stationSoundModes && typeof p.stationSoundModes === "object" ? p.stationSoundModes : {};
+  const primeAudio = _isAdhanMode(p.soundMode) || Object.values(sm).some(_isAdhanMode);
+  let primeContext = false;
+  for (const k of ["fajr", "dhuhr", "maghrib", "asr", "isha"]) {
+    if ((k === "asr" || k === "isha") && p[k] !== true) continue;
+    const mode = sm[k] || p.soundMode;
+    if (mode && mode !== "off" && !_isAdhanMode(mode)) { primeContext = true; break; }
+  }
+  if (!primeContext && p.soundMode && p.soundMode !== "off") {
+    primeContext = p.shuruq === true || p.imsak !== false || p.iftar !== false || p.nightPrayer === true || p.nawafil === true || p.extraStations !== false || p.hijriOccasions !== false || Number(p.preAlertMinutes) > 0;
+  }
+  return { primeAudio, primeContext };
+}
+function getPendingGestureAudioUnlockPlan() {
+  const plan = getGestureAudioUnlockPlan();
+  const primeAudio = plan.primeAudio && !lazyHooks._unlockedAudioEl;
+  const primeContext = plan.primeContext && !(lazyHooks._sharedAudioCtx && lazyHooks._sharedAudioCtx.state === "running");
+  return (primeAudio || primeContext) ? { primeAudio, primeContext } : null;
 }
 function armGestureAudioUnlock() {
-  if (!shouldUnlockGestureAudio()) return;
-  bindGestureAudioUnlock(shouldUnlockGestureAudio);
+  if (!getPendingGestureAudioUnlockPlan()) return;
+  bindGestureAudioUnlock(getPendingGestureAudioUnlockPlan);
 }
 function _onNotifPermChanged() {
   syncNotifBtn();

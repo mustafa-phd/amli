@@ -11,6 +11,7 @@ import { getFastingDayInfo } from "../../assets/js/state.js";
 import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
 import { openStationModal } from "../../assets/js/pages/times-interactions.js";
 import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
+import { toggleItemInCollection } from "../../assets/js/collections-prefs.js";
 
 function extractCssRules(css, { skipMedia } = {}) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -2818,12 +2819,21 @@ async function validateCalendarUx() {
                 assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
                 assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
 
-                // Month switch with full mounted table patches all 29-30 rows in a single synchronous pass with 0 pending rAF chunks
+                // Month switch with full mounted table hides off-screen rows (>= 8), patches first 8 visible rows synchronously, and chunks remaining rows across frames
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
                 lazyHooks.renderMonthlyTimetableBody();
-                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children[0].classList.contains("is-fasting-obligatory") === false && streamTbody.children[12].classList.contains("is-fasting-obligatory") === false, `Patching full table on month switch must update all rows in one synchronous pass with 0 pending rAF chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
+                assert(frames.getPendingCount() > 0 && streamTbody.children.length >= 29 && streamTbody.children.slice(0, 8).every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory") === false) && streamTbody.children.slice(8).every(tr => tr.hidden === true), `Month switch must patch first 8 visible rows synchronously, hide off-screen rows (>=8), and queue remaining chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
+                frames.flush();
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory") === false), `Draining month-switch rAF chunks must unhide and update all >=29 rows (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
 
-                // Shell-first deferred open for an uncached month: defers computation to next rAF, supports synchronous print flush, and keeps cached opens synchronous
+                // Mid-chunk print flush during month switch synchronously unhides and patches all remaining rows
+                state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Back to Ramadan
+                lazyHooks.renderMonthlyTimetableBody();
+                assert(frames.getPendingCount() > 0 && streamTbody.children[12].hidden === true && typeof streamTbody._flushMonthlyRows === "function", "Month switch mid-chunk must keep off-screen rows hidden and expose _flushMonthlyRows");
+                streamTbody._flushMonthlyRows();
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory")), "Print flush mid-chunk must synchronously unhide and patch every row");
+
+                // Shell-first deferred open for an uncached month: defers computation post-paint (rAF + setTimeout(0)), supports synchronous print flush, and keeps cached opens synchronous
                 imsakiyahMod.clearMonthlyTimetableCache();
                 streamTbody.replaceChildren();
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 10 }; // Shawwal (uncached)
@@ -2831,7 +2841,7 @@ async function validateCalendarUx() {
                 assert(streamTbody.children.length === 0 && frames.getPendingCount() === 1 && typeof streamTbody._flushMonthlyRows === "function", `Uncached deferred open must paint shell first with empty tbody and 1 queued rAF (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
                 // Print flush while deferred open is pending must synchronously compute and populate all rows
                 streamTbody._flushMonthlyRows();
-                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29, `Print flush during pending deferred open must populate all >=29 rows synchronously (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden), `Print flush during pending deferred open must populate all >=29 visible rows synchronously (rows=${streamTbody.children.length}, pending=${frames.getPendingCount()})`);
 
                 // Opening an already-cached month with deferUncached:true stays synchronous (no extra deferred open frame)
                 streamTbody.replaceChildren();
@@ -2839,7 +2849,7 @@ async function validateCalendarUx() {
                 lazyHooks.renderMonthlyTimetableBody({ deferUncached: true });
                 assert(streamTbody.children.length === 8, `Cached open must render rows synchronously without deferring computation (got rows=${streamTbody.children.length})`);
                 frames.flush();
-                assert(streamTbody.children.length >= 29, `Cached open rAF flush must complete all >=29 rows (got ${streamTbody.children.length})`);
+                assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden), `Cached open rAF flush must complete all >=29 visible rows (got ${streamTbody.children.length})`);
               } finally {
                 frames.clear();
                 streamTbody.remove?.();
@@ -3267,12 +3277,16 @@ async function validateLibrarySearchPicker() {
     }
 
     geomReadCount = 0;
+    const prevActiveChip = colBar.children.find(c => c.classList.contains("active"));
+    const prevBarInnerHtmlWrites = colBar.innerHTMLWrites;
+    const prevScrollCalls = prevActiveChip ? prevActiveChip.scrollIntoViewCalls : 0;
     renderLibraryTab();
     assert(geomReadCount === 0 && frames.queue.length === 1, `renderLibraryTab must finish all DOM writes before reading colBar geometry (reads=${geomReadCount}, raf=${frames.queue.length})`);
     const activeChipAfterRender = colBar.children.find(c => c.classList.contains("active"));
-    assert(activeChipAfterRender && activeChipAfterRender.scrollIntoViewCalls === 0, "renderLibraryTab must defer activeChip.scrollIntoView until the post-render rAF callback");
+    assert(activeChipAfterRender && activeChipAfterRender === prevActiveChip && colBar.innerHTMLWrites === prevBarInnerHtmlWrites, "renderLibraryTab must reconcile #libraryCollectionBar chips in place without clearing innerHTML when collection IDs are unchanged");
+    assert(activeChipAfterRender && activeChipAfterRender.scrollIntoViewCalls === prevScrollCalls, "renderLibraryTab must defer activeChip.scrollIntoView until the post-render rAF callback");
     frames.flush();
-    assert(geomReadCount === 3 && activeChipAfterRender.scrollIntoViewCalls === 1, `Post-render rAF must perform 3 geometry reads and 1 scrollIntoView (reads=${geomReadCount}, scrollIntoView=${activeChipAfterRender?.scrollIntoViewCalls})`);
+    assert(geomReadCount === 3 && activeChipAfterRender.scrollIntoViewCalls === prevScrollCalls + 1, `Post-render rAF must perform 3 geometry reads and 1 scrollIntoView (reads=${geomReadCount}, delta=${activeChipAfterRender.scrollIntoViewCalls - prevScrollCalls})`);
     assert(!colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"), "#libraryCollectionBar must toggle .is-overflow-end when overflowing at scrollLeft=0");
 
     // Scroll burst (10 events) coalesces into 1 rAF update
@@ -3305,9 +3319,10 @@ async function validateLibrarySearchPicker() {
     // Disconnected stale activeChip must be skipped on flush
     renderLibraryTab();
     const staleChip = colBar.children.find(c => c.classList.contains("active"));
+    const staleCallsBefore = staleChip.scrollIntoViewCalls;
     staleChip.remove();
     frames.flush();
-    assert(staleChip.scrollIntoViewCalls === 0, "Disconnected activeChip (isConnected === false) must not call scrollIntoView in rAF flush");
+    assert(staleChip.scrollIntoViewCalls === staleCallsBefore, "Disconnected activeChip (isConnected === false) must not call scrollIntoView in rAF flush");
     setGlobal("window", undefined);
 
     // 2b. Inline Arabic-normalized search (unvocalized + taa marbuta variant)
@@ -3470,6 +3485,21 @@ async function validateLibrarySearchPicker() {
     frames.flush();
     assert(ls.getWriteCount() === 0, `Cross-tab storage sync must not write back (writes=${ls.getWriteCount()})`);
     assert(colBar.children[2].innerHTML.includes(">3<"), "Cross-tab storage sync must re-render active collection chip count to 3");
+
+    // 2h. Single-item removal preserves unaffected libraryCardCache DOM nodes and reconciles #libraryCollectionBar in place
+    state.activeLibraryCollectionId = "col-friday";
+    renderLibraryTab();
+    frames.flush();
+    const chipBeforeRemove = colBar.children[2];
+    const barWritesBeforeRemove = colBar.innerHTMLWrites;
+    const cardsBeforeRemove = grid.children.flatMap(g => g._groupGrid?.children || []);
+    assert(cardsBeforeRemove.length === 3, `Expected 3 cards in col-friday before removal, got ${cardsBeforeRemove.length}`);
+    const keptCardNode = cardsBeforeRemove[0];
+    toggleItemInCollection("col-friday", 53);
+    frames.flush();
+    const cardsAfterRemove = grid.children.flatMap(g => g._groupGrid?.children || []);
+    assert(cardsAfterRemove.length === 2 && cardsAfterRemove.includes(keptCardNode), "Removing one item on /library must preserve unaffected DOM nodes from libraryCardCache");
+    assert(colBar.children[2] === chipBeforeRemove && colBar.innerHTMLWrites === barWritesBeforeRemove && colBar.children[2].innerHTML.includes(">2<"), "Removing one item on /library must update collection chip count in place without clearing #libraryCollectionBar");
     }
   );
 

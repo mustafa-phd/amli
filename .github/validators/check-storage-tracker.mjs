@@ -17,7 +17,7 @@ function createEmptyQadaLedger(overrides = {}) {
 import TzDate from "../../assets/js/tz-calc.js";
 import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
 import { coreHooks, state, lazyHooks, FIRED_ALERTS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache } from "../../assets/js/state.js";
-import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache, buildTasbihLaunchButtonsHtml } from "../../assets/js/ui-helpers.js";
+import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache, flushSavedDeedMetaCache, buildTasbihLaunchButtonsHtml } from "../../assets/js/ui-helpers.js";
 import { createCachedIdbOpener } from "../../assets/js/catalog-sync.js";
 import { TASBIH_STATE_KEY, readTasbihStateFromStorage, markTasbihDirtyFields, scheduleTasbihStateSave, setTasbihHaptic, loadTasbihState, getTasbihStageInfo } from "../../assets/js/tasbih-state.js";
 import {
@@ -54,7 +54,7 @@ import {
   shareBackupText, shareBackupForMode, readStoredBackupHandle, storeBackupHandle,
   clearStoredBackupHandle, syncLinkedBackupFileSilently, cancelLinkedBackupAutoSync
 } from "../../assets/js/backup.js";
-import { toggleItemInCollection, createCollection } from "../../assets/js/collections-prefs.js";
+import { toggleItemInCollection, createCollection, getItemCollectionIds } from "../../assets/js/collections-prefs.js";
 import { handleCrossTabStorageEvent, reconcileStorageChangesOnVisible } from "../../assets/js/cross-tab-sync.js";
 
 // --- Worship Tracker & Qada Validator ---
@@ -1877,6 +1877,36 @@ export async function validateBackupUnified() {
     ls.setItem("mafatih_theme", "dark");
     applyBackupRestore(qadaValidated, "replace");
     assert(ls.getItem("mafatih_theme") === "dark", "Standalone Qada replace restore must preserve non-Qada settings");
+
+    // 9b-perf. Single-pass mergeAndPruneWorshipHistories, deduplicated rehydrateAppStateAfterImport, and lightweight openBackupModal day count
+    {
+      const refNow = new Date("2026-12-16T12:00:00Z");
+      const mergedSinglePass = coreHooks.mergeAndPruneWorshipHistories(
+        {
+          "1448-07-05": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 10, tasbihSessions: 1 },
+          "1440-01-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 5, tasbihSessions: 1 }
+        },
+        {
+          "1448-07-05": { stations: { dhuhr: { done: true, steps: [] } }, dhikrTotal: 25, tasbihSessions: 2 },
+          "1448-07-03": { stations: { maghrib: { done: true, steps: [] } }, dhikrTotal: 7, tasbihSessions: 1 }
+        },
+        refNow
+      );
+      const mergedKeys = Object.keys(mergedSinglePass);
+      assert(mergedKeys.length === 2 && mergedKeys[0] === "1448-07-03" && mergedKeys[1] === "1448-07-05", `mergeAndPruneWorshipHistories must prune expired keys and sort deterministically (got ${JSON.stringify(mergedKeys)})`);
+      assert(mergedSinglePass["1448-07-05"].stations.subh?.done === true && mergedSinglePass["1448-07-05"].stations.dhuhr?.done === true && mergedSinglePass["1448-07-05"].dhikrTotal === 25, "mergeAndPruneWorshipHistories must merge colliding day entries accurately");
+
+      let loadProgressCalls = 0;
+      let loadHistoryCalls = 0;
+      withPatched(coreHooks, {
+        loadProgressStore: () => { loadProgressCalls += 1; },
+        loadWorshipHistory: () => { loadHistoryCalls += 1; }
+      }, () => {
+        rehydrateAppStateAfterImport({ clearCache: false });
+      });
+      assert(loadProgressCalls === 0 && loadHistoryCalls === 1, `rehydrateAppStateAfterImport must reload worship history once without redundant loadProgressStore (progress=${loadProgressCalls}, history=${loadHistoryCalls})`);
+      assert(!readText("assets/js/backup.js").includes("const currentEnv = buildBackupEnvelope();"), "openBackupModal must use lightweight day count instead of buildBackupEnvelope()");
+    }
     if (globalThis.crypto && globalThis.crypto.subtle) {
       const qadaEncodedEnc = await encodePortableBackupCode(standaloneQadaEnv, "qada-secret");
       assert(qadaEncodedEnc.encrypted === true && qadaEncodedEnc.code.startsWith("AMLI1:ENC:"), "Encrypted standalone Qada .amli must emit AMLI1:ENC:");
@@ -2896,6 +2926,38 @@ async function runCrossTabSyncChecks(assert) {
           state.dataById = new Map([[3, fullDeed]]);
           const unchangedWrite = syncSavedDeedMetaCache({ savedIds: [3] });
           assert(unchangedWrite === false && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, "Full catalog syncSavedDeedMetaCache must skip writing when metadata is unchanged");
+
+          // Incremental changedIds/removedIds with defer:true updates in-memory cache immediately with 0 sync writes, then flushes cleanly
+          const extraDeed = { id: 4, title: "دعاء الصباح", type: "أدعية", main: "أدعية الصباح" };
+          state.dataById.set(4, extraDeed);
+          ls.resetCounters();
+          const incAdd = syncSavedDeedMetaCache({ changedIds: [4], defer: true });
+          assert(incAdd === true && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, "Deferred incremental syncSavedDeedMetaCache add must perform 0 sync writes");
+          assert(readSavedDeedMetaCache()["4"]?.title === extraDeed.title && readSavedDeedMetaCache()["3"]?.title === fullDeed.title, "readSavedDeedMetaCache must reflect pending incremental add immediately");
+          flushSavedDeedMetaCache();
+          assert(ls.getWriteCount("mafatih_saved_deed_meta_v1") === 1 && JSON.parse(ls.getItem("mafatih_saved_deed_meta_v1") || "{}")["4"]?.title === extraDeed.title, "flushSavedDeedMetaCache must persist pending incremental metadata");
+
+          ls.resetCounters();
+          const incRem = syncSavedDeedMetaCache({ removedIds: [4], defer: true });
+          assert(incRem === true && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0 && !readSavedDeedMetaCache()["4"], "Deferred incremental remove must evict key in memory with 0 sync writes");
+          // Storage cache reset cancels pending deferred metadata write so external updates are not overwritten
+          ls.map.set("mafatih_saved_deed_meta_v1", JSON.stringify({ 3: fullDeed, 4: extraDeed }));
+          invalidateStorageCacheKey("mafatih_saved_deed_meta_v1");
+          flushSavedDeedMetaCache();
+          assert(ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0 && readSavedDeedMetaCache()["4"]?.title === extraDeed.title, "Storage cache reset must cancel pending deferred metadata writes");
+
+          // Per-collection Set index: getItemCollectionIds matches raw & canonical IDs in O(1)
+          const prevCols = state.collections;
+          try {
+            state.collections = [
+              { id: DEFAULT_COLLECTION_ID, name: "المفضلة", isDefault: true, items: [3] },
+              { id: "col-idx-test", name: "مختارات", isDefault: false, items: [4] }
+            ];
+            assert(getItemCollectionIds(3).includes(DEFAULT_COLLECTION_ID) && !getItemCollectionIds(3).includes("col-idx-test"), "getItemCollectionIds must return matching collection IDs via Set index");
+            assert(getItemCollectionIds("4").includes("col-idx-test") && getItemCollectionIds(999999).length === 0, "getItemCollectionIds must handle string numeric IDs and absent IDs");
+          } finally {
+            state.collections = prevCols;
+          }
         } finally {
           safeRemoveStorageItem("mafatih_saved_deed_meta_v1");
         }

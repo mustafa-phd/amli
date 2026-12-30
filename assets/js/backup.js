@@ -725,11 +725,7 @@ function mergeProgressStores(existing, incoming) {
 }
 
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
-  const out = mergeSafeRecordMaps([existing, incoming], isValidBackupDateKey, (acc, dateKey, val) => {
-    const merged = coreHooks.mergeWorshipDayEntries(acc[dateKey], val);
-    if (merged) acc[dateKey] = merged;
-  });
-  return pruneWorshipHistory(toPlainObject(out), now);
+  return coreHooks.mergeAndPruneWorshipHistories(existing, incoming, now);
 }
 
 function mergeCollectionsLists(existing, incoming) {
@@ -872,7 +868,6 @@ function restorePreRestoreSnapshot(now) {
   if (typeof sessionStorage !== "undefined") {
     try { sessionStorage.removeItem(BACKUP_ROLLBACK_SESSION_KEY); } catch {}
   }
-  clearStorageCache();
   rehydrateAppStateAfterImport();
   notifyBackupDataChanged();
   return true;
@@ -989,8 +984,8 @@ const REHYDRATE_CORE_UI_HOOKS = [
   "syncSettingsTasbihControls"
 ];
 
-function rehydrateAppStateAfterImport() {
-  clearStorageCache();
+function rehydrateAppStateAfterImport({ clearCache = true } = {}) {
+  if (clearCache) clearStorageCache();
   runSafe(() => applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
   runSafe(() => applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
   runSafe(() => WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
@@ -1012,7 +1007,6 @@ function rehydrateAppStateAfterImport() {
   runSafe(() => lazyHooks.clearMonthlyTimetableCache?.());
   state.trackerSelectedDateKey = null;
   coreHooks.loadHijriDate();
-  coreHooks.loadProgressStore();
   coreHooks.loadWorshipHistory();
   loadTasbihState();
   runSafe(() => (typeof coreHooks.scheduleNextSunsetRollover === "function" ? coreHooks.scheduleNextSunsetRollover() : scheduleNextSunsetRollover()));
@@ -1263,15 +1257,21 @@ function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE
 
 lazyHooks.scheduleLinkedBackupAutoSync = scheduleLinkedBackupAutoSync;
 
+function countCurrentWorshipHistoryDays() {
+  if (isPlainRecord(state.worshipHistory)) {
+    const count = Object.keys(state.worshipHistory).length;
+    if (count > 0) return count;
+  }
+  const stored = readLocalStorageJson(WORSHIP_HISTORY_KEY, null);
+  return isPlainRecord(stored) ? Object.keys(stored).length : 0;
+}
+
 function openBackupModal(triggerEl = null, options = {}) {
   resetSharedModalState("backupDialogOpen");
   const initialTab = options.initialTab === "import" ? "import" : "export";
   const hasFileHandleSync = supportsFileHandleSync();
 
-  const currentEnv = buildBackupEnvelope();
-  const currentWorshipDays = currentEnv.data.mafatih_worship_history
-    ? Object.keys(currentEnv.data.mafatih_worship_history).length
-    : 0;
+  const currentWorshipDays = countCurrentWorshipHistoryDays();
 
   $("#dlgTitle").textContent = "النسخ الاحتياطي والاستعادة";
   $("#dlgBody").innerHTML = buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDays });
@@ -1406,7 +1406,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       const mode = modeInput ? modeInput.value : "merge";
       try {
         applyBackupRestore(pendingValidated, mode);
-        rehydrateAppStateAfterImport();
+        rehydrateAppStateAfterImport({ clearCache: false });
         closeModal();
         toast(
           mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
