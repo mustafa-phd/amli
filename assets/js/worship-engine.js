@@ -1,6 +1,7 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
 import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeImsakStart, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext, computeNafilahStartTimes, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
-import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits } from "./state.js";
+import { coreHooks, state, isValidCoords, DOW_NAMES, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo, normalizeUiDigits, isDailyScheduledItem } from "./state.js";
+import { shouldIncludeWuduForStation } from "./shell-dom.js";
 import AstroEngine, {
   computeNightBoundaries,
   getSunsetBoundaries,
@@ -20,8 +21,7 @@ import {
   isPublishablePractice,
   resolveCanonicalItem,
   getAccordionItems,
-  getItemAccordionCount,
-  shouldIncludeWuduForStation
+  getItemAccordionCount
 } from "./core-app.js";
 
 function addMins(d, m) {
@@ -867,36 +867,21 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
   const reason = fasting.reason || (fasting.isWeekly ? "صيام الاثنين والخميس" : "");
   const dayAnchorField = isValidDateObj(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
   const out = [];
+  const base = {
+    kind,
+    category: "fasting",
+    fastingType: fasting.type,
+    fastingReason: reason,
+    isCore: true,
+    ...dayAnchorField,
+    stepCount: 2
+  };
   const imsakStart = computeImsakStart(dayPt);
   if (imsakStart) {
-    out.push({
-      id: "imsak",
-      name: "الإمساك",
-      kind,
-      category: "fasting",
-      fastingType: fasting.type,
-      fastingReason: reason,
-      isCore: true,
-      time: imsakStart,
-      endTime: dayPt.fajr,
-      ...dayAnchorField,
-      stepCount: 2
-    });
+    out.push({ id: "imsak", name: "الإمساك", ...base, time: imsakStart, endTime: dayPt.fajr });
   }
   if (isValidDateObj(dayPt.maghrib)) {
-    out.push({
-      id: "iftar",
-      name: "الإفطار",
-      kind,
-      category: "fasting",
-      fastingType: fasting.type,
-      fastingReason: reason,
-      isCore: true,
-      time: dayPt.maghrib,
-      endTime: addMins(dayPt.maghrib, 20),
-      ...dayAnchorField,
-      stepCount: 2
-    });
+    out.push({ id: "iftar", name: "الإفطار", ...base, time: dayPt.maghrib, endTime: addMins(dayPt.maghrib, 20) });
   }
   return out;
 }
@@ -2406,10 +2391,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     );
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dailyItems
-      : state.data.filter(item => {
-        const itemEw = item && item.execution_window;
-        return itemEw ? itemEw.recurrence === "daily" : (item && item.temporal === "يومي / أوقات اليوم");
-      });
+      : state.data.filter(isDailyScheduledItem);
     for (let i = 0; i < dailySource.length; i++) addMafatihIfNew(dailySource[i], false, false, false, null, true);
   } else {
     const fallbackDaily = [];
@@ -2890,11 +2872,7 @@ function warmWorshipCatalogIndexes() {
   }
   const dailySource = Array.isArray(state.dailyItems) && state.dailyItems.length > 0
     ? state.dailyItems
-    : (state.dailyItems = state.data.filter(it => {
-      if (!it || it.schedule_mode === "excluded") return false;
-      const rec = it.recurrence || (it.execution_window && it.execution_window.recurrence) || (it.temporal === "يومي / أوقات اليوم" ? "daily" : "anytime");
-      return rec === "daily";
-    }));
+    : (state.dailyItems = state.data.filter(isDailyScheduledItem));
   for (let i = 0; i < dailySource.length; i++) {
     const it = dailySource[i];
     if (it && it.schedule_mode !== "excluded") classifyWorshipItem(it);
@@ -2920,7 +2898,6 @@ Object.assign(coreHooks, {
   isActiveScheduleCompletionDayKey,
   resolveCivilDayScheduleContext,
   buildWorshipStations,
-  warmWorshipCatalogIndexes,
   getStationTotalSteps
 });
 

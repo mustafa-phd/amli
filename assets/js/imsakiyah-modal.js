@@ -1,12 +1,11 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
 import TzDate, { addHijriDays } from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
-import { transitionContainerSafely, focusElementSafely, appendNodesInFrames, cancelNodeBatch } from "./shell-dom.js";
+import { transitionContainerSafely, focusElementSafely, appendNodesInFrames, cancelNodeBatch, escapeHtml } from "./shell-dom.js";
 import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, getFastingDayInfo } from "./state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr, setAttrIfChanged, setHiddenIfChanged } from "./ui-helpers.js";
 import {
   fmtTime,
-  escapeHtml,
   monthLen,
   hijriToGregorian,
   computeAutoHijriDate,

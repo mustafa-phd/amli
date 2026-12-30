@@ -193,6 +193,15 @@ function isCivilDateTuple(value) {
   );
 }
 
+function extractNumericDateParts(parts) {
+  const out = {};
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p.type !== "literal") out[p.type] = Number(p.value);
+  }
+  return out;
+}
+
 function getCivilDate(date = new Date(), timeZone = "") {
   if (isCivilDateTuple(date)) {
     return buildCivilDate(date.year, date.month, date.day);
@@ -211,17 +220,7 @@ function getCivilDate(date = new Date(), timeZone = "") {
       const shifted = new Date(d.getTime() + offMin * 60000);
       result = buildCivilDate(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
     } else try {
-      const fmt = getPartsFormatter(tz, false);
-      const parts = fmt.formatToParts(d);
-      let year = NaN;
-      let month = NaN;
-      let day = NaN;
-      for (let i = 0; i < parts.length; i++) {
-        const p = parts[i];
-        if (p.type === "year") year = Number(p.value);
-        else if (p.type === "month") month = Number(p.value);
-        else if (p.type === "day") day = Number(p.value);
-      }
+      const { year, month, day } = extractNumericDateParts(getPartsFormatter(tz, false).formatToParts(d));
       if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day)) {
         result = buildCivilDate(year, month, day);
       }
@@ -274,16 +273,7 @@ function civilDateToZonedHour(civilOrDate, hour, timeZone = "") {
     return new Date(guessMs - (offMin2 !== null ? offMin2 : offMin) * 60000);
   }
   try {
-    const parts = getPartsFormatter(tz, true).formatToParts(new Date(guessMs));
-    let y = NaN, m = NaN, d = NaN, h = NaN, min = NaN;
-    for (let i = 0; i < parts.length; i++) {
-      const p = parts[i];
-      if (p.type === "year") y = Number(p.value);
-      else if (p.type === "month") m = Number(p.value);
-      else if (p.type === "day") d = Number(p.value);
-      else if (p.type === "hour") h = Number(p.value);
-      else if (p.type === "minute") min = Number(p.value);
-    }
+    const { year: y, month: m, day: d, hour: h, minute: min } = extractNumericDateParts(getPartsFormatter(tz, true).formatToParts(new Date(guessMs)));
     if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && Number.isInteger(h) && Number.isInteger(min)) {
       const zonedAsUtcMs = Date.UTC(y, m - 1, d, h === 24 ? 0 : h, min, 0);
       return new Date(2 * guessMs - zonedAsUtcMs);

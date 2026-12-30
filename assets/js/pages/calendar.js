@@ -1,6 +1,6 @@
 // Page entry module: Global Search (calendar.html).
 import "../astro-engine.js";
-import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport } from "../shell-dom.js";
+import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml } from "../shell-dom.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged, isDesktopViewport } from "../state.js";
 import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown } from "../ui-helpers.js";
 import {
@@ -8,8 +8,6 @@ import {
   closeHeaderPopovers,
   dismissToast,
   schedulePostPaintIdleWork,
-  debounce,
-  escapeHtml,
   openItemReader
 } from "../core-app.js";
 import {

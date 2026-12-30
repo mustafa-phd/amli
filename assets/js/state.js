@@ -157,17 +157,22 @@ export function isLinkedBackupActiveCached() {
   return safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
 }
 
-export function safeSetStorageItem(key, value) {
+function mutateStorageItem(key, nextRaw) {
   const storage = getStorageOwner();
   if (!storage) return false;
   const k = String(key);
-  const str = String(value);
   try {
-    storage.setItem(k, str);
-    storageRawCache.set(k, str);
-    const cachedJson = storageJsonCache.get(k);
-    if (cachedJson && cachedJson.raw !== str) {
+    if (nextRaw === null) {
+      storage.removeItem(k);
+      storageRawCache.set(k, null);
       storageJsonCache.delete(k);
+    } else {
+      storage.setItem(k, nextRaw);
+      storageRawCache.set(k, nextRaw);
+      const cachedJson = storageJsonCache.get(k);
+      if (cachedJson && cachedJson.raw !== nextRaw) {
+        storageJsonCache.delete(k);
+      }
     }
     notifyStorageCacheReset(k);
     return true;
@@ -176,19 +181,18 @@ export function safeSetStorageItem(key, value) {
   }
 }
 
+export function safeSetStorageItem(key, value) {
+  return mutateStorageItem(key, String(value));
+}
+
 export function safeRemoveStorageItem(key) {
-  const storage = getStorageOwner();
-  if (!storage) return false;
-  const k = String(key);
-  try {
-    storage.removeItem(k);
-    storageRawCache.set(k, null);
-    storageJsonCache.delete(k);
-    notifyStorageCacheReset(k);
-    return true;
-  } catch {
-    return false;
-  }
+  return mutateStorageItem(key, null);
+}
+
+export function isDailyScheduledItem(it) {
+  if (!it || it.schedule_mode === "excluded") return false;
+  const rec = it.recurrence || it.execution_window?.recurrence || (it.temporal === "يومي / أوقات اليوم" ? "daily" : "anytime");
+  return rec === "daily";
 }
 
 export const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;

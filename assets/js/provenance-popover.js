@@ -2,11 +2,10 @@
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
 import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, getKnownDetailBuckets } from "./state.js";
-import { WUDU_STEPS } from "./shell-dom.js";
+import { WUDU_STEPS, escapeHtml } from "./shell-dom.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistProgressUI, bindChecklistStepHandlers, createDismissibleDropdown } from "./ui-helpers.js";
 import {
   toast,
-  escapeHtml,
   setStepChecked,
   toggleItemCompleteAll,
   getAccordionItems,

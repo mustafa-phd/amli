@@ -1,15 +1,20 @@
 // Lazy/secondary ES module: collections-prefs
 import { $, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged, normalizePositiveIntIds, normalizeCollectionsList, getItemReadingTextLengthLight } from "./state.js";
-import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
-import { $$, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus } from "./ui-helpers.js";
+import { $$, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus, syncSavedDeedMetaCache } from "./ui-helpers.js";
+import { clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight, saveReaderPrefsToStorage } from "./shell-dom.js";
 import {
-  clampReaderFontSize,
-  computeUiFontScale,
-  normalizeReaderLineHeight,
-  saveReaderPrefsToStorage,
   syncReaderSaveButton,
   resolveCanonicalItem
 } from "./core-app.js";
+
+function syncSegmentedPressed(selector, isActive) {
+  $$(selector).forEach(btn => {
+    const nextPressed = String(Boolean(isActive(btn)));
+    if (btn.getAttribute("aria-pressed") !== nextPressed) {
+      btn.setAttribute("aria-pressed", nextPressed);
+    }
+  });
+}
 
 function syncFontSizeControlsUI(size = state.readerFontSize || READER_FONT_DEFAULT) {
   const dec = $("#settingsFontDecBtn");
@@ -28,25 +33,14 @@ function syncFontSizeControlsUI(size = state.readerFontSize || READER_FONT_DEFAU
   if (range && range.value !== sizeStr) range.value = sizeStr;
   const labelText = `${size}px`;
   if (val && val.textContent !== labelText) val.textContent = labelText;
-
-  $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
-    const nextPressed = String(Number(btn.dataset.fontSize) === size);
-    if (btn.getAttribute("aria-pressed") !== nextPressed) {
-      btn.setAttribute("aria-pressed", nextPressed);
-    }
-  });
+  syncSegmentedPressed("#settingsFontPresets .typo-seg-btn", btn => Number(btn.dataset.fontSize) === size);
 }
 
 function syncLineHeightControlsUI(lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT) {
   const lhVal = $("#settingsLineHeightVal");
   const labelText = String(lh);
   if (lhVal && lhVal.textContent !== labelText) lhVal.textContent = labelText;
-  $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
-    const nextPressed = String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01);
-    if (btn.getAttribute("aria-pressed") !== nextPressed) {
-      btn.setAttribute("aria-pressed", nextPressed);
-    }
-  });
+  syncSegmentedPressed("#settingsLineHeightGroup .typo-seg-btn", btn => Math.abs(Number(btn.dataset.lh) - lh) < 0.01);
 }
 
 function syncTypographyControlsUI() {

@@ -127,6 +127,12 @@ function fetchCachedDetailChunk(bucket, {
         if (throwOnError) throw new Error(`HTTP ${res ? res.status : 0}`);
         return tryFallback();
       }
+      const parseAndCacheChunk = (raw, recordHash = true) => {
+        const val = parseChunk(raw, chunkKey, { fromCache: false });
+        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
+        if (recordHash) coreHooks.recordManifestFileHash?.(chunkKey);
+        return val;
+      };
       if (swControlled) {
         if (cacheOnly) {
           try {
@@ -137,10 +143,7 @@ function fetchCachedDetailChunk(bucket, {
           coreHooks.recordManifestFileHash?.(chunkKey);
           return true;
         }
-        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
-        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
-        coreHooks.recordManifestFileHash?.(chunkKey);
-        return val;
+        return parseAndCacheChunk(await res.json());
       }
       const cachePutPromise = putInDetailCache(relUrl, res);
       if (cacheOnly) {
@@ -154,14 +157,10 @@ function fetchCachedDetailChunk(bucket, {
           await onCachePutFailed(parsed, chunkKey, { cacheOnly: true });
           return true;
         }
-        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
-        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
-        coreHooks.recordManifestFileHash?.(chunkKey);
-        return val;
+        return parseAndCacheChunk(await res.json());
       }
       const raw = await res.json();
-      const val = parseChunk(raw, chunkKey, { fromCache: false });
-      if (val !== null && val !== undefined && cache) cache.set(bucket, val);
+      const val = parseAndCacheChunk(raw, false);
       const storedInCache = await cachePutPromise;
       if (storedInCache) {
         coreHooks.recordManifestFileHash?.(chunkKey);
