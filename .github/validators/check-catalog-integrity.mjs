@@ -53,6 +53,7 @@ import {
 } from "./build-catalog.mjs";
 import { CANONICAL_SHELF_ORDER, normAr } from "../../assets/js/state.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
+import { getFadilaHeading } from "../../assets/js/pages/aml.js";
 import { getVerificationTier } from "../../assets/js/provenance-popover.js";
 import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
 import {
@@ -2555,7 +2556,7 @@ const ALLOWED_SHELVES_BY_TYPE = Object.freeze({
   "زيارات وإذن دخول ووداع": new Set(["الزيارات"]),
   "أحراز وعوذات": new Set(["الأحراز والعوذات"]),
   "صلوات ركعتية": new Set(["الصلوات المستحبة"]),
-  "صلاة": new Set(["تعلم", "الأدعية المأثورة", "أدعية الحوائج والفرج", "خواص السور والآيات", "الصلوات المستحبة", "أعمال ومناسك"]),
+  "صلاة": new Set(["تعلم", "الأدعية المأثورة", "أدعية الحوائج والفرج", "خواص السور والآيات", "الصلوات اليومية", "أعمال ومناسك"]),
   "صلوات على المعصومين": new Set(["الصلوات على المعصومين"]),
   "مناجاة": new Set(["المناجاة"]),
   "استخارة وتفاؤل": new Set(["الاستخارة والتفاؤل"]),
@@ -2990,8 +2991,53 @@ export function validateShelfConsistency(datasets) {
   for (const sEntry of salawatShelfEntries) {
     assert(!sEntry.tags.includes("الصلاة"), `ID ${sEntry.id} (الصلوات على المعصومين) must not carry ritual "الصلاة" tag (got ${JSON.stringify(sEntry.tags)})`);
   }
-  for (const recPrayer of discoverable.filter(it => it.category === "الصلوات المستحبة")) {
-    assert(recPrayer.tags.includes("الصلاة"), `ID ${recPrayer.id} (الصلوات المستحبة) must retain "الصلاة" tag`);
+  for (const recPrayer of discoverable.filter(it => it.category === "الصلوات المستحبة" || it.category === "الصلوات اليومية")) {
+    assert(recPrayer.tags.includes("الصلاة"), `ID ${recPrayer.id} (${recPrayer.category}) must retain "الصلاة" tag`);
+  }
+
+  // Round 76: Salat taxonomy & downstream classifier guards (#364, #422/#667, #439/#440/#442/#443, getFadilaHeading)
+  {
+    const item364 = allFullById.get(364);
+    assert(Boolean(item364) && item364.type === "صلاة" && item364.category === "الأدعية المأثورة", `ID 364: must have type="صلاة" and category="الأدعية المأثورة", got type=${JSON.stringify(item364?.type)} category=${JSON.stringify(item364?.category)}`);
+    assert(getCanonicalShelf({ ...item364, category: "" }) === "الأدعية المأثورة", `ID 364 fallback getCanonicalShelf must resolve to "الأدعية المأثورة"`);
+    for (const dailyPrayerId of [439, 440, 442, 443]) {
+      const fullIt = allFullById.get(dailyPrayerId);
+      const idxIt = indexById.get(dailyPrayerId);
+      const homeIt = homeById.get(dailyPrayerId);
+      assert(fullIt?.category === "الصلوات اليومية" && idxIt?.category === "الصلوات اليومية", `ID ${dailyPrayerId}: must be in shelf "الصلوات اليومية"`);
+      assert(getCanonicalShelf({ ...fullIt, category: "" }) === "الصلوات اليومية", `ID ${dailyPrayerId}: fallback getCanonicalShelf must resolve to "الصلوات اليومية"`);
+      assert(!String(fullIt?.about || "").includes("صلاة مستحبة") && !String(idxIt?.about || "").includes("صلاة مستحبة") && !String(homeIt?.about || "").includes("صلاة مستحبة"), `ID ${dailyPrayerId}: obligatory prayer must not carry "صلاة مستحبة" in about`);
+      assert(WorshipSchedule.isTaqibatDeed(fullIt) === false && WorshipSchedule.isTaqibatDeed(homeIt) === false, `ID ${dailyPrayerId}: daily prayer guide must not classify as taqibat`);
+      assert(getFadilaHeading(fullIt) === "فضيلة هذه الصلاة", `ID ${dailyPrayerId}: daily prayer must show "فضيلة هذه الصلاة"`);
+    }
+    const item422 = allFullById.get(422);
+    const item667 = allFullById.get(667);
+    assert(WorshipSchedule.isTaqibatDeed(item422) === true && WorshipSchedule.isTaqibatDeed(item667) === true, "IDs #422 and #667 must classify as taqibat via isTaqibatDeed");
+    const home422 = homeById.get(422);
+    assert(Boolean(home422) && WorshipSchedule.isTaqibatDeed(home422) === true, "Home-index #422 must classify as taqibat via isTaqibatDeed");
+    const coreDhuhr = [{ id: "dhuhr", isCore: true, isObligatory: true }];
+    const grouped422 = new Map([["dhuhr", [{ id: "m-422", name: item422.title, kind: item422.type, rawItem: item422 }]]]);
+    const hidden422 = WorshipSchedule.filterWorshipSchedule(coreDhuhr, grouped422, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, taqibat: false, adhkar: true });
+    assert(!(hidden422.groupedMafatih.get("dhuhr") || []).some(d => d.id === "m-422"), "filterWorshipSchedule must hide #422 when taqibat=false");
+    const shown422 = WorshipSchedule.filterWorshipSchedule(coreDhuhr, grouped422, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, taqibat: true, adhkar: false });
+    assert((shown422.groupedMafatih.get("dhuhr") || []).some(d => d.id === "m-422"), "filterWorshipSchedule must show #422 when taqibat=true and adhkar=false");
+    for (const rakahIt of discoverable.filter(it => it.type === "صلوات ركعتية")) {
+      assert(WorshipSchedule.isTaqibatDeed(rakahIt) === false, `ID ${rakahIt.id} (صلوات ركعتية): isTaqibatDeed must remain false`);
+    }
+    const expectedSalatHeadings = [
+      [[439, 440, 442, 443], "فضيلة هذه الصلاة"],
+      [[364, 408, 571, 572, 577, 578, 638], "فضيلة هذا الدعاء"],
+      [[406, 407, 409, 411, 412, 425, 435], "فضيلة هذه الآداب"],
+      [[422, 667], "فضيلة هذا التعقيب"],
+      [[445], "فضيلة هذا العمل"]
+    ];
+    for (const [ids, expectedHeading] of expectedSalatHeadings) {
+      for (const id of ids) {
+        const it = allFullById.get(id);
+        const actual = getFadilaHeading(it);
+        assert(actual === expectedHeading, `ID ${id} (type=صلاة): getFadilaHeading expected ${JSON.stringify(expectedHeading)}, got ${JSON.stringify(actual)}`);
+      }
+    }
   }
 
   for (const [shrineTag, sampleId] of [
@@ -3327,7 +3373,16 @@ export function validateShelfConsistency(datasets) {
     { q: "دعاء يوم دحو الأرض", sorted: true, mustInclude: [180] },
     { q: "دعاء الحجاب", sorted: true, mustInclude: [653, 654, 655] },
     { queries: ["الحمل", "حمل"], sorted: true, mustInclude: [681, 524], mustExclude: [346] },
-    { queries: ["سجود", "في السجود", "دعاء في السجود"], sorted: true, mustInclude: [411], mustExclude: [342] }
+    { queries: ["سجود", "في السجود", "دعاء في السجود"], sorted: true, mustInclude: [411], mustExclude: [342] },
+    // Round 76: fasting/distress synonyms and enriched metadata for #364 (قنوت الوتر) and #409 (الأذان والإقامة)
+    { queries: ["الصوم", "صوم"], sorted: true, minCount: 7 },
+    { q: "دعاء الصوم", sorted: true, minCount: 3 },
+    { queries: ["قنوت الوتر", "دعاء القنوت"], sorted: true, mustInclude: [364] },
+    { queries: ["الأذان", "الإقامة", "الأذان والإقامة"], sorted: true, mustInclude: [409] },
+    { queries: ["القلق", "التوتر", "دعاء القلق"], sorted: true, minCount: 4, mustInclude: [432, 678] },
+    { queries: ["الضيق النفسي", "ضيق الصدر"], sorted: true, minCount: 4, mustInclude: [678] },
+    { queries: ["الاكتئاب", "الكآبة"], sorted: true, minCount: 4, mustInclude: [678] },
+    { queries: ["الفزع", "الهلع"], sorted: true, minCount: 4 }
   ];
   // Round 56 & 63 relative ordering checks (literal vs synonym tiers & weekday prefix)
   const afiyahIds = runSortedSearchIds("العافية");
@@ -3337,11 +3392,16 @@ export function validateShelfConsistency(datasets) {
   const hasanZiyarahIds = runSortedSearchIds("زيارة الإمام الحسن");
   assert(hasanZiyarahIds.indexOf(44) !== -1 && hasanZiyarahIds.indexOf(272) !== -1 && hasanZiyarahIds.indexOf(44) < hasanZiyarahIds.indexOf(272), `Query "زيارة الإمام الحسن" must rank #44 ahead of #272, got ${JSON.stringify(hasanZiyarahIds)}`);
   assert(hasanZiyarahIds.indexOf(44) !== -1 && hasanZiyarahIds.indexOf(293) !== -1 && hasanZiyarahIds.indexOf(44) < hasanZiyarahIds.indexOf(293), `Query "زيارة الإمام الحسن" must rank #44 ahead of #293, got ${JSON.stringify(hasanZiyarahIds)}`);
-  // Home index non-boilerplate about parity for #702
+  // Home index non-boilerplate about parity for #702 and #364
   const home702 = homeById.get(702);
   assert(Boolean(home702 && typeof home702.about === "string" && home702.about.includes("زكاة الفطرة")), "ID 702 must retain non-boilerplate about in data/mafatih_home_index.json");
   const home702Sf = computeItemSearchFields(home702);
   assert(matchesItemSearchQuery(home702Sf, buildExpandedQueryGroups("زكاة الفطرة")), "Home index search for 'زكاة الفطرة' must match #702 via projected about");
+  const home364 = homeById.get(364);
+  assert(Boolean(home364 && typeof home364.about === "string" && home364.about.includes("قنوت")), "ID 364 must retain non-boilerplate about in data/mafatih_home_index.json");
+  const home364Sf = computeItemSearchFields(home364);
+  assert(matchesItemSearchQuery(home364Sf, buildExpandedQueryGroups("قنوت الوتر")), "Home index search for 'قنوت الوتر' must match #364 via projected about");
+  assert(matchesItemSearchQuery(home364Sf, buildExpandedQueryGroups("دعاء القنوت")), "Home index search for 'دعاء القنوت' must match #364 via projected about");
   for (const imamId of [50, 51, 54, 55]) {
     assert(fullById.get(imamId)?.tags?.includes("أمير المؤمنين"), `ID ${imamId}: must carry 'أمير المؤمنين' tag`);
   }
