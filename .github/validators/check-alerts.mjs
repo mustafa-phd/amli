@@ -639,6 +639,15 @@ const ALERT_SOURCE_CHECKS = [
     ]
   },
   {
+    file: "migrations/0011_push_buckets_empty_scheduled_index.sql",
+    msg: "migrations/0011_push_buckets_empty_scheduled_index.sql must create partial index idx_push_buckets_empty_scheduled on push_buckets",
+    mustInclude: [
+      "idx_push_buckets_empty_scheduled",
+      "(bucket_id)",
+      "WHERE subscriber_count <= 0 AND schedule_through_utc IS NOT NULL"
+    ]
+  },
+  {
     file: "worker/index.js",
     msg: "handlePushSubscribe must read schedule_schema_version directly from push_buckets with an indexed EXISTS(has_future_pending) check and zero SELECT COUNT(*) scans",
     mustInclude: ["SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?) AS has_future_pending FROM push_buckets WHERE bucket_id = ?"],
@@ -3576,7 +3585,8 @@ const D1_MIGRATION_FILES = Object.freeze([
   "migrations/0007_prune_legacy_deeds_slot.sql",
   "migrations/0008_push_buckets_schedule_schema_version.sql",
   "migrations/0009_push_bucket_subscribers_covering_index.sql",
-  "migrations/0010_push_buckets_active_schema_index.sql"
+  "migrations/0010_push_buckets_active_schema_index.sql",
+  "migrations/0011_push_buckets_empty_scheduled_index.sql"
 ]);
 
 function createMockD1(options = {}) {
@@ -7405,8 +7415,9 @@ export async function validateWebPush() {
       const checkQueryPlan = (sqliteDb, { label, sql, params, analyze = true, mustInclude = [], mustExclude = [], customCheck }) => {
         for (const phase of analyze ? ["before", "after"] : ["before"]) {
           if (phase === "after") sqliteDb.exec("ANALYZE;");
-          const details = sqliteDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(r => r.detail);
-          if (customCheck) { customCheck(details, phase); continue; }
+          const rows = sqliteDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params);
+          const details = rows.map(r => r.detail);
+          if (customCheck) { customCheck(details, phase, rows); continue; }
           const ok = mustInclude.every(tok => details.some(d => d.includes(tok))) && mustExclude.every(tok => details.every(d => !d.includes(tok)));
           assert(ok, `${label} EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`);
         }
@@ -7427,7 +7438,8 @@ export async function validateWebPush() {
         ["DROP INDEX IF EXISTS idx_push_buckets_inactive", "D1_SCHEMA_INIT_SQL must mirror migration 0005 (drop idx_push_buckets_inactive)"],
         ["CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_updated_at ON push_bucket_subscribers (updated_at_utc, bucket_id)", "D1_SCHEMA_INIT_SQL must mirror migration 0009 (updated_at, bucket_id)"],
         ["CREATE INDEX IF NOT EXISTS idx_push_bucket_subscribers_bucket_updated_at ON push_bucket_subscribers (bucket_id, updated_at_utc)", "D1_SCHEMA_INIT_SQL must mirror migration 0009 (bucket_id, updated_at)"],
-        ["CREATE INDEX IF NOT EXISTS idx_push_buckets_active_schema ON push_buckets (schedule_schema_version, COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0", "D1_SCHEMA_INIT_SQL must mirror migration 0010 (create idx_push_buckets_active_schema)"]
+        ["CREATE INDEX IF NOT EXISTS idx_push_buckets_active_schema ON push_buckets (schedule_schema_version, COALESCE(schedule_through_utc, '')) WHERE subscriber_count > 0", "D1_SCHEMA_INIT_SQL must mirror migration 0010 (create idx_push_buckets_active_schema)"],
+        ["CREATE INDEX IF NOT EXISTS idx_push_buckets_empty_scheduled ON push_buckets (bucket_id) WHERE subscriber_count <= 0 AND schedule_through_utc IS NOT NULL", "D1_SCHEMA_INIT_SQL must mirror migration 0011 (create idx_push_buckets_empty_scheduled)"]
       ]) {
         assert(D1_SCHEMA_INIT_SQL.some(s => s.includes(needle)), msg);
       }
@@ -7449,12 +7461,21 @@ export async function validateWebPush() {
             buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
             eq(setCap.captured.length, 2, "Set-based buildPruneEmptyBucketsStatements must emit 2 statements");
             const [setDel, setUpd] = setCap.captured;
-            hasAll(setDel.sql, ["AND +status = 'pending'", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)"], "Set-based delete SQL mismatch");
-            hasAll(setUpd.sql, ["SET schedule_through_utc = NULL"], "Set-based update SQL mismatch");
+            hasAll(setDel.sql, ["AND +status = 'pending'", "schedule_through_utc IS NOT NULL", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)"], "Set-based delete SQL mismatch");
+            hasAll(setUpd.sql, ["SET schedule_through_utc = NULL", "schedule_through_utc IS NOT NULL"], "Set-based update SQL mismatch");
+
+            const assertEmptyPrunePlan = (label, { requireScheduleIdx = false } = {}) => (details, phase) => {
+              const hasPartialIdx = details.some(d => d.includes("idx_push_buckets_empty_scheduled"));
+              const hasFullBucketScan = details.some(d => d === "SCAN push_buckets");
+              const hasSchedIdx = !requireScheduleIdx || details.some(d => d.includes("idx_push_schedules_bucket_station"));
+              const hasDueIdx = requireScheduleIdx && details.some(d => d.includes("idx_push_schedules_due"));
+              assert(hasPartialIdx && !hasFullBucketScan && hasSchedIdx && !hasDueIdx, `${label} EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`);
+            };
 
             for (const plan of [
               { label: "Single-bucket empty delete", sql: singleDel.sql, params: singleDel.params, analyze: false, mustInclude: ["idx_push_schedules_bucket_station"], mustExclude: ["idx_push_schedules_due"] },
-              { label: "Set-based empty delete", sql: setDel.sql, params: setDel.params, analyze: false, mustInclude: ["idx_push_schedules_bucket_station"], mustExclude: ["idx_push_schedules_due"] },
+              { label: "Set-based empty delete (init)", sql: setDel.sql, params: setDel.params, customCheck: assertEmptyPrunePlan("Set-based empty delete (init)", { requireScheduleIdx: true }) },
+              { label: "Set-based empty update (init)", sql: setUpd.sql, params: setUpd.params, customCheck: assertEmptyPrunePlan("Set-based empty update (init)") },
               { label: "handlePushSubscribe lookup", sql: subscribeFreshnessSql, params: [nowSec, "b_empty"], analyze: false, mustInclude: ["SEARCH push_buckets USING INDEX sqlite_autoindex_push_buckets_1 (bucket_id=?)", "idx_push_schedules_bucket_station"], mustExclude: ["idx_push_schedules_due", "SCAN push_schedules"] },
               {
                 label: "handlePushSubscribe upsert",
@@ -7582,6 +7603,76 @@ export async function validateWebPush() {
         },
         {
           schemaMode: "migrations",
+          indexCheck: { table: "push_buckets", include: ["idx_push_buckets_empty_scheduled"] },
+          async run(setPruneDb, sqliteDb) {
+            const nowSec = 1_800_000_000;
+            const prevTs = nowSec - 600;
+            for (let i = 0; i < 60; i++) {
+              setPruneDb.insertBucket({ bucket_id: `b_active_${i}`, subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: prevTs, updated_at_utc: prevTs, last_active_utc: nowSec });
+              for (let j = 0; j < 5; j++) {
+                setPruneDb.insertSchedule({ bucket_id: `b_active_${i}`, topic: `t_act_${i}`, tag: `act_future_${i}_${j}`, fire_at_utc: nowSec + 60 + i * 10 + j, status: "pending" });
+              }
+              setPruneDb.insertBucket({ bucket_id: `b_pruned_${i}`, subscriber_count: 0, schedule_through_utc: null, created_at_utc: prevTs, updated_at_utc: prevTs, last_active_utc: prevTs });
+            }
+            for (const [id, subs, through] of [
+              ["b_newly_empty", 0, "2027-01-20"],
+              ["b_drifted_live", 0, "2027-01-20"],
+              ["b_already_pruned", 0, null],
+              ["b_active_keep", 2, "2027-01-20"]
+            ]) {
+              setPruneDb.insertBucket({ bucket_id: id, subscriber_count: subs, schedule_through_utc: through, created_at_utc: prevTs, updated_at_utc: prevTs, last_active_utc: nowSec });
+            }
+            setPruneDb.insertBucketSubscriber("b_drifted_live", "h_live", nowSec);
+            for (const row of [
+              { bucket_id: "b_newly_empty", topic: "t_ne", tag: "ne_past_pending", fire_at_utc: nowSec - 60, status: "pending" },
+              { bucket_id: "b_newly_empty", topic: "t_ne", tag: "ne_future_pending", fire_at_utc: nowSec + 60, status: "pending" },
+              { bucket_id: "b_newly_empty", topic: "t_ne", tag: "ne_future_sent", fire_at_utc: nowSec + 120, status: "sent" },
+              { bucket_id: "b_drifted_live", topic: "t_dl", tag: "dl_future_pending", fire_at_utc: nowSec + 60, status: "pending" },
+              { bucket_id: "b_active_keep", topic: "t_ak", tag: "ak_future_pending", fire_at_utc: nowSec + 60, status: "pending" },
+              { bucket_id: "b_already_pruned", topic: "t_ap", tag: "ap_past_pending", fire_at_utc: nowSec - 60, status: "pending" }
+            ]) setPruneDb.insertSchedule(row);
+
+            const setCap = capturePrepared();
+            buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
+            const [setDel, setUpd] = setCap.captured;
+            checkQueryPlan(sqliteDb, {
+              label: "Set-based empty delete (migrations)",
+              sql: setDel.sql,
+              params: setDel.params,
+              customCheck: (details, phase) => {
+                assert(
+                  details.some(d => d.includes("idx_push_buckets_empty_scheduled")) &&
+                  details.some(d => d.includes("idx_push_schedules_bucket_station")) &&
+                  details.every(d => d !== "SCAN push_buckets" && !d.includes("idx_push_schedules_due")),
+                  `Set-based empty delete (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`
+                );
+              }
+            });
+            checkQueryPlan(sqliteDb, {
+              label: "Set-based empty update (migrations)",
+              sql: setUpd.sql,
+              params: setUpd.params,
+              customCheck: (details, phase) => {
+                assert(
+                  details.some(d => d.includes("idx_push_buckets_empty_scheduled")) &&
+                  details.every(d => d !== "SCAN push_buckets"),
+                  `Set-based empty update (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`
+                );
+              }
+            });
+
+            const [delRes, updRes] = await setPruneDb.batch(buildPruneEmptyBucketsStatements(setPruneDb, nowSec));
+            assert(delRes.meta.changes === 1 && updRes.meta.changes === 1, `Set-based empty-bucket prune must delete 1 future pending row and clear 1 newly emptied bucket (del=${delRes.meta.changes}, upd=${updRes.meta.changes})`);
+            assert(setPruneDb.buckets.get("b_newly_empty")?.schedule_through_utc === null && setPruneDb.buckets.get("b_newly_empty")?.updated_at_utc === nowSec, "Newly emptied bucket must clear schedule_through_utc and stamp updated_at_utc");
+            assert(setPruneDb.buckets.get("b_drifted_live")?.schedule_through_utc === "2027-01-20" && setPruneDb.buckets.get("b_drifted_live")?.updated_at_utc === prevTs, "Drifted bucket with live subscriber must be preserved");
+            assert(setPruneDb.buckets.get("b_active_keep")?.schedule_through_utc === "2027-01-20" && setPruneDb.buckets.get("b_active_keep")?.updated_at_utc === prevTs, "Active bucket must be preserved");
+            assert(setPruneDb.buckets.get("b_already_pruned")?.schedule_through_utc === null && setPruneDb.buckets.get("b_already_pruned")?.updated_at_utc === prevTs, "Already pruned empty bucket must be skipped without updating updated_at_utc");
+            jsonEq(sqliteDb.prepare(`SELECT tag FROM push_schedules WHERE tag NOT LIKE 'act_future_%' ORDER BY tag ASC`).all().map(r => r.tag), ["ak_future_pending", "ap_past_pending", "dl_future_pending", "ne_future_sent", "ne_past_pending"], "Unexpected remaining schedules after set-based empty-bucket prune");
+            eq(sqliteDb.prepare(`SELECT COUNT(*) AS c FROM push_schedules WHERE tag LIKE 'act_future_%'`).get().c, 300, "Active bulk bucket schedules must remain untouched after set-based empty-bucket prune");
+          }
+        },
+        {
+          schemaMode: "migrations",
           captureFilter: sql => sql.includes("UNION") && sql.includes("schedule_schema_version < ?"),
           indexCheck: { table: "push_buckets", include: ["idx_push_buckets_active_due", "idx_push_buckets_active_schema"] },
           async run(duePlanDb, sqliteDb, captured) {
@@ -7598,16 +7689,37 @@ export async function validateWebPush() {
             ]) seedDue(id, subs, through, ver);
 
             await replenishAndCleanupSchedules({ DB: duePlanDb }, { now: dueNow, runCleanup: false, maxBucketDays: 0 });
-            assert(Boolean(captured.sql) && captured.params.length === 3, `replenishAndCleanupSchedules must execute UNION dueBucketsStmt with 3 bound params (sql=${captured.sql})`);
+            assert(Boolean(captured.sql) && captured.params.length === 5, `replenishAndCleanupSchedules must execute bounded UNION dueBucketsStmt with 5 bound params (got ${captured.params.length}, sql=${captured.sql})`);
             jsonEq(sqliteDb.prepare(captured.sql).all(...captured.params).map(r => r.bucket_id), ["b_null_due", "b_both_old", "b_due_only", "b_schema_only"], "dueBucketsStmt UNION ordering mismatch");
-            jsonEq(sqliteDb.prepare(captured.sql).all(captured.params[0], captured.params[1], 2).map(r => r.bucket_id), ["b_null_due", "b_both_old"], "dueBucketsStmt UNION LIMIT mismatch");
+            jsonEq(sqliteDb.prepare(captured.sql).all(captured.params[0], 2, captured.params[2], 2, 2).map(r => r.bucket_id), ["b_null_due", "b_both_old"], "dueBucketsStmt UNION LIMIT 2 mismatch");
             checkQueryPlan(sqliteDb, {
               label: "dueBucketsStmt",
               sql: captured.sql,
               params: captured.params,
-              mustInclude: ["SEARCH push_buckets USING INDEX idx_push_buckets_active_due", "SEARCH push_buckets USING INDEX idx_push_buckets_active_schema"],
-              mustExclude: ["SCAN push_buckets"]
+              customCheck: (details, phase, rows) => {
+                assert(details.every(d => !d.includes("SCAN push_buckets")), `dueBucketsStmt (${phase} ANALYZE) must not SCAN push_buckets: ${JSON.stringify(details)}`);
+                const byId = new Map(rows.map(r => [r.id, r]));
+                const dueSearch = rows.find(r => r.detail.includes("SEARCH push_buckets USING INDEX idx_push_buckets_active_due"));
+                const schemaSearch = rows.find(r => r.detail.includes("SEARCH push_buckets USING INDEX idx_push_buckets_active_schema"));
+                assert(Boolean(dueSearch) && Boolean(schemaSearch), `dueBucketsStmt (${phase} ANALYZE) must SEARCH both partial indexes: ${JSON.stringify(details)}`);
+                for (const [name, searchRow] of [["due", dueSearch], ["schema", schemaSearch]]) {
+                  const parentRow = byId.get(searchRow.parent);
+                  assert(parentRow && parentRow.detail.includes("CO-ROUTINE"), `dueBucketsStmt ${name} branch (${phase} ANALYZE) must run inside an inner CO-ROUTINE subquery: ${JSON.stringify(rows)}`);
+                  const innerTempSort = rows.some(r => r.parent === parentRow.id && r.detail.includes("USE TEMP B-TREE FOR ORDER BY"));
+                  assert(!innerTempSort, `dueBucketsStmt ${name} inner CO-ROUTINE (${phase} ANALYZE) must not USE TEMP B-TREE FOR ORDER BY: ${JSON.stringify(rows)}`);
+                }
+              }
             });
+
+            // Overlapping due + stale-schema rows above the branch limit must deduplicate cleanly and return exact bounded count
+            for (const [id, through] of [
+              ["b_ov_1", "2026-12-25"],
+              ["b_ov_2", "2026-12-25"],
+              ["b_ov_3", "2026-12-27"]
+            ]) seedDue(id, 1, through, 0);
+            const overlapRows = sqliteDb.prepare(captured.sql).all(captured.params[0], 3, captured.params[2], 3, 3).map(r => r.bucket_id);
+            assert(overlapRows.length === 3 && new Set(overlapRows).size === 3, `dueBucketsStmt overlapping UNION must return 3 unique rows (got ${JSON.stringify(overlapRows)})`);
+            assert(overlapRows[0] === "b_null_due" && overlapRows.includes("b_ov_1") && overlapRows.includes("b_ov_2"), `dueBucketsStmt overlapping UNION must prioritize earliest due/stale buckets (got ${JSON.stringify(overlapRows)})`);
           }
         }
       ];
@@ -7731,7 +7843,7 @@ export async function validateWebPush() {
         }
       );
 
-      // (e)/(e2) dispatchDueSchedules with 43 claimed rows (same-second & 43 distinct seconds) + cold schema recovery completes in <= 25 D1 statements
+      // (e)/(e2) dispatchDueSchedules with 43 claimed rows (same-second & 43 distinct seconds) + cold schema recovery completes in <= 26 D1 statements
       const dispMinSec = baseMinSec + 36000;
       for (const tc of [
         { label: "43 rows and cold schema recovery", minSec: dispMinSec, tagPrefix: "bulk43", startOffsetSec: 10, stepSec: 0, expectWaits: null },
@@ -7754,7 +7866,7 @@ export async function validateWebPush() {
           resetTokenCache: true,
           rows
         });
-        assert(res.queried === 43 && res.sent === 43 && (tc.expectWaits === null || res.waitsMs.length === tc.expectWaits) && coldDb.stats.schemaBatchCalls === 2 && coldDb.stats.totalStatements <= 25, `dispatchDueSchedules with ${tc.label} must complete in <= 25 D1 queries (res=${JSON.stringify(res)}, queries=${coldDb.stats.totalStatements})`);
+        assert(res.queried === 43 && res.sent === 43 && (tc.expectWaits === null || res.waitsMs.length === tc.expectWaits) && coldDb.stats.schemaBatchCalls === 2 && coldDb.stats.totalStatements <= 26, `dispatchDueSchedules with ${tc.label} must complete in <= 26 D1 queries (res=${JSON.stringify(res)}, queries=${coldDb.stats.totalStatements})`);
         coldDb.close();
       }
     }
