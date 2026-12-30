@@ -21,6 +21,7 @@ import {
   D1_REPLENISH_BATCH_STMTS,
   MAX_SUBREQUESTS_PER_INVOCATION,
   buildBudgetedBucketScheduleStatements,
+  buildPruneEmptyBucketsStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
   createD1QueryBudget,
@@ -116,19 +117,13 @@ function buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash) {
   ).bind(bucketId, subscriberHash);
 }
 
-function buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec) {
-  return db.prepare(
-    `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0) AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)`
-  ).bind(bucketId, nowSec, bucketId, bucketId);
-}
-
 function buildReleaseBucketStatements(db, bucketId, subscriberHash, nowSec) {
   return [
     db.prepare(
       `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ? AND EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id AND subscriber_hash = ?)`
     ).bind(nowSec, bucketId, subscriberHash),
     buildDeleteBucketSubscriberStatement(db, bucketId, subscriberHash),
-    buildDeleteEmptyBucketPendingSchedulesStatement(db, bucketId, nowSec)
+    ...buildPruneEmptyBucketsStatements(db, nowSec, { bucketId })
   ];
 }
 
@@ -514,8 +509,8 @@ async function handlePushSubscribe(request, env, {
     withD1SchemaRecovery(db, () => {
       d1Budget.record(1);
       return db.prepare(
-        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = ?`
-      ).bind(bucketId).first();
+        `SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?) AS has_future_pending FROM push_buckets WHERE bucket_id = ?`
+      ).bind(nowSec, bucketId).first();
     }, { d1Budget })
   );
   const existingBucketPromise = skipInitialD1Read ? Promise.resolve(null) : readExistingBucket();
@@ -771,7 +766,9 @@ async function handlePushSubscribe(request, env, {
     const needsSchemaUpgrade = Boolean(existing) && existingSchemaVersion < CURRENT_SCHEDULE_SCHEMA_VERSION;
     canStampSchemaVersion = Boolean(existing) && existingSchemaVersion >= CURRENT_SCHEDULE_SCHEMA_VERSION;
     const subscribeThresholdIso = new Date(now.getTime() + SUBSCRIBE_MIN_HORIZON_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const needsPrecompute = !existing || offsetsChanged || needsSchemaUpgrade || !existing.schedule_through_utc || existing.schedule_through_utc < subscribeThresholdIso;
+    const hasFuturePending = Boolean(existing && Number(existing.has_future_pending) > 0);
+    const missingFutureSchedules = Boolean(existing) && (!existing.schedule_through_utc || !hasFuturePending);
+    const needsPrecompute = !existing || offsetsChanged || needsSchemaUpgrade || missingFutureSchedules || existing.schedule_through_utc < subscribeThresholdIso;
 
     const stmts = [];
     const sameBucketRotFlag = hasVerifiedSameBucketRotation ? 1 : 0;
@@ -859,7 +856,7 @@ async function handlePushSubscribe(request, env, {
     }
 
     if (needsPrecompute && topics.length > 0) {
-      const startDayOffset = (!existing || offsetsChanged || needsSchemaUpgrade)
+      const startDayOffset = (!existing || offsetsChanged || needsSchemaUpgrade || missingFutureSchedules)
         ? 0
         : computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone);
 
@@ -999,7 +996,7 @@ const workerHandler = {
       }
       if (url.pathname === "/api/push/unsubscribe") {
         if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-        return await handlePushUnsubscribe(request, env);
+        return await handlePushUnsubscribe(request, env, ctx?.now ? { now: ctx.now } : undefined);
       }
       if (url.pathname.startsWith("/api/push/")) {
         return jsonResponse({ error: "Not found" }, 404);

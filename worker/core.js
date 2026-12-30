@@ -1553,6 +1553,38 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
   };
 }
 
+/**
+ * Builds D1 prepared statements to atomically prune future pending `push_schedules` rows
+ * and clear `push_buckets.schedule_through_utc` for bucket(s) with 0 active subscribers
+ * (`subscriber_count <= 0` and no remaining rows in `push_bucket_subscribers`).
+ * Supports single-bucket pruning (`{ bucketId }`) and set-based pruning (`bucketId` omitted).
+ */
+function buildPruneEmptyBucketsStatements(
+  db,
+  nowSec = Math.floor(Date.now() / 1000),
+  { bucketId = null } = {}
+) {
+  const targetBucketId = typeof bucketId === "string" ? bucketId.trim() : "";
+  if (targetBucketId) {
+    return [
+      db.prepare(
+        `DELETE FROM push_schedules WHERE bucket_id = ? AND +status = 'pending' AND fire_at_utc >= ? AND EXISTS (SELECT 1 FROM push_buckets WHERE bucket_id = ? AND subscriber_count <= 0) AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)`
+      ).bind(targetBucketId, nowSec, targetBucketId, targetBucketId),
+      db.prepare(
+        `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE bucket_id = ? AND subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)`
+      ).bind(nowSec, targetBucketId)
+    ];
+  }
+  return [
+    db.prepare(
+      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE subscriber_count <= 0 AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)) AND +status = 'pending' AND fire_at_utc >= ?`
+    ).bind(nowSec),
+    db.prepare(
+      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)`
+    ).bind(nowSec)
+  ];
+}
+
 function buildBucketScheduleStatementsFromChunks(
   db,
   bucketId,
@@ -2113,6 +2145,7 @@ async function replenishAndCleanupSchedules(env, {
           db.prepare(
             `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
           ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec),
+          ...buildPruneEmptyBucketsStatements(db, nowSec),
           dueBucketsStmt
         ]
       : [dueBucketsStmt];
@@ -2122,7 +2155,9 @@ async function replenishAndCleanupSchedules(env, {
   }, { d1Budget });
 
   if (runCleanup) {
-    [pruneRowsRes, , , pruneBucketsRes, dueBucketsRes] = initialResults;
+    pruneRowsRes = initialResults[0];
+    pruneBucketsRes = initialResults[3];
+    dueBucketsRes = initialResults[initialResults.length - 1];
   } else {
     [dueBucketsRes] = initialResults;
   }
@@ -2348,6 +2383,7 @@ export {
   trimRowsToCivilDayBudget,
   buildBucketScheduleStatements,
   buildBudgetedBucketScheduleStatements,
+  buildPruneEmptyBucketsStatements,
   isD1SchemaError,
   ensureD1Schema,
   withD1SchemaRecovery,

@@ -95,6 +95,7 @@ import {
   STALE_BUCKET_RETENTION_SEC,
   buildBucketScheduleStatements,
   buildBudgetedBucketScheduleStatements,
+  buildPruneEmptyBucketsStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
   claimDueSchedules,
@@ -568,8 +569,8 @@ const ALERT_SOURCE_CHECKS = [
   },
   {
     file: "worker/index.js",
-    msg: "handlePushSubscribe must read schedule_schema_version directly from push_buckets with zero correlated push_schedules subqueries or SELECT COUNT(*) scans",
-    mustInclude: ["SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = ?"],
+    msg: "handlePushSubscribe must read schedule_schema_version directly from push_buckets with an indexed EXISTS(has_future_pending) check and zero SELECT COUNT(*) scans",
+    mustInclude: ["SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version, EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?) AS has_future_pending FROM push_buckets WHERE bucket_id = ?"],
     mustExclude: ["scheduled_station_count", "scheduled_deeds_count", "scheduled_nawafil_count", "scheduled_hijri_count", "SELECT COUNT(*)"]
   }
 ];
@@ -5070,7 +5071,7 @@ export async function validateWebPush() {
       db,
       env,
       postSubscribe: (body, ctx) => postSubscribe(body, env, ctx),
-      postUnsubscribe: body => workerHandler.fetch(makePushRequest("/api/push/unsubscribe", body), env),
+      postUnsubscribe: (body, ctx) => workerHandler.fetch(makePushRequest("/api/push/unsubscribe", body), env, ctx),
       withFcmFetch: (fcmOpts, fn) => withMockFetch(typeof fcmOpts === "function" ? fcmOpts : createMockFcmFetch(fcmOpts), fn),
       runReplenish: opts => replenishAndCleanupSchedules(env, opts),
       makeSub: makeFcmSub,
@@ -8314,24 +8315,19 @@ export async function validateWebPush() {
       }
     };
 
-    // 13b-i. Empty-bucket delete (+status = 'pending') & handlePushSubscribe PK lookup plans on D1_SCHEMA_INIT_SQL without ANALYZE
+    // 13b-i. Empty-bucket pruning (buildPruneEmptyBucketsStatements single-bucket & set-based) & handlePushSubscribe PK+EXISTS lookup plans on D1_SCHEMA_INIT_SQL without ANALYZE
     {
-      const emptyDeleteMatch = workerIndexSrc.match(
-        /function buildDeleteEmptyBucketPendingSchedulesStatement\([^)]*\)\s*\{\s*return db\.prepare\(\s*`([^`]+)`/
-      );
-      assert(Boolean(emptyDeleteMatch), "Could not locate buildDeleteEmptyBucketPendingSchedulesStatement SQL in worker/index.js");
-      const emptyDeleteSql = emptyDeleteMatch[1].trim();
       assert(
-        emptyDeleteSql.includes("AND +status = 'pending'") &&
-        emptyDeleteSql.includes("AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)"),
-        `buildDeleteEmptyBucketPendingSchedulesStatement must use unary +status = 'pending' and NOT EXISTS live-subscriber guard (got: ${emptyDeleteSql})`
+        workerIndexSrc.includes("...buildPruneEmptyBucketsStatements(db, nowSec, { bucketId })") &&
+        !workerIndexSrc.includes("buildDeleteEmptyBucketPendingSchedulesStatement"),
+        "worker/index.js buildReleaseBucketStatements must delegate to shared buildPruneEmptyBucketsStatements from worker/core.js"
       );
 
       const subscribeFreshnessMatch = workerIndexSrc.match(
-        /`(SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version FROM push_buckets WHERE bucket_id = \?)`/
+        /`(SELECT bucket_id, pre_offsets_json, schedule_through_utc, schedule_schema_version, EXISTS \([^`]+`)/
       );
-      assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe PK lookup SQL in worker/index.js");
-      const subscribeFreshnessSql = subscribeFreshnessMatch[1].trim();
+      assert(Boolean(subscribeFreshnessMatch), "Could not locate handlePushSubscribe PK+EXISTS lookup SQL in worker/index.js");
+      const subscribeFreshnessSql = subscribeFreshnessMatch[1].replace(/`$/, "").trim();
 
       const subscribeUpsertMatch = workerIndexSrc.match(
         /db\.prepare\(\s*`(\s*INSERT INTO push_buckets[\s\S]*?ON CONFLICT\(bucket_id\) DO UPDATE SET[\s\S]*?)`\s*\)/
@@ -8343,28 +8339,74 @@ export async function validateWebPush() {
         `handlePushSubscribe upsert must use O(1) delta with 14 bound params and zero SELECT COUNT(*) (params=${(subscribeUpsertSql.match(/\?/g) || []).length})`
       );
 
-      await withMigrationPlanDb("init", (planMockDb, sqliteDb) => {
+      await withMigrationPlanDb("init", async (planMockDb, sqliteDb) => {
+        const nowSec = 1_800_000_000;
+        const capturePrepared = () => {
+          const captured = [];
+          const fakeDb = {
+            prepare(sql) {
+              return {
+                bind(...params) {
+                  captured.push({ sql: sql.trim(), params });
+                  return { sql: sql.trim(), params };
+                }
+              };
+            }
+          };
+          return { fakeDb, captured };
+        };
+        const singleCap = capturePrepared();
+        buildPruneEmptyBucketsStatements(singleCap.fakeDb, nowSec, { bucketId: "b_empty" });
+        assert(singleCap.captured.length === 2, `Single-bucket buildPruneEmptyBucketsStatements must emit 2 statements (got ${singleCap.captured.length})`);
+        const [singleDel, singleUpd] = singleCap.captured;
+        assert(
+          singleDel.sql.includes("AND +status = 'pending'") &&
+          singleDel.sql.includes("AND NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = ?)") &&
+          singleUpd.sql.includes("SET schedule_through_utc = NULL") &&
+          singleUpd.sql.includes("NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)"),
+          `Single-bucket buildPruneEmptyBucketsStatements SQL mismatch: ${JSON.stringify(singleCap.captured)}`
+        );
+
+        const setCap = capturePrepared();
+        buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
+        assert(setCap.captured.length === 2, `Set-based buildPruneEmptyBucketsStatements must emit 2 statements (got ${setCap.captured.length})`);
+        const [setDel, setUpd] = setCap.captured;
+        assert(
+          setDel.sql.includes("AND +status = 'pending'") &&
+          setDel.sql.includes("NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)") &&
+          setUpd.sql.includes("SET schedule_through_utc = NULL"),
+          `Set-based buildPruneEmptyBucketsStatements SQL mismatch: ${JSON.stringify(setCap.captured)}`
+        );
+
         // Verify query plans WITHOUT running ANALYZE (matching Cloudflare D1 behavior)
-        assertQueryPlan(sqliteDb, emptyDeleteSql, ["b_empty", 1_800_000_000, "b_empty", "b_empty"], deletePlanDetails => {
+        assertQueryPlan(sqliteDb, singleDel.sql, singleDel.params, deletePlanDetails => {
           assert(
             deletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
             deletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
-            `Empty-bucket delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(deletePlanDetails)}`
+            `Single-bucket empty delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(deletePlanDetails)}`
           );
         }, { analyze: false });
 
-        assertQueryPlan(sqliteDb, subscribeFreshnessSql, ["b_empty"], freshnessPlanDetails => {
+        assertQueryPlan(sqliteDb, setDel.sql, setDel.params, setDeletePlanDetails => {
           assert(
-            freshnessPlanDetails.length === 1 &&
-            freshnessPlanDetails[0].includes("SEARCH push_buckets USING INDEX sqlite_autoindex_push_buckets_1 (bucket_id=?)") &&
-            freshnessPlanDetails.every(d => !d.includes("push_schedules")),
-            `handlePushSubscribe lookup must be a single PK search on push_buckets with zero push_schedules scans: ${JSON.stringify(freshnessPlanDetails)}`
+            setDeletePlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
+            setDeletePlanDetails.every(d => !d.includes("idx_push_schedules_due")),
+            `Set-based empty delete without ANALYZE must use idx_push_schedules_bucket_station (not idx_push_schedules_due): ${JSON.stringify(setDeletePlanDetails)}`
+          );
+        }, { analyze: false });
+
+        assertQueryPlan(sqliteDb, subscribeFreshnessSql, [nowSec, "b_empty"], freshnessPlanDetails => {
+          assert(
+            freshnessPlanDetails.some(d => d.includes("SEARCH push_buckets USING INDEX sqlite_autoindex_push_buckets_1 (bucket_id=?)")) &&
+            freshnessPlanDetails.some(d => d.includes("idx_push_schedules_bucket_station")) &&
+            freshnessPlanDetails.every(d => !d.includes("idx_push_schedules_due") && !d.includes("SCAN push_schedules")),
+            `handlePushSubscribe lookup must use PK search on push_buckets + indexed EXISTS on idx_push_schedules_bucket_station (no idx_push_schedules_due or SCAN push_schedules): ${JSON.stringify(freshnessPlanDetails)}`
           );
         }, { analyze: false });
 
         const upsertPlanParams = [
           "b_empty", 33.3, 44.4, "Asia/Baghdad", "Baghdad", "{}", "[]",
-          1_800_000_000, 1_800_000_000, 1_800_000_000, 0,
+          nowSec, nowSec, nowSec, 0,
           "hash_cur", 1, "hash_prev"
         ];
         assertQueryPlan(sqliteDb, subscribeUpsertSql, upsertPlanParams, (upsertPlanDetails, phase) => {
@@ -8377,11 +8419,10 @@ export async function validateWebPush() {
           );
         });
 
-        // Verify exact deletion semantics on real SQLite (including NOT EXISTS defense-in-depth guard)
-        const nowSec = 1_800_000_000;
-        planMockDb.insertBucket({ bucket_id: "b_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
-        planMockDb.insertBucket({ bucket_id: "b_drifted", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
-        planMockDb.insertBucket({ bucket_id: "b_active", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec, last_active_utc: nowSec });
+        // Verify exact deletion + schedule_through_utc = NULL semantics on real SQLite (including NOT EXISTS defense-in-depth guard)
+        planMockDb.insertBucket({ bucket_id: "b_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec - 100, last_active_utc: nowSec });
+        planMockDb.insertBucket({ bucket_id: "b_drifted", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec - 100, last_active_utc: nowSec });
+        planMockDb.insertBucket({ bucket_id: "b_active", subscriber_count: 2, schedule_through_utc: "2027-01-20", created_at_utc: nowSec - 1000, updated_at_utc: nowSec - 100, last_active_utc: nowSec });
         planMockDb.insertBucketSubscriber("b_drifted", "h_drifted_live", nowSec);
         for (const row of [
           { bucket_id: "b_empty", topic: "t_empty", tag: "past_pending", fire_at_utc: nowSec - 60, status: "pending" },
@@ -8393,14 +8434,23 @@ export async function validateWebPush() {
           planMockDb.insertSchedule(row);
         }
 
-        const delActiveRes = sqliteDb.prepare(emptyDeleteSql).run("b_active", nowSec, "b_active", "b_active");
-        assert(delActiveRes.changes === 0, `Active bucket must delete 0 pending schedules (got ${delActiveRes.changes})`);
+        const [delActiveRes, updActiveRes] = await planMockDb.batch(buildPruneEmptyBucketsStatements(planMockDb, nowSec, { bucketId: "b_active" }));
+        assert(
+          delActiveRes.meta.changes === 0 && updActiveRes.meta.changes === 0 && planMockDb.buckets.get("b_active")?.schedule_through_utc === "2027-01-20",
+          `Active bucket must preserve pending schedules and schedule_through_utc (del=${delActiveRes.meta.changes}, upd=${updActiveRes.meta.changes})`
+        );
 
-        const delDriftedRes = sqliteDb.prepare(emptyDeleteSql).run("b_drifted", nowSec, "b_drifted", "b_drifted");
-        assert(delDriftedRes.changes === 0, `Bucket with subscriber_count=0 but live subscriber row must preserve pending schedules under NOT EXISTS guard (got ${delDriftedRes.changes})`);
+        const [delDriftedRes, updDriftedRes] = await planMockDb.batch(buildPruneEmptyBucketsStatements(planMockDb, nowSec, { bucketId: "b_drifted" }));
+        assert(
+          delDriftedRes.meta.changes === 0 && updDriftedRes.meta.changes === 0 && planMockDb.buckets.get("b_drifted")?.schedule_through_utc === "2027-01-20",
+          `Bucket with subscriber_count=0 but live subscriber row must preserve pending schedules and schedule_through_utc under NOT EXISTS guard (del=${delDriftedRes.meta.changes}, upd=${updDriftedRes.meta.changes})`
+        );
 
-        const delEmptyRes = sqliteDb.prepare(emptyDeleteSql).run("b_empty", nowSec, "b_empty", "b_empty");
-        assert(delEmptyRes.changes === 1, `Empty bucket must delete exactly 1 future pending schedule (got ${delEmptyRes.changes})`);
+        const [delEmptyRes, updEmptyRes] = await planMockDb.batch(buildPruneEmptyBucketsStatements(planMockDb, nowSec, { bucketId: "b_empty" }));
+        assert(
+          delEmptyRes.meta.changes === 1 && updEmptyRes.meta.changes === 1 && planMockDb.buckets.get("b_empty")?.schedule_through_utc === null,
+          `Empty bucket must delete exactly 1 future pending schedule and clear schedule_through_utc (del=${delEmptyRes.meta.changes}, upd=${updEmptyRes.meta.changes}, through=${planMockDb.buckets.get("b_empty")?.schedule_through_utc})`
+        );
 
         const remainingTags = sqliteDb
           .prepare(`SELECT tag FROM push_schedules ORDER BY tag ASC`)
@@ -8574,15 +8624,17 @@ export async function validateWebPush() {
           );
         });
 
-        // Verify exact retention edge cases and ON DELETE CASCADE behavior
+        // Verify exact retention edge cases, ON DELETE CASCADE, and empty-bucket pruning of inactive_recent_15d
         const expectedRemaining = fixtures.filter(f => !f.shouldDelete).map(f => f.id).sort();
+        const expectedSchedRemaining = fixtures.filter(f => !f.shouldDelete && f.subs > 0).map(f => f.id).sort();
         const actualBuckets = Array.from(migMockDb.buckets.keys()).sort();
         const actualSchedBuckets = getSchedules(migMockDb).map(r => r.bucket_id).sort();
         assert(
           pruneRes.prunedBuckets === 2 &&
           JSON.stringify(actualBuckets) === JSON.stringify(expectedRemaining) &&
-          JSON.stringify(actualSchedBuckets) === JSON.stringify(expectedRemaining),
-          `Factored pruneBucketsStmt retention/cascade mismatch (pruned=${pruneRes.prunedBuckets}, buckets=${JSON.stringify(actualBuckets)}, schedBuckets=${JSON.stringify(actualSchedBuckets)}, expected=${JSON.stringify(expectedRemaining)})`
+          JSON.stringify(actualSchedBuckets) === JSON.stringify(expectedSchedRemaining) &&
+          migMockDb.buckets.get("inactive_recent_15d")?.schedule_through_utc === null,
+          `Factored pruneBucketsStmt retention/cascade mismatch (pruned=${pruneRes.prunedBuckets}, buckets=${JSON.stringify(actualBuckets)}, schedBuckets=${JSON.stringify(actualSchedBuckets)}, expected=${JSON.stringify(expectedRemaining)}, expectedSched=${JSON.stringify(expectedSchedRemaining)})`
         );
       });
     }
@@ -8594,7 +8646,7 @@ export async function validateWebPush() {
       await withMigrationPlanDb({
         schemaMode: "migrations",
         onQuery(sql, params) {
-          if (sql.startsWith("DELETE FROM push_schedules")) {
+          if (sql.startsWith("DELETE FROM push_schedules WHERE fire_at_utc <")) {
             capturedPruneRowsSql = sql;
             capturedPruneRowsParams = params;
           }
@@ -8878,18 +8930,18 @@ export async function validateWebPush() {
         scheduleThrough: null
       });
       const { db: tightDb } = tightFix;
-      const tightRun1 = await tightFix.runReplenish({ now: bulkNow, maxD1Queries: 7 });
+      const tightRun1 = await tightFix.runReplenish({ now: bulkNow, maxD1Queries: 9 });
       const b1ThroughAfterRun1 = tightDb.buckets.get("b001000000000001")?.schedule_through_utc;
       const b2ThroughAfterRun1 = tightDb.buckets.get("b002000000000002")?.schedule_through_utc;
       assert(
         tightRun1.replenishedBuckets === 1 &&
         tightRun1.stoppedEarly === true &&
-        tightDb.stats.totalStatements <= 7 &&
+        tightDb.stats.totalStatements <= 9 &&
         Boolean(b1ThroughAfterRun1) &&
         !b2ThroughAfterRun1,
-        `Forced low query budget (7) must cap bucket 1 cleanly and advance schedule_through_utc (res=${JSON.stringify(tightRun1)}, queries=${tightDb.stats.totalStatements}, b1=${b1ThroughAfterRun1}, b2=${b2ThroughAfterRun1})`
+        `Forced low query budget (9) must cap bucket 1 cleanly and advance schedule_through_utc (res=${JSON.stringify(tightRun1)}, queries=${tightDb.stats.totalStatements}, b1=${b1ThroughAfterRun1}, b2=${b2ThroughAfterRun1})`
       );
-      const tightRun2 = await tightFix.runReplenish({ now: bulkNow, maxD1Queries: 7 });
+      const tightRun2 = await tightFix.runReplenish({ now: bulkNow, maxD1Queries: 9 });
       const b2ThroughAfterRun2 = tightDb.buckets.get("b002000000000002")?.schedule_through_utc;
       assert(
         tightRun2.replenishedBuckets === 1 &&
@@ -9222,7 +9274,7 @@ export async function validateWebPush() {
         assert(
           winRes.configured === true &&
           winRes.replenishedBuckets === 1 &&
-          winFix.db.stats.batchSqls[0].length === (expectCleanup ? 5 : 1) &&
+          winFix.db.stats.batchSqls[0].length === (expectCleanup ? 7 : 1) &&
           winRes.prunedRows === (expectCleanup ? 1 : 0),
           `Scheduled replenishment at ${String(hour).padStart(2, "0")}:15 UTC must ${expectCleanup ? "run" : "skip"} cleanup (initStmts=${winFix.db.stats.batchSqls[0].length}, prunedRows=${winRes.prunedRows})`
         );
@@ -11928,6 +11980,266 @@ export async function validateWebPush() {
       `Overnight src.nextBase and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`
     );
   }
+
+    // 18. Empty-bucket pruning & re-subscription self-healing lifecycle (unsubscribe+resubscribe, migration+revert, multi-subscriber preservation, daily stale-subscriber cleanup, pre-corrupted bucket self-healing)
+    {
+      const lifeNow = new Date("2026-12-30T09:00:00Z");
+      const lifeNowSec = Math.floor(lifeNow.getTime() / 1000);
+      const countFuturePending = (db, bid, sec = lifeNowSec) =>
+        getSchedules(db).filter(r => r.bucket_id === bid && r.status === "pending" && r.fire_at_utc >= sec).length;
+
+      // 18a. Unsubscribe last subscriber -> single db.batch() clears future pending schedules & sets schedule_through_utc = NULL; re-subscribe recomputes from day 0
+      const unsubFix = await createWorkerD1Fixture();
+      const { db: unsubDb } = unsubFix;
+      await unsubFix.withFcmFetch({ accessToken: "ya29.life-a" }, async () => {
+        resetFcmTokenCache();
+        const s1Res = await unsubFix.postSubscribe({
+          fcmToken: "tok-life-sole",
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }
+        }, { now: lifeNow });
+        const s1 = await s1Res.json();
+        assert(
+          s1Res.status === 200 && s1.ok === true && s1.precomputedRows > 0 && countFuturePending(unsubDb, s1.bucketId) > 0 && Boolean(unsubDb.buckets.get(s1.bucketId)?.schedule_through_utc),
+          `Initial subscribe must persist future pending rows and schedule_through_utc (res=${JSON.stringify(s1)})`
+        );
+
+        const batchesBeforeUnsub = unsubDb.stats.batchCalls;
+        const uRes = await unsubFix.postUnsubscribe({
+          fcmToken: s1.fcmToken,
+          topics: s1.topics,
+          bucketId: s1.bucketId,
+          bucketProof: s1.bucketProof
+        }, { now: lifeNow });
+        const uJson = await uRes.json();
+        const bucketAfterUnsub = unsubDb.buckets.get(s1.bucketId);
+        assert(
+          uRes.status === 200 && uJson.ok === true &&
+          unsubDb.stats.batchCalls - batchesBeforeUnsub === 1 &&
+          bucketAfterUnsub?.subscriber_count === 0 &&
+          bucketAfterUnsub?.schedule_through_utc === null &&
+          countFuturePending(unsubDb, s1.bucketId) === 0,
+          `Unsubscribing last subscriber must delete future pending rows and set schedule_through_utc=NULL in 1 db.batch() (batches=${unsubDb.stats.batchCalls - batchesBeforeUnsub}, count=${bucketAfterUnsub?.subscriber_count}, through=${bucketAfterUnsub?.schedule_through_utc}, pending=${countFuturePending(unsubDb, s1.bucketId)})`
+        );
+
+        const s2Res = await unsubFix.postSubscribe({
+          fcmToken: "tok-life-sole-return",
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }
+        }, { now: lifeNow });
+        const s2 = await s2Res.json();
+        assert(
+          s2Res.status === 200 && s2.ok === true && s2.bucketId === s1.bucketId &&
+          s2.precomputedRows > 0 &&
+          countFuturePending(unsubDb, s1.bucketId) > 0 &&
+          Boolean(unsubDb.buckets.get(s1.bucketId)?.schedule_through_utc),
+          `Re-subscribing to a released bucket must recompute from day offset 0 with non-zero precomputedRows (precomputedRows=${s2.precomputedRows}, pending=${countFuturePending(unsubDb, s1.bucketId)}, through=${unsubDb.buckets.get(s1.bucketId)?.schedule_through_utc})`
+        );
+      });
+
+      // 18b. Bucket migration (city A -> city B -> revert to city A) clears city A on departure and regenerates on return
+      const migRevFix = await createWorkerD1Fixture();
+      const { db: migRevDb } = migRevFix;
+      await migRevFix.withFcmFetch({ accessToken: "ya29.life-b" }, async () => {
+        resetFcmTokenCache();
+        const cityA1Res = await migRevFix.postSubscribe({
+          fcmToken: "tok-life-mig",
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true }
+        }, { now: lifeNow });
+        const cityA1 = await cityA1Res.json();
+        const cityABucketId = cityA1.bucketId;
+
+        const cityBRes = await migRevFix.postSubscribe({
+          fcmToken: cityA1.fcmToken,
+          previousBucketId: cityABucketId,
+          previousBucketProof: cityA1.bucketProof,
+          previousTopics: cityA1.topics,
+          coords: { lat: 32.0, lng: 44.3 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true }
+        }, { now: lifeNow });
+        const cityB = await cityBRes.json();
+        const cityAAfterLeave = migRevDb.buckets.get(cityABucketId);
+        assert(
+          cityBRes.status === 200 && cityB.bucketId !== cityABucketId &&
+          cityAAfterLeave?.subscriber_count === 0 &&
+          cityAAfterLeave?.schedule_through_utc === null &&
+          countFuturePending(migRevDb, cityABucketId) === 0,
+          `Leaving sole-subscriber bucket during migration must clear future pending rows and schedule_through_utc (count=${cityAAfterLeave?.subscriber_count}, through=${cityAAfterLeave?.schedule_through_utc}, pending=${countFuturePending(migRevDb, cityABucketId)})`
+        );
+
+        const cityA2Res = await migRevFix.postSubscribe({
+          fcmToken: cityB.fcmToken,
+          previousBucketId: cityB.bucketId,
+          previousBucketProof: cityB.bucketProof,
+          previousTopics: cityB.topics,
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true }
+        }, { now: lifeNow });
+        const cityA2 = await cityA2Res.json();
+        assert(
+          cityA2Res.status === 200 && cityA2.bucketId === cityABucketId &&
+          cityA2.precomputedRows > 0 &&
+          countFuturePending(migRevDb, cityABucketId) > 0 &&
+          Boolean(migRevDb.buckets.get(cityABucketId)?.schedule_through_utc) &&
+          migRevDb.buckets.get(cityB.bucketId)?.subscriber_count === 0 &&
+          migRevDb.buckets.get(cityB.bucketId)?.schedule_through_utc === null &&
+          countFuturePending(migRevDb, cityB.bucketId) === 0,
+          `Reverting to previous bucket must regenerate schedules from day offset 0 and prune vacated bucket (precomputedRows=${cityA2.precomputedRows}, pendingA=${countFuturePending(migRevDb, cityABucketId)}, pendingB=${countFuturePending(migRevDb, cityB.bucketId)})`
+        );
+      });
+
+      // 18c. Multi-subscriber preservation: unsubscribing 1 of 2 subscribers leaves pending schedules & schedule_through_utc untouched
+      const multiFix = await createWorkerD1Fixture();
+      const { db: multiDb } = multiFix;
+      await multiFix.withFcmFetch({ accessToken: "ya29.life-c" }, async () => {
+        resetFcmTokenCache();
+        const m1 = await (await multiFix.postSubscribe({
+          fcmToken: "tok-multi-1",
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true }
+        }, { now: lifeNow })).json();
+        const m2 = await (await multiFix.postSubscribe({
+          fcmToken: "tok-multi-2",
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          calcSettings: { method: "Jafari" },
+          alertPrefs: { enabled: true, fajr: true }
+        }, { now: lifeNow })).json();
+        const pendingBefore = countFuturePending(multiDb, m1.bucketId);
+        const throughBefore = multiDb.buckets.get(m1.bucketId)?.schedule_through_utc;
+        assert(m1.bucketId === m2.bucketId && multiDb.buckets.get(m1.bucketId)?.subscriber_count === 2 && pendingBefore > 0 && Boolean(throughBefore), "Multi-subscriber setup failed");
+
+        const u1Res = await multiFix.postUnsubscribe({
+          fcmToken: m1.fcmToken,
+          topics: m1.topics,
+          bucketId: m1.bucketId,
+          bucketProof: m1.bucketProof
+        }, { now: lifeNow });
+        assert(
+          u1Res.status === 200 &&
+          multiDb.buckets.get(m1.bucketId)?.subscriber_count === 1 &&
+          multiDb.buckets.get(m1.bucketId)?.schedule_through_utc === throughBefore &&
+          countFuturePending(multiDb, m1.bucketId) === pendingBefore,
+          `Unsubscribing 1 of 2 subscribers must leave future pending schedules and schedule_through_utc untouched (count=${multiDb.buckets.get(m1.bucketId)?.subscriber_count}, through=${multiDb.buckets.get(m1.bucketId)?.schedule_through_utc}, pendingBefore=${pendingBefore}, pendingAfter=${countFuturePending(multiDb, m1.bucketId)})`
+        );
+      });
+
+      // 18d. Daily 02:15 UTC stale-subscriber cleanup empties stale bucket within 30-day retention (deletes future pending rows + clears schedule_through_utc) while preserving active bucket
+      const staleCleanNow = new Date("2026-12-30T02:15:00Z");
+      const staleCleanSec = Math.floor(staleCleanNow.getTime() / 1000);
+      const staleSubTs = staleCleanSec - STALE_BUCKET_RETENTION_SEC - 3600;
+      const freshSubTs = staleCleanSec - 3600;
+      const staleCleanFix = await createWorkerD1Fixture({
+        buckets: [
+          {
+            bucket_id: "b_stale_emptied",
+            subscriber_count: 1,
+            schedule_through_utc: "2027-01-20",
+            schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION,
+            created_at_utc: staleSubTs,
+            updated_at_utc: freshSubTs,
+            last_active_utc: staleCleanSec - 5 * 86400
+          },
+          {
+            bucket_id: "b_still_active",
+            subscriber_count: 2,
+            schedule_through_utc: "2027-01-20",
+            schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION,
+            created_at_utc: staleSubTs,
+            updated_at_utc: freshSubTs,
+            last_active_utc: staleCleanSec - 5 * 86400
+          }
+        ],
+        schedules: [
+          { bucket_id: "b_stale_emptied", topic: "amli_b_stale_emptied_subh", tag: "2027-01-01-subh-stale", fire_at_utc: staleCleanSec + 3600, status: "pending" },
+          { bucket_id: "b_stale_emptied", topic: "amli_b_stale_emptied_dhuhr", tag: "2027-01-01-dhuhr-stale", fire_at_utc: staleCleanSec + 7200, status: "pending" },
+          { bucket_id: "b_still_active", topic: "amli_b_still_active_subh", tag: "2027-01-01-subh-active", fire_at_utc: staleCleanSec + 3600, status: "pending" }
+        ]
+      });
+      staleCleanFix.db.insertBucketSubscriber("b_stale_emptied", "h_stale_only", staleSubTs);
+      staleCleanFix.db.insertBucketSubscriber("b_still_active", "h_active_stale", staleSubTs);
+      staleCleanFix.db.insertBucketSubscriber("b_still_active", "h_active_live", freshSubTs);
+
+      await staleCleanFix.runReplenish({ now: staleCleanNow, runCleanup: true });
+      const emptiedBucket = staleCleanFix.db.buckets.get("b_stale_emptied");
+      const activeBucket = staleCleanFix.db.buckets.get("b_still_active");
+      assert(
+        emptiedBucket?.subscriber_count === 0 &&
+        emptiedBucket?.schedule_through_utc === null &&
+        countFuturePending(staleCleanFix.db, "b_stale_emptied", staleCleanSec) === 0 &&
+        activeBucket?.subscriber_count === 1 &&
+        activeBucket?.schedule_through_utc === "2027-01-20" &&
+        countFuturePending(staleCleanFix.db, "b_still_active", staleCleanSec) === 1,
+        `Daily stale-subscriber cleanup must prune future pending rows & clear schedule_through_utc for newly emptied buckets while preserving active buckets (emptied=${JSON.stringify(emptiedBucket)}, emptiedPending=${countFuturePending(staleCleanFix.db, "b_stale_emptied", staleCleanSec)}, active=${JSON.stringify(activeBucket)}, activePending=${countFuturePending(staleCleanFix.db, "b_still_active", staleCleanSec)})`
+      );
+
+      // 18e. Self-healing pre-corrupted bucket: schedule_through_utc 10 days ahead with 0 future pending rows is detected in readExistingBucket (zero extra D1 queries) and recomputed from day offset 0
+      const aheadIso = new Date(lifeNow.getTime() + 10 * 86_400_000).toISOString().slice(0, 10);
+      for (const useWaitUntil of [false, true]) {
+        const healFix = await createWorkerD1Fixture({
+          buckets: [{
+            bucket_id: baghdadBucketId,
+            subscriber_count: 0,
+            schedule_through_utc: aheadIso,
+            schedule_schema_version: CURRENT_SCHEDULE_SCHEMA_VERSION,
+            created_at_utc: lifeNowSec - 86400,
+            updated_at_utc: lifeNowSec - 3600,
+            last_active_utc: lifeNowSec - 3600
+          }]
+        });
+        const { db: healDb } = healFix;
+        let selectCalls = 0;
+        const origPrepare = healDb.prepare.bind(healDb);
+        healDb.prepare = function countSelects(sql) {
+          const stmt = origPrepare(sql);
+          if (sql.trim().startsWith("SELECT ")) {
+            const origFirst = stmt.first.bind(stmt);
+            stmt.first = async () => {
+              selectCalls++;
+              return origFirst();
+            };
+          }
+          return stmt;
+        };
+
+        await healFix.withFcmFetch({ accessToken: "ya29.life-e" }, async () => {
+          resetFcmTokenCache();
+          const tailPromises = [];
+          const ctx = useWaitUntil ? { now: lifeNow, waitUntil(p) { tailPromises.push(p); } } : { now: lifeNow };
+          const healRes = await healFix.postSubscribe({
+            fcmToken: `tok-heal-${useWaitUntil ? "wu" : "sync"}`,
+            coords: { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng },
+            timezone: BAGHDAD_TZ,
+            calcSettings: { method: "Jafari" },
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true }
+          }, ctx);
+          const healJson = await healRes.json();
+          if (tailPromises.length) await Promise.all(tailPromises);
+          const healedPending = countFuturePending(healDb, baghdadBucketId);
+          assert(
+            healRes.status === 200 && healJson.ok === true &&
+            selectCalls === 1 &&
+            healJson.precomputedRows > 0 &&
+            healedPending > 0 &&
+            Boolean(healDb.buckets.get(baghdadBucketId)?.schedule_through_utc),
+            `Pre-corrupted bucket (waitUntil=${useWaitUntil}) must self-heal from day offset 0 in 1 D1 SELECT query (selectCalls=${selectCalls}, precomputedRows=${healJson.precomputedRows}, pending=${healedPending}, through=${healDb.buckets.get(baghdadBucketId)?.schedule_through_utc})`
+          );
+        });
+      }
+    }
 
   return {
     name: "web-push",
