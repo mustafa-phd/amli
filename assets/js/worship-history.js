@@ -355,6 +355,42 @@ function shiftQadaLedgerDates(ledger, delta) {
   });
 }
 
+function mergeAndPruneWorshipHistories(existing, incoming, now = new Date()) {
+  const todayHijri = resolveCivilHijriDate(now);
+  const cutoffKey = todayHijri
+    ? getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)))
+    : "";
+  const out = {};
+  let prevKey = "";
+  let needsSort = false;
+  const sources = [existing, incoming];
+  for (let s = 0; s < sources.length; s++) {
+    const src = sources[s];
+    if (!isPlainRecord(src)) continue;
+    const rawKeys = Object.keys(src);
+    for (let i = 0; i < rawKeys.length; i++) {
+      const rawKey = rawKeys[i];
+      const targetKey = resolveLegacyDateKey(rawKey);
+      if (!targetKey || !isSafeObjectKey(targetKey)) continue;
+      if (cutoffKey && targetKey < cutoffKey) continue;
+      const norm = normalizeWorshipDayEntry(src[rawKey]);
+      if (!norm) continue;
+      if (Object.hasOwn(out, targetKey)) {
+        out[targetKey] = mergeNormalizedWorshipDayEntries(out[targetKey], norm);
+      } else {
+        if (prevKey && targetKey < prevKey) needsSort = true;
+        prevKey = targetKey;
+        out[targetKey] = norm;
+      }
+    }
+  }
+  if (!needsSort) return out;
+  const sorted = {};
+  const keys = Object.keys(out).sort();
+  for (let i = 0; i < keys.length; i++) sorted[keys[i]] = out[keys[i]];
+  return sorted;
+}
+
 function pruneWorshipHistory(history, now) {
   return normalizeAndPruneWorshipHistory(history, { now, prune: true }).history;
 }
@@ -936,6 +972,7 @@ Object.assign(coreHooks, {
   setStepChecked,
   toggleItemCompleteAll,
   mergeWorshipDayEntries,
+  mergeAndPruneWorshipHistories,
   shiftHijriWorshipHistoryKeys,
   shiftQadaLedgerDates,
   pruneWorshipHistory,
@@ -965,6 +1002,7 @@ export {
   getItemProgress,
   setStepChecked,
   toggleItemCompleteAll,
+  mergeAndPruneWorshipHistories,
   shiftHijriWorshipHistoryKeys,
   shiftQadaLedgerDates,
   saveWorshipHistory,

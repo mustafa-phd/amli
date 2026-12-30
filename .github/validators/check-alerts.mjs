@@ -3547,6 +3547,119 @@ async function validateAlertsSchedule() {
               win.dispatch("keydown");
               assert(ctxResumes === 1 && audioConstructs === 1 && win.listenerCount("click") === 0 && win.listenerCount("keydown") === 0, `keydown after armGestureAudioUnlock must unlock once and remove listeners`);
             }
+
+            // (3) Non-WebKit defers post-paint when userActivation.isActive === true; WebKit/iOS Safari unlocks synchronously
+            {
+              const CHROME_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+              const origRaf = globalThis.requestAnimationFrame;
+              const origSetTimeout = globalThis.setTimeout;
+              const rafQueue = [];
+              const timerQueue = [];
+              const drainPostPaint = () => {
+                for (const fn of rafQueue.splice(0)) fn();
+                for (const fn of timerQueue.splice(0)) fn();
+              };
+              try {
+              setGlobal("requestAnimationFrame", fn => { rafQueue.push(fn); return rafQueue.length; });
+              setGlobal("setTimeout", fn => { timerQueue.push(fn); return timerQueue.length; });
+
+              // Chromium with active userActivation defers unlock past paint
+              ctxResumes = 0;
+              audioConstructs = 0;
+              const doc1 = createMockDocument({ page: "times" }).doc;
+              doc1.readyState = "complete";
+              setGlobal("document", doc1);
+              const navActive = { userActivation: { hasBeenActive: true, isActive: true }, userAgent: CHROME_UA };
+              const win1 = setupGestureWin(navActive, "default");
+              state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
+              bootPage({ page: "times", onRender: () => {} });
+              win1.dispatch("click");
+              assert(ctxResumes === 0 && audioConstructs === 0 && rafQueue.length === 1, `Chromium first click with userActivation.isActive must defer unlock post-paint (resumes=${ctxResumes}, audio=${audioConstructs}, raf=${rafQueue.length})`);
+              drainPostPaint();
+              assert(ctxResumes === 1 && audioConstructs === 1 && lazyHooks._unlockedAudioEl?.src?.startsWith("data:audio/wav;base64,"), "Deferred non-WebKit unlock must prime AudioContext and static data:audio/wav URI after paint");
+
+              // WebKit (Safari macOS & iOS Safari) unlocks synchronously even when userActivation.isActive === true
+              for (const [wkLabel, wkUa] of [["Safari macOS", SAFARI_MAC_UA], ["iOS Safari", IOS_SAFARI_UA]]) {
+                ctxResumes = 0;
+                audioConstructs = 0;
+                rafQueue.length = 0;
+                timerQueue.length = 0;
+                const docWk = createMockDocument({ page: "times" }).doc;
+                docWk.readyState = "complete";
+                setGlobal("document", docWk);
+                const winWk = setupGestureWin({ userActivation: { hasBeenActive: true, isActive: true }, userAgent: wkUa }, "default");
+                state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
+                bootPage({ page: "times", onRender: () => {} });
+                winWk.dispatch("click");
+                assert(ctxResumes === 1 && audioConstructs === 1 && rafQueue.length === 0, `${wkLabel} must unlock synchronously inside gesture stack even when userActivation.isActive is true`);
+              }
+
+              // Selective priming: chime-only skips HTMLAudioElement; Adhan-only skips AudioContext; expanding prefs re-arms
+              ctxResumes = 0;
+              audioConstructs = 0;
+              rafQueue.length = 0;
+              timerQueue.length = 0;
+              const docSel = createMockDocument({ page: "times" }).doc;
+              docSel.readyState = "complete";
+              setGlobal("document", docSel);
+              const winSel = setupGestureWin({ userActivation: { hasBeenActive: true, isActive: true }, userAgent: SAFARI_MAC_UA }, "default");
+              state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+              bootPage({ page: "times", onRender: () => {} });
+              winSel.dispatch("click");
+              assert(ctxResumes === 1 && audioConstructs === 0, `Chime-only prefs must prime AudioContext only and skip HTMLAudioElement (resumes=${ctxResumes}, audio=${audioConstructs})`);
+              // Expanding from chime-only to Adhan re-arms and primes HTMLAudioElement on next gesture
+              state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
+              armGestureAudioUnlock();
+              assert(winSel.listenerCount("click") === 1, "armGestureAudioUnlock must re-arm when alert prefs expand to require HTMLAudioElement");
+              winSel.dispatch("click");
+              assert(audioConstructs === 1, "Re-armed gesture must prime newly needed HTMLAudioElement");
+
+              // Adhan-only (all non-Adhan stations disabled, preAlertMinutes=0) skips AudioContext
+              ctxResumes = 0;
+              audioConstructs = 0;
+              const docAdhan = createMockDocument({ page: "times" }).doc;
+              docAdhan.readyState = "complete";
+              setGlobal("document", docAdhan);
+              const winAdhan = setupGestureWin({ userActivation: { hasBeenActive: true, isActive: true }, userAgent: SAFARI_MAC_UA }, "default");
+              state.alertPrefs = {
+                ...normalizeAlertPrefs({}),
+                enabled: true,
+                soundMode: "adhan_najaf",
+                shuruq: false,
+                imsak: false,
+                iftar: false,
+                nightPrayer: false,
+                nawafil: false,
+                extraStations: false,
+                hijriOccasions: false,
+                preAlertMinutes: 0,
+                stationSoundModes: {}
+              };
+              bootPage({ page: "times", onRender: () => {} });
+              winAdhan.dispatch("click");
+              assert(ctxResumes === 0 && audioConstructs === 1, `Adhan-only prefs must prime HTMLAudioElement only and skip AudioContext (resumes=${ctxResumes}, audio=${audioConstructs})`);
+
+              // Expired userActivation before deferred callback re-arms listeners
+              ctxResumes = 0;
+              audioConstructs = 0;
+              rafQueue.length = 0;
+              timerQueue.length = 0;
+              const docExp = createMockDocument({ page: "times" }).doc;
+              docExp.readyState = "complete";
+              setGlobal("document", docExp);
+              const navExp = { userActivation: { hasBeenActive: true, isActive: true }, userAgent: CHROME_UA };
+              const winExp = setupGestureWin(navExp, "default");
+              state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
+              bootPage({ page: "times", onRender: () => {} });
+              winExp.dispatch("click");
+              navExp.userActivation.isActive = false;
+              drainPostPaint();
+              assert(ctxResumes === 0 && audioConstructs === 0 && winExp.listenerCount("click") === 1, "Expired userActivation before deferred callback must skip unlock and re-arm gesture listeners");
+              } finally {
+                setGlobal("requestAnimationFrame", origRaf);
+                setGlobal("setTimeout", origSetTimeout);
+              }
+            }
             lazyHooks._sharedAudioCtx = null;
             lazyHooks._unlockedAudioEl = null;
           }

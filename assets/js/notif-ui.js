@@ -489,6 +489,7 @@ function bindAlertToggleContainer(container) {
         else nextMuted[key] = true;
       }
       state.alertPrefs = saveAlertPrefs({ ...prev, [key]: input.checked, userMutedAlerts: nextMuted });
+      armGestureAudioUnlock();
       const labelText = (input.closest?.("label") || input.parentElement)?.textContent?.trim() || "";
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
@@ -504,6 +505,7 @@ if (alertPreOffsetSelectEl) {
   alertPreOffsetSelectEl.onchange = () => {
     const mins = Number(alertPreOffsetSelectEl.value);
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
+    armGestureAudioUnlock();
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
     syncStationAlertsNow();

@@ -1,5 +1,5 @@
 import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked, escapeHtml } from "./shell-dom.js";
-import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, isPlainRecord, $, el, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey } from "./state.js";
+import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, isPlainRecord, $, el, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey, createDebouncedStorageWriter } from "./state.js";
 
 const GREGORIAN_MONTHS_AR = Object.freeze([
   "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
@@ -1157,7 +1157,24 @@ const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
 let _savedDeedMetaRaw = null;
 let _savedDeedMetaParsed = null;
 
+const _savedDeedMetaWriter = createDebouncedStorageWriter({
+  key: SAVED_DEED_META_KEY,
+  delayMs: 250,
+  flushOnPageHide: true,
+  onFlush: () => {
+    if (_savedDeedMetaParsed) {
+      writeSavedDeedMetaCache(_savedDeedMetaParsed, { alreadyNormalized: true });
+    }
+  }
+});
+
+function flushSavedDeedMetaCache() {
+  return _savedDeedMetaWriter.flush();
+}
+
 function resetSavedDeedMetaCache() {
+  _savedDeedMetaWriter.clear();
+  _savedDeedMetaWriter.setDirty(false);
   _savedDeedMetaRaw = null;
   _savedDeedMetaParsed = null;
 }
@@ -1237,6 +1254,7 @@ function pickSavedDeedMeta(item) {
 
 function readSavedDeedMetaCache() {
   const raw = safeGetStorageItem(SAVED_DEED_META_KEY);
+  if (_savedDeedMetaWriter.isDirty() && _savedDeedMetaParsed) return _savedDeedMetaParsed;
   if (raw === _savedDeedMetaRaw && _savedDeedMetaParsed) return _savedDeedMetaParsed;
   _savedDeedMetaRaw = raw;
   const out = Object.create(null);
@@ -1260,15 +1278,17 @@ function readSavedDeedMetaCache() {
   return out;
 }
 
-function writeSavedDeedMetaCache(mapObj) {
+function writeSavedDeedMetaCache(mapObj, { alreadyNormalized = false } = {}) {
+  _savedDeedMetaWriter.clear();
+  _savedDeedMetaWriter.setDirty(false);
   const clean = {};
   if (mapObj && typeof mapObj === "object") {
     const keys = Object.keys(mapObj).sort((a, b) => Number(a) - Number(b));
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       if (!isSafeObjectKey(k)) continue;
-      const picked = pickSavedDeedMeta(mapObj[k]);
-      if (picked) clean[String(picked.id)] = picked;
+      const picked = alreadyNormalized ? mapObj[k] : pickSavedDeedMeta(mapObj[k]);
+      if (picked && picked.id) clean[String(picked.id)] = picked;
     }
   }
   const serialized = Object.keys(clean).length ? JSON.stringify(clean) : "";
@@ -1308,7 +1328,7 @@ function mergeSavedDeedMeta(picked, prev) {
       merged[key] = prev[key];
     }
   }
-  return pickSavedDeedMeta(merged);
+  return merged;
 }
 
 function isSavedDeedMetaEqual(a, b) {
@@ -1333,7 +1353,58 @@ function isSavedDeedMetaEqual(a, b) {
   return true;
 }
 
-function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
+function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = null, removedIds = null, defer = false } = {}) {
+  const extraById = new Map();
+  if (Array.isArray(items)) {
+    for (let i = 0; i < items.length; i++) {
+      const picked = pickSavedDeedMeta(items[i]);
+      if (picked) extraById.set(picked.id, picked);
+    }
+  }
+
+  if (savedIds === null && (changedIds || removedIds)) {
+    const existing = readSavedDeedMetaCache();
+    let mutated = false;
+    if (removedIds) {
+      for (const rawVal of removedIds) {
+        const n = Number(rawVal);
+        if (!Number.isInteger(n) || n <= 0) continue;
+        const key = String(n);
+        if (Object.hasOwn(existing, key)) {
+          delete existing[key];
+          mutated = true;
+        }
+      }
+    }
+    if (changedIds) {
+      for (const rawVal of changedIds) {
+        const n = Number(rawVal);
+        if (!Number.isInteger(n) || n <= 0) continue;
+        const key = String(n);
+        const prev = existing[key] || null;
+        const source = extraById.get(n)
+          || (state.dataById instanceof Map ? state.dataById.get(n) : null)
+          || prev
+          || null;
+        if (!source) continue;
+        const rawPicked = source === prev ? prev : pickSavedDeedMeta(source);
+        if (rawPicked) {
+          const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
+          if (!isSavedDeedMetaEqual(prev, picked)) {
+            existing[key] = picked;
+            mutated = true;
+          }
+        }
+      }
+    }
+    if (!mutated) return false;
+    if (defer) {
+      _savedDeedMetaWriter.schedule();
+      return true;
+    }
+    return writeSavedDeedMetaCache(existing, { alreadyNormalized: true });
+  }
+
   const idSet = new Set();
   const addId = val => {
     const n = Number(val);
@@ -1361,16 +1432,16 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
     }
   }
   if (!idSet.size) {
+    if (defer) {
+      const existing = readSavedDeedMetaCache();
+      if (!Object.keys(existing).length) return false;
+      _savedDeedMetaParsed = Object.create(null);
+      _savedDeedMetaWriter.schedule();
+      return true;
+    }
     return writeSavedDeedMetaCache(null);
   }
   const existing = readSavedDeedMetaCache();
-  const extraById = new Map();
-  if (Array.isArray(items)) {
-    for (let i = 0; i < items.length; i++) {
-      const picked = pickSavedDeedMeta(items[i]);
-      if (picked) extraById.set(picked.id, picked);
-    }
-  }
   const next = Object.create(null);
   let nextCount = 0;
   let allUnchanged = true;
@@ -1381,7 +1452,8 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
       || (state.dataById instanceof Map ? state.dataById.get(id) : null)
       || prev
       || null;
-    const rawPicked = pickSavedDeedMeta(source);
+    if (!source) continue;
+    const rawPicked = source === prev ? prev : pickSavedDeedMeta(source);
     if (rawPicked) {
       const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
       next[key] = picked;
@@ -1394,10 +1466,16 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
   if (allUnchanged && Object.keys(existing).length === nextCount) {
     return false;
   }
-  return writeSavedDeedMetaCache(next);
+  if (defer) {
+    _savedDeedMetaParsed = next;
+    _savedDeedMetaWriter.schedule();
+    return true;
+  }
+  return writeSavedDeedMetaCache(next, { alreadyNormalized: true });
 }
 
 coreHooks.syncSavedDeedMetaCache = syncSavedDeedMetaCache;
+coreHooks.flushSavedDeedMetaCache = flushSavedDeedMetaCache;
 
 export {
   GREGORIAN_MONTHS_AR,
@@ -1447,5 +1525,6 @@ export {
   getQadaTotals,
   getQadaTotalCount,
   readSavedDeedMetaCache,
-  syncSavedDeedMetaCache
+  syncSavedDeedMetaCache,
+  flushSavedDeedMetaCache
 };
