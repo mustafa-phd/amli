@@ -1509,6 +1509,83 @@ const CALC_METHOD_LABELS = Object.freeze({
 const CALC_METHODS = CALC_METHOD_IDS.map(id => ({ id, ...CALC_METHOD_LABELS[id] }));
 const getCalcMethodMeta = id => CALC_METHODS.find(m => m.id === id) || CALC_METHODS[0];
 
+function getFastingDayRuling(dateKeyOrObj) {
+  let m = 0;
+  let d = 0;
+  if (typeof dateKeyOrObj === "string") {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
+    if (match) {
+      m = Number(match[1]);
+      d = Number(match[2]);
+    }
+  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
+    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
+    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
+  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
+  if (m === 1 && d === 10) return "discouraged";
+  if (m === 9) return "obligatory";
+  return "allowed";
+}
+
+/**
+ * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.
+ * مصدر واحد تستخدمه الصفحة الرئيسية والتنبيهات والإمساكية.
+ */
+function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
+  const m = Math.trunc(Number(month) || 0);
+  const d = Math.trunc(Number(day) || 0);
+  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
+
+  // أيام لا يُعدّ صيامها: 1 شوال (عيد الفطر)، 10 ذي الحجة (عيد الأضحى)، 10 محرم (عاشوراء).
+  const ruling = getFastingDayRuling({ month: m, day: d });
+  if (ruling === "prohibited" || ruling === "discouraged") return null;
+
+  if (ruling === "obligatory") {
+    return { type: "obligatory", occasion: "", reason: "شهر رمضان", reasons: ["شهر رمضان"] };
+  }
+
+  const distinctiveReasons = [];
+  const addReason = txt => {
+    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
+  };
+
+  if (m === 1 && d >= 1 && d <= 9) {
+    addReason("أول تسعة من محرم");
+  } else if (m === 3) {
+    if (d === 1) addReason("أول ربيع الأول");
+    else if (d === 17) addReason("المولد النبوي");
+  } else if (m === 7) {
+    if (d === 1) addReason("أول رجب");
+    else if (d === 27) addReason("يوم المبعث");
+    else if (daysInMonth >= 29 && d === daysInMonth) addReason("آخر يوم من رجب");
+  } else if (m === 8) {
+    if (d === 1) addReason("أول شعبان");
+    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
+  } else if (m === 11 && d === 25) {
+    addReason("دحو الأرض");
+  } else if (m === 12) {
+    if (d === 9) addReason("يوم عرفة");
+    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
+    else if (d === 18) addReason("عيد الغدير");
+    else if (d === 24) addReason("يوم المباهلة");
+  }
+
+  if (d === 13 || d === 14 || d === 15) addReason("الأيام البيض");
+
+  const isWeekly = dow === 1 || dow === 4;
+  if (!distinctiveReasons.length && !isWeekly) return null;
+
+  return {
+    type: "recommended",
+    occasion: distinctiveReasons[0] || "",
+    reason: distinctiveReasons[0] || "",
+    reasons: distinctiveReasons,
+    isWeekly
+  };
+}
+
 export {
   isValidHijriObj,
   HIJRI_INTL,
@@ -1527,6 +1604,8 @@ export {
   resolveHijriCivilDate,
   resolveShiftedHijriCivilDate,
   gregorianKeyToHijriKey,
+  getFastingDayRuling,
+  getFastingDayInfo,
   computeImsakStart,
   computeShuruqStart,
   CARRIED_EVENING_COMPLETION_STATION_IDS,

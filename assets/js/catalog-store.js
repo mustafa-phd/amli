@@ -3,20 +3,31 @@ import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, wr
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
-const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"));
 const savedDeedMetaLoader = createLazyModuleLoader(() => import("./ui-helpers.js"));
 
-function loadCatalogSyncModule() {
-  return catalogSyncLoader.load();
-}
+let fullCatalogLookupPromise = null;
 
 async function resolveDeedByIdForUrl(deedId) {
   if (state.dataById instanceof Map && state.dataById.has(deedId)) {
     return state.dataById.get(deedId);
   }
   if (state.catalogScope === "full" && state.dataLoaded) return null;
-  const mod = await loadCatalogSyncModule();
-  return mod.resolveDeedByIdForUrl(deedId);
+  try {
+    if (!fullCatalogLookupPromise) {
+      fullCatalogLookupPromise = loadCatalogIndex({ homeIndex: false, withMeta: false }).catch(() => null);
+    }
+    const fullList = await fullCatalogLookupPromise;
+    if (Array.isArray(fullList)) {
+      const found = fullList.find(it => it && Number(it.id) === deedId) || null;
+      if (found) {
+        if (state.dataById instanceof Map && !state.dataById.has(deedId)) {
+          state.dataById.set(deedId, found);
+        }
+        return found;
+      }
+    }
+  } catch {}
+  return null;
 }
 
 function hydrateCatalogState(bundle) {

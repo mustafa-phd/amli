@@ -1,5 +1,5 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
-import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, getRequiredDetailBuckets, getManifestDetailBuckets, getKnownDetailBuckets } from "../state.js";
+import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer } from "../state.js";
 import { $$, bindEl, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange, normalizeQadaLedger } from "../ui-helpers.js";
 import { applyReaderPrefs, clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight } from "../shell-dom.js";
 import "../astro-engine.js";
@@ -20,7 +20,9 @@ import {
   openCalcSettingsModal,
   syncSettingsCalcSummary,
   closeModal,
-  inspectCachedBuckets,
+  getRequiredDetailBuckets,
+  getManifestDetailBuckets,
+  getKnownDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
   loadCatalogInBackground,
@@ -537,11 +539,12 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
     return offlinePackProbePromise;
   }
   const run = (async () => {
+    const catalogSyncMod = await import("../catalog-sync.js");
     if (fetchManifest) {
-      await import("../catalog-sync.js").then(m => m.revalidateCachedDetails?.()).catch(() => {});
+      await catalogSyncMod.revalidateCachedDetails?.().catch(() => {});
     }
     const buckets = await ensureOfflinePackBucketsLoaded();
-    const inspected = await inspectCachedBuckets(buckets);
+    const inspected = await catalogSyncMod.inspectCachedBuckets(buckets);
     offlinePackInspectionSnapshot = {
       buckets: [...buckets],
       cachedBuckets: new Set(inspected.cachedBuckets),

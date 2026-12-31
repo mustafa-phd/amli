@@ -9,8 +9,7 @@ import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-c
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule, { buildWorshipStations, worshipCache, getWorshipCacheKey, isWorshipCacheValid, isActiveScheduleCompletionDayKey, resolveExecutionWindow, classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset, matchesWindowHijriDay, isNocturnalWindowAnchor, visitExecutionWindowFireTimesMs, resolveHijriOccasionFireTimesMs } from "../../assets/js/tz-calc.js";
-import { ALERT_CATCHUP_MS } from "../../assets/js/alert-prefs.js";
-import { state, coreHooks, lazyHooks, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
+import { state, coreHooks, lazyHooks, ALERT_CATCHUP_MS, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
 import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay, resolveHijriOccasionsForDay } from "../../assets/js/alert-rules.js";
 import {
   bootPage, invalidateWorshipCache, syncProgressViews, syncHijriRollover, scheduleNextSunsetRollover, ensureSunsetEngineForHijri,

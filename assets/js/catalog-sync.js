@@ -1,10 +1,9 @@
 // Lazy ES module: IndexedDB detail fallback, URL fallback lookup, on-demand manifest staleness checks, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, getRequiredDetailBuckets, isAbortErr, createCachedCacheOpener } from "./state.js";
-import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, isAbortErr, createCachedCacheOpener } from "./state.js";
+import { getRequiredDetailBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
 import {
   readStoredManifestHashes,
-  loadCatalogManifest,
-  loadCatalogIndex
+  loadCatalogManifest
 } from "./catalog-store.js";
 
 const OFFLINE_CHUNK_CONCURRENCY = 10;
@@ -382,29 +381,69 @@ async function readCachedDetailKeysFromIdb() {
   );
 }
 
-let fullCatalogLookupPromise = null;
-
-async function resolveDeedByIdForUrl(deedId) {
-  if (state.dataById instanceof Map && state.dataById.has(deedId)) {
-    return state.dataById.get(deedId);
-  }
-  if (state.catalogScope === "full" && state.dataLoaded) return null;
+async function probeDetailCachePathnames() {
+  if (typeof caches === "undefined" || !caches || typeof caches.open !== "function") return null;
   try {
-    if (!fullCatalogLookupPromise) {
-      fullCatalogLookupPromise = loadCatalogIndex({ homeIndex: false, withMeta: false }).catch(() => null);
+    if (typeof caches.has === "function" && !(await caches.has(DETAIL_CACHE_NAME))) return null;
+    const c = await caches.open(DETAIL_CACHE_NAME), reqs = c?.keys ? await c.keys() : [], out = new Set(), base = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+    for (const r of reqs) {
+      const u = r?.url;
+      if (typeof u !== "string" || !u) continue;
+      try { const p = new URL(u, base).pathname; if (p) out.add(p); } catch { out.add(u.split("?")[0]); }
     }
-    const fullList = await fullCatalogLookupPromise;
-    if (Array.isArray(fullList)) {
-      const found = fullList.find(it => it && Number(it.id) === deedId) || null;
-      if (found) {
-        if (state.dataById instanceof Map && !state.dataById.has(deedId)) {
-          state.dataById.set(deedId, found);
-        }
-        return found;
+    return out;
+  } catch { return null; }
+}
+
+async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
+  const cachedBuckets = new Set(), missingDetailBuckets = [];
+  if (!Array.isArray(buckets) || !buckets.length) return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
+  const bItems = new Map();
+  if (Array.isArray(state.data)) {
+    for (const it of state.data) {
+      const id = it && typeof it === "object" ? Number(it.id) : -1;
+      if (Number.isFinite(id) && id >= 0) {
+        const b = Math.floor(id / DETAIL_CHUNK_STEP);
+        (bItems.get(b) || bItems.set(b, []).get(b)).push(String(id));
       }
     }
-  } catch {}
-  return null;
+  }
+  const probeIdb = async () => {
+    try {
+      const k = typeof coreHooks.readCachedDetailKeysFromIdb === "function"
+        ? await coreHooks.readCachedDetailKeysFromIdb()
+        : (safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) === "1" ? await readCachedDetailKeysFromIdb() : null);
+      return Array.isArray(k) && k.length ? k : null;
+    } catch { return null; }
+  };
+  const [rawIdb, paths] = await Promise.all([probeIdb(), probeDetailCachePathnames()]);
+  let idbSet = null, idbCnt = null;
+  if (rawIdb) {
+    idbSet = new Set(rawIdb.map(String));
+    if (!bItems.size) {
+      idbCnt = new Map();
+      for (const k of idbSet) {
+        const n = Number(k);
+        if (Number.isFinite(n) && n >= 0) {
+          const b = Math.floor(n / DETAIL_CHUNK_STEP);
+          idbCnt.set(b, (idbCnt.get(b) || 0) + 1);
+        }
+      }
+    }
+  }
+  const hasPath = s => Boolean(paths?.size && (paths.has(s) || [...paths].some(p => p.endsWith(s))));
+  const isStale = f => typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(f);
+  for (const b of buckets) {
+    const stale = isStale(`details/chunk_${b}.json`);
+    let ok = !stale && Boolean(lazyHooks.hasCachedDetailChunk?.(b));
+    if (!stale && !ok && idbSet) {
+      const ids = bItems.get(b);
+      if ((ids?.length && ids.every(id => idbSet.has(id))) || (idbCnt?.get(b) || 0) > 0) ok = true;
+    }
+    if (!stale && !ok) ok = hasPath(`/data/details/chunk_${b}.json`);
+    if (ok) cachedBuckets.add(b); else missingDetailBuckets.push(b);
+  }
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached: !isStale("mafatih_index.json") && hasPath("/data/mafatih_index.json") };
 }
 
 async function revalidateCachedDetails() {
@@ -804,7 +843,6 @@ export {
   runIdbReadWriteTx,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
-  resolveDeedByIdForUrl,
   revalidateCachedDetails,
   inspectCachedBuckets,
   downloadOfflineLibraryPack,

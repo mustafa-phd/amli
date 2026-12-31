@@ -7,7 +7,7 @@ import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAsse
   createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createMockResizeObserver, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
-import { getFastingDayInfo } from "../../assets/js/state.js";
+import { getFastingDayInfo } from "../../assets/js/tz-calc.js";
 import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
 import { openStationModal } from "../../assets/js/pages/times-interactions.js";
 import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
@@ -70,9 +70,8 @@ function* iterCssDeclarations(body) {
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, { normalizeCalcSettings } from "../../assets/js/tz-calc.js";
-import { normalizeAlertPrefs } from "../../assets/js/alert-prefs.js";
 import { appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/shell-dom.js";
-import { state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, parseSavedLocationRecord, readSavedLocation, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
+import { state, coreHooks, lazyHooks, normalizeAlertPrefs, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, WORSHIP_HISTORY_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, parseSavedLocationRecord, readSavedLocation, normalizeTimerFilters as normalizeStateTimerFilters } from "../../assets/js/state.js";
 import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender, createDismissibleDropdown } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
@@ -911,7 +910,7 @@ export async function validateUxCore(datasets) {
       assert(Math.abs(AstroEngine.computeQibla(EXACT_LAT, EXACT_LNG) - AstroEngine.computeQibla(AMARAH_CENTER.lat, AMARAH_CENTER.lng)) > 0.01, "Exact GPS Qibla bearing must differ from city center bearing");
 
       // 5f. Monthly Imsakiyah fasting classification (Shia Ja'fari fiqh)
-      assert(typeof getFastingDayInfo === "function", "getFastingDayInfo must be exported from state.js");
+      assert(typeof getFastingDayInfo === "function", "getFastingDayInfo must be exported from tz-calc.js");
       const getFast = getFastingDayInfo;
       for (let d = 1; d <= 30; d++) {
         const info = getFast({ month: 9, day: d, dow: d % 7, daysInMonth: 30 });

@@ -1,6 +1,6 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
-import { addHijriDays, addHijriDateKeyDays, getHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, gregorianKeyToHijriKey } from "./tz-calc.js";
-import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, getFastingDayRuling, computeNextStepProgress, computeToggleCompleteAllProgress, createDebouncedStorageWriter } from "./state.js";
+import { addHijriDays, addHijriDateKeyDays, getHijriDateKey, isLegacyGregorianDateKey, isValidHijriDateKey, gregorianKeyToHijriKey, getFastingDayRuling } from "./tz-calc.js";
+import { coreHooks, state, PROGRESS_KEY, LEGACY_COMPLETIONS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, readExcusedPauseActive, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, computeNextStepProgress, computeToggleCompleteAllProgress, createDebouncedStorageWriter } from "./state.js";
 import { bindHooks, saveExcusedPauseActive, isSafeObjectKey, normalizeQadaLedger } from "./ui-helpers.js";
 
 const {

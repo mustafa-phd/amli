@@ -1,8 +1,8 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import { isValidHijriDateKey } from "../tz-calc.js";
 import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight, escapeHtml } from "../shell-dom.js";
-import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, clearTimer, createLazyModuleLoader, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
-import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, setHiddenIfChanged, getDeedType, getCollectionErrorMessage, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache } from "../ui-helpers.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, clearTimer, createLazyModuleLoader, DETAIL_CHUNK_STEP } from "../state.js";
+import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, setHiddenIfChanged, getDeedType, getCollectionErrorMessage, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../ui-helpers.js";
 import {
   bootPage,
   ensureDeedSharedCss,

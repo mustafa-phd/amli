@@ -13,12 +13,15 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeImsakStart, computeShuruqStart, computeNafilahStartTimes, STANDALONE_TIMED_DEED_RULES, collectPassiveAlertTimestamps } from "../../assets/js/tz-calc.js";
-import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs, reconcileRotatedWebPushState, resolveAdhanClipUrl } from "../../assets/js/alert-prefs.js";
 import { onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock } from "../../assets/js/shell-dom.js";
-import { state, coreHooks, lazyHooks, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, NAWAFIL_ALERT_STATION_IDS, LOCKED_OBLIGATORY_ALERT_KEYS, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
+import { state, coreHooks, lazyHooks, ALERT_CATCHUP_MS, normalizeAlertPrefs, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, NAWAFIL_ALERT_STATION_IDS, LOCKED_OBLIGATORY_ALERT_KEYS, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
   normalizePushHijriOffset,
+  buildSwAlertScheduleBase,
+  loadAlertPrefs,
+  reconcileRotatedWebPushState,
+  resolveAdhanClipUrl,
   buildHijriOccasionNotificationPayload,
   buildStationNotificationCopy,
   buildTimedDeedNotificationCopy,
@@ -144,7 +147,7 @@ import {
 } from "../../worker/precompute.js";
 import * as workerEntryModule from "../../worker/index.js";
 import { STANDALONE_TIMED_DEEDS } from "../../assets/js/timed-deeds-manifest.js";
-import { PUSH_STATE_STORAGE_KEY, getStoredWebPushState } from "../../assets/js/alert-prefs.js";
+import { PUSH_STATE_STORAGE_KEY, getStoredWebPushState } from "../../assets/js/alert-rules.js";
 import { ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease } from "../../assets/js/state.js";
 import {
   PUSH_SYNC_SCHEMA_VERSION,
@@ -1021,7 +1024,7 @@ async function validateAlertsAudio() {
               });
             });
 
-            // Pre-load getEffectiveAlertPrefs must enforce LOCKED_OBLIGATORY_ALERT_KEYS and valid soundMode even before alert-prefs.js registers coreHooks.normalizeAlertPrefs
+            // Pre-load getEffectiveAlertPrefs must enforce LOCKED_OBLIGATORY_ALERT_KEYS and valid soundMode even before alert-rules.js registers coreHooks.normalizeAlertPrefs
             await withPatched(coreHooks, { normalizeAlertPrefs: undefined }, async () => {
               const lockedRes = getEffectiveAlertPrefs({ enabled: true, fajr: false, dhuhr: false, maghrib: false, soundMode: "invalid_mode", preAlertMinutes: 99 });
               for (const k of LOCKED_OBLIGATORY_ALERT_KEYS) {
@@ -4695,7 +4698,7 @@ export async function validateWebPush() {
     assert(laylPreRow && laylPreRow.fire_at_utc === expectedSec - 600, `layl pre-alert must match sunnah.nightPrayer - 10m for adj=${adj}`);
   }
 
-  // 1c. Arabic pre-alert pluralization (5/10 -> دقائق, 15 -> دقيقة) & copy parity with alert-prefs.js
+  // 1c. Arabic pre-alert pluralization (5/10 -> دقائق, 15 -> دقيقة) & copy parity with alert-rules.js
   for (const [mins, expectedFragment] of [[5, "بعد 5 دقائق"], [10, "بعد 10 دقائق"], [15, "بعد 15 دقيقة"]]) {
     const payload = buildPushNotificationPayload(makeScheduleRow({
       station_id: "maghrib",

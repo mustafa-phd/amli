@@ -6,9 +6,10 @@
  */
 import AstroEngine from "../assets/js/astro-engine.js";
 import timedDeedsManifest from "./timed-deeds-manifest.json" with { type: "json" };
-import TzDate, { normalizeCalcSettings, monthLen, addHijriDays, resolveShiftedHijriCivilDate, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes } from "../assets/js/tz-calc.js";
-import { getFastingDayInfo } from "../assets/js/state.js";
+import TzDate, { normalizeCalcSettings, monthLen, addHijriDays, resolveShiftedHijriCivilDate, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes, getFastingDayInfo } from "../assets/js/tz-calc.js";
 import {
+  buildTopicName,
+  resolveTopicStationId,
   isClockStandaloneTimedDeed,
   resolveHijriOccasionsForDay,
   resolveTimedDeedAlertTarget,
@@ -18,7 +19,6 @@ import {
 } from "../assets/js/alert-rules.js";
 import {
   PRECOMPUTE_HORIZON_DAYS,
-  buildTopicName,
   chunkJsonArrayRows,
   formatLocalTimeArabic,
   normalizePreOffsetsList,
@@ -185,9 +185,7 @@ function precomputeBucketSchedules({
             if (formattedTime !== null) return;
             formattedTime = formatLocalTimeArabic(rawTime, timezone);
             fastingType = st.source === "fasting" ? (fastingInfo?.type || "") : "";
-            topicStationId = (st.source === "fasting" && fastingType === "recommended" && st.recTopicStationId)
-              ? st.recTopicStationId
-              : (st.topicStationId || st.id);
+            topicStationId = resolveTopicStationId(st, { fastingType });
           };
 
           if (exactFireSec >= minFireSec) {
