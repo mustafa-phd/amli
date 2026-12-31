@@ -10368,6 +10368,69 @@ export async function validateWebPush() {
     const nextBasePab = coreHooks._pab(overnightNow, overnightPrefs, { src: { coreStations: [], allStations: [], alertSpecials: {}, nextBase: nextBagSched } });
     const nextFajrPab = bagPab(new Date(bagSched.nextFajr.getTime() - 30 * 60000), overnightPrefs);
     assert(nextBasePab.boundaryMs === expectedNextImsak.getTime() && nextFajrPab.boundaryMs === computeImsakStart({ fajr: bagSched.nextFajr }).getTime(), `Overnight src.nextBase and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`);
+
+    // 3b. Preference-filtered passive alert boundaries: disabled/non-alert stations must never trigger catchupDue under default or unnormalized cold-boot prefs
+    {
+      const coldBootPrefs = { enabled: true, soundMode: "adhan_najaf" };
+      const defaultPrefsNoPre = normalizeAlertPrefs({ enabled: true, hijriOccasions: false, extraStations: false, preAlertMinutes: 0 });
+      const testBaseMs = Date.parse("2027-02-09T12:00:00Z");
+      const probeNow = new Date(testBaseMs + 60 * 1000); // 1 min after station time (inside 5m catchup window)
+      const disabledOrNonAlertSrc = {
+        coreStations: [
+          { id: "asr", time: new Date(testBaseMs) },
+          { id: "isha", time: new Date(testBaseMs) },
+          { id: "shuruq", time: new Date(testBaseMs) },
+          { id: "layl", time: new Date(testBaseMs) },
+          { id: "nafila_fajr", time: new Date(testBaseMs) },
+          { id: "ghufayla", time: new Date(testBaseMs) },
+          { id: "sahar", time: new Date(testBaseMs) },
+          { id: "ghuroob", time: new Date(testBaseMs) },
+          { id: "eve_deeds", time: new Date(testBaseMs) },
+          { id: "morning_deeds", time: new Date(testBaseMs) }
+        ],
+        allStations: [],
+        alertSpecials: { shuruq: { id: "shuruq", time: new Date(testBaseMs) } }
+      };
+      for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", coldBootPrefs]]) {
+        const res = coreHooks._pab(probeNow, prefsObj, { src: disabledOrNonAlertSrc });
+        assert(res.catchupDue === false && !Number.isFinite(res.boundaryMs), `Disabled/non-alert src stations must never trigger catchupDue under ${label} prefs (got catchupDue=${res.catchupDue}, boundaryMs=${res.boundaryMs})`);
+      }
+      // Coords path: sunrise, sunset, asr, isha must not trigger catchupDue under default or cold-boot prefs
+      const coldBootNoExtra = { ...coldBootPrefs, extraStations: false };
+      for (const key of ["sunrise", "asr", "sunset", "isha"]) {
+        const targetDt = bagSched.pt[key];
+        const afterDt = new Date(targetDt.getTime() + 60 * 1000);
+        const coldVariant = key === "sunrise" ? coldBootNoExtra : coldBootPrefs;
+        for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", coldVariant]]) {
+          const res = bagPab(afterDt, prefsObj);
+          assert(res.catchupDue === false, `Coords passive boundary at ${key}+1m must not trigger catchupDue under ${label} prefs`);
+        }
+      }
+      // Enabled default stations (subh/dhuhr/maghrib/imsak) must trigger catchupDue under cold-boot unnormalized prefs
+      for (const sid of ["subh", "dhuhr", "maghrib", "imsak"]) {
+        const res = coreHooks._pab(probeNow, coldBootPrefs, {
+          src: { coreStations: [{ id: sid, time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+        });
+        assert(res.catchupDue === true, `Default-enabled station ${sid} must trigger catchupDue under unnormalized cold-boot prefs`);
+      }
+      // Explicitly enabled optional stations (asr, isha, shuruq, layl, nafila_fajr) must wake on time; nawafil excludes preAlertMinutes
+      const optionalPrefs = normalizeAlertPrefs({ enabled: true, asr: true, isha: true, shuruq: true, nightPrayer: true, nawafil: true, preAlertMinutes: 10 });
+      for (const sid of ["asr", "isha", "shuruq", "layl", "nafila_fajr"]) {
+        const res = coreHooks._pab(probeNow, optionalPrefs, {
+          src: { coreStations: [{ id: sid, time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+        });
+        assert(res.catchupDue === true, `Explicitly enabled optional station ${sid} must trigger catchupDue`);
+      }
+      const preProbeNow = new Date(testBaseMs - 11 * 60 * 1000);
+      const nawafilNoPre = coreHooks._pab(preProbeNow, optionalPrefs, {
+        src: { coreStations: [{ id: "nafila_fajr", time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+      });
+      assert(nawafilNoPre.boundaryMs === testBaseMs, `Enabled nawafil station must pass includePre=false (expected ${testBaseMs}, got ${nawafilNoPre.boundaryMs})`);
+      const asrWithPre = coreHooks._pab(preProbeNow, optionalPrefs, {
+        src: { coreStations: [{ id: "asr", time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+      });
+      assert(asrWithPre.boundaryMs === testBaseMs - 10 * 60 * 1000, `Enabled asr station must include 10m preAlertMinutes (expected ${testBaseMs - 10 * 60 * 1000}, got ${asrWithPre.boundaryMs})`);
+    }
   }
 
     // 18. Empty-bucket pruning & re-subscription self-healing lifecycle (unsubscribe+resubscribe, migration+revert, multi-subscriber preservation, daily stale-subscriber cleanup, pre-corrupted bucket self-healing)

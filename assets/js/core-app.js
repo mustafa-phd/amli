@@ -1324,7 +1324,15 @@ function bootPage(pageConfig = {}) {
     const runPostBootDeferred = () => {
       if (page !== "aml") initChromeHeightSync();
       captureObservedStorageSnapshot();
-      if (page !== "aml") scheduleNextSunsetRollover();
+      if (page !== "aml") {
+        scheduleNextSunsetRollover();
+        if (hasResolvedLocation(state.location, state.coords) && typeof coreHooks.getSunsetBoundaries !== "function") {
+          _loadLazy("astro-engine").then(() => {
+            syncHijriRollover();
+            scheduleNextSunsetRollover();
+          }).catch(() => {});
+        }
+      }
       syncPageLiveState(page);
     };
     if (isBrowserOrigin) {

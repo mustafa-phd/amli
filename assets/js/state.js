@@ -55,6 +55,23 @@ export const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"]
 export const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 export const NAWAFIL_ALERT_STATION_IDS = Object.freeze(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
 export const NAWAFIL_TIMED_DEED_IDS = Object.freeze([503]);
+export const DIRECT_ALERT_PREF_MAP = Object.freeze({
+  subh: "fajr",
+  shuruq: "shuruq",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  maghrib: "maghrib",
+  isha: "isha",
+  imsak: "imsak",
+  iftar: "iftar",
+  layl: "nightPrayer"
+});
+const DEFAULT_TRUE_ALERT_PREF_KEYS = new Set(["fajr", "dhuhr", "maghrib", "imsak", "iftar", "extraStations", "hijriOccasions"]);
+export function isAlertPrefEnabled(prefKey, prefs) {
+  if (!prefKey) return false;
+  if (prefs && typeof prefs[prefKey] === "boolean") return prefs[prefKey];
+  return DEFAULT_TRUE_ALERT_PREF_KEYS.has(prefKey);
+}
 
 export function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));

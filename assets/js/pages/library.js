@@ -1,7 +1,6 @@
 // Page entry module: My Library & Custom Collections (library.html).
 import { $, el, setTextIfChanged, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
 import { $$, setAttrIfChanged, toggleClassIfChanged, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage } from "../ui-helpers.js";
-import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce } from "../shell-dom.js";
 import {
   bootPage,

@@ -3,7 +3,9 @@
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
 import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts, collectPassiveAlertTimestamps, resolveShiftedHijriCivilDate, addHijriDays, monthLen } from "./tz-calc.js";
-import { DAY_MS, ALERT_CATCHUP_MS, coreHooks } from "./state.js";
+import { DAY_MS, ALERT_CATCHUP_MS, DIRECT_ALERT_PREF_MAP, NAWAFIL_ALERT_STATION_IDS, isAlertPrefEnabled, coreHooks } from "./state.js";
+
+const NAWAFIL_ALERT_STATION_SET = new Set(NAWAFIL_ALERT_STATION_IDS);
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -754,14 +756,25 @@ function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, ca
     };
   };
   if (src) {
-    for (const st of src.coreStations || []) addDt(st?.time, true);
-    if (prefs && (prefs.extraStations !== false || prefs.nawafil === true || prefs.nightPrayer === true)) {
+    for (const st of src.coreStations || []) {
+      const sid = st?.id;
+      if (!sid) continue;
+      if (Object.hasOwn(DIRECT_ALERT_PREF_MAP, sid)) {
+        if (isAlertPrefEnabled(DIRECT_ALERT_PREF_MAP[sid], prefs)) addDt(st.time, true);
+      } else if (NAWAFIL_ALERT_STATION_SET.has(sid) && isAlertPrefEnabled("nawafil", prefs)) {
+        addDt(st.time, false);
+      }
+    }
+    if (prefs && (isAlertPrefEnabled("extraStations", prefs) || isAlertPrefEnabled("nawafil", prefs) || isAlertPrefEnabled("nightPrayer", prefs))) {
       for (const st of src.allStations || []) {
         if (st && !st.isCore) addDt(st.time, false, false);
       }
     }
     if (src.alertSpecials && typeof src.alertSpecials === "object") {
-      for (const st of Object.values(src.alertSpecials)) addDt(st?.time, true);
+      for (const [key, st] of Object.entries(src.alertSpecials)) {
+        const prefKey = Object.hasOwn(DIRECT_ALERT_PREF_MAP, key) ? DIRECT_ALERT_PREF_MAP[key] : null;
+        if (prefKey && isAlertPrefEnabled(prefKey, prefs)) addDt(st?.time, true);
+      }
     }
     if (src.nextBase) addCollected({ pt: src.nextBase.pt, sunnah: src.nextBase.sunnah, includeOccasions: true, ...buildDayTimingCtx(TzDate.shiftCalendarDate(now, 1, timeZone)) });
     if (src.prevPt) addCollected({ pt: src.prevPt, occasionsOnly: true, includeOccasions: true });

@@ -872,7 +872,7 @@ function openAndScrollStationDrawer(candidate, ctx = {}) {
 export function focusDailyDeedsShelfIfReady(ctx = {}) {
   const { worshipBootState, getPendingOccasionFocus, setPendingOccasionFocus } = ctx;
   const pending = getPendingOccasionFocus();
-  if (!pending || worshipBootState.barrierActive) return false;
+  if (!pending || worshipBootState.sectionsBarrierActive) return false;
 
   const { mode, occasionPhase } = pending;
   const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
