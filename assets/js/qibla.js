@@ -470,7 +470,7 @@ function setQiblaSensorMode(mode, noticeText = "", { warning = false } = {}) {
     if (mode !== "live") compassWrap.classList.remove("is-aligned");
   }
   const ctaBar = $("#qiblaCtaBar");
-  const dlgBody = $("#dlgBody");
+  const dlgFoot = $("#dlgFoot");
   const showPermissionCta = Boolean(ctaBar && (mode === "ios-permission" || mode === "ios-denied"));
   if (ctaBar) {
     if (showPermissionCta) {
@@ -480,7 +480,7 @@ function setQiblaSensorMode(mode, noticeText = "", { warning = false } = {}) {
       ctaBar.hidden = true;
     }
   }
-  if (dlgBody) dlgBody.classList.toggle("dlg-body--flush-bottom", showPermissionCta);
+  if (dlgFoot) dlgFoot.hidden = !showPermissionCta;
   syncQiblaModePill(modePill, { mode, warning, aligned: false });
   syncQiblaNoticeBox(noticeText, warning || mode === "ios-denied");
   updateQiblaCompassVisuals();
@@ -759,8 +759,8 @@ ${buildQiblaDialTicksSvg()}
 <button type="button" class="btn tonal sl qibla-pick-loc-btn" id="qiblaPickLocBtn" hidden>${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
-<div class="qibla-cta-bar" id="qiblaCtaBar" hidden></div>
 </div>`,
+    footerHtml: `<div class="qibla-cta-bar" id="qiblaCtaBar" hidden></div>`,
     triggerEl,
     onReady: () => {
       const pickLocBtn = $("#qiblaPickLocBtn");

@@ -56,7 +56,7 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=d5824ddd";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=6b13846d";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=a3e08af0";
 
 const _overlaysCss = createStylesheetLoader(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
@@ -987,9 +987,10 @@ function resetSharedModalState(flag = null) {
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
-  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady(), body = $("#dlgBody"), srcBtn = $("#dlgSourceBtn");
+  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady(), body = $("#dlgBody"), foot = $("#dlgFoot"), srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
   if (body) body.classList.remove("dlg-body--flush-bottom");
+  if (foot) { foot.innerHTML = ""; foot.hidden = true; }
   if (root) root.classList.remove("modal-root--sheet", "modal-root--timetable");
   if (typeof prevOnClose === "function") { try { prevOnClose(); } catch {} }
 }
@@ -1023,6 +1024,7 @@ function openSharedModal({
   requireElements = false,
   title = "",
   bodyHtml,
+  footerHtml,
   bodyClass = "",
   rootClass = "",
   triggerEl = null,
@@ -1031,15 +1033,19 @@ function openSharedModal({
   deferRender = null
 } = {}) {
   resetSharedModalState(flag);
-  const dlgTitle = $("#dlgTitle"), dlgBody = $("#dlgBody"), modalRoot = $("#modalRoot");
+  const dlgTitle = $("#dlgTitle"), dlgBody = $("#dlgBody"), dlgFoot = $("#dlgFoot"), modalRoot = $("#modalRoot");
   if (requireElements && (!dlgTitle || !dlgBody)) return false;
   if (dlgTitle) dlgTitle.textContent = title;
   if (dlgBody) {
     if (bodyClass) dlgBody.classList.add(bodyClass);
     if (bodyHtml !== undefined) dlgBody.innerHTML = bodyHtml;
   }
+  if (dlgFoot && footerHtml !== undefined) {
+    dlgFoot.innerHTML = footerHtml;
+    dlgFoot.hidden = !footerHtml;
+  }
   if (modalRoot && rootClass) modalRoot.classList.add(rootClass);
-  const readyOpts = typeof onReady === "function" ? onReady({ dlgTitle, dlgBody, modalRoot }) : null;
+  const readyOpts = typeof onReady === "function" ? onReady({ dlgTitle, dlgBody, dlgFoot, modalRoot }) : null;
   const opts = { ...(modalOptions || {}), ...(readyOpts && typeof readyOpts === "object" ? readyOpts : {}) };
   let deferRafId = null;
   if (typeof deferRender === "function") {
@@ -1054,10 +1060,10 @@ function openSharedModal({
     if (typeof requestAnimationFrame === "function") {
       deferRafId = requestAnimationFrame(() => {
         deferRafId = null;
-        deferRender({ dlgTitle, dlgBody, modalRoot });
+        deferRender({ dlgTitle, dlgBody, dlgFoot, modalRoot });
       });
     } else {
-      deferRender({ dlgTitle, dlgBody, modalRoot });
+      deferRender({ dlgTitle, dlgBody, dlgFoot, modalRoot });
     }
   }
   return true;

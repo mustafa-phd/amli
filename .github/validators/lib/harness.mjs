@@ -2689,6 +2689,7 @@ export const SHARED_CHROME_PRESETS = Object.freeze({
     ["modalDialog", "div"],
     ["dlgTitle", "h3"],
     ["dlgBody", "div"],
+    ["dlgFoot", "div", { hidden: true }],
     ["dlgCloseBtn", "button"],
     ["dlgSourceBtn", "button", { hidden: true }],
     ["dlgSourcePopover", "div", { hidden: true }]
