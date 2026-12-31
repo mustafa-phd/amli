@@ -13,11 +13,12 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeImsakStart, computeShuruqStart, computeNafilahStartTimes, STANDALONE_TIMED_DEED_RULES, collectPassiveAlertTimestamps } from "../../assets/js/tz-calc.js";
-import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs } from "../../assets/js/alert-prefs.js";
-import { onFirstUserInteraction } from "../../assets/js/shell-dom.js";
-import { state, coreHooks, lazyHooks, NAWAFIL_ALERT_STATION_IDS, LOCKED_OBLIGATORY_ALERT_KEYS, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
+import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs, reconcileRotatedWebPushState, resolveAdhanClipUrl } from "../../assets/js/alert-prefs.js";
+import { onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock } from "../../assets/js/shell-dom.js";
+import { state, coreHooks, lazyHooks, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, NAWAFIL_ALERT_STATION_IDS, LOCKED_OBLIGATORY_ALERT_KEYS, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
+  normalizePushHijriOffset,
   buildHijriOccasionNotificationPayload,
   buildStationNotificationCopy,
   buildTimedDeedNotificationCopy,
@@ -62,11 +63,13 @@ import {
   armGestureAudioUnlock,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
-import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, handleAdhanAudioCached, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   getAlertToneNotes,
   isAdhanPlaying,
+  getAdhanBannerOwner,
+  reconcileClearedAdhanLease,
   handlePlayAdhanTrigger,
   handleRemoteAdhanPlaying,
   playAdhanClip as playAdhanClipDirect,
@@ -115,10 +118,12 @@ import {
   mutateFcmTopicMembership,
   normalizeBucketInput,
   quantizeCoord,
+  refreshFcmAccessTokenIfBudgeted,
   replenishAndCleanupSchedules,
   resetFcmTokenCache,
   resolveStaleDisabledTopics,
   resolveSubscribedTopics,
+  runWithFcm401Retry,
   signBucketProof,
   signGoogleServiceAccountJwt,
   trimRowsToCivilDayBudget,
@@ -3540,7 +3545,7 @@ async function validateAlertsSchedule() {
               return win;
             };
 
-            // (1) Safari macOS, Firefox, and iOS Safari with default/denied/absent Notification permission bind bubble-phase click/keydown
+            // (1) Safari macOS, Firefox, and iOS Safari with default/denied/absent Notification permission bind pointerdown/touchend/click/keydown
             for (const [label, ua, permState] of [
               ["Safari macOS default", SAFARI_MAC_UA, "default"],
               ["Firefox denied", FIREFOX_UA, "denied"],
@@ -3554,11 +3559,13 @@ async function validateAlertsSchedule() {
               const win = setupGestureWin({ userActivation: { hasBeenActive: false }, userAgent: ua }, permState);
               state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
               bootPage({ page: "times", onRender: () => {} });
-              assert(win.listenerCount("pointerdown") === 0 && win.listenerCount("click") === 1 && win.listenerCount("keydown") === 1, `${label} must bind bubble-phase click/keydown (never pointerdown) when audio alerts are enabled (pd=${win.listenerCount("pointerdown")}, click=${win.listenerCount("click")}, keydown=${win.listenerCount("keydown")})`);
+              assert(win.listenerCount("pointerdown") === 1 && win.listenerCount("touchend") === 1 && win.listenerCount("click") === 1 && win.listenerCount("keydown") === 1, `${label} must bind pointerdown/touchend/click/keydown when audio alerts are enabled (pd=${win.listenerCount("pointerdown")}, te=${win.listenerCount("touchend")}, click=${win.listenerCount("click")}, keydown=${win.listenerCount("keydown")})`);
+              win.dispatch("keydown", { type: "keydown", key: "Tab" });
+              assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0 && win.listenerCount("pointerdown") === 1, `${label} non-activating Tab keydown must not consume unlock listeners or allocate audio (resumes=${ctxResumes}, audio=${audioConstructs})`);
               win.dispatch("pointerdown");
-              assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0, `${label} pointerdown must allocate 0 AudioContext/Audio (resumes=${ctxResumes}, audio=${audioConstructs})`);
-              win.dispatch("click");
-              assert(ctxResumes === 1 && lazyHooks._sharedAudioCtx instanceof CountingCtx && audioConstructs === 1 && win.listenerCount("click") === 0 && win.listenerCount("keydown") === 0, `${label} bubble-phase click must unlock AudioContext + Audio once and detach listeners (resumes=${ctxResumes}, audio=${audioConstructs}, click=${win.listenerCount("click")})`);
+              await Promise.resolve();
+              await Promise.resolve();
+              assert(ctxResumes === 1 && lazyHooks._sharedAudioCtx instanceof CountingCtx && audioConstructs === 1 && lazyHooks._unlockedAudioEl instanceof CountingAudio && win.listenerCount("pointerdown") === 0 && win.listenerCount("touchend") === 0 && win.listenerCount("click") === 0 && win.listenerCount("keydown") === 0, `${label} pointerdown must unlock AudioContext + Audio once and detach all listeners (resumes=${ctxResumes}, audio=${audioConstructs}, click=${win.listenerCount("click")})`);
             }
 
             // (2) Tab booting with alerts disabled or soundMode="off" binds 0 listeners, then armGestureAudioUnlock re-arms after enabling
@@ -3610,7 +3617,9 @@ async function validateAlertsSchedule() {
               win1.dispatch("click");
               assert(ctxResumes === 0 && audioConstructs === 0 && rafQueue.length === 1, `Chromium first click with userActivation.isActive must defer unlock post-paint (resumes=${ctxResumes}, audio=${audioConstructs}, raf=${rafQueue.length})`);
               drainPostPaint();
-              assert(ctxResumes === 1 && audioConstructs === 1 && lazyHooks._unlockedAudioEl?.src?.startsWith("data:audio/wav;base64,"), "Deferred non-WebKit unlock must prime AudioContext and static data:audio/wav URI after paint");
+              assert(lazyHooks._unlockedAudioEl === null, "Deferred non-WebKit unlock must not commit _unlockedAudioEl before audio.play() resolves");
+              await flushMicrotasks();
+              assert(ctxResumes === 1 && audioConstructs === 1 && lazyHooks._unlockedAudioEl?.src?.startsWith("data:audio/wav;base64,"), "Deferred non-WebKit unlock must prime AudioContext and static data:audio/wav URI after play() resolves");
 
               // WebKit (Safari macOS & iOS Safari) unlocks synchronously even when userActivation.isActive === true
               for (const [wkLabel, wkUa] of [["Safari macOS", SAFARI_MAC_UA], ["iOS Safari", IOS_SAFARI_UA]]) {
@@ -9672,7 +9681,7 @@ export async function validateWebPush() {
           await sleepReal(10);
           assert(!state.firedToday["2026-12-25-deed-12-0541"] && swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED").length === 0, `Cold-boot reload within FOREGROUND_PUSH_DEFER_MS must defer to active Web Push without silently marking deed`);
 
-          // Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS suppresses past deed locally ONLY (never in MARK_PRAYER_FIRED), while fired prayer IS sent in MARK_PRAYER_FIRED
+          // Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS marks past deed locally AND forwards both silentlyMarkedTags + firedTags in MARK_PRAYER_FIRED
           const deedBeyond = { id: "deed_13", deedId: 13, slotKey: "0542", name: "دعاء الفرج", time: new Date("2026-12-25T05:42:00+03:00"), alertKind: "dua", url: "/aml?id=13", isDeedAlert: true };
           const dhuhrLive = { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-12-25T05:42:00+03:00") };
           swPosted.length = 0;
@@ -9681,7 +9690,7 @@ export async function validateWebPush() {
           await sleepReal(10);
           const markMsgs = swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED");
           const markedTags = markMsgs.flatMap(m => m.tags || []);
-          assert(state.firedToday["2026-12-25-deed-13-0542"] === true && shownNotifs.length === 1 && shownNotifs[0].opts?.tag === "2026-12-25-dhuhr" && markedTags.includes("2026-12-25-dhuhr") && !markedTags.includes("2026-12-25-deed-13-0542"), `Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS must keep silent deed local and send ONLY firedTags in MARK_PRAYER_FIRED (markedTags=${JSON.stringify(markedTags)})`);
+          assert(state.firedToday["2026-12-25-deed-13-0542"] === true && shownNotifs.length === 1 && shownNotifs[0].opts?.tag === "2026-12-25-dhuhr" && markedTags.includes("2026-12-25-dhuhr") && markedTags.includes("2026-12-25-deed-13-0542"), `Cold-boot reload beyond FOREGROUND_PUSH_DEFER_MS must forward both silentlyMarkedTags and firedTags in MARK_PRAYER_FIRED (markedTags=${JSON.stringify(markedTags)})`);
         }
       );
     }
@@ -10928,6 +10937,354 @@ export async function validateWebPush() {
             await flushMicrotasks();
             assert(playedChimeCall?.mode === "dua" && playedChimeCall?.opts?.alertKind === "dua", `checkStationNotifications must play 'dua' tone for iftar-pre-10 (got ${JSON.stringify(playedChimeCall)})`);
           });
+        });
+      }
+    }
+
+    // Round 81B Regressions: Push Hijri offset bounds & 401 refresh guards, partial rotation token persistence & SW sync, Adhan unlock/lease/cache sync
+    {
+      // R81B-1a: normalizePushHijriOffset clamps push layer to [-3, +3] while leaving client HIJRI_OFFSET_MIN/MAX (±36500) unchanged
+      assert(HIJRI_OFFSET_MIN === -36500 && HIJRI_OFFSET_MAX === 36500, `Client HIJRI_OFFSET_MIN/MAX must remain ±36500`);
+      const sampleOffsets = [-36500, -10, -3, 0, 2, 3, 10, 36500];
+      const clampedExpected = [-3, -3, -3, 0, 2, 3, 3, 3];
+      const bucketIds = new Set();
+      for (let i = 0; i < sampleOffsets.length; i++) {
+        const rawOff = sampleOffsets[i];
+        const expOff = clampedExpected[i];
+        assert(normalizePushHijriOffset(rawOff) === expOff, `normalizePushHijriOffset(${rawOff}) must equal ${expOff} (got ${normalizePushHijriOffset(rawOff)})`);
+        const normIn = normalizeBucketInput({ coords: BAGHDAD_COORDS, timezone: BAGHDAD_TZ, calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS, hijriOffset: rawOff });
+        assert(normIn.hijriOffset === expOff, `normalizeBucketInput hijriOffset(${rawOff}) must clamp to ${expOff} (got ${normIn.hijriOffset})`);
+        const bid = await computeBucketId({ ...normIn, hijriOffset: rawOff });
+        const bidExp = await computeBucketId({ ...normIn, hijriOffset: expOff });
+        assert(bid === bidExp, `computeBucketId must clamp hijriOffset(${rawOff}) to ${expOff}`);
+        bucketIds.add(bid);
+      }
+      assert(bucketIds.size <= 7, `Clamped push offsets must yield <=7 distinct bucket IDs (got ${bucketIds.size})`);
+
+      // R81B-1b: Client push sync signature clamps hijriOffset so +10 and +20 produce identical signatures
+      const sigPlus10 = buildPushSyncSignatureFromInputs({ coords: BAGHDAD_COORDS, timezone: BAGHDAD_TZ, calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS, prefs: normalizeAlertPrefs({ enabled: true }), hijriOffset: 10 });
+      const sigPlus20 = buildPushSyncSignatureFromInputs({ coords: BAGHDAD_COORDS, timezone: BAGHDAD_TZ, calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS, prefs: normalizeAlertPrefs({ enabled: true }), hijriOffset: 20 });
+      const sigPlus3 = buildPushSyncSignatureFromInputs({ coords: BAGHDAD_COORDS, timezone: BAGHDAD_TZ, calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS, prefs: normalizeAlertPrefs({ enabled: true }), hijriOffset: 3 });
+      assert(sigPlus10 === sigPlus20 && sigPlus10 === sigPlus3, `Client push sync signatures must clamp hijriOffset (+10/+20/+3 must match)`);
+
+      // R81B-1c: precomputeBucketSchedules & replenishAndCleanupSchedules clamp legacy out-of-range hijriOffset rows safely
+      const preExtreme = precomputeBucketSchedules({
+        bucketId: "r81b_extreme",
+        lat: BAGHDAD_COORDS.lat,
+        lng: BAGHDAD_COORDS.lng,
+        timezone: BAGHDAD_TZ,
+        calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS,
+        hijriOffset: 36500,
+        startDate: new Date("2026-12-25T00:00:00Z"),
+        horizonDays: 2
+      });
+      const preClamped = precomputeBucketSchedules({
+        bucketId: "r81b_extreme",
+        lat: BAGHDAD_COORDS.lat,
+        lng: BAGHDAD_COORDS.lng,
+        timezone: BAGHDAD_TZ,
+        calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS,
+        hijriOffset: 3,
+        startDate: new Date("2026-12-25T00:00:00Z"),
+        horizonDays: 2
+      });
+      assert(preExtreme.rows.length === preClamped.rows.length && preExtreme.rows.length > 0, `precomputeBucketSchedules(36500) must match clamped +3 row count`);
+
+      // R81B-1d: runWithFcm401Retry requires 2 subrequests before refreshing so remaining===1 skips refresh and rethrows original 401
+      {
+        const budget2 = createSubrequestBudget(2);
+        let refreshCalls = 0;
+        const getTok = async ({ forceRefresh = false } = {}) => {
+          if (forceRefresh) {
+            refreshCalls++;
+            budget2.consume(1);
+            return "refreshed-tok";
+          }
+          return "initial-tok";
+        };
+        let caughtErr = null;
+        try {
+          await runWithFcm401Retry(getTok, async () => {
+            budget2.consume(1); // remaining === 1
+            const err = new Error("Unauthorized");
+            err.status = 401;
+            throw err;
+          }, { budget: budget2 });
+        } catch (err) {
+          caughtErr = err;
+        }
+        assert(caughtErr && caughtErr.status === 401 && caughtErr.code !== "SUBREQUEST_BUDGET_EXHAUSTED" && refreshCalls === 0 && budget2.remaining() === 1, `runWithFcm401Retry at budget.remaining()===1 must skip refresh and rethrow 401 (err=${caughtErr?.code || caughtErr?.status}, refreshes=${refreshCalls}, rem=${budget2.remaining()})`);
+      }
+
+      // R81B-1e: syncTopicsOrError / runBoundedBatch preserves appliedSet when OAuth2 refresh throws after partial topic updates
+      {
+        const fixR81 = await createWorkerD1Fixture({ initSchema: true, useRawServiceAccount: true });
+        resetFcmTokenCache();
+        let oauthCalls = 0;
+        let addCalls = 0;
+        const fakeFetch = async (url) => {
+          const u = String(url);
+          if (u.includes("oauth2.googleapis.com")) {
+            oauthCalls++;
+            if (oauthCalls === 1) return jsonResponse({ access_token: "tok-initial", expires_in: 3600 });
+            throw new Error("OAuth2 refresh down");
+          }
+          if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+            addCalls++;
+            if (addCalls === 1) return jsonResponse({ results: [{}] });
+            return jsonResponse({ error: "UNAUTHENTICATED" }, 401);
+          }
+          return jsonResponse({ results: [{}] });
+        };
+        let resData = null;
+        await fixR81.withFcmFetch(fakeFetch, async () => {
+          const res = await fixR81.postSubscribe({
+            fcmToken: "fcm-r81b-401-partial",
+            coords: BAGHDAD_COORDS,
+            timezone: BAGHDAD_TZ,
+            calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS,
+            alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true }),
+            previousTopics: []
+          });
+          resData = await res.json();
+        });
+        resetFcmTokenCache();
+        assert(Array.isArray(resData?.appliedTopics) && resData.appliedTopics.length >= 1, `OAuth2 refresh failure after partial topic updates must preserve appliedSet in appliedTopics (got ${JSON.stringify(resData?.appliedTopics)})`);
+      }
+
+      // R81B-2a: Partial rotation in sw.js persists previousFcmToken, broadcasts it, and keeps enqueueFiredCacheOp non-blocking during slow unsubscribe
+      {
+        const oldToken = "fcm-r81b-old";
+        const newToken = "fcm-r81b-new";
+        const oldBucketId = "bkt_r81b_rot";
+        const oldProof = "proof_r81b_old";
+        const postedClientMsgs = [];
+        let activeFetch = async (url) => {
+          if (String(url).includes("/api/push/subscribe")) {
+            return jsonResponse({ ok: true, syncComplete: false, fcmToken: newToken, appliedTopics: [`amli_${oldBucketId}_subh`], pendingRemoveTopics: [] });
+          }
+          return jsonResponse({ ok: true });
+        };
+        const sw = loadSwSandbox(SW_SOURCE, {
+          origin: "https://amli.local",
+          clients: [{ id: "c1", url: "https://amli.local/", postMessage: m => postedClientMsgs.push(m) }],
+          fetchImpl: (...args) => activeFetch(...args),
+          evalSuffix: "({ resolvePushMuteReason })"
+        });
+        const newSubObj = {
+          endpoint: "https://fcm.googleapis.com/fcm/send/r81b-new",
+          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/r81b-new", keys: { p256dh: "k1", auth: "a1" } })
+        };
+        const alertCache = await sw.store.caches.open("amli-alerts-v2");
+        await alertCache.put("./__push_context__.json", jsonResponse({
+          fcmToken: oldToken,
+          bucketId: oldBucketId,
+          bucketProof: oldProof,
+          topics: [`amli_${oldBucketId}_subh`],
+          coords: BAGHDAD_COORDS,
+          timezone: BAGHDAD_TZ,
+          calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS,
+          alertPrefs: normalizeAlertPrefs({ enabled: true }),
+          excusedMuted: true,
+          vapidPublicKey: "vapid-r81b",
+          sig: "v3:test"
+        }));
+        await sw.dispatchEvent("pushsubscriptionchange", { newSubscription: newSubObj });
+        const updatedCtxRes = await alertCache.match("./__push_context__.json");
+        const updatedCtx = updatedCtxRes ? await updatedCtxRes.json() : null;
+        const rotMsg = postedClientMsgs.find(m => m?.type === "PUSH_SUBSCRIPTION_ROTATED");
+        assert(updatedCtx?.fcmToken === newToken && updatedCtx?.previousFcmToken === oldToken && rotMsg?.previousFcmToken === oldToken && rotMsg?.syncComplete === false, `SW partial rotation must persist & broadcast previousFcmToken (ctx=${JSON.stringify(updatedCtx)}, msg=${JSON.stringify(rotMsg)})`);
+
+        // Slow /api/push/unsubscribe during disabled rotation must not block enqueueFiredCacheOp (MARK_PRAYER_FIRED)
+        const unsubGate = createDeferred();
+        let unsubReqBody = null;
+        await alertCache.put("./__prayer_schedule__.json", jsonResponse({ enabled: false, stations: [] }));
+        activeFetch = async (url, init) => {
+          const u = String(url);
+          if (u.includes("/api/push/subscribe")) {
+            return jsonResponse({ ok: true, syncComplete: false, fcmToken: "fcm-r81b-dis", appliedTopics: [`amli_${oldBucketId}_subh`], pendingRemoveTopics: [] });
+          }
+          if (u.includes("/api/push/unsubscribe")) {
+            unsubReqBody = JSON.parse(init.body);
+            await unsubGate.promise;
+            return jsonResponse({ ok: true });
+          }
+          return jsonResponse({ ok: true });
+        };
+        const rotPromise = sw.dispatchEvent("pushsubscriptionchange", { newSubscription: newSubObj });
+        await flushMicrotasks();
+        await sw.dispatchMessage({ type: "MARK_PRAYER_FIRED", tags: ["2026-12-25-r81b-nonblock"], dayKey: "2026-12-25" });
+        const firedRes = await alertCache.match("./__prayer_fired__.json");
+        const firedJson = firedRes ? await firedRes.json() : null;
+        assert(firedJson?.["2026-12-25-r81b-nonblock"] === true, `Slow /api/push/unsubscribe in persistAndBroadcast must not block MARK_PRAYER_FIRED cache op`);
+        unsubGate.resolve();
+        await rotPromise;
+        assert(unsubReqBody?.previousFcmToken === oldToken, `SW disabled-rotation unsubscribe must include previousFcmToken (got ${JSON.stringify(unsubReqBody)})`);
+
+        // R81B-2b: resolvePushMuteReason falls back to pushCtx.excusedMuted when schedule is null
+        const muteRes = sw.result.resolvePushMuteReason({
+          stationId: "dhuhr",
+          baseStationId: "dhuhr",
+          isPreAlert: false,
+          isHijriOccasion: false,
+          preAlertMinutes: 0,
+          fastingType: "",
+          targetTimeMs: Date.now(),
+          fallbackDatePrefix: "2026-12-25",
+          hasDeedsPayload: false,
+          schedule: null,
+          pushCtx: { excusedMuted: true, alertPrefs: normalizeAlertPrefs({ enabled: true }) }
+        });
+        assert(muteRes?.extraData?.excusedMuted === true, `resolvePushMuteReason must honor pushCtx.excusedMuted===true when schedule is null (got ${JSON.stringify(muteRes)})`);
+      }
+
+      // R81B-2c: reconcileRotatedWebPushState retains previousFcmToken across incomplete sync & clears on verified complete sync; handlePushUnsubscribe verifies against previousFcmToken
+      {
+        const domR81 = createNotificationMockDocument({ page: "times" });
+        await withAlertClientEnv({ dom: domR81, storage: true }, async () => {
+          localStorage.setItem(PUSH_STATE_STORAGE_KEY, JSON.stringify({
+            fcmToken: "fcm-r81b-orig",
+            bucketId: "bkt_r81b_c",
+            bucketProof: "proof_orig",
+            topics: ["amli_bkt_r81b_c_subh"],
+            sig: "v3:orig",
+            endpoint: "https://fcm.googleapis.com/fcm/send/orig",
+            updatedAt: 100
+          }));
+          reconcileRotatedWebPushState({
+            fcmToken: "fcm-r81b-rotated",
+            previousFcmToken: "fcm-r81b-orig",
+            bucketId: "bkt_r81b_c",
+            appliedTopics: ["amli_bkt_r81b_c_subh"],
+            syncComplete: false,
+            updatedAt: 0
+          });
+          const afterPartial = getStoredWebPushState();
+          assert(afterPartial?.fcmToken === "fcm-r81b-rotated" && afterPartial?.previousFcmToken === "fcm-r81b-orig" && afterPartial?.bucketProof === "proof_orig", `reconcileRotatedWebPushState must retain previousFcmToken & old bucketProof on syncComplete:false (got ${JSON.stringify(afterPartial)})`);
+          reconcileRotatedWebPushState({
+            fcmToken: "fcm-r81b-rotated",
+            bucketId: "bkt_r81b_c",
+            bucketProof: "proof_new_verified",
+            topics: ["amli_bkt_r81b_c_subh"],
+            syncComplete: true,
+            updatedAt: 200
+          });
+          const afterComplete = getStoredWebPushState();
+          assert(afterComplete?.fcmToken === "fcm-r81b-rotated" && !afterComplete?.previousFcmToken && afterComplete?.bucketProof === "proof_new_verified", `reconcileRotatedWebPushState must clear previousFcmToken once syncComplete:true returns fresh bucketProof (got ${JSON.stringify(afterComplete)})`);
+        });
+
+        // Worker /api/push/unsubscribe releases old subscriber row when previousFcmToken matches bucketProof
+        const unsubBucketId = "bkt_r81b_unsub";
+        const origTok = "fcm-r81b-unsub-orig";
+        const newTok = "fcm-r81b-unsub-new";
+        const origProof = await signBucketProof(serviceAccountObj.private_key, unsubBucketId, origTok);
+        const fixUnsub = await createWorkerD1Fixture({
+          initSchema: true,
+          useRawServiceAccount: true,
+          buckets: [{ bucket_id: unsubBucketId, subscriber_count: 1, created_at_utc: 1000, updated_at_utc: 1000, last_active_utc: 1000, schedule_schema_version: 1 }],
+          subscribers: [[unsubBucketId, origTok, 1000]]
+        });
+        const unsubRes = await fixUnsub.postUnsubscribe({ fcmToken: newTok, previousFcmToken: origTok, bucketId: unsubBucketId, bucketProof: origProof, topics: [] });
+        assert(unsubRes.ok, `handlePushUnsubscribe with previousFcmToken must succeed`);
+        const bRow = fixUnsub.db.buckets.get(unsubBucketId);
+        assert(Number(bRow?.subscriber_count) === 0, `handlePushUnsubscribe must release old subscriber row via previousFcmToken proof (count=${bRow?.subscriber_count})`);
+      }
+
+      // R81B-2d: Cold hydration with ONLY silentlyMarkedTags (empty firedTags) must still call notifyServiceWorkerAlertFired
+      {
+        const domSilent = createNotificationMockDocument({ page: "times" });
+        await withAlertClientEnv({ dom: domSilent, storage: true }, async ({ setGlobal }) => {
+          const swPosted = [];
+          setGlobal("navigator", { serviceWorker: { controller: { postMessage: m => swPosted.push(m) }, ready: Promise.resolve({ active: { postMessage: m => swPosted.push(m) } }) } });
+          installMockNotification({ permission: "granted" });
+          applyCityState(BAGHDAD_COORDS, "بغداد", "العراق", BAGHDAD_TZ, { withCityTimeZone: true, alertPrefs: normalizeAlertPrefs({ enabled: true, extraStations: true }) });
+          state.firedToday = {};
+          const silentOnlyDeed = { id: "deed_99", deedId: 99, slotKey: "0545", name: "دعاء", time: new Date("2026-12-25T05:45:00+03:00"), alertKind: "dua", url: "/aml?id=99", isDeedAlert: true };
+          checkStationNotifications(new Date("2026-12-25T05:45:30+03:00"), [], [silentOnlyDeed], { isColdHydration: true, _swCacheHydrated: true });
+          await flushMicrotasks();
+          const marked = swPosted.filter(m => m?.type === "MARK_PRAYER_FIRED").flatMap(m => m.tags || []);
+          assert(marked.includes("2026-12-25-deed-99-0545"), `Cold hydration with only silentlyMarkedTags must notify SW via MARK_PRAYER_FIRED (got ${JSON.stringify(marked)})`);
+        });
+      }
+
+      // R81B-3a: unlockGestureAudio rejects -> _unlockedAudioEl stays null & bindGestureAudioUnlock re-arms so next gesture succeeds
+      {
+        const domU = createNotificationMockDocument({ page: "times" });
+        await withAlertClientEnv({ dom: domU, storage: true }, async ({ setGlobal }) => {
+          let attempts = 0;
+          class FlakyAudio {
+            constructor(src = "") { this.src = src; this.muted = false; this.preload = ""; this.currentTime = 0; }
+            play() {
+              attempts++;
+              if (attempts === 1) return Promise.reject(Object.assign(new Error("blocked"), { name: "NotAllowedError" }));
+              return Promise.resolve();
+            }
+            pause() {}
+          }
+          const winU = createMockEventTarget({ location: { href: "https://amli.local/" }, Audio: FlakyAudio });
+          setGlobal("window", winU);
+          setGlobal("Audio", FlakyAudio);
+          setGlobal("navigator", { userActivation: { isActive: false }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15" });
+          lazyHooks._unlockedAudioEl = null;
+          bindGestureAudioUnlock(() => (lazyHooks._unlockedAudioEl ? null : { primeAudio: true, primeContext: false }));
+          // Non-activating keys must not trigger unlock
+          winU.dispatch("keydown", { type: "keydown", key: "Escape" });
+          winU.dispatch("keydown", { type: "keydown", key: "ArrowDown" });
+          assert(attempts === 0 && lazyHooks._unlockedAudioEl === null, `Non-activating keys must not invoke Audio.play()`);
+          // First touch rejects -> _unlockedAudioEl stays null & listeners re-arm
+          winU.dispatch("touchend", { type: "touchend" });
+          await flushMicrotasks();
+          assert(attempts === 1 && lazyHooks._unlockedAudioEl === null && winU.listenerCount("touchend") === 1, `Rejected play() must leave _unlockedAudioEl null and re-arm gesture listeners (attempts=${attempts}, el=${Boolean(lazyHooks._unlockedAudioEl)}, te=${winU.listenerCount("touchend")})`);
+          // Second touch resolves -> _unlockedAudioEl committed & listeners detached
+          winU.dispatch("touchend", { type: "touchend" });
+          await flushMicrotasks();
+          assert(attempts === 2 && lazyHooks._unlockedAudioEl instanceof FlakyAudio && winU.listenerCount("touchend") === 0, `Resolved play() on retry gesture must commit _unlockedAudioEl and detach listeners`);
+          lazyHooks._unlockedAudioEl = null;
+        });
+      }
+
+      // R81B-3b: Explicit banner ownership & reconcileClearedAdhanLease clears remote banner without touching local awaiting_gesture
+      {
+        const domL = createNotificationMockDocument({ page: "times" });
+        await withAlertClientEnv({ dom: domL, storage: true }, async () => {
+          writeAdhanLease({ tabId: "remote-tab-r81b", playbackId: "pb-1", label: "أذان الظهر", clipId: "adhan_najaf", stationName: "الظهر", startedAt: Date.now() });
+          handleRemoteAdhanPlaying({ tabId: "remote-tab-r81b", playbackId: "pb-1", label: "أذان الظهر", clipId: "adhan_najaf", stationName: "الظهر" });
+          assert(getAdhanBannerOwner() === "remote" && domL.byId.get("adhanBanner")?.hidden === false, `handleRemoteAdhanPlaying must mark banner owner as 'remote'`);
+          writeAdhanLease(null);
+          const cleared = reconcileClearedAdhanLease();
+          assert(cleared === true && getAdhanBannerOwner() === "" && domL.byId.get("adhanBanner")?.hidden === true, `reconcileClearedAdhanLease must dismiss stale remote #adhanBanner when lease is null`);
+        });
+      }
+
+      // R81B-3c: sw.js audio Range request returns 206 immediately and broadcasts ADHAN_AUDIO_CACHED once cache.put settles, updating notif-ui #alertCacheStatus
+      {
+        const swMsgs = [];
+        const audioUrl = "https://amli.local/assets/audio/adhan-najaf.mp3";
+        const swAudio = loadSwSandbox(SW_SOURCE, {
+          origin: "https://amli.local",
+          clients: [{ id: "c-audio", url: "https://amli.local/", postMessage: m => swMsgs.push(m) }],
+          fetchImpl: async () => new Response(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), { status: 200, headers: { "content-type": "audio/mpeg", "content-length": "8" } })
+        });
+        const rg = swAudio.dispatchFetch(audioUrl, { headers: { range: "bytes=0-3" } });
+        const fetchRes = await rg.responsePromise;
+        assert(fetchRes.status === 206, `SW audio Range request must return 206 immediately (got ${fetchRes.status})`);
+        await rg.waitUntilPromise;
+        await flushMicrotasks();
+        const cachedMsg = swMsgs.find(m => m?.type === "ADHAN_AUDIO_CACHED" && m.url === audioUrl);
+        assert(cachedMsg?.ok === true, `SW scheduleCachePut must broadcast ADHAN_AUDIO_CACHED with ok:true after cache.put settles (msgs=${JSON.stringify(swMsgs)})`);
+
+        const domUi = createNotificationMockDocument({ page: "settings" });
+        await withAlertClientEnv({ dom: domUi, storage: true }, async () => {
+          state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+          const statusEl = domUi.byId.get("alertCacheStatus");
+          if (statusEl) {
+            statusEl.textContent = "جارٍ تجهيز مقطع الأذان...";
+            statusEl.hidden = false;
+            const handled = handleAdhanAudioCached({ type: "ADHAN_AUDIO_CACHED", url: resolveAdhanClipUrl("adhan_najaf"), ok: true });
+            assert(handled === true && statusEl.textContent === "تم حفظ مقطع الأذان للتشغيل دون إنترنت.", `handleAdhanAudioCached must update #alertCacheStatus out of loading text (handled=${handled}, text=${statusEl.textContent})`);
+            handleAdhanAudioCached({ type: "ADHAN_AUDIO_CACHED", url: resolveAdhanClipUrl("adhan_najaf"), ok: false });
+            assert(statusEl.textContent.includes("تعذر حفظ المقطع"), `handleAdhanAudioCached(ok:false) must show fallback error text (text=${statusEl.textContent})`);
+          }
         });
       }
     }

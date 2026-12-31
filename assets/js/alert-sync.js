@@ -1,8 +1,8 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
-import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset } from "./tz-calc.js";
+import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey } from "./tz-calc.js";
 import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, getStoredWebPushState, saveStoredWebPushState, buildWebPushStateRecord, reconcileRotatedWebPushState } from "./alert-prefs.js";
 import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, isExcusedPauseActiveCached } from "./state.js";
-import { HIJRI_OCCASION_TITLE, formatNotificationTitle, isClockStandaloneTimedDeed, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
+import { HIJRI_OCCASION_TITLE, formatNotificationTitle, isClockStandaloneTimedDeed, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, NAWAFIL_ALERT_STATION_IDS, resolveTimedDeedAlertTarget, PUSH_STATIONS, normalizePushHijriOffset, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-rules.js";
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
@@ -1422,8 +1422,8 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     if (!silentlyMarkedTags.length && !firedTags.length) return;
 
     saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
+    notifyServiceWorkerAlertFired([...silentlyMarkedTags, ...firedTags], keyPrefix, validDayKeys);
     if (!firedTags.length) return;
-    notifyServiceWorkerAlertFired(firedTags, keyPrefix, validDayKeys);
 
     const showFgNotif = (title, body, tag, data, actions = null) => {
       const isAdhan = data?.alertKind === "adhan";
@@ -1711,7 +1711,7 @@ function buildPushSyncSignatureFromInputs({
   const qLng = Number.isFinite(lng) ? (Math.round(lng * 10) / 10).toFixed(1) : "";
   const calcKey = serializeNormalizedCalcSettingsKey(normalizeCalcSettings(calcSettings));
   const p = normalizeAlertPrefs(prefs);
-  const hOffset = normalizeHijriOffset(hijriOffset);
+  const hOffset = normalizePushHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
   return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
@@ -1738,7 +1738,7 @@ function buildLivePushSyncSignature(prefs = getEffectiveAlertPrefs()) {
   return inputs ? buildPushSyncSignatureFromInputs(inputs) : "";
 }
 
-function buildPushSwContext(scheduleCtx, { vapidPublicKey = "", bucketId = "", bucketProof = "", topics = [], endpoint = "", fcmToken = "", sig = "", updatedAt = 0 }) {
+function buildPushSwContext(scheduleCtx, { vapidPublicKey = "", bucketId = "", bucketProof = "", topics = [], endpoint = "", fcmToken = "", previousFcmToken = "", sig = "", updatedAt = 0 }) {
   return {
     ...scheduleCtx,
     vapidPublicKey,
@@ -1747,6 +1747,7 @@ function buildPushSwContext(scheduleCtx, { vapidPublicKey = "", bucketId = "", b
     topics,
     endpoint,
     fcmToken,
+    ...(previousFcmToken && previousFcmToken !== fcmToken ? { previousFcmToken } : {}),
     sig,
     updatedAt
   };
@@ -1837,7 +1838,7 @@ async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = fal
   return { subscription: sub ? sub.toJSON() : null, rotated };
 }
 
-async function postPushUnsubscribe(fetchImpl, { fcmToken, topics = [], bucketId = "", bucketProof = "" }) {
+async function postPushUnsubscribe(fetchImpl, { fcmToken, previousFcmToken = "", topics = [], bucketId = "", bucketProof = "" }) {
   if (!fcmToken || typeof fetchImpl !== "function") return;
   try {
     await fetchImpl(PUSH_UNSUBSCRIBE_ENDPOINT, {
@@ -1846,6 +1847,7 @@ async function postPushUnsubscribe(fetchImpl, { fcmToken, topics = [], bucketId 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         fcmToken,
+        ...(previousFcmToken && previousFcmToken !== fcmToken ? { previousFcmToken } : {}),
         topics,
         bucketId,
         ...(bucketProof ? { bucketProof } : {})
@@ -1929,7 +1931,7 @@ async function runSinglePushSyncPass({
     coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
     timezone,
     cityLabel,
-    hijriOffset,
+    hijriOffset: normalizePushHijriOffset(hijriOffset),
     calcSettings,
     alertPrefs: prefs,
     excusedMuted,
@@ -1939,7 +1941,7 @@ async function runSinglePushSyncPass({
   };
   const syncStateToSw = stateFields => syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, stateFields));
 
-  if (!force && !isStaleSync && !isOutdatedSigSchema && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
+  if (!force && !isStaleSync && !isOutdatedSigSchema && !needsSubRecovery && stored?.fcmToken && !stored.previousFcmToken && stored.sig === sig && stored.topics.length > 0) {
     syncStateToSw(stored);
     return {
       ok: true,
@@ -1998,6 +2000,7 @@ async function runSinglePushSyncPass({
 
   const useFreshRegistration = Boolean(rotated || !stored?.fcmToken);
   const effectivePreviousFcmToken = (typeof _previousFcmToken === "string" && _previousFcmToken)
+    || (typeof stored?.previousFcmToken === "string" && stored.previousFcmToken)
     || (useFreshRegistration && stored?.fcmToken ? stored.fcmToken : "");
   const shouldForceTopicSync = Boolean(
     useFreshRegistration ||
@@ -2012,6 +2015,10 @@ async function runSinglePushSyncPass({
   const previousTopicsToSend = useFreshRegistration
     ? []
     : Array.from(new Set([...(stored?.topics || []), ...continuationRemoves]));
+  const outgoingFcmToken = useFreshRegistration ? undefined : stored.fcmToken;
+  const outgoingPreviousFcmToken = (effectivePreviousFcmToken && effectivePreviousFcmToken !== outgoingFcmToken)
+    ? effectivePreviousFcmToken
+    : "";
 
   try {
     const res = await fetchImpl(PUSH_SUBSCRIBE_ENDPOINT, {
@@ -2020,8 +2027,8 @@ async function runSinglePushSyncPass({
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         subscription: subscriptionJson,
-        fcmToken: useFreshRegistration ? undefined : stored.fcmToken,
-        ...(effectivePreviousFcmToken ? { previousFcmToken: effectivePreviousFcmToken } : {}),
+        fcmToken: outgoingFcmToken,
+        ...(outgoingPreviousFcmToken ? { previousFcmToken: outgoingPreviousFcmToken } : {}),
         previousBucketId: stored?.bucketId || undefined,
         previousBucketProof: stored?.bucketProof || undefined,
         previousTopics: previousTopicsToSend,
@@ -2034,7 +2041,7 @@ async function runSinglePushSyncPass({
     if (res?.status === 410) {
       if (_retryOn410) {
         const priorToken = effectivePreviousFcmToken || stored?.fcmToken || "";
-        saveStoredWebPushState(stored ? { ...stored, fcmToken: "", endpoint: "", sig: "" } : null);
+        saveStoredWebPushState(stored ? { ...stored, fcmToken: "", previousFcmToken: priorToken, endpoint: "", sig: "" } : null);
         return runSinglePushSyncPass({ force: true, fetchImpl, _retryOn410: false, _forceRotate: true, _previousFcmToken: priorToken });
       }
       return pushSyncFailure("token-invalid");
@@ -2043,7 +2050,13 @@ async function runSinglePushSyncPass({
       const errData = res ? await res.json().catch(() => null) : null;
       if (errData && Array.isArray(errData.appliedTopics)) {
         const partialToken = (typeof errData.fcmToken === "string" && errData.fcmToken) || (useFreshRegistration ? "" : (stored?.fcmToken || ""));
-        persistWebPushState({ fcmToken: partialToken, topics: errData.appliedTopics });
+        const partialPrevToken = effectivePreviousFcmToken
+          || (stored?.fcmToken && stored.fcmToken !== partialToken ? stored.fcmToken : "");
+        persistWebPushState({
+          fcmToken: partialToken,
+          previousFcmToken: partialPrevToken && partialPrevToken !== partialToken ? partialPrevToken : "",
+          topics: errData.appliedTopics
+        });
       }
       return pushSyncFailure("api-error", { active: Boolean(stored?.fcmToken) });
     }
@@ -2059,17 +2072,23 @@ async function runSinglePushSyncPass({
       const appliedTopics = filterNonEmptyStrings(data.appliedTopics);
       const pendingRemoveTopics = filterNonEmptyStrings(data.pendingRemoveTopics);
       const pendingBestEffortRemoveTopics = filterNonEmptyStrings(data.pendingBestEffortRemoveTopics);
+      const rawPreservedPrevToken = effectivePreviousFcmToken
+        || (stored?.fcmToken && stored.fcmToken !== data.fcmToken ? stored.fcmToken : "");
+      const preservedPrevToken = rawPreservedPrevToken && rawPreservedPrevToken !== data.fcmToken ? rawPreservedPrevToken : "";
 
       const aborted = await abortIfPushSyncDisabled(fetchImpl, startEpoch, livePrefs, {
         fcmToken: data.fcmToken,
+        ...(preservedPrevToken ? { previousFcmToken: preservedPrevToken } : {}),
         topics: Array.from(new Set([...appliedTopics, ...pendingRemoveTopics])),
         ...storedBucket
       });
       if (aborted) return aborted;
 
-      persistWebPushState({ fcmToken: data.fcmToken, topics: appliedTopics });
-      const preservedPrevToken = effectivePreviousFcmToken
-        || (stored?.fcmToken && stored.fcmToken !== data.fcmToken ? stored.fcmToken : "");
+      persistWebPushState({
+        fcmToken: data.fcmToken,
+        previousFcmToken: preservedPrevToken,
+        topics: appliedTopics
+      });
       return pushSyncFailure("sync-incomplete", {
         active: appliedTopics.length > 0,
         bucketId: storedBucket.bucketId,
@@ -2084,9 +2103,13 @@ async function runSinglePushSyncPass({
     const liveTopics = Array.isArray(data.topics) ? data.topics : [];
     const liveBucketId = data.bucketId || "";
     const resolvedBucketProof = typeof data.bucketProof === "string" && data.bucketProof ? data.bucketProof : "";
+    const retainedPrevToken = resolvedBucketProof
+      ? ""
+      : ((effectivePreviousFcmToken && effectivePreviousFcmToken !== data.fcmToken) ? effectivePreviousFcmToken : "");
 
     const aborted = await abortIfPushSyncDisabled(fetchImpl, startEpoch, livePrefs, {
       fcmToken: data.fcmToken,
+      ...(retainedPrevToken ? { previousFcmToken: retainedPrevToken } : {}),
       topics: liveTopics,
       bucketId: liveBucketId,
       bucketProof: resolvedBucketProof || storedBucket.bucketProof
@@ -2098,6 +2121,7 @@ async function runSinglePushSyncPass({
 
     const nextState = persistWebPushState({
       fcmToken: data.fcmToken,
+      previousFcmToken: retainedPrevToken,
       bucketId: liveBucketId,
       bucketProof: resolvedBucketProof,
       topics: liveTopics,
@@ -2205,6 +2229,7 @@ async function unsubscribeWebPush({ fetchImpl = defaultFetch } = {}) {
 
   await postPushUnsubscribe(fetchImpl, {
     fcmToken: stored.fcmToken,
+    previousFcmToken: stored.previousFcmToken || "",
     topics: stored.topics,
     bucketId: stored.bucketId,
     bucketProof: stored.bucketProof || ""

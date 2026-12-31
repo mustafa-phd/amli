@@ -280,6 +280,7 @@ async function syncTopicsOrError({
   };
 
   const runBoundedBatch = async (batchAdd, batchRemove, baseTopics, { reserveRefresh = false } = {}) => {
+    const appliedSet = new Set(baseTopics);
     try {
       const available = budget ? budget.remaining() : Infinity;
       const totalWanted = batchAdd.length + batchRemove.length;
@@ -293,7 +294,6 @@ async function syncTopicsOrError({
         return finalizeBatch([...baseTopics], pendingAdds, pendingRemoves);
       }
 
-      const appliedSet = new Set(baseTopics);
       const outcome = await executeTopicBatch(addsToRun, removesToRun, appliedSet);
 
       let failedAdds = outcome.failedAdds;
@@ -305,19 +305,28 @@ async function syncTopicsOrError({
 
       if ((unauthAdds.length > 0 || unauthRemoves.length > 0) && !tokenRefreshed) {
         tokenRefreshed = true;
-        const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getAccessToken, budget);
-        if (refreshedToken) accessToken = refreshedToken;
-        const { addsToRun: retryAdds, removesToRun: retryRemoves, pendingAdds: deferAdds, pendingRemoves: deferRemoves } =
-          sliceTopicBatch(unauthAdds, unauthRemoves, refreshedToken ? (budget ? budget.remaining() : Infinity) : 0);
-        pendingAdds.unshift(...deferAdds);
-        pendingRemoves.unshift(...deferRemoves);
-        failedAdds = failedAdds.filter(f => f.status !== 401);
-        failedRemoves = failedRemoves.filter(f => f.status !== 401);
-        if (retryAdds.length > 0 || retryRemoves.length > 0) {
-          const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
-          if (retryOutcome.tokenInvalid) tokenInvalid = true;
-          failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
-          failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
+        let retryAdds = [];
+        let retryRemoves = [];
+        try {
+          const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getAccessToken, budget, 2);
+          if (refreshedToken) accessToken = refreshedToken;
+          const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, refreshedToken ? (budget ? budget.remaining() : Infinity) : 0);
+          retryAdds = sliced.addsToRun;
+          retryRemoves = sliced.removesToRun;
+          pendingAdds.unshift(...sliced.pendingAdds);
+          pendingRemoves.unshift(...sliced.pendingRemoves);
+          failedAdds = failedAdds.filter(f => f.status !== 401);
+          failedRemoves = failedRemoves.filter(f => f.status !== 401);
+          if (retryAdds.length > 0 || retryRemoves.length > 0) {
+            const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
+            if (retryOutcome.tokenInvalid) tokenInvalid = true;
+            failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
+            failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
+          }
+        } catch (refreshErr) {
+          const remAdds = uniqueValidTopics([...failedAdds.map(f => f.topic), ...retryAdds, ...pendingAdds]).filter(t => !appliedSet.has(t));
+          const remRemoves = uniqueValidTopics([...failedRemoves.map(f => f.topic), ...retryRemoves, ...pendingRemoves]).filter(t => !bestEffortSet.has(t));
+          return buildFailure(refreshErr, Array.from(appliedSet), remAdds, remRemoves);
         }
       }
 
@@ -327,7 +336,7 @@ async function syncTopicsOrError({
         failedRemoves: failedRemoves.filter(f => !bestEffortSet.has(f.topic) || f.isInvalidToken)
       });
     } catch (err) {
-      return buildFailure(err, baseTopics, batchAdd, batchRemove.filter(t => !bestEffortSet.has(t)));
+      return buildFailure(err, Array.from(appliedSet), batchAdd, batchRemove.filter(t => !bestEffortSet.has(t)));
     }
   };
 
@@ -908,6 +917,7 @@ async function handlePushUnsubscribe(request, env, {
   const { cfg, body } = parsed;
 
   const fcmToken = trimStr(body?.fcmToken);
+  const previousFcmToken = trimStr(body?.previousFcmToken);
   const topics = uniqueValidTopics(body?.topics);
   const bucketId = trimStr(body?.bucketId);
   const bucketProof = trimStr(body?.bucketProof);
@@ -932,17 +942,18 @@ async function handlePushUnsubscribe(request, env, {
     }
   }
 
+  const proofToken = previousFcmToken || fcmToken;
   const hasVerifiedBucket = await isVerifiedBucketProof(
     cfg.serviceAccount.privateKey,
     bucketId,
-    fcmToken,
+    proofToken,
     bucketProof,
     cryptoImpl
   );
   if (hasVerifiedBucket) {
     try {
       const nowSec = Math.floor(now.getTime() / 1000);
-      const subscriberHash = await hashSubscriberToken(cfg.serviceAccount.privateKey, fcmToken, cryptoImpl);
+      const subscriberHash = await hashSubscriberToken(cfg.serviceAccount.privateKey, proofToken, cryptoImpl);
       await executeD1Batches(cfg.db, buildReleaseBucketStatements(cfg.db, bucketId, subscriberHash, nowSec));
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
