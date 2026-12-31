@@ -3859,8 +3859,52 @@ async function runAsyncTzSyncChecks(assert) {
             mustMatch: [
               [/onLocationUpdated\(\)\s*\{[\s\S]*?schedulePostPaintIdleWork\(\(\)\s*=>\s*scheduleNextFajrRefresh\(\)/, "tracker.js onLocationUpdated must defer scheduleNextFajrRefresh via schedulePostPaintIdleWork"]
             ]
+          },
+          {
+            file: "assets/js/core-app.js",
+            mustMatch: [
+              [/function ensureSunsetEngineForHijri[\s\S]*?_loadLazy\("astro-engine"\)[\s\S]*?syncHijriRollover[\s\S]*?syncHijriDisplay\(\)[\s\S]*?\.catch\(\(\)\s*=>\s*\{[\s\S]*?syncHijriDisplay\(\)/, "core-app.js ensureSunsetEngineForHijri must reconcile Hijri rollover, clear skeleton via syncHijriDisplay, and fall back to civil syncHijriDisplay on offline catch"]
+            ]
           }
         ]);
+      }
+    );
+
+    // 6d. R81A: Post-boot same-tab (syncLocationTimezoneEffects) and cross-tab (syncCrossTabRollover) location updates load astro-engine even when alerts are disabled
+    await withMockEnv(
+      {
+        state: ["activeTab", "coords", "location", "locationStatus", "alertPrefs", "hijri", "viewHijri", "selectedDay", "hijriOffset", "stations", "stationsDayKey"],
+        coreHooks: { getSunsetBoundaries: undefined, getNextSunsetBoundary: undefined },
+        cleanup() {
+          coreHooks.invalidateWorshipCache?.();
+        }
+      },
+      async () => {
+        const madridLoc = { cityAr: "مدريد", countryAr: "إسبانيا", lat: 40.4168, lng: -3.7038, tz: "Europe/Madrid", source: "catalog" };
+        state.activeTab = "calendar";
+        state.coords = { lat: 40.4168, lng: -3.7038 };
+        state.location = madridLoc;
+        state.locationStatus = "ready";
+        state.alertPrefs = { enabled: false, soundMode: "off" };
+        state.hijriOffset = 0;
+
+        // Same-tab syncLocationTimezoneEffects loads astro-engine on demand with alerts disabled
+        coreHooks.syncLocationTimezoneEffects({ syncUI: false });
+        await new Promise(r => setTimeout(r, 20));
+        await flushMicrotasks();
+        assert(typeof coreHooks.getSunsetBoundaries === "function", "R81A: syncLocationTimezoneEffects must load astro-engine when resolved location lacks getSunsetBoundaries even with alerts disabled");
+
+        // Cross-tab location update via handleCrossTabStorageEvent loads astro-engine on demand with alerts disabled
+        coreHooks.getSunsetBoundaries = undefined;
+        coreHooks.getNextSunsetBoundary = undefined;
+        const storage = createMockStorage();
+        storage.setItem("mafatih_location", JSON.stringify(madridLoc));
+        await withPatched(globalThis, { localStorage: storage }, async () => {
+          handleCrossTabStorageEvent({ key: "mafatih_location", newValue: storage.getItem("mafatih_location"), storageArea: storage });
+          await new Promise(r => setTimeout(r, 20));
+          await flushMicrotasks();
+        });
+        assert(typeof coreHooks.getSunsetBoundaries === "function", "R81A: cross-tab location update must load astro-engine via syncCrossTabRollover even with alerts disabled");
       }
     );
 

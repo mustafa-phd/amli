@@ -77,6 +77,69 @@ export function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
 }
 
+export const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+export const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
+export const ALERT_PREFS_DEFAULTS_VERSION = 5;
+export const DEFAULT_ALERT_PREFS = Object.freeze({
+  defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
+  enabled: true,
+  fajr: true,
+  shuruq: false,
+  dhuhr: true,
+  asr: false,
+  maghrib: true,
+  isha: false,
+  imsak: true,
+  iftar: true,
+  nightPrayer: false,
+  nawafil: false,
+  extraStations: true,
+  hijriOccasions: true,
+  preAlertMinutes: 0,
+  soundMode: "adhan_najaf",
+  stationSoundModes: Object.freeze({}),
+  userMutedAlerts: Object.freeze({})
+});
+export const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
+export const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+export const ALERT_BOOL_KEYS = Object.freeze(["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
+export const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
+
+function normalizeStationSoundModes(raw) {
+  const out = {};
+  if (!isPlainRecord(raw)) return out;
+  for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
+    const val = raw[key];
+    if (typeof val === "string" && VALID_ALERT_SOUND_MODES.has(val)) out[key] = val;
+  }
+  return out;
+}
+
+export function normalizeAlertPrefs(raw) {
+  const src = isPlainRecord(raw) ? raw : {};
+  const rawVer = Number(src.defaultsVersion);
+  const rawPreMins = Number(src.preAlertMinutes);
+  const out = {
+    defaultsVersion: (Number.isInteger(rawVer) && rawVer > 0) ? rawVer : ALERT_PREFS_DEFAULTS_VERSION
+  };
+  for (const key of ALERT_BOOL_KEYS) {
+    out[key] = LOCKED_OBLIGATORY_ALERT_KEYS.includes(key)
+      ? true
+      : (typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key]);
+  }
+  out.preAlertMinutes = VALID_PRE_ALERT_MINUTES.has(rawPreMins) ? rawPreMins : DEFAULT_ALERT_PREFS.preAlertMinutes;
+  out.soundMode = VALID_ALERT_SOUND_MODES.has(src.soundMode) ? src.soundMode : DEFAULT_ALERT_PREFS.soundMode;
+  out.stationSoundModes = normalizeStationSoundModes(src.stationSoundModes);
+  const muted = {};
+  if (isPlainRecord(src.userMutedAlerts)) {
+    for (const key of AUTO_SYNC_ALERT_KEYS) {
+      if (src.userMutedAlerts[key] === true) muted[key] = true;
+    }
+  }
+  out.userMutedAlerts = muted;
+  return out;
+}
+
 let storageCacheOwner = null;
 const storageRawCache = new Map();
 const storageJsonCache = new Map();

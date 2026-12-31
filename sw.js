@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v183';
+const CACHE_NAME = 'amli-v184';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -180,16 +180,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/tracker.min.css': '4027bade5d575729',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': 'ea8adcde40cdc53d',
-  './assets/js/alert-prefs.min.js': '59d7aa8f77ae2f92',
+  './assets/js/alert-prefs.min.js': 'e5174443ec388b8c',
   './assets/js/alert-rules.min.js': '24a92762a28d6c78',
   './assets/js/alert-sync.min.js': 'ad6f70fec81d7b0f',
-  './assets/js/astro-engine.min.js': 'bdccb56a29b7427d',
+  './assets/js/astro-engine.min.js': '3de380dc476104c4',
   './assets/js/backup.min.js': '69a16578f385ba8d',
   './assets/js/catalog-store.min.js': '164fd146a69580aa',
   './assets/js/catalog-sync.min.js': '3a36cb5c6661551e',
   './assets/js/collections-prefs.min.js': 'f7aa0d936bf0bbe8',
-  './assets/js/core-app.min.js': '84039782e86c2720',
-  './assets/js/cross-tab-sync.min.js': 'bd8ea90701923890',
+  './assets/js/core-app.min.js': '31def47f5fdfa3b4',
+  './assets/js/cross-tab-sync.min.js': '994237c1e26a2c24',
   './assets/js/imsakiyah-modal.min.js': '9aeecf429b82a4b0',
   './assets/js/location-hub.min.js': 'f52a559f8093c37b',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
@@ -206,11 +206,11 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/search-helpers.min.js': '8d4741b755426792',
   './assets/js/shell-dom.min.js': 'b9d2e808e54704c5',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
-  './assets/js/state.min.js': 'c99a087e6b39107c',
+  './assets/js/state.min.js': '3fd9c402aa74a8be',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
   './assets/js/tasbih-state.min.js': 'c18d24f22e9b86f8',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': 'fd611eca6c0f1f1e',
+  './assets/js/tz-calc.min.js': '6748e9096a43febd',
   './assets/js/ui-helpers.min.js': '95c825a77b9c7cc3',
   './assets/js/worship-engine.min.js': '2e58cbc996663697',
   './assets/js/worship-history.min.js': '58f78ff2f1a44d47',

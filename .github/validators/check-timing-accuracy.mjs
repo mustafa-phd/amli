@@ -13,8 +13,8 @@ import { ALERT_CATCHUP_MS } from "../../assets/js/alert-prefs.js";
 import { state, coreHooks, lazyHooks, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
 import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay, resolveHijriOccasionsForDay } from "../../assets/js/alert-rules.js";
 import {
-  invalidateWorshipCache, syncProgressViews, syncHijriRollover, scheduleNextSunsetRollover,
-  setHijriOffset, triggerBackgroundAlertSync, dismissToast, getHijriDateKey, getIslamicDayKey,
+  bootPage, invalidateWorshipCache, syncProgressViews, syncHijriRollover, scheduleNextSunsetRollover, ensureSunsetEngineForHijri,
+  openItemReader, setHijriOffset, triggerBackgroundAlertSync, dismissToast, getHijriDateKey, getIslamicDayKey,
   resolveCivilHijriDate, getCivilWorshipDayKey, getItemProgress, computeAutoHijriDate, monthLen,
   hijriToGregorian, fmtTime, fmtTimeWithSeconds, DEFAULT_CALC_SETTINGS, addHijriDays
 } from "../../assets/js/core-app.js";
@@ -1696,6 +1696,79 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const beforeItem = homeById.get(beforeId);
       assert(Boolean(beforeItem) && WorshipSchedule.isTaqibatDeed(beforeItem) === false, `Fix 15: ID ${beforeId} (type='أدعية', before) must remain non-taqibat`);
     }
+  }
+
+  // 16. R81A: On-demand astro-engine loading for sunset-anchored Hijri dates (post-sunset boot, pre-sunset skeleton reveal, openItemReader dayKey)
+  {
+    const madridCoords = { lat: 40.4168, lng: -3.7038 };
+    const madridLoc = { cityAr: "مدريد", countryAr: "إسبانيا", lat: 40.4168, lng: -3.7038, tz: "Europe/Madrid", source: "catalog" };
+    const postSunset = new Date("2026-06-15T20:30:00Z"); // 22:30 Europe/Madrid (after 21:46 sunset)
+    const preSunset = new Date("2026-06-15T12:00:00Z"); // 14:00 Europe/Madrid (before sunset)
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    await withMockEnv(
+      {
+        state: ["coords", "location", "locationStatus", "calcSettings", "hijriOffset", "hijri", "viewHijri", "selectedDay", "activeTab"],
+        coreHooks: { getSunsetBoundaries: undefined, getNextSunsetBoundary: undefined },
+        cleanup() {
+          globalThis.document = prevDoc;
+          globalThis.window = prevWin;
+        }
+      },
+      async () => {
+        const { doc, byId } = createMockDocument({ presets: ["calendar"], elements: ["hijriDateLabel", "hijriOffsetBtn"] });
+        doc.body.dataset.page = "calendar";
+        doc.readyState = "loading";
+        globalThis.document = doc;
+        bootPage({ pageId: "calendar", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
+        state.activeTab = "calendar";
+        state.coords = madridCoords;
+        state.location = madridLoc;
+        state.locationStatus = "ready";
+        state.calcSettings = { ...DEFAULT_CALC_SETTINGS };
+        state.hijriOffset = 0;
+
+        const label = byId.get("hijriDateLabel");
+        const setSkel = () => { label.textContent = ""; label.setAttribute("data-sk", ""); label.setAttribute("aria-hidden", "true"); };
+
+        // 16a. Post-sunset boot keeps skeleton synchronously, then reconciles to post-sunset Hijri date once astro-engine loads
+        setSkel();
+        coreHooks.loadHijriDate(postSunset, { deferRollover: true });
+        assert(label.hasAttribute("data-sk"), "Fix 16a: loadHijriDate must keep #hijriDateLabel in data-sk skeleton state while astro-engine loads");
+        const loadedPost = await ensureSunsetEngineForHijri(postSunset);
+        assert(loadedPost === true && typeof coreHooks.getSunsetBoundaries === "function", "Fix 16a: ensureSunsetEngineForHijri must load astro-engine and attach getSunsetBoundaries");
+        const expectedPostKey = getHijriDateKey(computeAutoHijriDate(postSunset, 1, "Europe/Madrid"));
+        assert(getHijriDateKey(state.hijri) === expectedPostKey, `Fix 16a: post-sunset Madrid Hijri date must reconcile to ${expectedPostKey}, got ${getHijriDateKey(state.hijri)}`);
+        assert(!label.hasAttribute("data-sk") && Boolean(label.textContent), "Fix 16a: post-sunset reconciliation must clear data-sk and paint #hijriDateLabel");
+
+        // 16b. Pre-sunset boot clears skeleton even though syncHijriRollover returns false
+        coreHooks.getSunsetBoundaries = undefined;
+        coreHooks.getNextSunsetBoundary = undefined;
+        setSkel();
+        coreHooks.loadHijriDate(preSunset, { deferRollover: true });
+        assert(label.hasAttribute("data-sk"), "Fix 16b: pre-sunset loadHijriDate must keep data-sk synchronously while astro-engine loads");
+        await ensureSunsetEngineForHijri(preSunset);
+        const expectedPreKey = getHijriDateKey(computeAutoHijriDate(preSunset, 0, "Europe/Madrid"));
+        assert(getHijriDateKey(state.hijri) === expectedPreKey, `Fix 16b: pre-sunset Madrid Hijri date must stay ${expectedPreKey}, got ${getHijriDateKey(state.hijri)}`);
+        assert(!label.hasAttribute("data-sk") && Boolean(label.textContent), "Fix 16b: pre-sunset ensureSunsetEngineForHijri must still clear data-sk and paint #hijriDateLabel");
+
+        // 16c. openItemReader awaits ensureSunsetEngineForHijri before building dayKey when o.dateObj === state.hijri
+        coreHooks.getSunsetBoundaries = undefined;
+        coreHooks.getNextSunsetBoundary = undefined;
+        state.hijri = computeAutoHijriDate(postSunset, 0, "Europe/Madrid");
+        const RealDate = globalThis.Date;
+        class PostSunsetDate extends RealDate {
+          constructor(...args) { super(...(args.length ? args : [postSunset.getTime()])); }
+          static now() { return postSunset.getTime(); }
+        }
+        let assignedUrl = "";
+        globalThis.window = { location: { assign(u) { assignedUrl = u; }, href: "" } };
+        await withPatched(globalThis, { Date: PostSunsetDate }, async () => {
+          await openItemReader({ id: 42 }, { dateObj: state.hijri });
+        });
+        assert(assignedUrl.includes(`dayKey=${encodeURIComponent(expectedPostKey)}`), `Fix 16c: openItemReader must await ensureSunsetEngineForHijri and use reconciled dayKey=${expectedPostKey} (got ${assignedUrl})`);
+      }
+    );
   }
 
   return validatorResult(
