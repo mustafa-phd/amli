@@ -3205,6 +3205,7 @@ function validateHydrationPerf(datasets) {
     const expAbout = cleanedAbout
       ? normArSearch(cleanedAbout)
         .replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ")
+        .replace(/(?:^|\s)مجموعه اعمال واذكار ماثوره(?=\s|$)/g, " ")
         .replace(/(?:^|\s)بلا\s+[\u0621-\u064a]+(?:\s+ولا\s+[\u0621-\u064a]+)*/g, " ")
         .replace(/\s+/g, " ")
         .trim()
@@ -3215,7 +3216,7 @@ function validateHydrationPerf(datasets) {
     const expTemporal = `${getItemTemporalLabel(raw)} ${rawTemporal}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
     const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
-    const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
+    const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${raw.type || ""} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {

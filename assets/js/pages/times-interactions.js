@@ -539,12 +539,12 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   const isPhaseStation = WorshipSchedule.isPrayerPhaseStation(stationId);
   let usePhases = isPhaseStation;
   if (isPhaseStation) {
-    const phases = new Set(visibleDeeds.map(d => WorshipSchedule.getDeedPrayerPhase(d)));
+    const phases = new Set(visibleDeeds.map(d => WorshipSchedule.getDeedPrayerPhase(d, stationId)));
     if (phases.size === 1 && phases.has("general")) {
       usePhases = false;
     } else {
       const phaseRank = { before: 0, during: 1, after: 2, general: 3 };
-      visibleDeeds.sort((a, b) => (phaseRank[WorshipSchedule.getDeedPrayerPhase(a)] ?? 3) - (phaseRank[WorshipSchedule.getDeedPrayerPhase(b)] ?? 3));
+      visibleDeeds.sort((a, b) => (phaseRank[WorshipSchedule.getDeedPrayerPhase(a, stationId)] ?? 3) - (phaseRank[WorshipSchedule.getDeedPrayerPhase(b, stationId)] ?? 3));
     }
   }
 
@@ -586,7 +586,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       for (let i = 0; i < items.length; i++) {
         const deed = items[i];
         if (usePhases) {
-          const phase = WorshipSchedule.getDeedPrayerPhase(deed);
+          const phase = WorshipSchedule.getDeedPrayerPhase(deed, stationId);
           if (phase !== lastPhase) {
             lastPhase = phase;
             desiredSpecs.push({ type: "header", phase, existing: takeExistingHeader(phase) });

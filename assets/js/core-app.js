@@ -1354,7 +1354,8 @@ function bootPage(pageConfig = {}) {
         const hadNp = _npRef !== null, prevNp = _npVal;
         if (getNotifPermission(true) !== prevNp && hadNp) _onNotifPermChanged();
         reconcileStorageChangesOnVisible({ immediate: true });
-        if (page !== "aml") { syncHijriRollover(); scheduleNextSunsetRollover(); }
+        syncHijriRollover();
+        if (page !== "aml") scheduleNextSunsetRollover();
         lazyHooks.onForegroundLifecycle?.("visible");
         syncPageLiveState();
         pageConfig?.onVisible?.({ persisted: false });
@@ -1372,7 +1373,8 @@ function bootPage(pageConfig = {}) {
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
         if (persisted) { reconcileStorageChangesOnVisible({ immediate: true }); lazyHooks.onForegroundLifecycle?.("bfcache"); syncPageLiveState(); }
-        if (page !== "aml") { syncHijriRollover(); if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover(); }
+        syncHijriRollover();
+        if (page !== "aml" && (persisted || sunsetRolloverTimerId === null)) scheduleNextSunsetRollover();
         if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
     }
@@ -1602,7 +1604,8 @@ async function openItemReader(it, o = {}) {
       if (useLiveHijri && needsSunsetEngine()) await ensureSunsetEngineForHijri();
       const dateObj = useLiveHijri ? state.hijri : o?.dateObj;
       const rawDk = (typeof o?.dayKey === "string" && o.dayKey) || (dateObj ? getHijriDateKey(dateObj) : "");
-      const dk = isValidHijriDateKey(rawDk) ? rawDk : "";
+      const validDk = isValidHijriDateKey(rawDk) ? rawDk : "";
+      const dk = validDk && !(from === "times" && validDk === getCivilWorshipDayKey()) ? validDk : "";
       const url = `/aml?id=${encodeURIComponent(String(id))}${from ? `&from=${encodeURIComponent(from)}` : ""}${dk ? `&dayKey=${encodeURIComponent(dk)}` : ""}`;
       window.location.assign ? window.location.assign(url) : (window.location.href = url);
     }

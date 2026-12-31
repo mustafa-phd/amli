@@ -178,7 +178,7 @@ function getLibrarySearchFields(it) {
   } else {
     const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
     const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
-    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", rawTemporal, tagsText];
+    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.type || "", it.category || "", getCanonicalShelf(it) || "", rawTemporal, tagsText];
     hay = normArSearch(baseParts.join(" "));
     specificHay = hay;
   }

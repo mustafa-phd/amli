@@ -48,7 +48,7 @@ function getItemGlobalHaystack(it) {
   const sf = computeItemSearchFields(it);
   if (sf) return sf._sGlobal;
   const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
-  return normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""} ${tagsText}`);
+  return normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${it.type || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""} ${tagsText}`);
 }
 
 function matchesSearchQuerySpec(it, querySpec) {
