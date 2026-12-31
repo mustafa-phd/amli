@@ -5375,21 +5375,43 @@ async function validateNightDeedsAndDayBoundaries(ds) {
       );
       assert(!isWorshipCacheValid(postMidnight), "worshipCache must be invalid at 00:00:05 local time");
 
-      // DST civil-midnight boundary safety across spring-forward, fall-back, and midnight-DST zones
-      for (const [tz, iso, expectedNextKey] of [
-        ["America/New_York", "2026-03-08T04:55:00Z", "2026-03-08"],
-        ["America/New_York", "2026-03-08T05:05:00Z", "2026-03-09"],
-        ["America/New_York", "2026-11-01T04:05:00Z", "2026-11-02"],
-        ["Europe/London", "2026-03-29T00:30:00Z", "2026-03-30"],
-        ["America/Havana", "2026-03-08T04:55:00Z", "2026-03-08"]
+      // DST civil-midnight boundary safety across spring-forward, fall-back, midnight-DST zones, and post-2035 Intl fallback
+      for (const [tz, iso, expectedCurrKey, expectedNextKey] of [
+        ["America/New_York", "2026-03-08T04:55:00Z", "2026-03-07", "2026-03-08"],
+        ["America/New_York", "2026-03-08T05:05:00Z", "2026-03-08", "2026-03-09"],
+        ["America/New_York", "2026-11-01T04:05:00Z", "2026-11-01", "2026-11-02"],
+        ["Europe/London", "2026-03-29T00:30:00Z", "2026-03-29", "2026-03-30"],
+        // Western-hemisphere midnight DST spring-forward (eve 23:05 & spring-forward day itself)
+        ["America/Havana", "2026-03-08T04:05:00Z", "2026-03-07", "2026-03-08"],
+        ["America/Havana", "2026-03-08T05:05:00Z", "2026-03-08", "2026-03-09"],
+        ["America/Santiago", "2026-09-06T03:05:00Z", "2026-09-05", "2026-09-06"],
+        ["America/Santiago", "2026-09-06T04:05:00Z", "2026-09-06", "2026-09-07"],
+        ["Atlantic/Azores", "2026-03-29T00:05:00Z", "2026-03-28", "2026-03-29"],
+        ["Atlantic/Azores", "2026-03-29T01:05:00Z", "2026-03-29", "2026-03-30"],
+        // Fall-back transitions
+        ["America/Santiago", "2026-04-05T03:05:00Z", "2026-04-04", "2026-04-05"],
+        ["America/Santiago", "2026-04-05T04:05:00Z", "2026-04-05", "2026-04-06"],
+        ["America/Havana", "2026-11-01T04:05:00Z", "2026-11-01", "2026-11-02"],
+        // Post-2035 Intl fallback path (outside 2024-2035 TZ_RULE_TABLE)
+        ["America/Havana", "2036-03-09T04:05:00Z", "2036-03-08", "2036-03-09"],
+        ["America/Havana", "2036-03-09T05:05:00Z", "2036-03-09", "2036-03-10"],
+        ["America/Santiago", "2036-09-07T03:05:00Z", "2036-09-06", "2036-09-07"],
+        ["Atlantic/Azores", "2036-03-30T00:05:00Z", "2036-03-29", "2036-03-30"]
       ]) {
         const ref = new Date(iso);
         const bounds = TzDate.getCivilMidnightBoundaries(ref, tz);
+        const directCurr = TzDate.civilDateToZonedMidnight(TzDate.getCivilDate(ref, tz), tz);
+        const directNext = TzDate.civilDateToZonedMidnight(TzDate.shiftCivilDate(ref, 1, tz), tz);
         assert(
+          TzDate.isValidDateObj(bounds.currentMidnight) &&
+          TzDate.getCivilDateKey(bounds.currentMidnight, tz) === expectedCurrKey &&
+          directCurr.getTime() === bounds.currentMidnight.getTime() &&
           TzDate.isValidDateObj(bounds.nextMidnight) &&
           bounds.nextMidnight.getTime() > ref.getTime() &&
-          TzDate.getCivilDateKey(bounds.nextMidnight, tz) === expectedNextKey,
-          `DST nextMidnight for ${tz} at ${iso} must be strictly future on ${expectedNextKey} (got ${bounds.nextMidnight?.toISOString()} / ${TzDate.getCivilDateKey(bounds.nextMidnight, tz)})`
+          TzDate.getCivilDateKey(bounds.nextMidnight, tz) === expectedNextKey &&
+          directNext.getTime() === bounds.nextMidnight.getTime() &&
+          directNext.getTime() > ref.getTime(),
+          `DST civil midnight for ${tz} at ${iso} must land on curr=${expectedCurrKey} & strictly future next=${expectedNextKey} (got curr=${bounds.currentMidnight?.toISOString()}/${TzDate.getCivilDateKey(bounds.currentMidnight, tz)}, next=${bounds.nextMidnight?.toISOString()}/${TzDate.getCivilDateKey(bounds.nextMidnight, tz)})`
         );
       }
 

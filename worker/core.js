@@ -384,10 +384,17 @@ const rs256KeyCache = createCryptoKeyCache((pem, cryptoImpl) =>
   )
 );
 
-function resetFcmTokenCache() {
+function invalidateFcmAccessToken(staleToken = null) {
+  if (staleToken && cachedAccessToken !== staleToken) return false;
+  const hadToken = Boolean(cachedAccessToken || cachedTokenExpiresAtMs || cachedServiceAccountEmail);
   cachedAccessToken = null;
   cachedTokenExpiresAtMs = 0;
   cachedServiceAccountEmail = "";
+  return hadToken;
+}
+
+function resetFcmTokenCache() {
+  invalidateFcmAccessToken();
   rs256KeyCache.clear();
   hmacKeyCache.clear();
 }
@@ -534,6 +541,10 @@ async function getFcmAccessToken(serviceAccount, {
     nowMs < cachedTokenExpiresAtMs - TOKEN_REFRESH_MARGIN_MS
   ) {
     return cachedAccessToken;
+  }
+
+  if (forceRefresh && cachedServiceAccountEmail === serviceAccount.clientEmail) {
+    invalidateFcmAccessToken();
   }
 
   const assertion = await signGoogleServiceAccountJwt(serviceAccount, {
@@ -699,7 +710,8 @@ function extractIidError(obj) {
   return typeof obj?.error === "string" ? obj.error.trim() : "";
 }
 
-async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null, minBudget = 2) {
+async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null, minBudget = 2, { staleToken = null } = {}) {
+  invalidateFcmAccessToken(staleToken);
   const required = Math.max(1, Math.trunc(Number(minBudget) || 2));
   if (budget && !budget.canConsume(required)) return null;
   return getTokenFn({ forceRefresh: true });
@@ -711,7 +723,7 @@ async function runWithFcm401Retry(getTokenFn, runFn, { budget = null } = {}) {
     return await runFn(token);
   } catch (err) {
     if (Number(err?.status) !== 401) throw err;
-    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget, 2);
+    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget, 2, { staleToken: token });
     if (!refreshedToken) throw err;
     return runFn(refreshedToken);
   }
@@ -1305,8 +1317,8 @@ FROM (
 ) AS u
 WHERE push_buckets.bucket_id = u.bucket_id`;
 
-function serializeScheduleBulkRow(r) {
-  return JSON.stringify([
+function toScheduleBulkRowTuple(r) {
+  return [
     r.bucket_id,
     r.topic,
     r.station_id,
@@ -1317,7 +1329,23 @@ function serializeScheduleBulkRow(r) {
     r.tag,
     r.fire_at_utc,
     typeof r.fasting_type === "string" ? r.fasting_type : ""
-  ]);
+  ];
+}
+
+function serializeScheduleBulkRow(r) {
+  return JSON.stringify(toScheduleBulkRowTuple(r));
+}
+
+function estimateTupleUpperBytes(t) {
+  return 64 + (
+    String(t[0] ?? "").length +
+    String(t[1] ?? "").length +
+    String(t[2] ?? "").length +
+    String(t[3] ?? "").length +
+    String(t[6] ?? "").length +
+    String(t[7] ?? "").length +
+    String(t[9] ?? "").length
+  ) * 6;
 }
 
 function utf8ByteLength(str) {
@@ -1396,7 +1424,7 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
     scheduleThroughUtc: null,
     committedDays: 0,
     trimmed,
-    ...(hasSeed ? { closedJsonChunks: [], openSerializedRows: seedRows, openBytes: seedBytes } : {})
+    ...(hasSeed ? { closedJsonChunks: [], openTuples: seedRows, openBytes: seedBytes } : {})
   });
   if (!Array.isArray(rows) || !rows.length) return emptyRes(false);
   const limit = Number.isFinite(availableInsertStmts)
@@ -1446,47 +1474,96 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
 
   const keptRows = outOfOrder ? [] : null;
   let keptCount = 0;
-  const serializedRows = hasSeed ? [...seedRows] : [];
-  const closedRanges = [];
+  const tuples = hasSeed ? [...seedRows] : [];
+  const closedJsonChunks = [];
   let openStart = 0;
-  let openRows = hasSeed ? seedRows.length : 0;
-  let openBytes = hasSeed && openRows > 0 ? seedBytes : 2; // "[]"
+  let openUpperBytes = hasSeed && tuples.length > 0 ? seedBytes : 2; // "[]"
   let lastDayKey = null;
   let committedDays = 0;
   let trimmed = false;
 
-  for (const { dayKey, srcRows, start, end } of groups) {
-    const savedSerializedLen = serializedRows.length;
-    const savedClosedLen = closedRanges.length;
-    const savedOpenStart = openStart;
-    const savedOpenRows = openRows;
-    const savedOpenBytes = openBytes;
-    let exceeded = false;
-    for (let j = start; j < end; j++) {
-      const encoded = serializeScheduleBulkRow(srcRows[j]);
-      const itemBytes = utf8ByteLength(encoded);
-      const sepBytes = openRows > 0 ? 1 : 0;
-      if (openRows > 0 && (openRows >= D1_BULK_INSERT_MAX_ROWS || openBytes + sepBytes + itemBytes > D1_BULK_INSERT_MAX_BYTES)) {
-        closedRanges.push([openStart, serializedRows.length]);
-        openStart = serializedRows.length;
-        openRows = 1;
-        openBytes = 2 + itemBytes;
+  // Splits tuples[openStart..tuples.length) at exact UTF-8 byte boundaries when a chunk exceeds 64 KB.
+  // Pushes completed chunks to closedJsonChunks and leaves the remaining tail open.
+  const splitOversizedOpenTuples = () => {
+    let part = [];
+    let partBytes = 2;
+    let tailStart = openStart;
+    for (let k = openStart; k < tuples.length; k++) {
+      const enc = JSON.stringify(tuples[k]);
+      const itemBytes = utf8ByteLength(enc);
+      const sepBytes = part.length > 0 ? 1 : 0;
+      if (part.length > 0 && partBytes + sepBytes + itemBytes > D1_BULK_INSERT_MAX_BYTES) {
+        closedJsonChunks.push(`[${part.join(",")}]`);
+        part = [enc];
+        partBytes = 2 + itemBytes;
+        tailStart = k;
       } else {
-        openRows++;
-        openBytes += sepBytes + itemBytes;
+        part.push(enc);
+        partBytes += sepBytes + itemBytes;
       }
-      serializedRows.push(encoded);
-      if (closedRanges.length + (openRows > 0 ? 1 : 0) > limit) {
+    }
+    openStart = tailStart;
+    openUpperBytes = part.length > 0 ? partBytes : 2;
+  };
+
+  // Verifies the current open chunk with one JSON.stringify + TextEncoder check;
+  // when closeIfFits is true (e.g. open chunk reached D1_BULK_INSERT_MAX_ROWS), closes it directly.
+  const checkOrFlushOpenChunk = (closeIfFits) => {
+    const openCount = tuples.length - openStart;
+    if (openCount === 0) return null;
+    const chunkJson = JSON.stringify(tuples.slice(openStart));
+    const chunkBytes = utf8Encoder.encode(chunkJson).length;
+    if (chunkBytes <= D1_BULK_INSERT_MAX_BYTES) {
+      if (closeIfFits) {
+        closedJsonChunks.push(chunkJson);
+        openStart = tuples.length;
+        openUpperBytes = 2;
+        return null;
+      }
+      openUpperBytes = chunkBytes;
+      return chunkJson;
+    }
+    splitOversizedOpenTuples();
+    return null;
+  };
+
+  for (const { dayKey, srcRows, start, end } of groups) {
+    const savedTuplesLen = tuples.length;
+    const savedClosedLen = closedJsonChunks.length;
+    const savedOpenStart = openStart;
+    const savedOpenUpperBytes = openUpperBytes;
+    let exceeded = false;
+
+    for (let j = start; j < end; j++) {
+      const tuple = toScheduleBulkRowTuple(srcRows[j]);
+      tuples.push(tuple);
+      openUpperBytes += estimateTupleUpperBytes(tuple);
+      const openCount = tuples.length - openStart;
+      if (openCount >= D1_BULK_INSERT_MAX_ROWS) {
+        checkOrFlushOpenChunk(true);
+      }
+      const pendingOpen = tuples.length > openStart ? 1 : 0;
+      if (closedJsonChunks.length + pendingOpen > limit) {
         exceeded = true;
         break;
       }
     }
+
+    if (!exceeded) {
+      const openCount = tuples.length - openStart;
+      if (openCount > 0 && openUpperBytes > D1_BULK_INSERT_MAX_BYTES && closedJsonChunks.length + openCount > limit) {
+        checkOrFlushOpenChunk(false);
+        if (closedJsonChunks.length + (tuples.length > openStart ? 1 : 0) > limit) {
+          exceeded = true;
+        }
+      }
+    }
+
     if (exceeded) {
-      serializedRows.length = savedSerializedLen;
-      closedRanges.length = savedClosedLen;
+      tuples.length = savedTuplesLen;
+      closedJsonChunks.length = savedClosedLen;
       openStart = savedOpenStart;
-      openRows = savedOpenRows;
-      openBytes = savedOpenBytes;
+      openUpperBytes = savedOpenUpperBytes;
       trimmed = true;
       break;
     }
@@ -1495,17 +1572,34 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
     if (dayKey) lastDayKey = dayKey;
     committedDays++;
   }
-  const closedJsonChunks = closedRanges.map(([start, end]) => `[${serializedRows.slice(start, end).join(",")}]`);
-  const openSlice = openRows > 0 ? serializedRows.slice(openStart) : [];
+
+  let finalOpenChunkJson = null;
+  if (tuples.length > openStart) {
+    if (!hasSeed || openUpperBytes > D1_BULK_INSERT_MAX_BYTES) {
+      finalOpenChunkJson = checkOrFlushOpenChunk(false);
+    }
+  }
+
   const base = {
     rows: outOfOrder ? keptRows : rows.slice(0, keptCount),
     scheduleThroughUtc: lastDayKey,
     committedDays,
     trimmed
   };
-  return hasSeed
-    ? { ...base, closedJsonChunks, openSerializedRows: openSlice, openBytes: openRows > 0 ? openBytes : 2 }
-    : { ...base, jsonChunks: openRows > 0 ? [...closedJsonChunks, `[${openSlice.join(",")}]`] : closedJsonChunks };
+  if (hasSeed) {
+    const openTuples = tuples.length > openStart ? tuples.slice(openStart) : [];
+    return {
+      ...base,
+      closedJsonChunks,
+      openTuples,
+      openBytes: openTuples.length > 0 ? openUpperBytes : 2
+    };
+  }
+  if (tuples.length > openStart) {
+    const tailJson = finalOpenChunkJson !== null ? finalOpenChunkJson : JSON.stringify(tuples.slice(openStart));
+    closedJsonChunks.push(tailJson);
+  }
+  return { ...base, jsonChunks: closedJsonChunks };
 }
 
 /**
@@ -1916,7 +2010,8 @@ async function dispatchDueSchedules(env, {
             const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
               opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
               budget,
-              2
+              2,
+              { staleToken: currentAccessToken }
             );
             if (!refreshedToken) {
               rejectIndices(unauthorizedIndices, createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh"));
@@ -1929,8 +2024,15 @@ async function dispatchDueSchedules(env, {
                 const retryResults = await Promise.allSettled(
                   indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
                 );
+                let retryUnauthorized = false;
                 for (let r = 0; r < indicesToRetry.length; r++) {
                   dispatchResults[indicesToRetry[r]] = retryResults[r];
+                  if (retryResults[r].status === "rejected" && Number(retryResults[r].reason?.status) === 401) {
+                    retryUnauthorized = true;
+                  }
+                }
+                if (retryUnauthorized) {
+                  invalidateFcmAccessToken(currentAccessToken);
                 }
               }
               if (skippedIndices.length > 0) {
@@ -1941,6 +2043,7 @@ async function dispatchDueSchedules(env, {
             rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
           }
         } else {
+          invalidateFcmAccessToken(currentAccessToken);
           rejectIndices(unauthorizedIndices, r => wrapRetryableError(r, "FCM send failed (401)", 401));
         }
       }
@@ -2124,7 +2227,7 @@ async function replenishAndCleanupSchedules(env, {
 
   const flushPending = async () => {
     if (openRows.length > 0) {
-      pendingChunks.push(`[${openRows.join(",")}]`);
+      pendingChunks.push(JSON.stringify(openRows));
       openRows = [];
       openBytes = 2;
     }
@@ -2227,7 +2330,7 @@ async function replenishAndCleanupSchedules(env, {
       if (budgeted.closedJsonChunks.length > 0) {
         pendingChunks.push(...budgeted.closedJsonChunks);
       }
-      openRows = budgeted.openSerializedRows;
+      openRows = budgeted.openTuples;
       openBytes = budgeted.openBytes;
       keptRows = budgeted.rows;
       if (budgeted.trimmed) {
@@ -2299,6 +2402,7 @@ export {
   verifyBucketProof,
   signGoogleServiceAccountJwt,
   getFcmAccessToken,
+  invalidateFcmAccessToken,
   refreshFcmAccessTokenIfBudgeted,
   runWithFcm401Retry,
   resetFcmTokenCache,

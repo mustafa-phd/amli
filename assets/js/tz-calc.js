@@ -259,6 +259,21 @@ function civilDateToUtcNoon(civilOrYear, month, day) {
   return new Date(Date.UTC(Number(civilOrYear), Number(month) - 1, Number(day), 12, 0, 0));
 }
 
+function resolveTzOffsetMinutes(ms, tz) {
+  const fastOff = getTzOffsetMinutes(ms, tz);
+  if (fastOff !== null) return fastOff;
+  try {
+    const { year: y, month: m, day: d, hour: h, minute: min } = extractNumericDateParts(
+      getPartsFormatter(tz, true).formatToParts(new Date(ms))
+    );
+    if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && Number.isInteger(h) && Number.isInteger(min)) {
+      const zonedAsUtcMs = Date.UTC(y, m - 1, d, h === 24 ? 0 : h, min, 0);
+      return (zonedAsUtcMs - ms) / 60000;
+    }
+  } catch {}
+  return null;
+}
+
 function civilDateToZonedHour(civilOrDate, hour, timeZone = "") {
   const civil = isCivilDateTuple(civilOrDate)
     ? civilOrDate
@@ -268,20 +283,15 @@ function civilDateToZonedHour(civilOrDate, hour, timeZone = "") {
     return new Date(civil.year, civil.month - 1, civil.day, hour, 0, 0);
   }
   const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, hour, 0, 0);
-  const offMin = getTzOffsetMinutes(guessMs, tz);
-  if (offMin !== null) {
-    const candMs = guessMs - offMin * 60000;
-    const offMin2 = getTzOffsetMinutes(candMs, tz);
-    return new Date(guessMs - (offMin2 !== null ? offMin2 : offMin) * 60000);
-  }
-  try {
-    const { year: y, month: m, day: d, hour: h, minute: min } = extractNumericDateParts(getPartsFormatter(tz, true).formatToParts(new Date(guessMs)));
-    if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && Number.isInteger(h) && Number.isInteger(min)) {
-      const zonedAsUtcMs = Date.UTC(y, m - 1, d, h === 24 ? 0 : h, min, 0);
-      return new Date(2 * guessMs - zonedAsUtcMs);
-    }
-  } catch {}
-  return new Date(guessMs);
+  const offMin = resolveTzOffsetMinutes(guessMs, tz);
+  if (offMin === null) return new Date(guessMs);
+  const candMs = guessMs - offMin * 60000;
+  const offMin2 = resolveTzOffsetMinutes(candMs, tz);
+  if (offMin2 === null || offMin2 === offMin) return new Date(candMs);
+  const refinedMs = guessMs - offMin2 * 60000;
+  const offMin3 = resolveTzOffsetMinutes(refinedMs, tz);
+  if (offMin3 !== null && offMin3 < offMin2) return new Date(candMs);
+  return new Date(refinedMs);
 }
 
 function civilDateToZonedNoon(civilOrDate, timeZone = "") {
@@ -299,17 +309,7 @@ function getCivilMidnightBoundaries(date = new Date(), timeZone = "") {
   const civil = getCivilDate(ref, tz);
   const currentMidnight = civilDateToZonedMidnight(civil, tz);
   const nextCivil = shiftCivilDate(civil, 1, tz);
-  const nextCivilKey = nextCivil.key;
   let nextMidnight = civilDateToZonedMidnight(nextCivil, tz);
-  if (isValidDateObj(nextMidnight) && (nextMidnight.getTime() <= refMs || getCivilDateKey(nextMidnight, tz) !== nextCivilKey)) {
-    for (let h = 1; h <= 3; h++) {
-      const cand = new Date(nextMidnight.getTime() + h * 3600000);
-      if (cand.getTime() > refMs && getCivilDateKey(cand, tz) === nextCivilKey) {
-        nextMidnight = cand;
-        break;
-      }
-    }
-  }
   if (!isValidDateObj(nextMidnight) || nextMidnight.getTime() <= refMs) {
     nextMidnight = civilDateToZonedMidnight(shiftCivilDate(civil, 2, tz), tz);
   }
