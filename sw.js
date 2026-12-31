@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v184';
+const CACHE_NAME = 'amli-v185';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -179,21 +179,21 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '1b19c175d7b73fee',
   './assets/css/tracker.min.css': '4027bade5d575729',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': 'ea8adcde40cdc53d',
-  './assets/js/alert-prefs.min.js': 'e5174443ec388b8c',
-  './assets/js/alert-rules.min.js': '24a92762a28d6c78',
-  './assets/js/alert-sync.min.js': 'ad6f70fec81d7b0f',
+  './assets/js/adhan-audio.min.js': '712325243da3fe1a',
+  './assets/js/alert-prefs.min.js': '650243e0eb63a8db',
+  './assets/js/alert-rules.min.js': '9a430d7bef341c54',
+  './assets/js/alert-sync.min.js': '73415b1cf5a5d7be',
   './assets/js/astro-engine.min.js': '3de380dc476104c4',
   './assets/js/backup.min.js': '69a16578f385ba8d',
   './assets/js/catalog-store.min.js': '164fd146a69580aa',
   './assets/js/catalog-sync.min.js': '3a36cb5c6661551e',
   './assets/js/collections-prefs.min.js': 'f7aa0d936bf0bbe8',
-  './assets/js/core-app.min.js': '31def47f5fdfa3b4',
+  './assets/js/core-app.min.js': '6f519a23de149774',
   './assets/js/cross-tab-sync.min.js': '994237c1e26a2c24',
   './assets/js/imsakiyah-modal.min.js': '9aeecf429b82a4b0',
   './assets/js/location-hub.min.js': 'f52a559f8093c37b',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
-  './assets/js/notif-ui.min.js': 'edbdc637b1a7f193',
+  './assets/js/notif-ui.min.js': 'a7ff35236039202b',
   './assets/js/pages/aml.min.js': '383f2a1836ac6a58',
   './assets/js/pages/calendar.min.js': '19fed7c43815fe81',
   './assets/js/pages/library.min.js': '499dd1a7a65f75ab',
@@ -204,7 +204,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/provenance-popover.min.js': 'e07a4be729bbd9c3',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/search-helpers.min.js': '8d4741b755426792',
-  './assets/js/shell-dom.min.js': 'b9d2e808e54704c5',
+  './assets/js/shell-dom.min.js': '0b9733ddf5f1e801',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': '3fd9c402aa74a8be',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
@@ -663,15 +663,22 @@ self.addEventListener('fetch', e => {
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
   if (url.pathname.startsWith('/api/')) return; // never cache Worker API endpoints (/api/push/*)
 
-  const scheduleCachePut = (cacheOrPromise, key, response, onFinally = null) => {
+  const scheduleCachePut = (cacheOrPromise, key, response, onFinally = null, onSettled = null) => {
     try {
       const copy = response.clone();
       let write = Promise.resolve(cacheOrPromise)
         .then(c => c.put(key, copy))
-        .catch(() => {});
+        .then(
+          () => (typeof onSettled === 'function' ? Promise.resolve(onSettled(true)).catch(() => {}) : undefined),
+          () => (typeof onSettled === 'function' ? Promise.resolve(onSettled(false)).catch(() => {}) : undefined)
+        );
       if (typeof onFinally === 'function') write = write.finally(onFinally);
       if (typeof e.waitUntil === 'function') e.waitUntil(write);
     } catch {
+      if (typeof onSettled === 'function') {
+        const settled = Promise.resolve(onSettled(false)).catch(() => {});
+        if (typeof e.waitUntil === 'function') e.waitUntil(settled);
+      }
       if (typeof onFinally === 'function') onFinally();
     }
   };
@@ -734,13 +741,22 @@ self.addEventListener('fetch', e => {
         if (res && res.ok && res.status === 200) {
           const clean = await sanitizeResponse(res);
           if (!clean.redirected) {
+            const notifyAudioCached = ok => broadcastToWindowClients({
+              type: 'ADHAN_AUDIO_CACHED',
+              url: reqUrl,
+              ok: Boolean(ok)
+            });
             if (rangeHeader) {
               deferredRelease = true;
-              scheduleCachePut(cache, reqUrl, clean, releaseInflight);
+              scheduleCachePut(cache, reqUrl, clean, releaseInflight, notifyAudioCached);
             } else {
+              let cachedOk = false;
               try {
                 await cache.put(reqUrl, clean.clone());
+                cachedOk = true;
               } catch {}
+              const notifyPromise = notifyAudioCached(cachedOk).catch(() => {});
+              if (typeof e.waitUntil === 'function') e.waitUntil(notifyPromise);
             }
           }
           return buildAudioRangeResponse(clean, rangeHeader);
@@ -1702,7 +1718,11 @@ function resolvePushMuteReason({
   }
 
   const normalizedBaseId = trimStr(baseStationId).toLowerCase();
-  if ((isScheduleExcusedPaused(schedule) || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)) && normalizedBaseId && EXCUSED_MUTE_STATION_IDS.has(normalizedBaseId)) {
+  const hasScheduleExcusedWindows = Array.isArray(schedule?.excusedWindows) && schedule.excusedWindows.length > 0;
+  const isExcusedMuted = isScheduleExcusedPaused(schedule)
+    || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)
+    || (!hasScheduleExcusedWindows && pushCtx?.excusedMuted === true);
+  if (isExcusedMuted && normalizedBaseId && EXCUSED_MUTE_STATION_IDS.has(normalizedBaseId)) {
     return { body: 'تم كتم تنبيهات الأذان لوضع العذر الشرعي', tag: `${fallbackDatePrefix}-excused-muted`, extraData: { excusedMuted: true } };
   }
 
@@ -1992,40 +2012,51 @@ async function handlePushSubscriptionChange(event) {
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(payload)
   });
+  const originPreviousFcmToken = (typeof ctx.previousFcmToken === 'string' && ctx.previousFcmToken)
+    || (typeof ctx.fcmToken === 'string' ? ctx.fcmToken : '');
   const basePayload = {
     previousBucketId: ctx.bucketId || undefined,
     previousBucketProof: ctx.bucketProof || undefined,
-    previousFcmToken: ctx.fcmToken || undefined,
+    previousFcmToken: originPreviousFcmToken || undefined,
     ...extractPushScheduleFields(ctx)
   };
   const filterStrings = arr => (Array.isArray(arr) ? arr.filter(t => typeof t === 'string' && t) : []);
-  const persistAndBroadcast = ({ fcmToken, bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) =>
-    enqueueFiredCacheOp(async () => {
+  const persistAndBroadcast = async ({ fcmToken, previousFcmToken = '', bucketId, bucketProof, topics, sig, updatedAt, syncComplete }) => {
+    let unsubPayload = null;
+    let broadcastPayload = null;
+    const persisted = await enqueueFiredCacheOp(async () => {
       const [liveCtx, liveSchedule] = await Promise.all([
         readAlertCacheJson(PUSH_CONTEXT_KEY),
         readAlertCacheJson(ALERT_SCHEDULE_KEY)
       ]);
       const resolvedBucketId = (typeof bucketId === 'string' && bucketId) ? bucketId : (typeof liveCtx?.bucketId === 'string' ? liveCtx.bucketId : '');
       const resolvedBucketProof = (typeof bucketProof === 'string' && bucketProof) ? bucketProof : (typeof liveCtx?.bucketProof === 'string' ? liveCtx.bucketProof : '');
+      const candidatePrevToken = (typeof previousFcmToken === 'string' && previousFcmToken)
+        || (typeof liveCtx?.previousFcmToken === 'string' && liveCtx.previousFcmToken)
+        || (typeof liveCtx?.fcmToken === 'string' && liveCtx.fcmToken !== fcmToken ? liveCtx.fcmToken : '')
+        || (originPreviousFcmToken && originPreviousFcmToken !== fcmToken ? originPreviousFcmToken : '');
+      const resolvedPrevToken = (candidatePrevToken && candidatePrevToken !== fcmToken) ? candidatePrevToken : '';
       if (!liveCtx || typeof liveCtx !== 'object' || liveSchedule?.enabled === false || liveCtx.alertPrefs?.enabled === false) {
         if (fcmToken) {
-          try {
-            await postPushApiJson('/api/push/unsubscribe', {
-              fcmToken,
-              topics: Array.isArray(topics) ? topics : [],
-              bucketId: resolvedBucketId,
-              bucketProof: resolvedBucketProof
-            }).catch(() => {});
-          } catch {}
+          unsubPayload = {
+            fcmToken,
+            ...(resolvedPrevToken ? { previousFcmToken: resolvedPrevToken } : {}),
+            topics: Array.isArray(topics) ? topics : [],
+            bucketId: resolvedBucketId,
+            bucketProof: resolvedBucketProof
+          };
         }
         return false;
       }
       const drifted = buildPushContextDriftSnapshot(ctx) !== buildPushContextDriftSnapshot(liveCtx);
       const effectiveSyncComplete = syncComplete !== false && !drifted;
+      const hasFreshProof = typeof bucketProof === 'string' && Boolean(bucketProof);
+      const keepPrevToken = (effectiveSyncComplete && hasFreshProof) ? '' : resolvedPrevToken;
       const effectiveSig = effectiveSyncComplete ? (typeof sig === 'string' ? sig : '') : '';
       const effectiveUpdatedAt = effectiveSyncComplete ? (Number(updatedAt) || Date.now()) : 0;
       const rotatedFields = {
         fcmToken,
+        ...(keepPrevToken ? { previousFcmToken: keepPrevToken } : {}),
         bucketId: resolvedBucketId,
         ...(resolvedBucketProof ? { bucketProof: resolvedBucketProof } : {}),
         topics,
@@ -2033,23 +2064,37 @@ async function handlePushSubscriptionChange(event) {
         updatedAt: effectiveUpdatedAt,
         syncComplete: effectiveSyncComplete
       };
-      await writePushContextIfChanged({
+      const nextCtx = {
         ...liveCtx,
         ...rotatedFields,
         sig: effectiveSig,
         ...(vapidPublicKey ? { vapidPublicKey } : {})
-      });
-      await broadcastToWindowClients({
+      };
+      if (!keepPrevToken) delete nextCtx.previousFcmToken;
+      await writePushContextIfChanged(nextCtx);
+      broadcastPayload = {
         type: 'PUSH_SUBSCRIPTION_ROTATED',
         ...rotatedFields,
         ...(effectiveSyncComplete === false ? { appliedTopics: topics } : {}),
         vapidPublicKey,
         sig: effectiveSig
-      });
+      };
       return true;
     });
+    if (unsubPayload) {
+      try {
+        await postPushApiJson('/api/push/unsubscribe', unsubPayload).catch(() => {});
+      } catch {}
+      return false;
+    }
+    if (broadcastPayload) {
+      await broadcastToWindowClients(broadcastPayload);
+    }
+    return persisted;
+  };
   const persistPartialFailure = (fcmToken, topics, bucketId = '', bucketProof = '') => persistAndBroadcast({
     fcmToken,
+    previousFcmToken: originPreviousFcmToken,
     bucketId,
     bucketProof,
     topics,

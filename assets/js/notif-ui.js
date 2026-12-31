@@ -1,5 +1,5 @@
 // Lazy ES module: notif-ui
-import { ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, ADHAN_CLIPS, getStoredWebPushState } from "./alert-prefs.js";
+import { ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, ADHAN_CLIPS, resolveAdhanClipUrl, getStoredWebPushState } from "./alert-prefs.js";
 import { ensureNotifPopover, syncDisclosureTrigger } from "./shell-dom.js";
 import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, state, setSvgIcon, announceStatus } from "./state.js";
 import { isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
@@ -586,18 +586,78 @@ function playPreviewChime(mode, chimeOpts = {}) {
   return true;
 }
 
+let pendingPreviewCacheUrl = "";
+const recentSwAdhanCacheResults = new Map();
+
+function applyAdhanCacheSettledUI(ok) {
+  updateAlertCacheStatusUI(
+    ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+    true
+  );
+}
+
+function handleAdhanAudioCached(msg) {
+  if (!msg || typeof msg.url !== "string" || !msg.url) return false;
+  const ok = Boolean(msg.ok);
+  recentSwAdhanCacheResults.set(msg.url, ok);
+  const soundMode = normalizeAlertPrefs(state.alertPrefs).soundMode;
+  if (!isAdhanClipMode(soundMode)) return false;
+  const expectedUrl = resolveAdhanClipUrl(soundMode);
+  const matchesPending = Boolean(pendingPreviewCacheUrl && msg.url === pendingPreviewCacheUrl);
+  const matchesSelected = Boolean(expectedUrl && msg.url === expectedUrl);
+  if (!matchesPending && !matchesSelected) return false;
+  pendingPreviewCacheUrl = "";
+  applyAdhanCacheSettledUI(ok);
+  return true;
+}
+
 bindClick("#alertSoundPreviewBtn", async e => {
   e.stopPropagation();
   const soundMode = requireActiveSoundMode();
   if (!soundMode) return;
   if (isAdhanClipMode(soundMode)) {
+    const clipUrl = resolveAdhanClipUrl(soundMode) || "";
+    if (clipUrl) recentSwAdhanCacheResults.delete(clipUrl);
+    pendingPreviewCacheUrl = clipUrl;
     updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
     const res = await playAdhanClip(soundMode, { fromUserGesture: true });
+    if (normalizeAlertPrefs(state.alertPrefs).soundMode !== soundMode) {
+      pendingPreviewCacheUrl = "";
+      return;
+    }
+    const targetUrl = (typeof res?.clipUrl === "string" && res.clipUrl) || clipUrl;
     if (res?.cached) {
-      updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
+      pendingPreviewCacheUrl = "";
+      applyAdhanCacheSettledUI(true);
+    } else if (res?.played && res?.cachingPending) {
+      if (targetUrl && recentSwAdhanCacheResults.has(targetUrl)) {
+        pendingPreviewCacheUrl = "";
+        applyAdhanCacheSettledUI(recentSwAdhanCacheResults.get(targetUrl));
+      } else {
+        pendingPreviewCacheUrl = targetUrl;
+      }
+    } else if (res?.played) {
+      pendingPreviewCacheUrl = "";
+      applyAdhanCacheSettledUI(false);
     } else if (res?.reason === "unavailable") {
+      pendingPreviewCacheUrl = "";
       updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
       toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
+    } else if (res?.reason === "autoplay-blocked") {
+      pendingPreviewCacheUrl = "";
+      updateAlertCacheStatusUI("اضغط على زر التشغيل في شريط الأذان لتشغيل المقطع.", true);
+    } else if (res?.reason === "cancelled") {
+      pendingPreviewCacheUrl = "";
+      const stillCached = await isAdhanClipCached(soundMode).catch(() => false);
+      if (normalizeAlertPrefs(state.alertPrefs).soundMode === soundMode) {
+        updateAlertCacheStatusUI(
+          stillCached ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
+          true
+        );
+      }
+    } else {
+      pendingPreviewCacheUrl = "";
+      updateAlertCacheStatusUI("تعذر تشغيل مقطع الأذان حالياً.", true);
     }
     return;
   }
@@ -653,12 +713,14 @@ async function handleNotifBtnClick(e) {
 
 Object.assign(lazyHooks, {
   syncNotifBtnFull: syncNotifBtn,
-  syncAlertPrefsUI
+  syncAlertPrefsUI,
+  handleAdhanAudioCached
 });
 
 export {
   saveAlertPrefs,
   syncAlertPrefsUI,
+  handleAdhanAudioCached,
   syncNotifBtn,
   updatePushStatusUI,
   retryWebPushSyncOnOnline,

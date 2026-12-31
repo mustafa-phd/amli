@@ -1607,24 +1607,50 @@ function resolveGestureUnlockPlan(res) {
   return { primeAudio: true, primeContext: true };
 }
 
-function unlockGestureAudio({ primeAudio = true, primeContext = true } = {}) {
+const GESTURE_AUDIO_UNLOCK_EVENTS = Object.freeze(["pointerdown", "touchend", "click", "keydown"]);
+const NON_ACTIVATING_KEYS = new Set([
+  "Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "NumLock", "ScrollLock",
+  "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "Home", "End", "PageUp", "PageDown", "Insert", "ContextMenu",
+  "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"
+]);
+
+function isNonActivatingGestureEvent(e) {
+  if (!e || e.type !== "keydown") return false;
+  const ua = typeof navigator !== "undefined" ? navigator.userActivation : null;
+  if (ua && ua.isActive === false) return true;
+  if (typeof e.key === "string" && NON_ACTIVATING_KEYS.has(e.key) && ua?.isActive !== true) return true;
+  return false;
+}
+
+let pendingGestureAudioUnlock = null;
+
+function unlockGestureAudio({ primeAudio = true, primeContext = true, onAudioSettled = null } = {}) {
   const ctx = primeContext ? getSharedAudioContext({ resume: true }) : null;
   let audioPrimed = false;
+  let audioPending = false;
   if (primeAudio) {
     try {
-      const AudioCtor = (typeof window !== "undefined" && window.Audio)
+      const currentWin = typeof window !== "undefined" ? window : null;
+      const AudioCtor = (currentWin && currentWin.Audio)
         || (typeof globalThis !== "undefined" && globalThis.Audio);
       if (typeof AudioCtor === "function") {
         const existing = lazyHooks._unlockedAudioEl;
         if (existing && existing instanceof AudioCtor) {
           audioPrimed = true;
+          onAudioSettled?.(true);
+        } else if (
+          pendingGestureAudioUnlock
+          && pendingGestureAudioUnlock.ctor === AudioCtor
+          && pendingGestureAudioUnlock.win === currentWin
+        ) {
+          audioPending = true;
+          if (typeof onAudioSettled === "function") pendingGestureAudioUnlock.callbacks.push(onAudioSettled);
         } else {
           const audio = new AudioCtor(SILENT_WAV_DATA_URI);
           audio.muted = true;
           audio.preload = "auto";
-          lazyHooks._unlockedAudioEl = audio;
-          audioPrimed = true;
-          const finish = () => {
+          const resetSilentAudio = () => {
             if (audio.src === SILENT_WAV_DATA_URI) {
               try { audio.pause?.(); } catch {}
               try { audio.currentTime = 0; } catch {}
@@ -1633,15 +1659,49 @@ function unlockGestureAudio({ primeAudio = true, primeContext = true } = {}) {
           };
           const playRes = typeof audio.play === "function" ? audio.play() : null;
           if (playRes && typeof playRes.then === "function") {
-            playRes.then(finish, finish);
+            const pending = {
+              ctor: AudioCtor,
+              win: currentWin,
+              audio,
+              callbacks: typeof onAudioSettled === "function" ? [onAudioSettled] : []
+            };
+            pendingGestureAudioUnlock = pending;
+            audioPending = true;
+            const settlePending = ok => {
+              if (pendingGestureAudioUnlock === pending) pendingGestureAudioUnlock = null;
+              resetSilentAudio();
+              const activeWin = typeof window !== "undefined" ? window : null;
+              if (activeWin === currentWin) {
+                if (ok) {
+                  if (!lazyHooks._unlockedAudioEl || !(lazyHooks._unlockedAudioEl instanceof AudioCtor)) {
+                    lazyHooks._unlockedAudioEl = audio;
+                  }
+                } else if (lazyHooks._unlockedAudioEl === audio) {
+                  lazyHooks._unlockedAudioEl = null;
+                }
+              }
+              for (const cb of pending.callbacks.splice(0)) {
+                try { cb(ok); } catch {}
+              }
+            };
+            playRes.then(() => settlePending(true), () => settlePending(false));
           } else {
-            finish();
+            resetSilentAudio();
+            if (!lazyHooks._unlockedAudioEl || !(lazyHooks._unlockedAudioEl instanceof AudioCtor)) {
+              lazyHooks._unlockedAudioEl = audio;
+            }
+            audioPrimed = true;
+            onAudioSettled?.(true);
           }
         }
+      } else {
+        onAudioSettled?.(false);
       }
-    } catch {}
+    } catch {
+      onAudioSettled?.(false);
+    }
   }
-  return Boolean(ctx || audioPrimed);
+  return Boolean(ctx || audioPrimed || audioPending);
 }
 
 let gestureAudioUnlockWin = null;
@@ -1651,10 +1711,37 @@ function bindGestureAudioUnlock(shouldUnlock) {
   if (gestureAudioUnlockWin === window) return;
   gestureAudioUnlockWin = window;
   const win = window;
-  const onGesture = () => {
-    try { win.removeEventListener("click", onGesture, false); } catch {}
-    try { win.removeEventListener("keydown", onGesture, false); } catch {}
+  const detachListeners = () => {
+    for (const ev of GESTURE_AUDIO_UNLOCK_EVENTS) {
+      try { win.removeEventListener(ev, onGesture, false); } catch {}
+    }
     if (gestureAudioUnlockWin === win) gestureAudioUnlockWin = null;
+  };
+  const rearmIfNeeded = (ok = false) => {
+    if (typeof window === "undefined" || window !== win) return;
+    const remaining = typeof shouldUnlock === "function"
+      ? resolveGestureUnlockPlan(shouldUnlock())
+      : (ok ? null : { primeAudio: true, primeContext: true });
+    if (remaining) bindGestureAudioUnlock(shouldUnlock);
+  };
+  const executeUnlock = plan => {
+    let settled = false;
+    const handleSettled = ok => {
+      if (settled) return;
+      settled = true;
+      rearmIfNeeded(ok);
+    };
+    const started = unlockGestureAudio({
+      ...plan,
+      ...(plan.primeAudio ? { onAudioSettled: handleSettled } : {})
+    });
+    if (!plan.primeAudio && (!started || (typeof shouldUnlock === "function" && resolveGestureUnlockPlan(shouldUnlock())))) {
+      rearmIfNeeded(false);
+    }
+  };
+  const onGesture = e => {
+    if (isNonActivatingGestureEvent(e)) return;
+    detachListeners();
     const plan = typeof shouldUnlock === "function"
       ? resolveGestureUnlockPlan(shouldUnlock())
       : { primeAudio: true, primeContext: true };
@@ -1665,7 +1752,7 @@ function bindGestureAudioUnlock(shouldUnlock) {
       && typeof requestAnimationFrame === "function"
       && typeof setTimeout === "function";
     if (!canDefer) {
-      unlockGestureAudio(plan);
+      executeUnlock(plan);
       return;
     }
     if (gestureAudioUnlockPending) return;
@@ -1680,14 +1767,15 @@ function bindGestureAudioUnlock(shouldUnlock) {
         bindGestureAudioUnlock(shouldUnlock);
         return;
       }
-      unlockGestureAudio(latestPlan);
+      executeUnlock(latestPlan);
     };
     requestAnimationFrame(() => {
       setTimeout(runUnlock, 0);
     });
   };
-  win.addEventListener("click", onGesture, { passive: true });
-  win.addEventListener("keydown", onGesture, { passive: true });
+  for (const ev of GESTURE_AUDIO_UNLOCK_EVENTS) {
+    win.addEventListener(ev, onGesture, { passive: true });
+  }
 }
 
 const WUDU_STEPS = [

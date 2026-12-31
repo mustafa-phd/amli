@@ -204,6 +204,7 @@ function saveStoredWebPushState(next) {
 
 function buildWebPushStateRecord({
   fcmToken = "",
+  previousFcmToken = "",
   bucketId = "",
   bucketProof = "",
   topics = [],
@@ -212,11 +213,16 @@ function buildWebPushStateRecord({
   vapidPublicKey = "",
   updatedAt = 0
 } = {}, { includeEmptyOptional = false } = {}) {
+  const cleanToken = typeof fcmToken === "string" ? fcmToken : "";
+  const cleanPrevToken = (typeof previousFcmToken === "string" && previousFcmToken && previousFcmToken !== cleanToken)
+    ? previousFcmToken
+    : "";
   const cleanProof = typeof bucketProof === "string" ? bucketProof : "";
   const cleanEndpoint = typeof endpoint === "string" ? endpoint : "";
   const cleanVapid = typeof vapidPublicKey === "string" ? vapidPublicKey : "";
   return {
-    fcmToken: typeof fcmToken === "string" ? fcmToken : "",
+    fcmToken: cleanToken,
+    ...(includeEmptyOptional || cleanPrevToken ? { previousFcmToken: cleanPrevToken } : {}),
     bucketId: typeof bucketId === "string" ? bucketId : "",
     ...(includeEmptyOptional || cleanProof ? { bucketProof: cleanProof } : {}),
     topics: Array.isArray(topics) ? topics.filter(t => typeof t === "string" && t) : [],
@@ -239,10 +245,18 @@ function reconcileRotatedWebPushState(msg, { onAccepted = null, resolveSig = nul
   const rawTopics = isIncomplete
     ? (Array.isArray(msg.appliedTopics) ? msg.appliedTopics : (Array.isArray(msg.topics) ? msg.topics : []))
     : (Array.isArray(msg.topics) ? msg.topics : []);
+  const hasFreshProof = typeof msg.bucketProof === "string" && Boolean(msg.bucketProof);
+  const candidatePrevToken = (typeof msg.previousFcmToken === "string" && msg.previousFcmToken)
+    || (typeof stored?.previousFcmToken === "string" && stored.previousFcmToken)
+    || (stored?.fcmToken && stored.fcmToken !== msg.fcmToken ? stored.fcmToken : "");
+  const nextPrevToken = (!isIncomplete && hasFreshProof)
+    ? ""
+    : (candidatePrevToken && candidatePrevToken !== msg.fcmToken ? candidatePrevToken : "");
   const nextState = buildWebPushStateRecord({
     fcmToken: msg.fcmToken,
+    previousFcmToken: nextPrevToken,
     bucketId: typeof msg.bucketId === "string" && (msg.bucketId || !isIncomplete) ? msg.bucketId : (stored?.bucketId || ""),
-    bucketProof: (typeof msg.bucketProof === "string" && msg.bucketProof) ? msg.bucketProof : (stored?.bucketProof || ""),
+    bucketProof: hasFreshProof ? msg.bucketProof : (stored?.bucketProof || ""),
     topics: rawTopics,
     sig: isIncomplete ? "" : (typeof resolveSig === "function" ? (resolveSig(msg) || "") : ""),
     endpoint: (typeof msg.endpoint === "string" && msg.endpoint) ? msg.endpoint : (stored?.endpoint || ""),

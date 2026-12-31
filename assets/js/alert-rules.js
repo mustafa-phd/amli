@@ -1,5 +1,5 @@
 // Domain module: Alert scheduling, Hijri occasion payloads, Adhan/sound mode & timed-deed trigger rules (shared by browser & Worker).
-import { isValidDateObj, visitExecutionWindowFireTimesMs, resolveHijriOccasionFireTimesMs, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import { isValidDateObj, visitExecutionWindowFireTimesMs, resolveHijriOccasionFireTimesMs, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch, normalizeHijriOffset } from "./tz-calc.js";
 import { OBLIGATORY_ALERT_SOUND_KEYS, VALID_PRE_ALERT_MINUTES, normalizeAlertPrefs, ADHAN_CLIPS } from "./alert-prefs.js";
 import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, DIRECT_ALERT_PREF_MAP, formatArCount, normAr } from "./state.js";
 
@@ -10,6 +10,13 @@ const DUA_ALERT_STATION_IDS = new Set(["eve_deeds", "morning_deeds", "sahar", "g
 const VALID_PRE_ALERT_OFFSETS = Object.freeze(
   Array.from(VALID_PRE_ALERT_MINUTES).filter(n => n > 0).sort((a, b) => a - b)
 );
+const PUSH_HIJRI_OFFSET_MIN = -3;
+const PUSH_HIJRI_OFFSET_MAX = 3;
+
+function normalizePushHijriOffset(val) {
+  const n = normalizeHijriOffset(val);
+  return Math.max(PUSH_HIJRI_OFFSET_MIN, Math.min(PUSH_HIJRI_OFFSET_MAX, n)) || 0;
+}
 
 const HIJRI_OCCASION_TITLE = "تذكير بمناسبة هجرية — إعمالي";
 
@@ -441,6 +448,9 @@ function getReferencedAdhanClipIds(prefs) {
 export {
   EXCUSED_MUTE_STATION_IDS,
   VALID_PRE_ALERT_OFFSETS,
+  PUSH_HIJRI_OFFSET_MIN,
+  PUSH_HIJRI_OFFSET_MAX,
+  normalizePushHijriOffset,
   HIJRI_OCCASION_TITLE,
   formatNotificationTitle,
   isClockStandaloneTimedDeed,

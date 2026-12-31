@@ -339,6 +339,7 @@ function emitAdhanBus(msg) {
 function hydrateAdhanLease() {
   const l = readAdhanLease();
   if (l && l.tabId !== ADHAN_TAB_ID) _onAdhanBus({ type: "ADHAN_PLAYING", ...l });
+  else if (!l) lazyHooks.reconcileClearedAdhanLease?.();
 }
 _getAdhanBus();
 
@@ -357,6 +358,8 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
     } else if (d?.type === "PUSH_SUBSCRIPTION_ROTATED") {
       if (typeof lazyHooks.reconcileRotatedPushSubscription === "function") lazyHooks.reconcileRotatedPushSubscription(d);
       else _loadLazy("alert-sync").then(s => s.reconcileRotatedPushSubscription(d)).catch(() => {});
+    } else if (d?.type === "ADHAN_AUDIO_CACHED") {
+      lazyHooks.handleAdhanAudioCached?.(d);
     } else if (d?.type === "SW_ACTIVATED") {
       reloadForSwVersion(String(d.version || ""));
     }

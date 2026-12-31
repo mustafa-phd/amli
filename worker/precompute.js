@@ -6,13 +6,14 @@
  */
 import AstroEngine from "../assets/js/astro-engine.js";
 import timedDeedsManifest from "./timed-deeds-manifest.json" with { type: "json" };
-import TzDate, { normalizeCalcSettings, monthLen, normalizeHijriOffset, addHijriDays, resolveShiftedHijriCivilDate, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes } from "../assets/js/tz-calc.js";
+import TzDate, { normalizeCalcSettings, monthLen, addHijriDays, resolveShiftedHijriCivilDate, computeShuruqStart, resolveCombinedPrayerStarts, computeNafilahStartTimes } from "../assets/js/tz-calc.js";
 import { getFastingDayInfo } from "../assets/js/state.js";
 import {
   isClockStandaloneTimedDeed,
   resolveHijriOccasionsForDay,
   resolveTimedDeedAlertTarget,
   PUSH_STATIONS,
+  normalizePushHijriOffset,
   visitTimedDeedTriggersForDay
 } from "../assets/js/alert-rules.js";
 import {
@@ -72,7 +73,7 @@ function precomputeBucketSchedules({
   horizonDays = PRECOMPUTE_HORIZON_DAYS
 }) {
   const normalizedCalc = normalizeCalcSettings(calcSettings);
-  const normalizedHijriOffset = normalizeHijriOffset(hijriOffset);
+  const normalizedHijriOffset = normalizePushHijriOffset(hijriOffset);
   const effectiveShowAsrFadila = Boolean(showAsrFadila || calcSettings?.showAsrFadila);
   const effectiveShowIshaOpt = Boolean(showIshaOpt || calcSettings?.showIshaOpt);
   const params = AstroEngine.buildCalcParameters({ lat, lng }, normalizedCalc);

@@ -49,6 +49,7 @@ function revokeBlobUrl(url) {
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
 let activePlaybackId = "";
+let adhanBannerOwner = "";
 let adhanBannerMeasureRafId = null;
 let suppressSwReloadFlush = false;
 const CHIME_RESUME_TIMEOUT_MS = 250;
@@ -90,6 +91,7 @@ function showChimeFallbackBanner(mode, opts = {}) {
   setAdhanLifecycle("awaiting_gesture");
   showAdhanBanner(`اضغط لتشغيل ${label}`, {
     needsGesture: true,
+    owner: "gesture",
     clipId: mode,
     stationName: (opts && opts.stationName) || "",
     alertKind: (opts && opts.alertKind) || ""
@@ -301,6 +303,7 @@ function cancelAdhanBannerMeasure() {
 function showAdhanBanner(text, opts = {}) {
   const banner = ensureAdhanBanner();
   if (!banner) return;
+  adhanBannerOwner = opts.owner || (opts.needsGesture ? "gesture" : "local");
   const textEl = $("#adhanBannerText");
   const playBtn = $("#adhanBannerPlayBtn");
   const stopBtn = $("#adhanStopBtn");
@@ -335,6 +338,7 @@ function showAdhanBanner(text, opts = {}) {
 }
 
 function hideAdhanBanner() {
+  adhanBannerOwner = "";
   cancelAdhanBannerMeasure();
   const banner = $("#adhanBanner");
   if (banner) hideTopLayerPopover(banner);
@@ -380,6 +384,19 @@ function stopAdhanPlayback(opts = {}) {
   if (!suppressSwReloadFlush) setAdhanLifecycle("idle");
 }
 
+function getAdhanBannerOwner() {
+  return adhanBannerOwner;
+}
+
+function reconcileClearedAdhanLease() {
+  if (adhanBannerOwner !== "remote" || activeAdhanAudio) return false;
+  const lifecycle = coreHooks.getAdhanLifecycleState?.();
+  if (lifecycle === "playing" || lifecycle === "awaiting_gesture") return false;
+  hideAdhanBanner();
+  setAdhanLifecycle("idle");
+  return true;
+}
+
 function handleRemoteAdhanPlaying(msg = {}) {
   if (Number.isInteger(msg?.generation) && msg.generation !== lazyHooks._adhanGen) return;
   const lease = readAdhanLease();
@@ -390,6 +407,7 @@ function handleRemoteAdhanPlaying(msg = {}) {
   clearLocalAdhanPlayback({ silent: true });
   showAdhanBanner(msg.label || lease.label || "الأذان", {
     needsGesture: false,
+    owner: "remote",
     clipId: msg.clipId || lease.clipId || "",
     stationName: msg.stationName || lease.stationName || ""
   });
@@ -468,7 +486,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const showAutoplayBlockedBanner = (cached = false) => {
     if (isStale()) return cancelledResult();
     setAdhanLifecycle("awaiting_gesture", gen);
-    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
+    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, owner: "gesture", clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   };
 
@@ -497,6 +515,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     const playbackId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const reusable = lazyHooks._unlockedAudioEl;
     let audio;
+    const shouldPromoteUnlocked = Boolean(opts.fromUserGesture && !reusable);
     if (reusable && reusable instanceof AudioCtor && reusable !== activeAdhanAudio) {
       audio = reusable;
       try { audio.pause?.(); } catch {}
@@ -505,9 +524,6 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       try { audio.currentTime = 0; } catch {}
     } else {
       audio = new AudioCtor(srcUrl);
-      if (opts.fromUserGesture && !reusable) {
-        lazyHooks._unlockedAudioEl = audio;
-      }
     }
     activeAdhanAudio = audio;
     activeAdhanBlobUrl = blobUrl;
@@ -521,7 +537,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     };
     audio.onended = cleanupOnDone;
     audio.onerror = cleanupOnDone;
-    showAdhanBanner(label, { needsGesture: false, clipId, stationName });
+    showAdhanBanner(label, { needsGesture: false, owner: "local", clipId, stationName });
     try {
       await Promise.resolve(typeof audio.play === "function" ? audio.play() : null);
     } catch (err) {
@@ -535,6 +551,9 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     if (isStale()) {
       cleanupStaleAudio(audio, blobUrl);
       return { cancelled: true };
+    }
+    if (shouldPromoteUnlocked && (!lazyHooks._unlockedAudioEl || !(lazyHooks._unlockedAudioEl instanceof AudioCtor))) {
+      lazyHooks._unlockedAudioEl = audio;
     }
     setAdhanLifecycle("playing", gen);
     emitAdhanBusEvent({
@@ -583,7 +602,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
         schedulePruneUnusedAdhanCache(keepSet);
         const cached = await isAdhanClipCached(clipId).catch(() => false);
         if (isStale()) return cancelledResult();
-        return { played: true, cached };
+        return { played: true, cached, cachingPending: !cached, clipUrl: resolvedUrl };
       }
       const cached = await cacheAdhanClip(clipId).catch(() => false);
       if (isStale()) return cancelledResult();
@@ -662,6 +681,8 @@ Object.assign(lazyHooks, {
   playAlertChime,
   stopAdhanPlayback,
   isAdhanPlaying,
+  getAdhanBannerOwner,
+  reconcileClearedAdhanLease,
   handleAdhanBannerPlayClick,
   handleRemoteAdhanPlaying
 });
@@ -673,6 +694,8 @@ export {
   isAdhanClipCached,
   pruneUnusedAdhanCache,
   cacheAdhanClip,
+  getAdhanBannerOwner,
+  reconcileClearedAdhanLease,
   handleAdhanBannerPlayClick,
   handleRemoteAdhanPlaying,
   isAdhanPlaying,

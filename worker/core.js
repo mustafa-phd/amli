@@ -6,7 +6,7 @@
  * - Second-level precision per-minute Cron dispatcher (`dispatchDueSchedules`)
  * - Daily schedule replenishment & cleanup (`replenishAndCleanupSchedules`, dynamically importing `./precompute.js` only when due buckets need rows)
  */
-import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeHijriOffset } from "../assets/js/tz-calc.js";
+import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey } from "../assets/js/tz-calc.js";
 import { normalizeAlertPrefs } from "../assets/js/alert-prefs.js";
 import {
   buildHijriOccasionNotificationPayload,
@@ -14,6 +14,7 @@ import {
   REMOVED_PUSH_STATION_IDS,
   PUSH_STATIONS,
   VALID_PRE_ALERT_OFFSETS,
+  normalizePushHijriOffset,
   EXCUSED_MUTE_STATION_IDS,
   buildStationNotificationCopy,
   buildTimedDeedNotificationCopy
@@ -698,8 +699,9 @@ function extractIidError(obj) {
   return typeof obj?.error === "string" ? obj.error.trim() : "";
 }
 
-async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null) {
-  if (budget && !budget.canConsume(1)) return null;
+async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null, minBudget = 2) {
+  const required = Math.max(1, Math.trunc(Number(minBudget) || 2));
+  if (budget && !budget.canConsume(required)) return null;
   return getTokenFn({ forceRefresh: true });
 }
 
@@ -709,7 +711,7 @@ async function runWithFcm401Retry(getTokenFn, runFn, { budget = null } = {}) {
     return await runFn(token);
   } catch (err) {
     if (Number(err?.status) !== 401) throw err;
-    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget);
+    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget, 2);
     if (!refreshedToken) throw err;
     return runFn(refreshedToken);
   }
@@ -972,7 +974,7 @@ function normalizeBucketInput({
   const normalizedCalc = normalizeCalcSettings(calcSettings);
   const calcKey = serializeNormalizedCalcSettingsKey(normalizedCalc);
   const cleanLabel = typeof cityLabel === "string" ? cityLabel.trim().slice(0, 80) : "";
-  const normalizedHijriOffset = normalizeHijriOffset(hijriOffset);
+  const normalizedHijriOffset = normalizePushHijriOffset(hijriOffset);
   return {
     lat,
     lng,
@@ -987,7 +989,7 @@ function normalizeBucketInput({
 }
 
 async function computeBucketId(bucketInput, cryptoImpl = globalThis.crypto) {
-  const hOffset = normalizeHijriOffset(bucketInput.hijriOffset);
+  const hOffset = normalizePushHijriOffset(bucketInput.hijriOffset);
   const hijriSuffix = hOffset !== 0 ? `|h${hOffset}` : "";
   const asrSuffix = bucketInput.showAsrFadila ? "|af1" : "";
   const ishaSuffix = bucketInput.showIshaOpt ? "|io1" : "";
@@ -1913,7 +1915,8 @@ async function dispatchDueSchedules(env, {
           try {
             const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
               opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
-              budget
+              budget,
+              2
             );
             if (!refreshedToken) {
               rejectIndices(unauthorizedIndices, createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh"));
@@ -2194,7 +2197,7 @@ async function replenishAndCleanupSchedules(env, {
       lng: Number(b.lng),
       timezone: b.timezone,
       calcSettings,
-      hijriOffset: normalizeHijriOffset(b.hijri_offset),
+      hijriOffset: normalizePushHijriOffset(b.hijri_offset),
       showAsrFadila: Boolean(calcSettings?.showAsrFadila),
       showIshaOpt: Boolean(calcSettings?.showIshaOpt),
       preOffsets,
@@ -2307,6 +2310,7 @@ export {
   updateFcmTopicSubscriptions,
   buildFcmTopicMessageBody,
   quantizeCoord,
+  normalizePushHijriOffset,
   normalizeBucketInput,
   computeBucketId,
   buildTopicName,
