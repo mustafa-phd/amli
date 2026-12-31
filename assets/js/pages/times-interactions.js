@@ -3,15 +3,14 @@
 import * as ShellDomMod from "../shell-dom.js";
 import { setAutoSyncedOptionalAlerts } from "../alert-rules.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, state, SHELF_TOOLBAR_MIN_DEEDS, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
-import { $$, buildEmptyStateNode, buildLocationEmptyCard } from "../ui-helpers.js";
+import { $$, buildEmptyStateNode, buildLocationEmptyCard, bindSearchInputWithClear } from "../ui-helpers.js";
 import {
   toast,
   fmtTime,
   fmtTimeWithSeconds,
   getHijriDateKey,
   getCivilWorshipDayKey,
-  showModal,
-  resetSharedModalState,
+  openSharedModal,
   closeDlgSourcePopover,
   getAccordionItems,
   loadDeedModalModule,
@@ -26,7 +25,7 @@ import {
 } from "../core-app.js";
 import WorshipSchedule, { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
-const { debounce, shouldIncludeWuduForStation } = ShellDomMod;
+const { debounce, shouldIncludeWuduForStation, reconcileChildOrder } = ShellDomMod;
 
 const DEED_SEARCH_DEBOUNCE_MS = 80;
 export const TIMER_FILTER_DEFS = [
@@ -394,29 +393,22 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     if (typeof bar._onChange === "function") bar._onChange(opts);
   };
   bar._hydrated = true;
-  if (searchInput) {
-    searchInput.onfocus = () => {
-      loadSearchHelpersModule().catch(() => {});
-    };
-    searchInput.oninput = e => {
-      filterState.query = e.target.value || "";
-      if (clearBtn) clearBtn.hidden = !filterState.query;
+  bindSearchInputWithClear({
+    input: searchInput,
+    clearBtn,
+    trimForClear: false,
+    stopClearPropagation: true,
+    onFocus: () => { loadSearchHelpersModule().catch(() => {}); },
+    onInput: value => {
+      filterState.query = value;
       loadSearchHelpersModule().catch(() => {});
       bar._debouncedNotify({ announce: true });
-    };
-  }
-  if (clearBtn) {
-    clearBtn.onclick = e => {
-      if (e) e.stopPropagation();
+    },
+    onClear: () => {
       filterState.query = "";
-      if (searchInput) {
-        searchInput.value = "";
-        searchInput.focus();
-      }
-      clearBtn.hidden = true;
       notifyImmediate({ announce: true });
-    };
-  }
+    }
+  });
   if (remChip) {
     remChip.onclick = e => {
       if (e) e.stopPropagation();
@@ -445,7 +437,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     getDrawerDeedId,
     getDrawerFilterState,
     transitionContainerSafely,
-    reconcileChildOrder,
+    reconcileChildOrder: ctxReconcileChildOrder,
     openTimesDeed
   } = ctx;
   const srcDeeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
@@ -529,7 +521,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       ],
       statusMessage: "تم إظهار جميع أعمال هذا الوقت"
     });
-    reconcileChildOrder(listEl, [emptyLi]);
+    if (typeof ctxReconcileChildOrder === "function") ctxReconcileChildOrder(listEl, [emptyLi]);
+    else reconcileChildOrder(listEl, [emptyLi]);
     listEl._renderSig = emptySig;
     if (announce) announceStatus(emptyMsg);
     return;
@@ -648,7 +641,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     chunkSize: DRAWER_CHUNK_SIZE,
     frameBudgetMs: DRAWER_FRAME_BUDGET_MS,
     useFragmentWhenEmpty: true,
-    reconcile: reconcileChildOrder,
+    reconcile: typeof ctxReconcileChildOrder === "function" ? ctxReconcileChildOrder : reconcileChildOrder,
     cancelTarget: listEl,
     cancelProp: "_cancelBatch",
     onCancel: () => { listEl._renderSig = ""; }
@@ -1136,7 +1129,6 @@ export async function openStationModal(st, { dateObj = null, dateKey = null, tri
     ensureOverlaysCss(),
     ensureDeedSharedCss()
   ]);
-  resetSharedModalState();
   const effDateKey = (typeof dateKey === "string" && dateKey) || (st && st.completionDayKey) || (dateObj ? getHijriDateKey(dateObj) : "") || getCivilWorshipDayKey();
   const includeWudu = shouldIncludeWuduForStation(st);
   const guide = getStationGuide(st);
@@ -1147,25 +1139,28 @@ export async function openStationModal(st, { dateObj = null, dateKey = null, tri
     ? getAccordionItems(steps, { includeWudu }).length
     : getStationTotalSteps(st);
   const progress = getItemProgress(effDateKey, st.id);
-  state.activeModal = { dateKey: effDateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
-  dm.syncDlgSourceButton(st);
-  closeDlgSourcePopover(false);
-
-  $("#dlgTitle").textContent = `${st.name} — ${fmtTimeWithSeconds(st.time)}`;
   const desc = guide?.desc || st.desc || `${st.name} (${st.kind}).`;
   const optionalWuduHtml = includeWudu ? "" : dm.renderOptionalWuduHtml("dlgStationOptWuduPanel");
   const stepsHtml = steps.length > 0
     ? dm.buildAccordionHtml(steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })
     : "";
-  $("#dlgBody").innerHTML = `
+  openSharedModal({
+    title: `${st.name} — ${fmtTimeWithSeconds(st.time)}`,
+    bodyHtml: `
     <p class="dlg-desc">${desc}</p>
     ${dm.buildModalProgressBarHtml(progress, totalSteps)}
     ${stepsHtml}
     ${optionalWuduHtml}
-  `;
-  dm.bindModalChecklistHandlers();
-  dm.bindOptionalWuduHandlers();
-  showModal(triggerEl);
+  `,
+    triggerEl,
+    onReady: () => {
+      state.activeModal = { dateKey: effDateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
+      dm.syncDlgSourceButton(st);
+      closeDlgSourcePopover(false);
+      dm.bindModalChecklistHandlers();
+      dm.bindOptionalWuduHandlers();
+    }
+  });
 }
 
 export function renderWorshipLocationEmpty(container, ctx = {}) {

@@ -1379,7 +1379,6 @@ function getTimesInteractionsCtx() {
     syncDrawerToggleSummary: (...a) => sec?.syncDrawerToggleSummary(...a),
     buildDrawerSig: (...a) => sec?.buildDrawerSig(...a),
     transitionContainerSafely,
-    reconcileChildOrder: (...a) => sec?.reconcileChildOrder(...a),
     openTimesDeed,
     applyAnytimeShelfOpenState: (...a) => sec?.applyAnytimeShelfOpenState(...a),
     syncAnytimeShelf: (...a) => sec?.syncAnytimeShelf(...a),

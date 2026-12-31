@@ -345,6 +345,7 @@ html div[data-sk]{display:block}
 }
 
 .dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 16px;border-radius:var(--shape-lg);background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:center;color:var(--reader-muted,var(--c-on-surface-variant))}
+.lib-picker-item-body,.w-drawer-item-body,.tracker-excused-toggle-copy,.search-accordion-text,.settings-row-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .dlg-state-text{font:500 0.75rem/1.667 var(--f)}
 .seg-list{--seg-r:var(--shape-lg)}
 .seg-list--md{--seg-r:var(--shape-md)}
@@ -367,4 +368,5 @@ html div[data-sk]{display:block}
   main.wrap{display:block!important;max-width:none!important;padding:0!important;margin:0!important}
   .shell-sidebar{position:static!important;top:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;margin-bottom:12px!important}
   .card,.lib-card-wrap{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
+  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group,.settings-card,.offline-pack-card{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }

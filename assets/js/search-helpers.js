@@ -1,5 +1,6 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
 import { coreHooks, CANONICAL_SHELF_ORDER, normAr, getOrComputeItemNormField, normalizeUiDigits } from "./state.js";
+import { getNowMs } from "./shell-dom.js";
 
 const CANONICAL_SHELF_SET = new Set(CANONICAL_SHELF_ORDER);
 const HAWAIJ_MAINS = new Set([
@@ -1360,7 +1361,6 @@ function createChunkedIdlePrecomputer(
   const batchSize = Math.max(1, Math.min(maxChunk, Math.floor(Number(microBatchSize) || 6)));
   const sliceCapMs = Math.max(1, Number(maxSliceMs) || 12);
   const reserveMs = Math.max(0, Number(minTimeRemainingMs) || 0);
-  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const schedule = (fn, ms) => {
     const scheduler = typeof scheduleFn === "function" ? scheduleFn : coreHooks.scheduleIdleWork;
     return typeof scheduler === "function" ? scheduler(fn, ms) : null;
@@ -1375,7 +1375,7 @@ function createChunkedIdlePrecomputer(
     cancelActive = null;
     const items = activeItems;
     if (paused || !items || offset >= items.length) return;
-    const startMs = getNow();
+    const startMs = getNowMs();
     const maxEnd = Math.min(items.length, offset + maxChunk);
     const hasIdleBudget = Boolean(
       deadline &&
@@ -1397,7 +1397,7 @@ function createChunkedIdlePrecomputer(
         items === activeItems &&
         offset < maxEnd &&
         deadline.timeRemaining() > reserveMs &&
-        (getNow() - startMs) < sliceCapMs
+        (getNowMs() - startMs) < sliceCapMs
       );
     }
     if (!paused && items === activeItems && offset < items.length) {

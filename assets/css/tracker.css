@@ -1,6 +1,6 @@
 /* Worship Tracker (#tab-tracker) — M3 Opus (assets/m3-opus/) */
 .tracker-stack{display:flex;flex-direction:column;gap:20px}
-.tracker-card{display:flex;flex-direction:column;gap:12px}
+.tracker-card,.qada-panel{display:flex;flex-direction:column;gap:12px}
 .tracker-card-head,.qada-row-top,.tracker-excused-guidance-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .tracker-card-title{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;font:700 0.8125rem/1.538 var(--f);color:var(--c-on-surface)}
 .tracker-card-title .ms{color:var(--c-primary)}
@@ -71,7 +71,7 @@
 .qada-tab::after{content:"";position:absolute;bottom:0;inset-inline:22%;height:3px;border-radius:3px 3px 0 0;background:var(--c-primary);transform:scaleX(0);transition:transform var(--spring-fast)}
 .qada-tab[aria-selected="true"]{background:color-mix(in srgb,var(--c-primary-container) 28%,var(--c-sc-lowest));color:var(--c-primary);--sl:var(--c-primary)}
 .qada-tab[aria-selected="true"]::after{transform:scaleX(1)}
-.qada-panel{display:flex;flex-direction:column;gap:12px;min-width:0}
+.qada-panel{min-width:0}
 .qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .qada-log-day-btn{flex:1 1 180px;justify-content:center}
 /* M3 Opus Segmented List (components/lists.html) */
@@ -119,7 +119,6 @@
 .history-cell.is-excused .history-count-lbl{direction:rtl;color:var(--c-primary);font-weight:700}
 .tracker-excused-row{padding:8px 14px;border-radius:var(--shape-lg);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 .tracker-excused-toggle-label{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer}
-.tracker-excused-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .tracker-excused-banner{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:var(--shape-lg);background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest));border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-primary));color:var(--c-on-surface)}
 .tracker-excused-banner .ms{margin-top:2px;color:var(--c-primary)}
 .tracker-excused-banner-text{font:500 0.7188rem/1.6 var(--f);color:var(--c-on-surface)}

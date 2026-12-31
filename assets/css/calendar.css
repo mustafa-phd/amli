@@ -2,10 +2,11 @@
 body[data-page="calendar"] .wrap{display:flex;flex-direction:column;gap:16px}
 body[data-page="calendar"] .shell-sidebar{order:0;display:flex;flex-direction:column;gap:12px}
 body[data-page="calendar"] .shell-main{order:0}
+.search-controls-card{display:flex;flex-direction:column;gap:12px}
 
 /* M3 Opus Search Controls, Menu Dropdown & Accordions */
-.search-controls-card{display:flex;flex-direction:column;gap:12px}
-.gs-controls{display:flex;flex-direction:column;gap:10px;flex:none}
+.gs-controls,.search-facets-stack,.search-results-wrap{display:flex;flex-direction:column;gap:10px}
+.gs-controls{flex:none}
 .gs-search-row{display:flex;align-items:stretch;gap:8px;position:relative;min-width:0}
 .gs-sbar{margin:0;flex:1 1 0;min-width:0}
 .search-cats-dropdown{position:relative;flex:none;display:flex}
@@ -20,7 +21,7 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-cats-menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;width:min(320px,calc(100vw - 32px));max-height:min(380px,55dvh);overflow-y:auto;overscroll-behavior:contain;z-index:70;padding:4px;border-radius:var(--shape-lg);background:var(--c-sc-low);box-shadow:var(--e2)}
 .search-cats-menu .cat-list{display:flex;flex-direction:column;gap:2px}
 .search-cats-menu .cat-item{min-height:44px;padding:8px 12px}
-.search-facets-stack{display:flex;flex-direction:column;gap:10px;padding-top:2px}
+.search-facets-stack{padding-top:2px}
 
 /* Recent Queries Tray (M3 Opus Input Chips) */
 .recent-queries-tray{padding:10px 12px;border-radius:var(--shape-lg);background:var(--c-sc)}
@@ -39,7 +40,6 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-accordion-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:12px 14px;color:var(--c-on-surface);text-align:start;--sl:var(--c-primary)}
 .search-accordion-head-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
 .search-accordion-ic{color:var(--c-primary)}
-.search-accordion-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .sidebar-cats-title{display:block;font:700 0.8438rem/1.4 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .search-accordion-sub{display:block;font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
 .search-accordion-right{display:inline-flex;align-items:center;gap:6px;flex:none}
@@ -65,7 +65,6 @@ body[data-page="calendar"] .shell-main{order:0}
 
 /* Results Section */
 .search-page-section{display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(var(--app-bar-h,64px) + var(--sticky-clock-h,0px) + 12px)}
-.search-results-wrap{display:flex;flex-direction:column;gap:10px}
 .search-all-acts-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:2px 2px 0}
 .search-all-acts-title{display:inline-flex;align-items:center;gap:7px;font:700 0.875rem/1.429 var(--f);color:var(--c-on-surface);min-width:0}
 .search-all-acts-title .ms{color:var(--c-primary)}

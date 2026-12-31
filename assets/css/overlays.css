@@ -276,7 +276,7 @@
 .backup-mode-opt{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;cursor:pointer;min-height:44px}
 .backup-mode-opt:has(input:checked){border-color:var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 32%,var(--c-sc-low))}
 .backup-mode-opt input{margin-top:3px;accent-color:var(--c-primary);flex:none}
-.lib-picker-item-body,.backup-mode-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.backup-mode-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .backup-mode-title{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface)}
 .backup-mode-sub{display:block;margin-top:2px;font:500 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .backup-dlg-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:0;border-radius:var(--shape-full);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}

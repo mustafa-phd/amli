@@ -10,15 +10,14 @@ import {
   fmtTime,
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
-  showModal,
-  resetSharedModalState,
+  openSharedModal,
   closeModal
 } from "./core-app.js";
 import {
   loadCitiesCatalogData, getLoadedCitiesCatalog, findNearestCity, formatCoordFallbackLabel, isValidIanaTimeZone, resolveTimezoneForCoords, applyLocationUpdate, detectLocationByIp, autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, sharedRefs, readLocalStorageJson, writeLocalStorageJson, isValidCoords, hasResolvedLocation, state, SVG_SPRITE_HREF, ic, announceStatus, isolateLtr, isViewportMinWidth, cancelRaf, clearTimer } from "./state.js";
-import { bindHooks, setHiddenIfChanged, setAttrIfChanged, toggleClassIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus } from "./ui-helpers.js";
+import { bindHooks, setHiddenIfChanged, setAttrIfChanged, toggleClassIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus, bindSearchInputWithClear } from "./ui-helpers.js";
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
   Tehran: `الفجر ${isolateLtr("17.7°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
@@ -1193,8 +1192,6 @@ function requestHubLocationSwitch(triggerEl = null) {
 }
 
 function openLocationModal(triggerEl, options = {}) {
-  resetSharedModalState("locationDialogOpen");
-
   const loc = state.location;
   const resolved = hasResolvedLocation(loc, state.coords);
   if (!resolved && state.onlineGeocodingEnabled !== false && !isOfflineNow()) {
@@ -1210,8 +1207,10 @@ function openLocationModal(triggerEl, options = {}) {
   locManualExpectedOpen = initialManualOpen;
   bindLocManualLayoutSync();
 
-  $("#dlgTitle").textContent = "اختيار الموقع الجغرافي";
-  $("#dlgBody").innerHTML = `
+  openSharedModal({
+    flag: "locationDialogOpen",
+    title: "اختيار الموقع الجغرافي",
+    bodyHtml: `
     <div class="loc-current" id="locCurrentCard">
       <div class="loc-current-info">
         <span class="loc-current-city${resolving ? " sk-w3" : ""}" id="locCurrentCity"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : escapeHtml(currentTitle)}</span>
@@ -1279,105 +1278,113 @@ function openLocationModal(triggerEl, options = {}) {
     </details>
 
     <div class="loc-attribution" id="locAttribution">تعتمد خدمة البحث عبر الإنترنت على خرائط مفتوحة المصدر لإظهار أسماء المدن وإحداثياتها.</div>
-  `;
+  `,
+    triggerEl,
+    modalOptions: { preserveToast: Boolean(options.preserveToast) },
+    onReady: () => {
+      const searchInput = $("#locSearchInput");
+      const clearBtn = $("#locSearchClear");
+      const cityList = $("#locCityList");
+      const gpsBtn = $("#locGpsBtn");
+      const manualForm = $("#locManualForm");
+      const manualSaveBtn = $("#locManualSaveBtn");
+      const latInput = $("#locLatInput");
+      const lngInput = $("#locLngInput");
+      const labelInput = $("#locLabelInput");
+      const manualError = $("#locManualError");
 
-  const searchInput = $("#locSearchInput");
-  const clearBtn = $("#locSearchClear");
-  const cityList = $("#locCityList");
-  const gpsBtn = $("#locGpsBtn");
-  const manualForm = $("#locManualForm");
-  const manualSaveBtn = $("#locManualSaveBtn");
-  const latInput = $("#locLatInput");
-  const lngInput = $("#locLngInput");
-  const labelInput = $("#locLabelInput");
-  const manualError = $("#locManualError");
+      locationSearchController.resetSession();
 
-  locationSearchController.resetSession();
-
-  if (cityList && !boundCityListEls.has(cityList)) {
-    boundCityListEls.add(cityList);
-    cityList.addEventListener("click", e => {
-      const btn = e.target?.closest?.("button.loc-item[data-city-id]");
-      if (!btn || !cityList.contains(btn)) return;
-      const city = locationSearchController.getLocalCityById(btn.dataset.cityId);
-      if (city) selectCatalogCity(city);
-    });
-  }
-
-  if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
-  if (searchInput) searchInput.oninput = () => locationSearchController.handleInput(searchInput.value);
-  if (clearBtn) clearBtn.onclick = () => locationSearchController.clear();
-
-  const clearManualInvalid = () => clearFieldError([latInput, lngInput], manualError);
-  if (latInput) latInput.oninput = clearManualInvalid;
-  if (lngInput) lngInput.oninput = clearManualInvalid;
-
-  const manualDetails = $("#locManualDetails");
-  if (manualDetails) {
-    manualDetails.ontoggle = () => {
-      const nextOpen = Boolean(manualDetails.open);
-      if (nextOpen !== locManualExpectedOpen) {
-        locManualUserToggled = true;
-        locManualExpectedOpen = nextOpen;
-        if (nextOpen) manualDetails.scrollIntoView({ block: "nearest" });
+      if (cityList && !boundCityListEls.has(cityList)) {
+        boundCityListEls.add(cityList);
+        cityList.addEventListener("click", e => {
+          const btn = e.target?.closest?.("button.loc-item[data-city-id]");
+          if (!btn || !cityList.contains(btn)) return;
+          const city = locationSearchController.getLocalCityById(btn.dataset.cityId);
+          if (city) selectCatalogCity(city);
+        });
       }
-    };
-  }
 
-  if (manualForm) {
-    let manualSubmitting = false;
-    manualForm.onsubmit = async e => {
-      e.preventDefault();
-      if (manualSubmitting) return;
-      clearManualInvalid();
-      const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
-      if (!check.ok) {
-        setFieldError(check.field === "lng" ? lngInput : latInput, manualError, check.error, { focus: true, announce: true });
-        return;
-      }
-      const customLabel = labelInput ? labelInput.value.trim() : "";
-      const commitManualCoords = (loadedCities = null) => {
-        const catalog = Array.isArray(state.cities) && state.cities.length
-          ? state.cities
-          : (Array.isArray(loadedCities) && loadedCities.length ? loadedCities : getLoadedCitiesCatalog());
-        let cityAr = customLabel;
-        let countryAr = "";
-        if (!cityAr) {
-          const nearest = catalog.length ? findNearestCity(check.lat, check.lng, catalog) : null;
-          if (nearest && nearest.city && nearest.distanceKm <= 50) {
-            cityAr = nearest.city.cityAr;
-            countryAr = nearest.city.countryAr || "";
-          } else {
-            cityAr = "موقع مخصص";
+      if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
+      bindSearchInputWithClear({
+        input: searchInput,
+        clearBtn,
+        hideClearWithFocus: true,
+        onInput: value => locationSearchController.handleInput(value),
+        onClear: () => locationSearchController.clear()
+      });
+
+      const clearManualInvalid = () => clearFieldError([latInput, lngInput], manualError);
+      if (latInput) latInput.oninput = clearManualInvalid;
+      if (lngInput) lngInput.oninput = clearManualInvalid;
+
+      const manualDetails = $("#locManualDetails");
+      if (manualDetails) {
+        manualDetails.ontoggle = () => {
+          const nextOpen = Boolean(manualDetails.open);
+          if (nextOpen !== locManualExpectedOpen) {
+            locManualUserToggled = true;
+            locManualExpectedOpen = nextOpen;
+            if (nextOpen) manualDetails.scrollIntoView({ block: "nearest" });
           }
-        }
-        const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr, catalog);
-        commitSelectedLocation({ lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" });
-      };
-      if (hasCityCatalogLoaded()) {
-        commitManualCoords();
-        return;
+        };
       }
-      manualSubmitting = true;
-      if (manualSaveBtn) {
-        manualSaveBtn.disabled = true;
-        manualSaveBtn.setAttribute("aria-busy", "true");
-      }
-      try {
-        commitManualCoords(await loadCitiesCatalogData());
-      } finally {
-        manualSubmitting = false;
-        if (manualSaveBtn) {
-          manualSaveBtn.disabled = false;
-          manualSaveBtn.removeAttribute("aria-busy");
-        }
-      }
-    };
-  }
 
-  locationSearchController.renderImmediate();
-  syncLocationUI();
-  showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
+      if (manualForm) {
+        let manualSubmitting = false;
+        manualForm.onsubmit = async e => {
+          e.preventDefault();
+          if (manualSubmitting) return;
+          clearManualInvalid();
+          const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
+          if (!check.ok) {
+            setFieldError(check.field === "lng" ? lngInput : latInput, manualError, check.error, { focus: true, announce: true });
+            return;
+          }
+          const customLabel = labelInput ? labelInput.value.trim() : "";
+          const commitManualCoords = (loadedCities = null) => {
+            const catalog = Array.isArray(state.cities) && state.cities.length
+              ? state.cities
+              : (Array.isArray(loadedCities) && loadedCities.length ? loadedCities : getLoadedCitiesCatalog());
+            let cityAr = customLabel;
+            let countryAr = "";
+            if (!cityAr) {
+              const nearest = catalog.length ? findNearestCity(check.lat, check.lng, catalog) : null;
+              if (nearest && nearest.city && nearest.distanceKm <= 50) {
+                cityAr = nearest.city.cityAr;
+                countryAr = nearest.city.countryAr || "";
+              } else {
+                cityAr = "موقع مخصص";
+              }
+            }
+            const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr, catalog);
+            commitSelectedLocation({ lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" });
+          };
+          if (hasCityCatalogLoaded()) {
+            commitManualCoords();
+            return;
+          }
+          manualSubmitting = true;
+          if (manualSaveBtn) {
+            manualSaveBtn.disabled = true;
+            manualSaveBtn.setAttribute("aria-busy", "true");
+          }
+          try {
+            commitManualCoords(await loadCitiesCatalogData());
+          } finally {
+            manualSubmitting = false;
+            if (manualSaveBtn) {
+              manualSaveBtn.disabled = false;
+              manualSaveBtn.removeAttribute("aria-busy");
+            }
+          }
+        };
+      }
+
+      locationSearchController.renderImmediate();
+      syncLocationUI();
+    }
+  });
   ensureCitiesLoaded(options && options.prefetchedCitiesPromise ? { prefetchedCitiesPromise: options.prefetchedCitiesPromise } : undefined);
 }
 
@@ -1554,214 +1561,204 @@ function updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt) {
 }
 
 function openCalcSettingsModal(triggerEl) {
-  resetSharedModalState("calcDialogOpen");
-  const modalToken = sharedRefs.modalRequestToken;
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (dlgTitle) dlgTitle.textContent = "إعدادات حساب أوقات الصلاة";
-  if (dlgBody) dlgBody.innerHTML = "";
+  let modalToken = 0;
+  openSharedModal({
+    flag: "calcDialogOpen",
+    title: "إعدادات حساب أوقات الصلاة",
+    bodyHtml: "",
+    triggerEl,
+    onReady: () => { modalToken = sharedRefs.modalRequestToken; },
+    deferRender: () => {
+      if (sharedRefs.modalRequestToken !== modalToken || !state.calcDialogOpen) return;
+      const bodyEl = $("#dlgBody");
+      if (!bodyEl) return;
 
-  let calcRenderRafId = null;
-  const cancelPendingCalcRender = () => {
-    cancelRaf(calcRenderRafId);
-    calcRenderRafId = null;
-  };
+      const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
+      bodyEl.innerHTML = buildCalcSettingsModalHtml(current, getLocationPillText(state.location));
 
-  const renderCalcModalBody = () => {
-    calcRenderRafId = null;
-    if (sharedRefs.modalRequestToken !== modalToken || !state.calcDialogOpen) return;
-    const bodyEl = $("#dlgBody");
-    if (!bodyEl) return;
+      const formEl = $("#calcSettingsForm");
+      const methodHintEl = $("#calcMethodAnglesHint");
+      const customSection = $("#calcCustomAnglesSection");
+      const previewGrid = $("#calcPreviewGrid");
+      const previewStatusEl = $("#calcPreviewStatus");
+      const switchToLocBtn = $("#calcSwitchToLocBtn");
+      const errEl = $("#calcValidationError");
+      const dirtyGuardEl = $("#calcDirtyGuard");
+      const dirtySaveBtn = $("#calcDirtySaveBtn");
 
-    const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
-    bodyEl.innerHTML = buildCalcSettingsModalHtml(current, getLocationPillText(state.location));
+      let pendingNavTarget = null;
+      let dirtyReturnFocusEl = null;
 
-    const formEl = $("#calcSettingsForm");
-    const methodHintEl = $("#calcMethodAnglesHint");
-    const customSection = $("#calcCustomAnglesSection");
-    const previewGrid = $("#calcPreviewGrid");
-    const previewStatusEl = $("#calcPreviewStatus");
-    const switchToLocBtn = $("#calcSwitchToLocBtn");
-    const errEl = $("#calcValidationError");
-    const dirtyGuardEl = $("#calcDirtyGuard");
-    const dirtySaveBtn = $("#calcDirtySaveBtn");
+      const selectInputs = CALC_SELECT_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
+      const methodEl = selectInputs[0].el;
+      const numericGroups = CALC_INPUT_GROUPS.map(g => ({
+        ...g,
+        items: g.fields.map(f => ({ ...f, el: $(`#${f.id}`) }))
+      }));
+      const offsetInputByKey = new Map(numericGroups[1].items.map(item => [item.key, item.el]));
+      const allValidatedInputs = numericGroups.flatMap(g => g.items.map(item => item.el));
 
-    let pendingNavTarget = null;
-    let dirtyReturnFocusEl = null;
-
-    const selectInputs = CALC_SELECT_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
-    const methodEl = selectInputs[0].el;
-    const numericGroups = CALC_INPUT_GROUPS.map(g => ({
-      ...g,
-      items: g.fields.map(f => ({ ...f, el: $(`#${f.id}`) }))
-    }));
-    const offsetInputByKey = new Map(numericGroups[1].items.map(item => [item.key, item.el]));
-    const allValidatedInputs = numericGroups.flatMap(g => g.items.map(item => item.el));
-
-    function readDraftFromForm(strict = false) {
-      const rawSettings = { version: CALC_SETTINGS_VERSION };
-      for (const { key, el: selectEl } of selectInputs) {
-        rawSettings[key] = selectEl ? selectEl.value : DEFAULT_CALC_SETTINGS[key];
-      }
-      for (const grp of numericGroups) {
-        const groupValues = {};
-        for (const item of grp.items) {
-          const rawVal = item.el ? item.el.value : grp.emptyFallback;
-          if (strict) {
-            const error = grp.validate(rawVal, item, rawSettings.method);
-            if (error) return { ok: false, badEl: item.el, error };
+      function readDraftFromForm(strict = false) {
+        const rawSettings = { version: CALC_SETTINGS_VERSION };
+        for (const { key, el: selectEl } of selectInputs) {
+          rawSettings[key] = selectEl ? selectEl.value : DEFAULT_CALC_SETTINGS[key];
+        }
+        for (const grp of numericGroups) {
+          const groupValues = {};
+          for (const item of grp.items) {
+            const rawVal = item.el ? item.el.value : grp.emptyFallback;
+            if (strict) {
+              const error = grp.validate(rawVal, item, rawSettings.method);
+              if (error) return { ok: false, badEl: item.el, error };
+            }
+            groupValues[item.key] = grp.clamp(rawVal, item);
           }
-          groupValues[item.key] = grp.clamp(rawVal, item);
+          rawSettings[grp.group] = groupValues;
         }
-        rawSettings[grp.group] = groupValues;
+        return { ok: true, settings: normalizeCalcSettings(rawSettings) };
       }
-      return { ok: true, settings: normalizeCalcSettings(rawSettings) };
-    }
 
-    const isCalcFormDirty = () => {
-      const strictCheck = readDraftFromForm(true);
-      return !strictCheck.ok || serializeCalcSettingsKey(normalizeCalcSettings(strictCheck.settings)) !== serializeCalcSettingsKey(normalizeCalcSettings(state.calcSettings));
-    };
-    const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
-
-    function dismissDirtyBanner(restoreFocus = false) {
-      pendingNavTarget = null;
-      if (dirtyGuardEl) dirtyGuardEl.hidden = true;
-      const targetFocus = dirtyReturnFocusEl;
-      dirtyReturnFocusEl = null;
-      if (restoreFocus) {
-        if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
-          targetFocus.focus();
-        } else if (methodEl) {
-          methodEl.focus();
-        }
-      }
-    }
-
-    function showDirtyBanner(target, triggerEl = null) {
-      pendingNavTarget = target;
-      if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) dirtyReturnFocusEl = triggerEl;
-      if (dirtyGuardEl) {
-        dirtyGuardEl.hidden = false;
-        const dlgBodyEl = $("#dlgBody");
-        if (dlgBodyEl) dlgBodyEl.scrollTop = 0;
-        dirtyGuardEl.scrollIntoView({ block: "nearest" });
-      }
-      dirtySaveBtn?.focus();
-      announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
-    }
-
-    function completePendingNavigation(target, navOptions = {}) {
-      dismissDirtyBanner(false);
-      if (target === "location") openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
-      else closeModal({ force: true });
-    }
-
-    function validateAndSaveDraft() {
-      clearValidationUI();
-      const check = readDraftFromForm(true);
-      if (!check.ok) {
-        dismissDirtyBanner(false);
-        setFieldError(check.badEl, errEl, check.error, { focus: true, announce: true });
-        return false;
-      }
-      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
-      const meta = getCalcMethodMeta(check.settings.method);
-      clearCalcSettingsDraft();
-      applyCalcSettingsUpdate(check.settings, {
-        message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
-        undoSnapshot: previousCalcSettings
-      });
-      return true;
-    }
-
-    let lastPreviewKey = null;
-    const previewTimeEls = buildCalcPreviewTimeEls(previewGrid);
-
-    function renderPreview(force = false) {
-      if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
-      if (methodHintEl && methodEl) methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
-      const draft = readDraftFromForm(false).settings;
-      const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
-      const tzKey = state.location?.tz || state.cityTimeZone || "";
-      const locKey = `${hasCoords ? `${state.coords.lat},${state.coords.lng}` : "none"}|${tzKey}|${state.locationStatus || ""}`;
-      const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
-      if (force || nextPreviewKey !== lastPreviewKey) {
-        lastPreviewKey = nextPreviewKey;
-        const pt = getBaseTimes(new Date(), draft)?.pt || null;
-        if (previewGrid) updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt);
-      }
-      if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
-    }
-
-    function populateForm(settings) {
-      const s = normalizeCalcSettings(settings);
-      selectInputs.forEach(({ key, el: selectEl }) => { if (selectEl) selectEl.value = s[key]; });
-      numericGroups.forEach(grp => grp.items.forEach(item => { if (item.el) item.el.value = grp.formatValue(s, item); }));
-      clearValidationUI();
-      dismissDirtyBanner(false);
-      lastPreviewKey = null;
-      renderPreview(true);
-    }
-
-    function syncLocation(loc, pillText) {
-      const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
-      if (locLabelEl) locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
-      renderPreview(true);
-    }
-
-    sharedRefs.activeCalcHubGuard = {
-      isDirty: isCalcFormDirty,
-      isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
-      showBanner: showDirtyBanner,
-      dismissBanner: dismissDirtyBanner,
-      focusBanner: () => dirtySaveBtn?.focus(),
-      syncForm: populateForm,
-      syncLocation
-    };
-
-    for (const [sel, handler] of [
-      ["#calcDirtySaveBtn", () => { if (validateAndSaveDraft()) completePendingNavigation(pendingNavTarget || "close", { preserveToast: true }); }],
-      ["#calcDirtyDiscardBtn", () => { const target = pendingNavTarget || "close"; clearCalcSettingsDraft(); populateForm(state.calcSettings); completePendingNavigation(target); }],
-      ["#calcDirtyKeepBtn", () => dismissDirtyBanner(true)],
-      ["#calcResetBtn", () => {
-        const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
-        const defaults = cloneDefaultCalcSettings();
-        state.calcSettingsDraft = null;
-        applyCalcSettingsUpdate(defaults, { message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)", undoSnapshot: previousCalcSettings });
-        populateForm(defaults);
-      }],
-      ["#calcCancelBtn", btn => closeModal({ triggerEl: btn })],
-      ["#calcSwitchToLocBtn", btn => requestHubLocationSwitch(btn)]
-    ]) {
-      const btn = $(sel);
-      if (btn) btn.onclick = () => handler(btn);
-    }
-
-    if (formEl) {
-      const onCalcFieldChange = () => { clearValidationUI(); renderPreview(); };
-      formEl.addEventListener("input", onCalcFieldChange);
-      formEl.addEventListener("change", onCalcFieldChange);
-      formEl.addEventListener("click", e => {
-        const btn = e.target?.closest?.(".calc-step-btn");
-        if (!btn || !formEl.contains(btn)) return;
-        const input = offsetInputByKey.get(btn.dataset.stepKey);
-        if (!input) return;
-        input.value = String(clampOffset(clampOffset(input.value) + (Number(btn.dataset.stepDelta) || 0)));
-        onCalcFieldChange();
-      });
-      formEl.onsubmit = e => {
-        e.preventDefault();
-        if (validateAndSaveDraft()) closeModal({ force: true });
+      const isCalcFormDirty = () => {
+        const strictCheck = readDraftFromForm(true);
+        return !strictCheck.ok || serializeCalcSettingsKey(normalizeCalcSettings(strictCheck.settings)) !== serializeCalcSettingsKey(normalizeCalcSettings(state.calcSettings));
       };
+      const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
+
+      function dismissDirtyBanner(restoreFocus = false) {
+        pendingNavTarget = null;
+        if (dirtyGuardEl) dirtyGuardEl.hidden = true;
+        const targetFocus = dirtyReturnFocusEl;
+        dirtyReturnFocusEl = null;
+        if (restoreFocus) {
+          if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
+            targetFocus.focus();
+          } else if (methodEl) {
+            methodEl.focus();
+          }
+        }
+      }
+
+      function showDirtyBanner(target, triggerEl = null) {
+        pendingNavTarget = target;
+        if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) dirtyReturnFocusEl = triggerEl;
+        if (dirtyGuardEl) {
+          dirtyGuardEl.hidden = false;
+          const dlgBodyEl = $("#dlgBody");
+          if (dlgBodyEl) dlgBodyEl.scrollTop = 0;
+          dirtyGuardEl.scrollIntoView({ block: "nearest" });
+        }
+        dirtySaveBtn?.focus();
+        announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
+      }
+
+      function completePendingNavigation(target, navOptions = {}) {
+        dismissDirtyBanner(false);
+        if (target === "location") openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
+        else closeModal({ force: true });
+      }
+
+      function validateAndSaveDraft() {
+        clearValidationUI();
+        const check = readDraftFromForm(true);
+        if (!check.ok) {
+          dismissDirtyBanner(false);
+          setFieldError(check.badEl, errEl, check.error, { focus: true, announce: true });
+          return false;
+        }
+        const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+        const meta = getCalcMethodMeta(check.settings.method);
+        clearCalcSettingsDraft();
+        applyCalcSettingsUpdate(check.settings, {
+          message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
+          undoSnapshot: previousCalcSettings
+        });
+        return true;
+      }
+
+      let lastPreviewKey = null;
+      const previewTimeEls = buildCalcPreviewTimeEls(previewGrid);
+
+      function renderPreview(force = false) {
+        if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
+        if (methodHintEl && methodEl) methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
+        const draft = readDraftFromForm(false).settings;
+        const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
+        const tzKey = state.location?.tz || state.cityTimeZone || "";
+        const locKey = `${hasCoords ? `${state.coords.lat},${state.coords.lng}` : "none"}|${tzKey}|${state.locationStatus || ""}`;
+        const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
+        if (force || nextPreviewKey !== lastPreviewKey) {
+          lastPreviewKey = nextPreviewKey;
+          const pt = getBaseTimes(new Date(), draft)?.pt || null;
+          if (previewGrid) updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt);
+        }
+        if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
+      }
+
+      function populateForm(settings) {
+        const s = normalizeCalcSettings(settings);
+        selectInputs.forEach(({ key, el: selectEl }) => { if (selectEl) selectEl.value = s[key]; });
+        numericGroups.forEach(grp => grp.items.forEach(item => { if (item.el) item.el.value = grp.formatValue(s, item); }));
+        clearValidationUI();
+        dismissDirtyBanner(false);
+        lastPreviewKey = null;
+        renderPreview(true);
+      }
+
+      function syncLocation(loc, pillText) {
+        const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
+        if (locLabelEl) locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
+        renderPreview(true);
+      }
+
+      sharedRefs.activeCalcHubGuard = {
+        isDirty: isCalcFormDirty,
+        isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
+        showBanner: showDirtyBanner,
+        dismissBanner: dismissDirtyBanner,
+        focusBanner: () => dirtySaveBtn?.focus(),
+        syncForm: populateForm,
+        syncLocation
+      };
+
+      for (const [sel, handler] of [
+        ["#calcDirtySaveBtn", () => { if (validateAndSaveDraft()) completePendingNavigation(pendingNavTarget || "close", { preserveToast: true }); }],
+        ["#calcDirtyDiscardBtn", () => { const target = pendingNavTarget || "close"; clearCalcSettingsDraft(); populateForm(state.calcSettings); completePendingNavigation(target); }],
+        ["#calcDirtyKeepBtn", () => dismissDirtyBanner(true)],
+        ["#calcResetBtn", () => {
+          const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+          const defaults = cloneDefaultCalcSettings();
+          state.calcSettingsDraft = null;
+          applyCalcSettingsUpdate(defaults, { message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)", undoSnapshot: previousCalcSettings });
+          populateForm(defaults);
+        }],
+        ["#calcCancelBtn", btn => closeModal({ triggerEl: btn })],
+        ["#calcSwitchToLocBtn", btn => requestHubLocationSwitch(btn)]
+      ]) {
+        const btn = $(sel);
+        if (btn) btn.onclick = () => handler(btn);
+      }
+
+      if (formEl) {
+        const onCalcFieldChange = () => { clearValidationUI(); renderPreview(); };
+        formEl.addEventListener("input", onCalcFieldChange);
+        formEl.addEventListener("change", onCalcFieldChange);
+        formEl.addEventListener("click", e => {
+          const btn = e.target?.closest?.(".calc-step-btn");
+          if (!btn || !formEl.contains(btn)) return;
+          const input = offsetInputByKey.get(btn.dataset.stepKey);
+          if (!input) return;
+          input.value = String(clampOffset(clampOffset(input.value) + (Number(btn.dataset.stepDelta) || 0)));
+          onCalcFieldChange();
+        });
+        formEl.onsubmit = e => {
+          e.preventDefault();
+          if (validateAndSaveDraft()) closeModal({ force: true });
+        };
+      }
+
+      renderPreview();
     }
-
-    renderPreview();
-  };
-
-  showModal(triggerEl, { onClose: cancelPendingCalcRender });
-  if (typeof requestAnimationFrame === "function") calcRenderRafId = requestAnimationFrame(renderCalcModalBody);
-  else renderCalcModalBody();
+  });
 }
 
 function syncLocationDialogUI(loc, pillText) {

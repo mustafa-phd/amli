@@ -5,7 +5,7 @@ import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, AR_DAY_FORMS, AR_REMAINING_FORMS, MAX_TIMEOUT_MS, clearTimer } from "../state.js";
 import { focusElementSafely, buildAccessibleButtonLabel, escapeHtml } from "../shell-dom.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr, QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../ui-helpers.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTwoTabController, bindBoundedTextFileInput, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr, QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../ui-helpers.js";
 import {
   bootPage,
   hasActivePageConfig,
@@ -1591,31 +1591,23 @@ function applyQadaDomState(card, bindings) {
   }
 }
 
-function syncQadaTabsUI() {
-  const isManual = qadaActiveTab !== "custom";
-  for (const [tabSel, panelSel, active] of [
-    ["#qadaTabManual", "#qadaPanelManual", isManual],
-    ["#qadaTabCustom", "#qadaPanelCustom", !isManual]
-  ]) {
-    const tab = $(tabSel);
-    if (tab) {
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-    }
-    const panel = $(panelSel);
-    if (panel) panel.hidden = !active;
+const qadaTabsController = bindTwoTabController({
+  tabs: () => [$("#qadaTabManual"), $("#qadaTabCustom")],
+  panels: () => [$("#qadaPanelManual"), $("#qadaPanelCustom")],
+  keys: ["manual", "custom"],
+  bindClick: false,
+  onSwitch: (nextTab, { now = new Date() } = {}) => {
+    qadaActiveTab = nextTab;
+    renderQadaProjectionBox(now);
   }
+});
+
+function syncQadaTabsUI() {
+  qadaTabsController.sync(qadaActiveTab);
 }
 
-function switchQadaTab(tab, { focusTab = false, now = new Date() } = {}) {
-  qadaActiveTab = tab === "custom" ? "custom" : "manual";
-  syncQadaTabsUI();
-  renderQadaProjectionBox(now);
-  if (focusTab) {
-    const target = $(qadaActiveTab === "custom" ? "#qadaTabCustom" : "#qadaTabManual");
-    if (target && typeof target.focus === "function") target.focus();
-  }
-  return qadaActiveTab;
+function switchQadaTab(tab, opts = {}) {
+  return qadaTabsController.activate(tab, opts);
 }
 
 function syncQadaCustomTypeUI() {
@@ -1926,9 +1918,7 @@ function bindQadaTabAndFormHandlers() {
 
   const tabsBar = $("#qadaTabs");
   if (markElementBound(tabsBar)) {
-    bindTablistKeyboard(tabsBar, () => [$("#qadaTabManual"), $("#qadaTabCustom")], (_nextTab, idx) => {
-      switchQadaTab(idx === 1 ? "custom" : "manual", { focusTab: true });
-    });
+    qadaTabsController.bind(tabsBar);
   }
   bindElEventsOnce($("#qadaCustomTypeGroup"), {
     click: e => {
@@ -2122,25 +2112,21 @@ if (qadaImportBtn && qadaImportInput) {
   qadaImportBtn.onclick = () => {
     triggerQadaImportPicker();
   };
-  qadaImportInput.addEventListener("change", async e => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    const errBox = $("#qadaImportError");
-    const failImport = msg => {
-      pendingQadaImportPayload = null;
-      setFieldError(null, errBox, msg, { announce: true });
-    };
-    if (typeof file.size === "number" && file.size > QADA_IMPORT_MAX_BYTES) {
-      failImport(QADA_IMPORT_SIZE_LIMIT_ERROR);
-      return;
-    }
-    try {
-      const text = await file.text();
+  const failQadaImport = msg => {
+    pendingQadaImportPayload = null;
+    setFieldError(null, $("#qadaImportError"), msg, { announce: true });
+  };
+  bindBoundedTextFileInput(qadaImportInput, {
+    maxBytes: QADA_IMPORT_MAX_BYTES,
+    useAddEventListener: true,
+    onOversize: () => failQadaImport(QADA_IMPORT_SIZE_LIMIT_ERROR),
+    onText: async text => {
       const validation = await parseQadaImportFileText(text);
       if (!validation.ok) {
-        failImport(validation.error);
+        failQadaImport(validation.error);
         return;
       }
+      const errBox = $("#qadaImportError");
       if (errBox) errBox.hidden = true;
       const currentTotal = getQadaTotalCount(ensureQadaLedger());
       if (currentTotal > 0) {
@@ -2148,9 +2134,8 @@ if (qadaImportBtn && qadaImportInput) {
         return;
       }
       commitQadaImportPayload(validation.ledger);
-    } catch {
-      failImport("تعذر قراءة الملف المختار؛ يرجى اختيار ملف نسخة احتياطية صالح.");
-    }
+    },
+    onError: () => failQadaImport("تعذر قراءة الملف المختار؛ يرجى اختيار ملف نسخة احتياطية صالح.")
   });
 }
 
