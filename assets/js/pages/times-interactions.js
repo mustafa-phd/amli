@@ -1,7 +1,7 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as ShellDomMod from "../shell-dom.js";
-import { autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions } from "../alert-prefs.js";
+import { setAutoSyncedOptionalAlerts } from "../alert-rules.js";
 import { $, el, setTextIfChanged, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, state, SHELF_TOOLBAR_MIN_DEEDS, hasResolvedLocation, ic, announceStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode, buildLocationEmptyCard } from "../ui-helpers.js";
 import {
@@ -51,7 +51,7 @@ function saveTimerFilters(filters) {
   notifyBackupDataChanged();
 }
 
-export { buildEmptyStateNode, autoEnableAlertsForOptionalOptions, autoDisableAlertsForOptionalOptions };
+export { buildEmptyStateNode, setAutoSyncedOptionalAlerts };
 
 let pendingAlertReschedule = null;
 
@@ -746,8 +746,8 @@ function handleTimerFilterToggle(key, ctx = {}) {
     if (!prev[filterKey] && next[filterKey]) enabledKeys.push(alertKey);
     else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
   }
-  const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
-  const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
+  const enabledAlert = enabledKeys.length > 0 && setAutoSyncedOptionalAlerts(enabledKeys, true);
+  const disabledAlert = disabledKeys.length > 0 && setAutoSyncedOptionalAlerts(disabledKeys, false);
   renderTimerFilterBar(ctx);
   if (state.activeModal?.isMonthlyTimetable && prev.nightPrayer !== next.nightPrayer) {
     lazyHooks.renderMonthlyTimetableBody?.();

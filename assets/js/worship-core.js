@@ -1,6 +1,6 @@
 // Core prayer timing & hero worship station calculation (lean static boot module for Home).
-import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, computeNafilahStartTimes } from "./tz-calc.js";
-import { coreHooks, state, isValidCoords, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, getFastingDayRuling, getFastingDayInfo } from "./state.js";
+import TzDate, { pickValidSunset, isValidDateObj, resolveIslamicDayContext as tzResolveIslamicDayContext, computeShuruqStart, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, computeNafilahStartTimes, getFastingDayRuling, getFastingDayInfo } from "./tz-calc.js";
+import { coreHooks, state, isValidCoords, normAr, getOrComputeItemNormField, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "./state.js";
 import AstroEngine, {
   computeNightBoundaries,
   getSunsetBoundaries,

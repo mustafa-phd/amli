@@ -1249,9 +1249,7 @@ function flushWorshipToggleRender() {
       if (alertEntries) {
         for (let i = 0; i < alertEntries.length; i++) {
           const [key, enabled] = alertEntries[i];
-          const changed = enabled
-            ? mod.autoEnableAlertsForOptionalOptions(key)
-            : mod.autoDisableAlertsForOptionalOptions(key);
+          const changed = mod.setAutoSyncedOptionalAlerts(key, enabled);
           if (changed) changedAlert = true;
         }
       }

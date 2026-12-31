@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v190';
+const CACHE_NAME = 'amli-v191';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -90,7 +90,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=1b19c175',
-    './assets/js/pages/times.min.js?v=54b66637',
+    './assets/js/pages/times.min.js?v=d9251c7a',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -125,19 +125,18 @@ const ROUTE_ASSETS = {
   ],
   './settings.html': [
     './assets/css/settings.min.css?v=b9855872',
-    './assets/js/pages/settings.min.js?v=dc9b6b6f',
+    './assets/js/pages/settings.min.js?v=37afbe04',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/notif-ui.min.js',
-    './assets/js/alert-prefs.min.js',
     './assets/js/alert-rules.min.js',
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
     './assets/css/deed-shared.min.css?v=a3e08af0',
     './assets/css/aml.min.css?v=1dbb5f94',
-    './assets/js/pages/aml.min.js?v=2004143d',
+    './assets/js/pages/aml.min.js?v=a519338b',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
@@ -153,7 +152,6 @@ const OVERLAY_WARMUP_ASSETS = [
   './assets/js/backup.min.js',
   './assets/js/provenance-popover.min.js',
   './assets/js/adhan-audio.min.js',
-  './assets/js/alert-prefs.min.js',
   './assets/js/alert-rules.min.js',
   './assets/js/catalog-sync.min.js',
   './assets/js/pages/times-interactions.min.js',
@@ -170,7 +168,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '52a1545b7646cf55',
+  './aml.html': '6a1cd9eded46b627',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
   './assets/css/base.min.css': '0a418d93c21bbcf2',
   './assets/css/calendar.min.css': '039986d1e2c007cf',
@@ -181,52 +179,51 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '1b19c175d7b73fee',
   './assets/css/tracker.min.css': '4027bade5d575729',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '0152fdb717a40b75',
-  './assets/js/alert-prefs.min.js': '650243e0eb63a8db',
-  './assets/js/alert-rules.min.js': '9a430d7bef341c54',
-  './assets/js/alert-sync.min.js': '85b20ff255dfdd35',
+  './assets/js/adhan-audio.min.js': '6ab36ba7cf6c744c',
+  './assets/js/alert-rules.min.js': 'f20b52d7fe8ddede',
+  './assets/js/alert-sync.min.js': '0c22a07f60b00d13',
   './assets/js/astro-engine.min.js': '90923fdd48245f98',
-  './assets/js/backup.min.js': '69a16578f385ba8d',
-  './assets/js/catalog-store.min.js': '164fd146a69580aa',
-  './assets/js/catalog-sync.min.js': '3a36cb5c6661551e',
-  './assets/js/collections-prefs.min.js': 'f7aa0d936bf0bbe8',
-  './assets/js/core-app.min.js': 'b0456213452f2659',
-  './assets/js/cross-tab-sync.min.js': '994237c1e26a2c24',
-  './assets/js/imsakiyah-modal.min.js': '9aeecf429b82a4b0',
+  './assets/js/backup.min.js': '50297e2bdc4a1216',
+  './assets/js/catalog-store.min.js': '0a4e10c30e5961a6',
+  './assets/js/catalog-sync.min.js': 'ca374bc8e7332c91',
+  './assets/js/collections-prefs.min.js': '1d60218898087026',
+  './assets/js/core-app.min.js': 'd39515f8d64e5a1c',
+  './assets/js/cross-tab-sync.min.js': 'a9c5ba41dae49f40',
+  './assets/js/imsakiyah-modal.min.js': '58e7c7928bf79798',
   './assets/js/location-hub.min.js': 'f52a559f8093c37b',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
-  './assets/js/notif-ui.min.js': '5056aaf10897b9ce',
-  './assets/js/pages/aml.min.js': '2004143d1c2ec150',
+  './assets/js/notif-ui.min.js': '0ab51ad424df5540',
+  './assets/js/pages/aml.min.js': 'a519338b4f9a7cb2',
   './assets/js/pages/calendar.min.js': '096b37f084ffecbc',
   './assets/js/pages/library.min.js': '435ec9a0aa007ab2',
-  './assets/js/pages/settings.min.js': 'dc9b6b6f0573639a',
-  './assets/js/pages/times-interactions.min.js': 'a194d6ec6367ea29',
+  './assets/js/pages/settings.min.js': '37afbe0407933ced',
+  './assets/js/pages/times-interactions.min.js': '35bf497d9e487ab2',
   './assets/js/pages/times-sections.min.js': 'a071f21562a63de3',
-  './assets/js/pages/times.min.js': '54b66637bfe3a267',
+  './assets/js/pages/times.min.js': 'd9251c7a96f82f3d',
   './assets/js/pages/tracker.min.js': '4efc1034196bf563',
-  './assets/js/provenance-popover.min.js': 'e07a4be729bbd9c3',
+  './assets/js/provenance-popover.min.js': 'd35104242ca5636c',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/search-helpers.min.js': '7e5ff75217340abf',
   './assets/js/shell-dom.min.js': 'ecef74e988674dbf',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
-  './assets/js/state.min.js': '3fd9c402aa74a8be',
+  './assets/js/state.min.js': 'e84537a5ba0ac8ae',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
   './assets/js/tasbih-state.min.js': 'c18d24f22e9b86f8',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': '560207e1068fdae9',
-  './assets/js/ui-helpers.min.js': '95c825a77b9c7cc3',
-  './assets/js/worship-core.min.js': '19f44ca7146300ef',
-  './assets/js/worship-engine.min.js': 'a73a76f891da1039',
-  './assets/js/worship-history.min.js': '58f78ff2f1a44d47',
+  './assets/js/tz-calc.min.js': 'b7d98225f2cae9bc',
+  './assets/js/ui-helpers.min.js': '7a37f2e096a366a3',
+  './assets/js/worship-core.min.js': 'b4a5316d7e0cc9d6',
+  './assets/js/worship-engine.min.js': '2e9796a737d55e28',
+  './assets/js/worship-history.min.js': '154d2b513c4e8bd2',
   './calendar.html': 'aacd9169888f1b1e',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'f703556bff17da1c',
+  './index.html': '65b8fe438cd4298e',
   './library.html': '5c76e006530b1b19',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '0ac1c7f3781e109d',
+  './settings.html': '5ecfd54f5b14c113',
   './tracker.html': '4a72d68e6896cc7a'
 });
 const SELF_ORIGIN = self.location.origin;
@@ -1076,10 +1073,41 @@ function resolveAlertClickUrl(stationId, isPreAlert, { fastingType = '', alertKi
   };
 }
 
+function extractTagDatePrefix(tag) {
+  const m = typeof tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(tag) : null;
+  return m ? m[1] : '';
+}
+
+function splitPassNotifications(items, { existingOverflow = [], rankCompare = null } = {}) {
+  const totalSlotsNeeded = items.length + (existingOverflow.length > 0 ? 1 : 0);
+  if (totalSlotsNeeded <= MAX_NOTIFICATIONS_PER_PASS) {
+    return { individual: items, overflow: existingOverflow };
+  }
+  const ordered = typeof rankCompare === 'function' ? [...items].sort(rankCompare) : items;
+  return {
+    individual: ordered.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1),
+    overflow: [...ordered.slice(MAX_NOTIFICATIONS_PER_PASS - 1), ...existingOverflow]
+  };
+}
+
+function buildDeedNotificationPayload(deed, deedTitle, deedTag, formattedTime, { includeFlags = false, fromPush = false } = {}) {
+  return {
+    title: formatSwNotificationTitle(deedTitle),
+    body: formattedTime ? `حان الآن وقت ${deedTitle} (${formattedTime})` : `حان الآن وقت ${deedTitle}`,
+    tag: deedTag,
+    stationId: `deed_${deed.id}`,
+    stationName: deedTitle,
+    ...(includeFlags ? { isPreAlert: false, isHijriOccasion: false } : {}),
+    alertKind: 'dua',
+    url: `/aml?id=${deed.id}`,
+    extraData: { ...(fromPush ? { fromPush: true } : {}), isDeedAlert: true, deedId: deed.id }
+  };
+}
+
 function addTagDateKeys(targetSet, tags) {
   for (const tag of tags) {
-    const m = typeof tag === 'string' ? /^(\d{4}-\d{2}-\d{2})-/.exec(tag) : null;
-    if (m) targetSet.add(m[1]);
+    const prefix = extractTagDatePrefix(tag);
+    if (prefix) targetSet.add(prefix);
   }
 }
 
@@ -1261,17 +1289,12 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
 
     if (!freshCandidates.length && !staleMissed.length) return 0;
 
-    let individual = freshCandidates;
-    let collapsed = staleMissed;
-    const totalSlotsNeeded = freshCandidates.length + (staleMissed.length > 0 ? 1 : 0);
-    if (totalSlotsNeeded > MAX_NOTIFICATIONS_PER_PASS) {
-      const ranked = [...freshCandidates].sort((a, b) =>
+    const { individual, overflow: collapsed } = splitPassNotifications(freshCandidates, {
+      existingOverflow: staleMissed,
+      rankCompare: (a, b) =>
         (getSwAlertPriorityRank(b) - getSwAlertPriorityRank(a)) ||
         (b.timeMs - a.timeMs)
-      );
-      individual = ranked.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1);
-      collapsed = [...ranked.slice(MAX_NOTIFICATIONS_PER_PASS - 1), ...staleMissed];
-    }
+    });
 
     const { shownTags, shownCount } = await dispatchSwAlertBatch({
       individual,
@@ -1598,8 +1621,8 @@ self.addEventListener('message', e => {
             if (!st || st.isDeedAlert !== true || !st.tag || seenTags.has(st.tag)) continue;
             const deedPrefKey = typeof st.alertPrefKey === 'string' && st.alertPrefKey ? st.alertPrefKey : 'extraStations';
             if (!isDeedCategoryEnabled(deedPrefKey)) continue;
-            const m = /^(\d{4}-\d{2}-\d{2})-/.exec(st.tag);
-            if (!m || !validDaySet.has(m[1])) continue;
+            const prefix = extractTagDatePrefix(st.tag);
+            if (!prefix || !validDaySet.has(prefix)) continue;
             nextStations.push(st);
             seenTags.add(st.tag);
             merged = true;
@@ -1820,8 +1843,7 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
     }
 
     if (deedsList) {
-      const datePrefixMatch = /^(\d{4}-\d{2}-\d{2})-/.exec(tag);
-      const civilDatePrefix = datePrefixMatch ? datePrefixMatch[1] : fallbackDatePrefix;
+      const civilDatePrefix = extractTagDatePrefix(tag) || fallbackDatePrefix;
       const slotMatch = /^deeds_slot_(?:(?:layl|nawafil)_)?(.+?)(?:_p\d+)?$/.exec(stationId);
       const slotId = trimStr(raw.slotKey, slotMatch ? slotMatch[1] : (stationId || String(Math.floor(baseTimeMs / 60000))));
       const deedTags = deedsList.map(d => `${civilDatePrefix}-deed-${d.id}-${slotId}`);
@@ -1833,29 +1855,14 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
           unfiredDeeds.push({ deed: deedsList[i], deedTitle: deedsList[i].t.trim(), deedTag });
         }
       }
-      const individualDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
-        ? unfiredDeeds.slice(0, MAX_NOTIFICATIONS_PER_PASS - 1)
-        : unfiredDeeds;
-      const overflowDeeds = unfiredDeeds.length > MAX_NOTIFICATIONS_PER_PASS
-        ? unfiredDeeds.slice(MAX_NOTIFICATIONS_PER_PASS - 1)
-        : [];
+      const { individual: individualDeeds, overflow: overflowDeeds } = splitPassNotifications(unfiredDeeds);
       const { shownTags: shownDeedTags, shownCount } = await dispatchSwAlertBatch({
         individual: individualDeeds,
         overflow: overflowDeeds,
         fired,
         getItemTag: entry => entry.deedTag,
-        buildIndividualPayload: ({ deed, deedTitle, deedTag }) => ({
-          title: formatSwNotificationTitle(deedTitle),
-          body: formattedTime ? `حان الآن وقت ${deedTitle} (${formattedTime})` : `حان الآن وقت ${deedTitle}`,
-          tag: deedTag,
-          stationId: `deed_${deed.id}`,
-          stationName: deedTitle,
-          isPreAlert: false,
-          isHijriOccasion: false,
-          alertKind: 'dua',
-          url: `/aml?id=${deed.id}`,
-          extraData: { fromPush: true, isDeedAlert: true, deedId: deed.id }
-        }),
+        buildIndividualPayload: ({ deed, deedTitle, deedTag }) =>
+          buildDeedNotificationPayload(deed, deedTitle, deedTag, formattedTime, { includeFlags: true, fromPush: true }),
         buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${civilDatePrefix}-deeds-overflow-${slotId}`, { isDeedOnly: true, fromPush: true }),
         visibilityTracker
       });
@@ -1865,16 +1872,7 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
       }
       const firstDeed = deedsList[0];
       const firstTitle = firstDeed.t.trim();
-      return coalescePush({
-        title: formatSwNotificationTitle(firstTitle),
-        body: formattedTime ? `حان الآن وقت ${firstTitle} (${formattedTime})` : `حان الآن وقت ${firstTitle}`,
-        tag: deedTags[0] || tag,
-        stationId: `deed_${firstDeed.id}`,
-        stationName: firstTitle,
-        alertKind: 'dua',
-        url: `/aml?id=${firstDeed.id}`,
-        extraData: { isDeedAlert: true, deedId: firstDeed.id }
-      });
+      return coalescePush(buildDeedNotificationPayload(firstDeed, firstTitle, deedTags[0] || tag, formattedTime));
     }
 
     const title = trimStr(raw.title) || formatSwNotificationTitle(stationName || 'تنبيه الصلاة');

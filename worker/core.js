@@ -7,8 +7,10 @@
  * - Daily schedule replenishment & cleanup (`replenishAndCleanupSchedules`, dynamically importing `./precompute.js` only when due buckets need rows)
  */
 import TzDate, { normalizeCalcSettings, serializeNormalizedCalcSettingsKey } from "../assets/js/tz-calc.js";
-import { normalizeAlertPrefs } from "../assets/js/alert-prefs.js";
+import { normalizeAlertPrefs } from "../assets/js/state.js";
 import {
+  buildTopicName,
+  resolveTopicStationId,
   buildHijriOccasionNotificationPayload,
   NAWAFIL_ALERT_STATION_IDS,
   REMOVED_PUSH_STATION_IDS,
@@ -729,6 +731,55 @@ async function runWithFcm401Retry(getTokenFn, runFn, { budget = null } = {}) {
   }
 }
 
+async function runBudgetedFcmBatch401Retry({
+  tokenRefreshed,
+  currentToken,
+  getTokenFn,
+  budget = null,
+  minBudget = 2,
+  onRetry,
+  onNoRefreshBudget = null,
+  onAlreadyRefreshed = null,
+  onRefreshError = null
+}) {
+  if (tokenRefreshed) {
+    invalidateFcmAccessToken(currentToken);
+    return {
+      tokenRefreshed: true,
+      accessToken: currentToken,
+      result: onAlreadyRefreshed ? onAlreadyRefreshed() : undefined
+    };
+  }
+  try {
+    const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getTokenFn, budget, minBudget, { staleToken: currentToken });
+    if (!refreshedToken) {
+      return {
+        tokenRefreshed: true,
+        accessToken: currentToken,
+        result: onNoRefreshBudget ? onNoRefreshBudget() : undefined
+      };
+    }
+    const retryRes = await onRetry(refreshedToken, budget ? budget.remaining() : Infinity);
+    if (retryRes?.hasUnauthorized) {
+      invalidateFcmAccessToken(refreshedToken);
+    }
+    return {
+      tokenRefreshed: true,
+      accessToken: refreshedToken,
+      result: retryRes?.result
+    };
+  } catch (refreshErr) {
+    if (onRefreshError) {
+      return {
+        tokenRefreshed: true,
+        accessToken: currentToken,
+        errorResult: onRefreshError(refreshErr)
+      };
+    }
+    throw refreshErr;
+  }
+}
+
 /**
  * Queries live FCM topic memberships for `fcmToken` via the IID info endpoint
  * (`GET /iid/info/{token}?details=true`).
@@ -1015,13 +1066,6 @@ async function computeBucketId(bucketInput, cryptoImpl = globalThis.crypto) {
   return hex;
 }
 
-function buildTopicName(bucketId, stationId, preAlertMinutes = 0) {
-  const pre = Number(preAlertMinutes) || 0;
-  return pre > 0
-    ? `amli_${bucketId}_${stationId}_pre${pre}`
-    : `amli_${bucketId}_${stationId}`;
-}
-
 function stationSupportsPreAlert(st) {
   return st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
 }
@@ -1045,7 +1089,7 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
     if (!prefs[st.prefKey]) continue;
     if (excusedMuted && EXCUSED_MUTE_STATION_IDS.has(st.id)) continue;
     const allowPre = preMins > 0 && stationSupportsPreAlert(st);
-    const topicStationId = st.topicStationId || st.id;
+    const topicStationId = resolveTopicStationId(st);
     topicSet.add(buildTopicName(bucketId, topicStationId, 0));
     if (allowPre) {
       topicSet.add(buildTopicName(bucketId, topicStationId, preMins));
@@ -1077,7 +1121,7 @@ function resolveStaleDisabledTopics(bucketId, activeTopicSet) {
   };
 
   for (const st of PUSH_STATIONS) {
-    const topicStationId = st.topicStationId || st.id;
+    const topicStationId = resolveTopicStationId(st);
     pushIfInactive(baseTopics, buildTopicName(bucketId, topicStationId, 0));
     if (st.recTopicStationId) {
       pushIfInactive(baseTopics, buildTopicName(bucketId, st.recTopicStationId, 0));
@@ -1379,16 +1423,24 @@ function extractCivilDateKeyFromTag(tag) {
   return CIVIL_DATE_KEY_RE.test(prefix) ? prefix : "";
 }
 
-function chunkJsonArrayRows(items, serializeItem, {
+function normalizeStatementLimit(val) {
+  return Number.isFinite(val)
+    ? Math.max(0, Math.trunc(val))
+    : (val === -Infinity ? 0 : Infinity);
+}
+
+function accumulateJsonArrayChunks(items, serializeItem, {
+  startIndex = 0,
   maxRows = D1_BULK_INSERT_MAX_ROWS,
   maxBytes = D1_BULK_INSERT_MAX_BYTES,
-  measureItemBytes = null
+  measureItemBytes = null,
+  closeLast = true
 } = {}) {
-  if (!Array.isArray(items) || !items.length) return [];
   const chunks = [];
   let current = [];
   let currentBytes = 2; // "[]"
-  for (let i = 0; i < items.length; i++) {
+  let tailStart = startIndex;
+  for (let i = startIndex; i < items.length; i++) {
     const item = items[i];
     const encoded = serializeItem(item);
     const measured = measureItemBytes ? measureItemBytes(item, encoded) : null;
@@ -1398,15 +1450,24 @@ function chunkJsonArrayRows(items, serializeItem, {
       chunks.push(`[${current.join(",")}]`);
       current = [encoded];
       currentBytes = 2 + itemBytes;
+      tailStart = i;
     } else {
       current.push(encoded);
       currentBytes += sepBytes + itemBytes;
     }
   }
-  if (current.length > 0) {
+  if (closeLast && current.length > 0) {
     chunks.push(`[${current.join(",")}]`);
+    current = [];
+    currentBytes = 2;
+    tailStart = items.length;
   }
-  return chunks;
+  return { chunks, tailStart, tailBytes: current.length > 0 ? currentBytes : 2 };
+}
+
+function chunkJsonArrayRows(items, serializeItem, opts = {}) {
+  if (!Array.isArray(items) || !items.length) return [];
+  return accumulateJsonArrayChunks(items, serializeItem, { ...opts, closeLast: true }).chunks;
 }
 
 /**
@@ -1427,9 +1488,7 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
     ...(hasSeed ? { closedJsonChunks: [], openTuples: seedRows, openBytes: seedBytes } : {})
   });
   if (!Array.isArray(rows) || !rows.length) return emptyRes(false);
-  const limit = Number.isFinite(availableInsertStmts)
-    ? Math.max(0, Math.trunc(availableInsertStmts))
-    : (availableInsertStmts === -Infinity ? 0 : Infinity);
+  const limit = normalizeStatementLimit(availableInsertStmts);
   if (limit <= 0) return emptyRes(true);
 
   let groups = [];
@@ -1485,25 +1544,15 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
   // Splits tuples[openStart..tuples.length) at exact UTF-8 byte boundaries when a chunk exceeds 64 KB.
   // Pushes completed chunks to closedJsonChunks and leaves the remaining tail open.
   const splitOversizedOpenTuples = () => {
-    let part = [];
-    let partBytes = 2;
-    let tailStart = openStart;
-    for (let k = openStart; k < tuples.length; k++) {
-      const enc = JSON.stringify(tuples[k]);
-      const itemBytes = utf8ByteLength(enc);
-      const sepBytes = part.length > 0 ? 1 : 0;
-      if (part.length > 0 && partBytes + sepBytes + itemBytes > D1_BULK_INSERT_MAX_BYTES) {
-        closedJsonChunks.push(`[${part.join(",")}]`);
-        part = [enc];
-        partBytes = 2 + itemBytes;
-        tailStart = k;
-      } else {
-        part.push(enc);
-        partBytes += sepBytes + itemBytes;
-      }
-    }
+    const { chunks, tailStart, tailBytes } = accumulateJsonArrayChunks(tuples, JSON.stringify, {
+      startIndex: openStart,
+      maxRows: Infinity,
+      maxBytes: D1_BULK_INSERT_MAX_BYTES,
+      closeLast: false
+    });
+    if (chunks.length) closedJsonChunks.push(...chunks);
     openStart = tailStart;
-    openUpperBytes = part.length > 0 ? partBytes : 2;
+    openUpperBytes = tailBytes;
   };
 
   // Verifies the current open chunk with one JSON.stringify + TextEncoder check;
@@ -1669,9 +1718,7 @@ function buildBudgetedBucketScheduleStatements(
   nowSec = Math.floor(Date.now() / 1000),
   { scheduleSchemaVersion = null } = {}
 ) {
-  const limit = Number.isFinite(availableStmts)
-    ? Math.max(0, Math.trunc(availableStmts))
-    : (availableStmts === -Infinity ? 0 : Infinity);
+  const limit = normalizeStatementLimit(availableStmts);
   const emptyRes = () => ({ stmts: [], rows: [], scheduleThroughUtc: null, committedDays: 0, trimmed: true });
   const buildResult = (jsonChunks, keptRows, throughUtc, committedDays, trimmed) => ({
     stmts: buildBucketScheduleStatementsFromChunks(
@@ -2004,48 +2051,43 @@ async function dispatchDueSchedules(env, {
             dispatchResults[idx] = { status: "rejected", reason };
           }
         };
-        if (!tokenRefreshed) {
-          tokenRefreshed = true;
-          try {
-            const refreshedToken = await refreshFcmAccessTokenIfBudgeted(
-              opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
-              budget,
-              2,
-              { staleToken: currentAccessToken }
-            );
-            if (!refreshedToken) {
-              rejectIndices(unauthorizedIndices, createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh"));
-            } else {
-              currentAccessToken = refreshedToken;
-              const retryableSlots = budget.remaining();
-              const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
-              const skippedIndices = unauthorizedIndices.slice(retryableSlots);
-              if (indicesToRetry.length > 0) {
-                const retryResults = await Promise.allSettled(
-                  indicesToRetry.map(idx => sendItem(group.items[idx], currentAccessToken))
-                );
-                let retryUnauthorized = false;
-                for (let r = 0; r < indicesToRetry.length; r++) {
-                  dispatchResults[indicesToRetry[r]] = retryResults[r];
-                  if (retryResults[r].status === "rejected" && Number(retryResults[r].reason?.status) === 401) {
-                    retryUnauthorized = true;
-                  }
+        const retryState = await runBudgetedFcmBatch401Retry({
+          tokenRefreshed,
+          currentToken: currentAccessToken,
+          getTokenFn: opts => getFcmAccessToken(serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, nowMs: nowFn(), ...opts }),
+          budget,
+          onAlreadyRefreshed: () => {
+            rejectIndices(unauthorizedIndices, r => wrapRetryableError(r, "FCM send failed (401)", 401));
+          },
+          onNoRefreshBudget: () => {
+            rejectIndices(unauthorizedIndices, createBudgetExhaustedError("Subrequest budget exhausted before OAuth2 401 refresh"));
+          },
+          onRetry: async (refreshedToken, retryableSlots) => {
+            const indicesToRetry = unauthorizedIndices.slice(0, retryableSlots);
+            const skippedIndices = unauthorizedIndices.slice(retryableSlots);
+            let retryUnauthorized = false;
+            if (indicesToRetry.length > 0) {
+              const retryResults = await Promise.allSettled(
+                indicesToRetry.map(idx => sendItem(group.items[idx], refreshedToken))
+              );
+              for (let r = 0; r < indicesToRetry.length; r++) {
+                dispatchResults[indicesToRetry[r]] = retryResults[r];
+                if (retryResults[r].status === "rejected" && Number(retryResults[r].reason?.status) === 401) {
+                  retryUnauthorized = true;
                 }
-                if (retryUnauthorized) {
-                  invalidateFcmAccessToken(currentAccessToken);
-                }
-              }
-              if (skippedIndices.length > 0) {
-                rejectIndices(skippedIndices, createBudgetExhaustedError("Subrequest budget exhausted before 401 retry"));
               }
             }
-          } catch (refreshErr) {
+            if (skippedIndices.length > 0) {
+              rejectIndices(skippedIndices, createBudgetExhaustedError("Subrequest budget exhausted before 401 retry"));
+            }
+            return { hasUnauthorized: retryUnauthorized };
+          },
+          onRefreshError: refreshErr => {
             rejectIndices(unauthorizedIndices, wrapRetryableError(refreshErr, "OAuth2 401 refresh failed"));
           }
-        } else {
-          invalidateFcmAccessToken(currentAccessToken);
-          rejectIndices(unauthorizedIndices, r => wrapRetryableError(r, "FCM send failed (401)", 401));
-        }
+        });
+        tokenRefreshed = retryState.tokenRefreshed;
+        currentAccessToken = retryState.accessToken;
       }
 
       const nowAfterDispatchMs = nowFn();
@@ -2405,6 +2447,7 @@ export {
   invalidateFcmAccessToken,
   refreshFcmAccessTokenIfBudgeted,
   runWithFcm401Retry,
+  runBudgetedFcmBatch401Retry,
   resetFcmTokenCache,
   registerWebPushForFcmToken,
   uniqueValidTopics,

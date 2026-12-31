@@ -1,6 +1,6 @@
 // Lazy/secondary ES module: collections-prefs
-import { $, setTextIfChanged, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged, normalizePositiveIntIds, normalizeCollectionsList, getItemReadingTextLengthLight } from "./state.js";
-import { $$, setAttrIfChanged, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus, syncSavedDeedMetaCache } from "./ui-helpers.js";
+import { $, setTextIfChanged, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged } from "./state.js";
+import { $$, setAttrIfChanged, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus, syncSavedDeedMetaCache, normalizePositiveIntIds, normalizeCollectionsList, getItemReadingTextLengthLight } from "./ui-helpers.js";
 import { clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight, saveReaderPrefsToStorage } from "./shell-dom.js";
 import {
   syncReaderSaveButton,
@@ -529,10 +529,6 @@ function markCollectionsViewsDirty(options = {}) {
 }
 
 /* Reading Progress (mafatih_reading_progress) & Recent Reads */
-function getItemReadingTextLength(item) {
-  return getItemReadingTextLengthLight(item);
-}
-
 function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
   if (!map || typeof map !== "object" || Array.isArray(map)) return {};
   const entries = [];
@@ -590,11 +586,11 @@ function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
 }
 
 function getSavedReadingProgress(itemId) {
-  const rec = state.readingProgress && state.readingProgress[String(itemId)];
+  const rec = state.readingProgress && state.readingProgress[String(Number(itemId))];
   if (!rec || typeof rec !== "object") return null;
   const ratio = Number(rec.ratio);
-  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio >= 0.98) return null;
-  return rec;
+  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio > 0.97) return null;
+  return { ratio, updatedAt: Number(rec.updatedAt) || 0 };
 }
 
 function hydrateCollectionsAndReadingState() {
@@ -615,7 +611,7 @@ Object.assign(coreHooks, {
   normalizeBookmarksList,
   normalizeCollectionsStore,
   pruneReadingProgressMap,
-  getItemReadingTextLength,
+  getItemReadingTextLength: getItemReadingTextLengthLight,
   isItemInAnyCollection,
   hasCustomCollections,
   createCollection,

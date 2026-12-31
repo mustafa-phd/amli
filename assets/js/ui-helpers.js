@@ -1,5 +1,5 @@
 import { focusElementSafely, isNodeInsideContainer, isElementHiddenOrDisabled, BOTTOM_NAV_DOCK_MAX_WIDTH, getNowMs, getComputedStyleSafe, isElementRendered, isBottomNavDocked, escapeHtml } from "./shell-dom.js";
-import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, isPlainRecord, $, el, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey, createDebouncedStorageWriter } from "./state.js";
+import { coreHooks, state, isExcusedPauseActiveCached, createDefaultTasbihState, DOW_NAMES, EXCUSED_PAUSE_ACTIVE_KEY, OBLIGATORY_PRAYER_IDS, ISO_DATE_KEY_RE, DEFAULT_COLLECTION_ID, FAVORITES_TAG, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, STATE_ARABIC_LETTER_RE, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, $, el, ic, announceStatus, formatArCount, AR_DEED_FORMS, AR_REMAINING_FORMS, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, registerStorageCacheResetListener, notifyBackupDataChanged, isSafeObjectKey, createDebouncedStorageWriter } from "./state.js";
 
 const GREGORIAN_MONTHS_AR = Object.freeze([
   "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
@@ -1472,6 +1472,114 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
 
 coreHooks.syncSavedDeedMetaCache = syncSavedDeedMetaCache;
 
+// --- Lightweight Collection & Reading-Progress Primitives (keeps collections-prefs.js lazy on aml.html) ---
+function normalizePositiveIntIds(raw, resolveId = null) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const v of raw) {
+    const num = typeof resolveId === "function" ? resolveId(v) : Number(v);
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num);
+      out.push(num);
+    }
+  }
+  return out;
+}
+
+function normalizeCollectionsList(raw, legacyBookmarks = [], resolveId = null) {
+  const fallbackFav = {
+    id: DEFAULT_COLLECTION_ID,
+    name: FAVORITES_TAG,
+    isDefault: true,
+    items: normalizePositiveIntIds(legacyBookmarks, resolveId)
+  };
+  if (!Array.isArray(raw) || !raw.length) return [fallbackFav];
+  const seenIds = new Set();
+  const out = [];
+  let favCol = null;
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+    const id = isDef ? DEFAULT_COLLECTION_ID : (typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `col-${out.length + 1}`);
+    if (seenIds.has(id)) continue;
+    const name = isDef ? FAVORITES_TAG : (typeof entry.name === "string" ? entry.name.trim().slice(0, 40) : "");
+    if (!name) continue;
+    seenIds.add(id);
+    const col = { id, name, isDefault: isDef, items: normalizePositiveIntIds(entry.items, resolveId) };
+    if (isDef) favCol = col;
+    else out.push(col);
+  }
+  if (!favCol) {
+    favCol = fallbackFav;
+  } else if (Array.isArray(legacyBookmarks) && legacyBookmarks.length) {
+    favCol.items = normalizePositiveIntIds([...favCol.items, ...legacyBookmarks], resolveId);
+  }
+  return [favCol, ...out];
+}
+
+function ensureLightCollectionsLoaded() {
+  if (Array.isArray(state.collections) && state.collections.length > 0) return state.collections;
+  const cols = normalizeCollectionsList(
+    readLocalStorageJson(COLLECTIONS_KEY, null),
+    readLocalStorageJson(BOOKMARKS_KEY, [])
+  );
+  state.collections = cols;
+  state.bookmarks = [...(cols[0]?.items || [])];
+  return state.collections;
+}
+
+function isItemInCollectionsLight(itemId) {
+  if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return false;
+  return ensureLightCollectionsLoaded().some(c => Array.isArray(c.items) && c.items.includes(num));
+}
+
+function hasCustomCollectionsLight() {
+  if (typeof coreHooks.hasCustomCollections === "function") return coreHooks.hasCustomCollections();
+  return ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID);
+}
+
+function toggleFavoriteCollectionItem(itemId) {
+  const cols = ensureLightCollectionsLoaded();
+  const fav = cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0];
+  const num = Number(itemId);
+  if (!fav || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
+  const idx = fav.items.indexOf(num);
+  let saved = false;
+  if (idx >= 0) {
+    fav.items.splice(idx, 1);
+  } else {
+    fav.items.push(num);
+    saved = true;
+  }
+  state.bookmarks = [...fav.items];
+  writeLocalStorageJson(COLLECTIONS_KEY, cols);
+  writeLocalStorageJson(BOOKMARKS_KEY, state.bookmarks);
+  notifyBackupDataChanged();
+  return { ok: true, saved, collection: fav };
+}
+
+function getItemReadingTextLengthLight(item) {
+  if (!item || typeof item !== "object") return 0;
+  const arabic = typeof item.arabic_text === "string" && STATE_ARABIC_LETTER_RE.test(item.arabic_text.trim()) ? item.arabic_text.trim().length : 0;
+  const after = typeof item.after_ziyarah === "string" ? item.after_ziyarah.trim().length : 0;
+  return arabic + after;
+}
+
+function getSavedReadingProgressLight(itemId) {
+  if (typeof coreHooks.getSavedReadingProgress === "function") return coreHooks.getSavedReadingProgress(itemId);
+  const idStr = String(Number(itemId));
+  if (!idStr || idStr === "NaN") return null;
+  const raw = readLocalStorageJson(READING_PROGRESS_KEY, null, { plainObject: true });
+  const entry = raw && raw[idStr];
+  if (!entry || typeof entry !== "object") return null;
+  const ratio = Number(entry.ratio);
+  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio > 0.97) return null;
+  return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
+}
+
 export {
   GREGORIAN_MONTHS_AR,
   formatGregorianDateAr,
@@ -1520,5 +1628,12 @@ export {
   getQadaTotals,
   getQadaTotalCount,
   readSavedDeedMetaCache,
-  syncSavedDeedMetaCache
+  syncSavedDeedMetaCache,
+  normalizePositiveIntIds,
+  normalizeCollectionsList,
+  isItemInCollectionsLight,
+  hasCustomCollectionsLight,
+  toggleFavoriteCollectionItem,
+  getItemReadingTextLengthLight,
+  getSavedReadingProgressLight
 };

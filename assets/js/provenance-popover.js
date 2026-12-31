@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
-import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, getKnownDetailBuckets } from "./state.js";
+import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr } from "./state.js";
 import { WUDU_STEPS, escapeHtml } from "./shell-dom.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistProgressUI, bindChecklistStepHandlers, createDismissibleDropdown } from "./ui-helpers.js";
 import {
@@ -12,7 +12,8 @@ import {
   syncProgressViews,
   openTasbihInTracker,
   itemDetailCache,
-  loadCatalogManifest
+  loadCatalogManifest,
+  getKnownDetailBuckets
 } from "./core-app.js";
 
 function formatCitationVolumePage(citation) {

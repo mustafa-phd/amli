@@ -1,8 +1,7 @@
 // Lazy ES module: notif-ui
-import { ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, ADHAN_CLIPS, resolveAdhanClipUrl, getStoredWebPushState } from "./alert-prefs.js";
 import { ensureNotifPopover, syncDisclosureTrigger } from "./shell-dom.js";
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, state, setSvgIcon, announceStatus } from "./state.js";
-import { isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, state, setSvgIcon, announceStatus } from "./state.js";
+import { ADHAN_CLIPS, resolveAdhanClipUrl, getStoredWebPushState, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,

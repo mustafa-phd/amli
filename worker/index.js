@@ -31,9 +31,8 @@ import {
   executeD1Batches,
   fetchFcmTokenTopics,
   getFcmAccessToken,
-  invalidateFcmAccessToken,
-  refreshFcmAccessTokenIfBudgeted,
   runWithFcm401Retry,
+  runBudgetedFcmBatch401Retry,
   hashSubscriberToken,
   normalizeBucketInput,
   normalizePreOffsetsList,
@@ -306,37 +305,46 @@ async function syncTopicsOrError({
       const unauthRemoves = failedRemoves.filter(f => f.status === 401).map(f => f.topic);
 
       if (unauthAdds.length > 0 || unauthRemoves.length > 0) {
-        if (!tokenRefreshed) {
-          tokenRefreshed = true;
-          let retryAdds = [];
-          let retryRemoves = [];
-          try {
-            const refreshedToken = await refreshFcmAccessTokenIfBudgeted(getAccessToken, budget, 2, { staleToken: accessToken });
-            if (refreshedToken) accessToken = refreshedToken;
-            const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, refreshedToken ? (budget ? budget.remaining() : Infinity) : 0);
+        let retryAdds = [];
+        let retryRemoves = [];
+        const retryState = await runBudgetedFcmBatch401Retry({
+          tokenRefreshed,
+          currentToken: accessToken,
+          getTokenFn: getAccessToken,
+          budget,
+          onNoRefreshBudget: () => {
+            pendingAdds.unshift(...unauthAdds);
+            pendingRemoves.unshift(...unauthRemoves);
+            failedAdds = failedAdds.filter(f => f.status !== 401);
+            failedRemoves = failedRemoves.filter(f => f.status !== 401);
+          },
+          onRetry: async (refreshedToken, remainingSlots) => {
+            accessToken = refreshedToken;
+            const sliced = sliceTopicBatch(unauthAdds, unauthRemoves, remainingSlots);
             retryAdds = sliced.addsToRun;
             retryRemoves = sliced.removesToRun;
             pendingAdds.unshift(...sliced.pendingAdds);
             pendingRemoves.unshift(...sliced.pendingRemoves);
             failedAdds = failedAdds.filter(f => f.status !== 401);
             failedRemoves = failedRemoves.filter(f => f.status !== 401);
-            if (retryAdds.length > 0 || retryRemoves.length > 0) {
-              const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
-              if (retryOutcome.tokenInvalid) tokenInvalid = true;
-              if (retryOutcome.failedAdds.some(f => f.status === 401) || retryOutcome.failedRemoves.some(f => f.status === 401)) {
-                invalidateFcmAccessToken(accessToken);
-              }
-              failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
-              failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
-            }
-          } catch (refreshErr) {
+            if (retryAdds.length === 0 && retryRemoves.length === 0) return { hasUnauthorized: false };
+            const retryOutcome = await executeTopicBatch(retryAdds, retryRemoves, appliedSet);
+            if (retryOutcome.tokenInvalid) tokenInvalid = true;
+            failedAdds = [...failedAdds, ...retryOutcome.failedAdds];
+            failedRemoves = [...failedRemoves, ...retryOutcome.failedRemoves];
+            return {
+              hasUnauthorized: retryOutcome.failedAdds.some(f => f.status === 401) || retryOutcome.failedRemoves.some(f => f.status === 401)
+            };
+          },
+          onRefreshError: refreshErr => {
             const remAdds = uniqueValidTopics([...failedAdds.map(f => f.topic), ...retryAdds, ...pendingAdds]).filter(t => !appliedSet.has(t));
             const remRemoves = uniqueValidTopics([...failedRemoves.map(f => f.topic), ...retryRemoves, ...pendingRemoves]).filter(t => !bestEffortSet.has(t));
             return buildFailure(refreshErr, Array.from(appliedSet), remAdds, remRemoves);
           }
-        } else {
-          invalidateFcmAccessToken(accessToken);
-        }
+        });
+        tokenRefreshed = retryState.tokenRefreshed;
+        accessToken = retryState.accessToken;
+        if (retryState.errorResult) return retryState.errorResult;
       }
 
       return finalizeBatch(Array.from(appliedSet), pendingAdds, pendingRemoves, {
