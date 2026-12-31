@@ -22,7 +22,9 @@ import {
   getNotifPermission,
   setNotifPermissionCache,
   loadAlertSyncModule,
-  armGestureAudioUnlock
+  armGestureAudioUnlock,
+  scheduleDeferredAlertPrefSync,
+  cancelDeferredAlertPrefSync
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
@@ -366,6 +368,7 @@ function syncStationAlertsNow({ checkNow = false, forceWebPush = false } = {}) {
 }
 
 function activateGrantedNotifications({ announce = false } = {}) {
+  cancelDeferredAlertPrefSync();
   syncNotifBtn({ skipAutoPushSync: true });
   syncStationAlertsNow({ checkNow: true, forceWebPush: true });
   syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
@@ -375,6 +378,7 @@ function activateGrantedNotifications({ announce = false } = {}) {
 
 function handleNotifDisableClick(e) {
   e?.stopPropagation?.();
+  cancelDeferredAlertPrefSync();
   const prev = normalizeAlertPrefs(state.alertPrefs);
   if (prev.enabled === false) {
     closeHeaderPopovers();
@@ -494,7 +498,7 @@ function bindAlertToggleContainer(container) {
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
       }
-      syncStationAlertsNow();
+      scheduleDeferredAlertPrefSync();
     };
   });
 }
@@ -508,7 +512,7 @@ if (alertPreOffsetSelectEl) {
     armGestureAudioUnlock();
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
-    syncStationAlertsNow();
+    scheduleDeferredAlertPrefSync();
   };
 }
 

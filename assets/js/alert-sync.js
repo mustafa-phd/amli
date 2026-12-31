@@ -922,7 +922,7 @@ function syncAlertScheduleFromState({ now = new Date(), force = false, skipWebPu
   return syncScheduleToServiceWorker(ref, resolveStationsForAlertSync(ref), force, null, { skipWebPush });
 }
 
-function runForegroundAlertCycleFromState({ now = new Date(), syncSw = false } = {}) {
+function runForegroundAlertCycleFromState({ now = new Date(), syncSw = false, boundaryWake = false } = {}) {
   const ref = now instanceof Date ? now : new Date(now);
   if (getEffectiveAlertPrefs().enabled === false) {
     scheduleNextStationAlert(ref, []);
@@ -930,7 +930,7 @@ function runForegroundAlertCycleFromState({ now = new Date(), syncSw = false } =
   }
   const allStations = resolveStationsForAlertSync(ref);
   if (!allStations.length) return [];
-  return runForegroundAlertCycle(ref, allStations, { syncSw });
+  return runForegroundAlertCycle(ref, allStations, { syncSw, boundaryWake });
 }
 
 let nextStationAlertTimer = null;
@@ -1570,7 +1570,7 @@ function captureForegroundCycleSnapshot(coreStations, excusedSig) {
   };
 }
 
-function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
+function runForegroundAlertCycle(now, coreStations, { syncSw = false, boundaryWake = false } = {}) {
   if (foregroundHydrationState === "hydrating") {
     return buildAlertStations(now, coreStations);
   }
@@ -1595,12 +1595,13 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
 
   if (foregroundHydrationState === "idle") {
     const gen = foregroundHydrationGen;
+    const isColdHydration = !boundaryWake;
     let coldAlertStations = null;
     if (ensureSwFiredHydration(now, {
       shouldCommit: () => gen === foregroundHydrationGen,
       onDone() {
         foregroundHydrationState = "done";
-        checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration: true, _swCacheHydrated: true });
+        checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration, _swCacheHydrated: true });
         scheduleNextStationAlert(now, coreStations, coldAlertStations);
       }
     })) {
@@ -1611,7 +1612,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
       return coldAlertStations;
     }
     foregroundHydrationState = "done";
-    pendingColdHydration = true;
+    if (isColdHydration) pendingColdHydration = true;
   }
   if ((swCacheStale || swResumeHydrationPromise !== null) && typeof caches !== "undefined" && typeof caches.open === "function") {
     foregroundCycleGuard = null;

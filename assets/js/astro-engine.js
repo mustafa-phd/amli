@@ -781,12 +781,13 @@ function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, ca
     if (src.basePt) addCollected({ pt: src.basePt, occasionsOnly: true, includeOccasions: true });
   } else if (coords) {
     const base = computeDaySchedule(coords, now, calcSettings, { timeZone });
-    const nextDate = TzDate.isValidDateObj(base?.pt?.sunset) && now >= base.pt.sunset
-      ? TzDate.shiftCalendarDate(now, 1, timeZone)
-      : null;
-    const next = nextDate ? computeDaySchedule(coords, nextDate, calcSettings, { timeZone }) : null;
+    const nextDate = TzDate.shiftCalendarDate(now, 1, timeZone);
+    const next = computeDaySchedule(coords, nextDate, calcSettings, { timeZone });
+    const prevDate = TzDate.shiftCalendarDate(now, -1, timeZone);
+    const prev = computeDaySchedule(coords, prevDate, calcSettings, { timeZone });
     if (base) addCollected({ pt: base.pt, sunnah: base.sunnah, ongoingNight: base.ongoingNight, nextFajr: base.nextFajr, includeOccasions: true, ...buildDayTimingCtx(now) });
     if (next) addCollected({ pt: next.pt, sunnah: next.sunnah, includeOccasions: true, ...buildDayTimingCtx(nextDate) });
+    if (prev?.pt) addCollected({ pt: prev.pt, occasionsOnly: true, includeOccasions: true });
   }
   if (!Number.isFinite(boundaryMs) && src && Number.isFinite(src.nextTransitionMs) && src.nextTransitionMs > nowMs) {
     boundaryMs = src.nextTransitionMs;

@@ -1607,7 +1607,7 @@ function resolveGestureUnlockPlan(res) {
   return { primeAudio: true, primeContext: true };
 }
 
-const GESTURE_AUDIO_UNLOCK_EVENTS = Object.freeze(["pointerdown", "touchend", "click", "keydown"]);
+const GESTURE_AUDIO_UNLOCK_EVENTS = Object.freeze(["touchend", "click", "keydown"]);
 const NON_ACTIVATING_KEYS = new Set([
   "Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "NumLock", "ScrollLock",
   "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
@@ -1625,8 +1625,20 @@ function isNonActivatingGestureEvent(e) {
 
 let pendingGestureAudioUnlock = null;
 
-function unlockGestureAudio({ primeAudio = true, primeContext = true, onAudioSettled = null } = {}) {
-  const ctx = primeContext ? getSharedAudioContext({ resume: true }) : null;
+function unlockGestureAudio({ primeAudio = true, primeContext = true, onAudioSettled = null, onContextSettled = null } = {}) {
+  const ctxRes = primeContext ? getSharedAudioContext({ resume: true, returnResumePromise: true }) : null;
+  const ctx = ctxRes?.ctx || null;
+  const ctxResumePromise = ctxRes?.resumePromise || null;
+  if (primeContext && typeof onContextSettled === "function") {
+    if (ctxResumePromise) {
+      ctxResumePromise.then(
+        () => onContextSettled(ctx?.state === "running"),
+        () => onContextSettled(false)
+      );
+    } else {
+      onContextSettled(Boolean(ctx && ctx.state === "running"));
+    }
+  }
   let audioPrimed = false;
   let audioPending = false;
   if (primeAudio) {
@@ -1648,7 +1660,7 @@ function unlockGestureAudio({ primeAudio = true, primeContext = true, onAudioSet
           if (typeof onAudioSettled === "function") pendingGestureAudioUnlock.callbacks.push(onAudioSettled);
         } else {
           const audio = new AudioCtor(SILENT_WAV_DATA_URI);
-          audio.muted = true;
+          audio.muted = false;
           audio.preload = "auto";
           const resetSilentAudio = () => {
             if (audio.src === SILENT_WAV_DATA_URI) {
@@ -1725,19 +1737,27 @@ function bindGestureAudioUnlock(shouldUnlock) {
     if (remaining) bindGestureAudioUnlock(shouldUnlock);
   };
   const executeUnlock = plan => {
+    let pendingCount = (plan.primeAudio ? 1 : 0) + (plan.primeContext ? 1 : 0);
+    let allOk = true;
+    let dispatched = false;
     let settled = false;
-    const handleSettled = ok => {
+    const finalize = ok => {
       if (settled) return;
       settled = true;
       rearmIfNeeded(ok);
     };
+    const handlePartSettled = ok => {
+      if (!ok) allOk = false;
+      pendingCount--;
+      if (dispatched && pendingCount <= 0) finalize(allOk);
+    };
     const started = unlockGestureAudio({
       ...plan,
-      ...(plan.primeAudio ? { onAudioSettled: handleSettled } : {})
+      ...(plan.primeAudio ? { onAudioSettled: handlePartSettled } : {}),
+      ...(plan.primeContext ? { onContextSettled: handlePartSettled } : {})
     });
-    if (!plan.primeAudio && (!started || (typeof shouldUnlock === "function" && resolveGestureUnlockPlan(shouldUnlock())))) {
-      rearmIfNeeded(false);
-    }
+    dispatched = true;
+    if (pendingCount <= 0) finalize(Boolean(started && allOk));
   };
   const onGesture = e => {
     if (isNonActivatingGestureEvent(e)) return;
@@ -1788,22 +1808,23 @@ const WUDU_STEPS = [
   "مسح القدم اليسرى: مسح ظاهر القدم اليسرى من أطراف الأصابع إلى الكعبين ببلل اليد."
 ];
 
-function getSharedAudioContext({ resume = false } = {}) {
+function getSharedAudioContext({ resume = false, returnResumePromise = false } = {}) {
   try {
     const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
       || (typeof globalThis !== "undefined" && globalThis.AudioContext);
-    if (typeof AudioCtx !== "function") return null;
+    if (typeof AudioCtx !== "function") return returnResumePromise ? { ctx: null, resumePromise: null } : null;
     let ctx = lazyHooks._sharedAudioCtx;
     if (!ctx || ctx.state === "closed" || !(ctx instanceof AudioCtx)) {
       ctx = new AudioCtx();
       lazyHooks._sharedAudioCtx = ctx;
     }
+    let resumePromise = null;
     if (resume && ctx.state === "suspended" && typeof ctx.resume === "function") {
-      Promise.resolve(ctx.resume()).catch(() => {});
+      resumePromise = Promise.resolve(ctx.resume()).catch(() => {});
     }
-    return ctx;
+    return returnResumePromise ? { ctx, resumePromise } : ctx;
   } catch {
-    return null;
+    return returnResumePromise ? { ctx: null, resumePromise: null } : null;
   }
 }
 
