@@ -3382,8 +3382,49 @@ export function validateShelfConsistency(datasets) {
     { queries: ["القلق", "التوتر", "دعاء القلق"], sorted: true, minCount: 4, mustInclude: [432, 678] },
     { queries: ["الضيق النفسي", "ضيق الصدر"], sorted: true, minCount: 4, mustInclude: [678] },
     { queries: ["الاكتئاب", "الكآبة"], sorted: true, minCount: 4, mustInclude: [678] },
-    { queries: ["الفزع", "الهلع"], sorted: true, minCount: 4 }
+    { queries: ["الفزع", "الهلع"], sorted: true, minCount: 4 },
+    // Round 82: Arabic morphological & semantic synonyms
+    { q: "تعويذات", sorted: true, exactCount: 33 },
+    { q: "مناجيات", sorted: true, exactCount: 30 },
+    { q: "فطور", sorted: true, mustInclude: [135] },
+    { q: "الذكاء", sorted: true, mustInclude: [366, 501] },
+    { q: "الانتباه من النوم", sorted: true, mustInclude: [561, 562] }
   ];
+  // Round 82: Deed-type recall, exact facet queries, prayer etiquette ranking, and adhkar/ahraz top-10 composition
+  {
+    const prayerTypeIds = discIndex.filter(it => it.type === "صلاة").map(it => it.id);
+    const salahHits = runSearchIds("صلاة");
+    const missingPrayerTypeIds = prayerTypeIds.filter(id => !salahHits.includes(id));
+    assert(prayerTypeIds.length === 20 && missingPrayerTypeIds.length === 0, `Round 82: query "صلاة" must recall all 20/20 type="صلاة" entries (missing ${JSON.stringify(missingPrayerTypeIds)})`);
+
+    for (const facetType of ["صلوات ركعتية", "زيارات وإذن دخول ووداع", "تسبيحات وتهليلات واستغفار", "سور وآيات ومرويات ومقدمات"]) {
+      const expectedFacetIds = discIndex.filter(it => it.type === facetType).map(it => it.id);
+      const facetHits = runSearchIds(facetType);
+      const missingFacetIds = expectedFacetIds.filter(id => !facetHits.includes(id));
+      assert(expectedFacetIds.length > 0 && missingFacetIds.length === 0, `Round 82: exact facet query ${JSON.stringify(facetType)} must match 100% of its entries (missing ${JSON.stringify(missingFacetIds)})`);
+    }
+
+    for (const etiquetteQuery of ["آداب الصلاة", "أحكام الصلاة"]) {
+      const sortedIds = runSortedSearchIds(etiquetteQuery);
+      for (const reqId of [406, 407, 411]) {
+        assert(sortedIds.includes(reqId), `Round 82: query ${JSON.stringify(etiquetteQuery)} must include #${reqId}`);
+      }
+      const idx342 = sortedIds.indexOf(342);
+      const firstPrayerTypedIdx = sortedIds.findIndex(id => indexById.get(id)?.type === "صلاة");
+      assert(firstPrayerTypedIdx !== -1 && (idx342 === -1 || firstPrayerTypedIdx < idx342), `Round 82: query ${JSON.stringify(etiquetteQuery)} must rank prayer-typed entries ahead of funeral #342 (got ${JSON.stringify(sortedIds.slice(0, 8))})`);
+    }
+
+    const adhkarTop10 = runSortedSearchIds("أذكار").slice(0, 10).map(id => indexById.get(id));
+    assert(adhkarTop10.length === 10 && adhkarTop10.every(it => it && it.type !== "أعمال ومناسك"), `Round 82: top 10 for "أذكار" must contain zero boilerplate أعمال ومناسك entries (got ${JSON.stringify(adhkarTop10.map(it => [it?.id, it?.type]))})`);
+    assert(adhkarTop10.slice(0, 3).every(it => it && (it.type === "تعقيبات" || it.type === "تسبيحات وتهليلات واستغفار")), `Round 82: top results for "أذكار" must lead with dedicated dhikr/taqibat entries`);
+
+    const ahrazSorted = runSortedSearchIds("أحراز");
+    const ahrazTop10 = ahrazSorted.slice(0, 10).map(id => indexById.get(id));
+    assert(ahrazTop10.every(it => it && typeof it.title === "string" && it.title.includes("حرز")), `Round 82: top 10 for "أحراز" must rank "حرز" titles first (got ${JSON.stringify(ahrazTop10.map(it => [it?.id, it?.title]))})`);
+    for (const exId of [628, 638, 639, 640, 641, 642]) {
+      assert(!ahrazSorted.includes(exId), `Round 82: query "أحراز" must preserve exclusion of #${exId}`);
+    }
+  }
   // Round 56 & 63 relative ordering checks (literal vs synonym tiers & weekday prefix)
   const afiyahIds = runSortedSearchIds("العافية");
   assert(afiyahIds.indexOf(507) !== -1 && afiyahIds.indexOf(508) !== -1 && afiyahIds.indexOf(507) < afiyahIds.indexOf(508), `Query "العافية" must rank #507 ahead of #508, got ${JSON.stringify(afiyahIds.slice(0, 8))}`);
@@ -3459,7 +3500,7 @@ export function validateShelfConsistency(datasets) {
     ["مرضى", "مريض", { nonEmpty: true }], ["قبر", "قبور", { nonEmpty: true }], ["سجود", "سجدة", { nonEmpty: true }],
     ["ولد", "أولاد", { nonEmpty: true }], ["مسجد", "مساجد", { nonEmpty: true }], ["شيطان", "شياطين", { nonEmpty: true }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
-    ["صلاة", "الصلاة", { exactCount: 134 }],
+    ["صلاة", "الصلاة", { exactCount: 141 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],

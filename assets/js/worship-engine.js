@@ -913,23 +913,42 @@ function isPrayerPhaseStation(stationId) {
   return PRAYER_PHASE_STATION_IDS.has(stationId);
 }
 
+const PRECEDING_NAFILA_TO_PRAYER = Object.freeze({
+  nafila_fajr: "fajr",
+  nafila_dhuhr: "dhuhr",
+  nafila_asr: "asr"
+});
+
 const deedPrayerPhaseCache = new WeakMap();
 
-function getDeedPrayerPhase(deed) {
+function getDeedPrayerPhase(deed, stationId = "") {
   if (!deed || typeof deed !== "object") return "general";
   const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
-  if (deedPrayerPhaseCache.has(raw)) return deedPrayerPhaseCache.get(raw);
-  const ew = raw.execution_window;
-  const pos = ew && ew.trigger_position;
-  let phase;
-  if (pos === "before" || pos === "during" || pos === "after") {
-    phase = pos;
+  let basePhase;
+  if (deedPrayerPhaseCache.has(raw)) {
+    basePhase = deedPrayerPhaseCache.get(raw);
   } else {
-    const title = typeof raw.title === "string" ? raw.title : (typeof deed.name === "string" ? deed.name : "");
-    phase = (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) ? "during" : "general";
+    const ew = raw.execution_window;
+    const pos = ew && ew.trigger_position;
+    if (pos === "before" || pos === "during" || pos === "after") {
+      basePhase = pos;
+    } else {
+      const title = typeof raw.title === "string" ? raw.title : (typeof deed.name === "string" ? deed.name : "");
+      basePhase = (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) ? "during" : "general";
+    }
+    deedPrayerPhaseCache.set(raw, basePhase);
   }
-  deedPrayerPhaseCache.set(raw, phase);
-  return phase;
+  const activeStationId = (typeof stationId === "string" && stationId)
+    ? stationId
+    : (typeof deed.parentStationId === "string" ? deed.parentStationId : "");
+  if (basePhase === "before" && activeStationId) {
+    const followedPrayer = PRECEDING_NAFILA_TO_PRAYER[activeStationId];
+    const triggers = raw.execution_window && raw.execution_window.prayer_triggers;
+    if (followedPrayer && Array.isArray(triggers) && triggers.some(p => String(p || "").trim().toLowerCase() === followedPrayer)) {
+      return "after";
+    }
+  }
+  return basePhase;
 }
 
 const DEFAULT_TIMER_FILTERS = Object.freeze(normalizeTimerFilters({}));
@@ -1033,15 +1052,36 @@ const TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS = new Set(["fajr", "subh", "dhuhr", "as
 const TAQIBAT_SOLAR_ANCHORS = new Set(["sunrise", "sunset", "shuruq", "ghuroob", "midnight"]);
 const taqibatDeedCache = new WeakMap();
 
-function isTaqibatDeed(deed) {
+function hasObligatoryPrayerTrigger(ew) {
+  if (!ew || typeof ew !== "object") return false;
+  if (
+    Array.isArray(ew.prayer_triggers) &&
+    ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()))
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(ew.windows) &&
+    ew.windows.some(w => w && TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(w.prayer_trigger || "").trim().toLowerCase()))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isTaqibatDeed(deed, stationId = "") {
   if (!deed || typeof deed !== "object") return false;
   const raw = deed.rawItem || deed;
   const cacheKey = raw && typeof raw === "object" ? raw : deed;
-  if (taqibatDeedCache.has(cacheKey)) return taqibatDeedCache.get(cacheKey);
-  let result;
-  const rawTypeTrimmed = typeof raw?.type === "string" ? raw.type.trim() : "";
+  const activeStationId = (typeof stationId === "string" && stationId)
+    ? stationId.trim().toLowerCase()
+    : (typeof deed.parentStationId === "string" ? deed.parentStationId.trim().toLowerCase() : "");
   const ew = raw && raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;
   const pos = ew && typeof ew.trigger_position === "string" ? ew.trigger_position.trim() : "";
+  const isStationDependent = Boolean(activeStationId && pos === "after");
+  if (!isStationDependent && taqibatDeedCache.has(cacheKey)) return taqibatDeedCache.get(cacheKey);
+  let result;
+  const rawTypeTrimmed = typeof raw?.type === "string" ? raw.type.trim() : "";
   const rawCategoryTrimmed = typeof raw?.category === "string" ? raw.category.trim() : "";
   if (
     rawTypeTrimmed === "صلوات ركعتية" ||
@@ -1057,8 +1097,9 @@ function isTaqibatDeed(deed) {
     } else if (pos === "before") {
       result = typeNorm.includes("تعقيب");
     } else if (pos === "after") {
-      result = Array.isArray(ew.prayer_triggers)
-        && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
+      result = activeStationId
+        ? TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(activeStationId)
+        : hasObligatoryPrayerTrigger(ew);
     } else if (
       ew &&
       (!Array.isArray(ew.prayer_triggers) || ew.prayer_triggers.length === 0) &&
@@ -1071,7 +1112,7 @@ function isTaqibatDeed(deed) {
         || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب");
     }
   }
-  taqibatDeedCache.set(cacheKey, result);
+  if (!isStationDependent) taqibatDeedCache.set(cacheKey, result);
   return result;
 }
 
@@ -1119,7 +1160,7 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   if (groupedKey) {
     groupedKey.forEach((deeds, stationId) => {
       if (!Array.isArray(deeds) || !deeds.length) return;
-      const kept = deeds.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar));
+      const kept = deeds.filter(d => (isTaqibatDeed(d, stationId) ? f.taqibat : f.adhkar));
       if (kept.length > 0) filteredGroupedMafatih.set(stationId, kept);
     });
   }

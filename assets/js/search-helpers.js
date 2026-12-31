@@ -161,6 +161,9 @@ function createMemoizedNormalizer(compute, makeKey = v => v) {
   };
 }
 
+const getNormalizedType = createMemoizedNormalizer(
+  type => normArSearch(typeof type === "string" ? type : "")
+);
 const getNormalizedShelf = createMemoizedNormalizer(shelf => normArSearch(shelf));
 const getNormalizedTemporal = createMemoizedNormalizer(
   (temporalLabel, rawTemporal) => normArSearch(`${temporalLabel} ${rawTemporal}`),
@@ -229,6 +232,7 @@ function isCompositeBleedMain(rawMain) {
 
 const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
 const BROAD_COMPOUND_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
+const BROAD_COMPOUND_TYPES = new Set(["سور وآيات ومرويات ومقدمات"]);
 const BROAD_COMPOUND_TAGS = new Set(["السور والآيات", "الفرج", "قضاء الحوائج"]);
 
 function getMainSearchInfo(rawMainInput) {
@@ -290,10 +294,16 @@ function computeItemSearchFields(it) {
   if (sAbout && sAbout.includes("من مفاتيح الجنان")) {
     sAbout = sAbout.replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
   }
+  if (sAbout && sAbout.includes("مجموعه اعمال واذكار ماثوره")) {
+    sAbout = sAbout.replace(/(?:^|\s)مجموعه اعمال واذكار ماثوره(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+  }
   if (sAbout && sAbout.includes("بلا ")) {
     sAbout = sAbout.replace(/(?:^|\s)بلا\s+[\u0621-\u064a]+(?:\s+ولا\s+[\u0621-\u064a]+)*/g, " ").replace(/\s+/g, " ").trim();
   }
   const sMain = normMain === mainInfo.normMain ? mainInfo.sMain : finalizeArSearch(normMain);
+  const rawType = typeof it.type === "string" ? it.type.trim() : "";
+  const sType = rawType ? getNormalizedType(rawType) : "";
+  const sTypeSpecific = BROAD_COMPOUND_TYPES.has(rawType) ? "" : sType;
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
   const sShelfSpecific = BROAD_COMPOUND_SHELVES.has(shelf) ? "" : sShelf;
@@ -332,10 +342,14 @@ function computeItemSearchFields(it) {
   }
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
-  const sGlobal = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sSafeMain), sShelf, joinNonEmptySearchParts(sTemporal, sTags));
+  const sGlobal = joinNonEmptySearchParts(
+    joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
+    joinNonEmptySearchParts(sType, sShelf),
+    joinNonEmptySearchParts(sTemporal, sTags)
+  );
   const sSpecificGlobal = joinNonEmptySearchParts(
     joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
-    sShelfSpecific,
+    joinNonEmptySearchParts(sTypeSpecific, sShelfSpecific),
     joinNonEmptySearchParts(sTemporal, sTagsSpecific)
   );
 
@@ -343,6 +357,11 @@ function computeItemSearchFields(it) {
     _normTitle: normTitle,
     _normMain: normMain,
     _sTitle: sTitle,
+    _sType: sType,
+    _sShelf: sShelf,
+    _sTags: sTags,
+    _sAbout: sAbout,
+    _sSafeMain: sSafeMain,
     _sCal: sCal,
     _sOther: sOther,
     _sGlobal: sGlobal,
@@ -450,7 +469,6 @@ const SEARCH_SYNONYM_GROUPS = [
   ["الظالم", ["الظالم", "المظلوم"]],
   [["العدو", "الاعداء", "دعاء علي الاعداء", "علي الاعداء"], ["العدو", "الأعداء", "الظالم", "المظلوم"]],
   [["المجتبي", "الحسن المجتبي", "الامام الحسن المجتبي"], ["الإمام الحسن"]],
-  [["تعويذ", "تعويذه", "عوذه", "عوذات"], ["تعويذ", "تعويذة", "عوذة", "عوذات"]],
   [["الحاجه", "حاجه", "الحوايج", "حوايج"], ["الحاجة", "الحوائج"]],
   [["قضاء الحاجه", "قضاء الحوايج"], ["قضاء الحاجة", "قضاء الحوائج"]],
   [["الصلاه علي النبي", "الصلاه علي محمد"], ["صلوات على النبي", "الصلاة على النبي"]],
@@ -491,7 +509,10 @@ const SEARCH_SYNONYM_GROUPS = [
   [["القلق", "التوتر"], ["الاضطراب", "الهم والغم", "ضيق النفس", "القلق", "التوتر"]],
   [["الضيق النفسي", "ضيق الصدر"], ["ضيق النفس", "الهم والغم", "الكرب", "الاضطراب"]],
   [["الاكتئاب", "الكآبة"], ["الهم والغم", "الحزن", "ضيق النفس", "الاضطراب"]],
-  [["الفزع", "الهلع"], ["الخوف", "الهول", "الاضطراب", "الفزع", "الهلع"]]
+  [["الفزع", "الهلع"], ["الخوف", "الهول", "الاضطراب", "الفزع", "الهلع"]],
+  ["فطور", ["الإفطار"]],
+  ["الذكاء", ["الفهم", "الحافظة", "النسيان", "العلم"]],
+  ["الانتباه من النوم", ["الاستيقاظ", "النوم"]]
 ];
 
 const MORPHOLOGICAL_EQUIV_GROUPS = [
@@ -509,7 +530,10 @@ const MORPHOLOGICAL_EQUIV_GROUPS = [
   ["ولد", "أولاد"],
   ["مسجد", "مساجد"],
   ["شيطان", "شياطين"],
-  ["ساحر", "سحرة"]
+  ["ساحر", "سحرة"],
+  ["حرز", "أحراز"],
+  ["مناجاة", "مناجيات"],
+  ["تعويذ", "تعويذة", "تعويذات", "عوذة", "عوذات"]
 ];
 
 const SEARCH_QUERY_SYNONYMS = Object.create(null);
@@ -1174,6 +1198,28 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
 }
 
 const SECONDARY_TITLE_VARIANT_RE = /(?:^|\s)(?:غير المعروفه|المختصره?|موجزه?)(?=$|\s)|^دعا في اعمال\s/;
+const REFERENCE_INTENT_TOKENS = new Set(["اداب", "احكام", "فضيله", "فضايل", "ثواب", "خواص"]);
+
+function metadataFieldMatchScore(fieldText, querySpec) {
+  if (!fieldText) return 0;
+  if (matchesExpandedQuery(fieldText, querySpec)) return 2;
+  return titleMatchRankExpanded(fieldText, querySpec) > 0 ? 1 : 0;
+}
+
+function computeMetadataMatchTier(sf, querySpec) {
+  if (!sf || !querySpec) return 0;
+  const typeScore = metadataFieldMatchScore(sf._sType, querySpec);
+  if (typeScore === 2) return 8;
+  const shelfScore = metadataFieldMatchScore(sf._sShelf, querySpec);
+  if (shelfScore === 2) return 6;
+  const tagsScore = metadataFieldMatchScore(sf._sTags, querySpec);
+  const descScore = metadataFieldMatchScore(sf._sAbout, querySpec) || metadataFieldMatchScore(sf._sSafeMain, querySpec);
+  if (tagsScore === 2 || descScore === 2) return 4;
+  if (typeScore === 1) return 3;
+  if (shelfScore === 1) return 2.5;
+  if (tagsScore === 1 || descScore === 1) return 1.5;
+  return 0;
+}
 
 function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   if (!Array.isArray(items) || items.length < 2 || !querySpec) return items;
@@ -1183,12 +1229,15 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
         const sf = computeItemSearchFields(it);
         return sf ? sf._sTitle : normArSearch(it?.title || "");
       };
+  const isReferenceIntent = Array.isArray(querySpec.tokens) && querySpec.tokens.some(t => REFERENCE_INTENT_TOKENS.has(normalizeArQueryProclitic(t)));
   const scored = new Array(items.length);
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
+    const rawIt = it && it.rawItem && typeof it.rawItem === "object" ? it.rawItem : it;
+    const sf = rawIt && typeof rawIt === "object" ? computeItemSearchFields(rawIt) : null;
     const titleNorm = resolveTitle(it) || "";
     const tier = titleMatchTierExpanded(titleNorm, querySpec);
-    const kindRank = it && it.entry_kind === "reference_note" ? 1 : 0;
+    const kindRank = it && it.entry_kind === "reference_note" && !isReferenceIntent ? 1 : 0;
     const isUnmatchedSoftRef = Boolean(
       kindRank === 1 &&
       tier < 3 &&
@@ -1200,10 +1249,12 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
     const effectiveTier = isUnmatchedSoftRef
       ? tier * 0.25
       : (kindRank === 1 && tier < 4 ? Math.max(0, tier - 0.35) : tier);
+    const metaTier = effectiveTier < 2 ? computeMetadataMatchTier(sf, querySpec) : 0;
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,
       tier: effectiveTier,
+      metaTier,
       kindRank,
       variantRank,
       titleLen: titleNorm.replace(ARABIC_WEEKDAY_PREFIX_RE, "").length,
@@ -1214,6 +1265,7 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   scored.sort(
     (a, b) =>
       (b.tier - a.tier) ||
+      (b.metaTier - a.metaTier) ||
       (a.kindRank - b.kindRank) ||
       (a.variantRank - b.variantRank) ||
       (a.titleLen - b.titleLen) ||

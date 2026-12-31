@@ -1492,6 +1492,62 @@ async function validateDevotionalTimingAccuracy(datasets) {
           await retryBtnEl.onclick();
           assert(state.activeReader?.dateKey === "1448-01-05" && state.activeReader?.explicitDayKey === "1448-01-05", `Fix 11f: retry must preserve explicit dayKey 1448-01-05 (got ${state.activeReader?.dateKey})`);
         }));
+
+        // 11f2. Round 82: Live times URL omits civil dayKey; nocturnal/calendar pins preserve dayKey; midnight rollover updates activeReader.dateKey; aml visibilitychange runs syncHijriRollover
+        {
+          const { openItemReader: coreOpenItemReader } = await import("../../assets/js/core-app.js");
+          const RealDate = globalThis.Date;
+          let fakeNowMs = new RealDate("2026-06-21T20:50:00Z").getTime(); // 23:50 Asia/Baghdad
+          class RolloverDate extends RealDate {
+            constructor(...args) { super(...(args.length ? args : [fakeNowMs])); }
+            static now() { return fakeNowMs; }
+          }
+          await withPatched(globalThis, { Date: RolloverDate }, async () => {
+            state.hijriOffset = 0;
+            state.location = { cityAr: "بغداد", countryAr: "العراق", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", source: "catalog" };
+            state.coords = { lat: 33.3152, lng: 44.3661 };
+            const liveCivil = getCivilWorshipDayKey();
+            const nocturnalKey = getHijriDateKey(addHijriDays(resolveCivilHijriDate(), 1));
+            assert(Boolean(liveCivil) && Boolean(nocturnalKey) && liveCivil !== nocturnalKey, `Fix 11f2: pre-midnight civil (${liveCivil}) must differ from nocturnal (${nocturnalKey})`);
+
+            let assignedUrl = "";
+            const { doc: timesDoc } = createMockDocument({ page: "times" });
+            await withPatched(globalThis, {
+              document: timesDoc,
+              window: { location: { assign(u) { assignedUrl = u; }, href: "" } }
+            }, async () => {
+              await coreOpenItemReader({ id: 51 }, { from: "times", dayKey: liveCivil });
+              assert(assignedUrl === "/aml?id=51&from=times", `Fix 11f2: live times civil dayKey must be omitted from /aml URL (got ${assignedUrl})`);
+              assignedUrl = "";
+              await coreOpenItemReader({ id: 51 }, { from: "times", dayKey: nocturnalKey });
+              assert(assignedUrl === `/aml?id=51&from=times&dayKey=${encodeURIComponent(nocturnalKey)}`, `Fix 11f2: nocturnal times dayKey must be preserved (got ${assignedUrl})`);
+              assignedUrl = "";
+              await coreOpenItemReader({ id: 51 }, { from: "calendar", dayKey: liveCivil });
+              assert(assignedUrl === `/aml?id=51&from=calendar&dayKey=${encodeURIComponent(liveCivil)}`, `Fix 11f2: calendar dayKey must always be preserved (got ${assignedUrl})`);
+            });
+
+            // Open reader from times without dayKey at 23:50, then cross midnight to 00:05
+            await openItemReader(sampleItem, { dateObj: state.hijri });
+            assert(state.activeReader?.dateKey === liveCivil && state.activeReader?.explicitDayKey === "", `Fix 11f2: live times reader must start on civil dayKey ${liveCivil} without explicitDayKey`);
+            fakeNowMs = new RealDate("2026-06-21T21:05:00Z").getTime(); // 00:05 Asia/Baghdad next day
+            const afterMidnightCivil = getCivilWorshipDayKey();
+            assert(afterMidnightCivil !== liveCivil, `Fix 11f2: civil dayKey must advance across midnight (${liveCivil} -> ${afterMidnightCivil})`);
+            refreshActiveReaderOnVisible({ dateObj: state.hijri });
+            assert(state.activeReader?.dateKey === afterMidnightCivil, `Fix 11f2: refreshActiveReaderOnVisible must roll over activeReader.dateKey to ${afterMidnightCivil} (got ${state.activeReader?.dateKey})`);
+
+            // Explicit nocturnal pin stays pinned across midnight
+            fakeNowMs = new RealDate("2026-06-21T20:50:00Z").getTime();
+            await openItemReader(sampleItem, { dateObj: state.hijri, dayKey: nocturnalKey });
+            fakeNowMs = new RealDate("2026-06-21T21:05:00Z").getTime();
+            refreshActiveReaderOnVisible({ dateObj: state.hijri });
+            assert(state.activeReader?.dateKey === nocturnalKey, `Fix 11f2: explicit nocturnal dayKey ${nocturnalKey} must stay pinned across midnight (got ${state.activeReader?.dateKey})`);
+
+            // Verify aml.html visibilitychange/pageshow run syncHijriRollover without page !== "aml" guard
+            const coreSrc = readText("assets/js/core-app.js");
+            assert(!coreSrc.includes('if (page !== "aml") { syncHijriRollover();'), "Fix 11f2: core-app.js must run syncHijriRollover() on aml visibilitychange/pageshow without page !== 'aml' guard");
+            assert(coreSrc.includes('if (page !== "aml") scheduleNextSunsetRollover();'), "Fix 11f2: core-app.js must keep scheduleNextSunsetRollover() guarded by page !== 'aml'");
+          });
+        }
       }
     );
 
@@ -1695,6 +1751,49 @@ async function validateDevotionalTimingAccuracy(datasets) {
     for (const beforeId of [408, 571, 572]) {
       const beforeItem = homeById.get(beforeId);
       assert(Boolean(beforeItem) && WorshipSchedule.isTaqibatDeed(beforeItem) === false, `Fix 15: ID ${beforeId} (type='أدعية', before) must remain non-taqibat`);
+    }
+
+    // Round 82: Station-aware prayer phase (#573 in nafila_dhuhr) & station/window-aware taqibat (#182, #552, #365)
+    {
+      const item573 = homeById.get(573);
+      assert(WorshipSchedule.getDeedPrayerPhase(item573) === "before", `Fix 15 R82: raw getDeedPrayerPhase(#573) without station must remain "before"`);
+      assert(WorshipSchedule.getDeedPrayerPhase(item573, "nafila_dhuhr") === "after", `Fix 15 R82: getDeedPrayerPhase(#573, "nafila_dhuhr") must return "after"`);
+      assert(WorshipSchedule.getDeedPrayerPhase({ rawItem: item573, parentStationId: "nafila_dhuhr" }) === "after", `Fix 15 R82: getDeedPrayerPhase with parentStationId="nafila_dhuhr" must return "after"`);
+      assert(WorshipSchedule.getDeedPrayerPhase(item573, "dhuhr") === "before", `Fix 15 R82: getDeedPrayerPhase(#573, "dhuhr") must remain "before"`);
+      const mockMaghribBefore = { execution_window: { trigger_position: "before", prayer_triggers: ["maghrib"] } };
+      assert(WorshipSchedule.getDeedPrayerPhase(mockMaghribBefore, "nafila_maghrib") === "before", `Fix 15 R82: nafila_maghrib must not remap "before" to "after"`);
+
+      const item182 = homeById.get(182);
+      const item552 = homeById.get(552);
+      const item365 = homeById.get(365);
+      assert(Boolean(item182) && Boolean(item552) && Boolean(item365), "Fix 15 R82: homeIndex must include #182, #552, and #365");
+      assert(WorshipSchedule.isTaqibatDeed(item182, "subh") === true, "Fix 15 R82: #182 must classify as taqibat in subh");
+      assert(WorshipSchedule.isTaqibatDeed(item182, "ghuroob") === false, "Fix 15 R82: #182 must classify as adhkar (non-taqibat) in ghuroob");
+      assert(WorshipSchedule.isTaqibatDeed(item182) === true, "Fix 15 R82: #182 without station must classify as taqibat via windows[].prayer_trigger");
+      assert(WorshipSchedule.isTaqibatDeed(item552, "maghrib") === true, "Fix 15 R82: #552 must classify as taqibat in maghrib");
+      assert(WorshipSchedule.isTaqibatDeed(item552, "morning_deeds") === false, "Fix 15 R82: #552 must classify as adhkar (non-taqibat) in morning_deeds");
+      assert(WorshipSchedule.isTaqibatDeed(item365, "layl") === false && WorshipSchedule.isTaqibatDeed(item365) === false, "Fix 15 R82: #365 must remain non-taqibat in layl and without station");
+
+      const stationSplitCore = [
+        ...coreFixture,
+        { id: "morning_deeds", category: "deed", isCore: true, time: new Date("2026-07-21T02:30:00Z"), endTime: new Date("2026-07-21T04:00:00Z") },
+        { id: "ghuroob", category: "deed", isCore: true, time: new Date("2026-07-21T15:30:00Z"), endTime: new Date("2026-07-21T16:15:00Z") }
+      ];
+      const stationSplitGrouped = new Map([
+        ["subh", [wrapDeed(182)]],
+        ["ghuroob", [wrapDeed(182)]],
+        ["maghrib", [wrapDeed(552)]],
+        ["morning_deeds", [wrapDeed(552)]],
+        ["layl", [wrapDeed(365)]]
+      ]);
+      const taqOnlyRes = WorshipSchedule.filterWorshipSchedule(stationSplitCore, stationSplitGrouped, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: true, adhkar: false });
+      assert(taqOnlyRes.groupedMafatih.get("subh")?.some(d => d.rawItem.id === 182) && !taqOnlyRes.groupedMafatih.has("ghuroob"), "Fix 15 R82: filterWorshipSchedule(taqibat=true,adhkar=false) must keep #182 in subh and hide it in ghuroob");
+      assert(taqOnlyRes.groupedMafatih.get("maghrib")?.some(d => d.rawItem.id === 552) && !taqOnlyRes.groupedMafatih.has("morning_deeds"), "Fix 15 R82: filterWorshipSchedule(taqibat=true,adhkar=false) must keep #552 in maghrib and hide it in morning_deeds");
+      assert(!taqOnlyRes.groupedMafatih.has("layl"), "Fix 15 R82: filterWorshipSchedule(taqibat=true,adhkar=false) must hide #365 in layl");
+      const adhkarOnlyRes = WorshipSchedule.filterWorshipSchedule(stationSplitCore, stationSplitGrouped, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: false, adhkar: true });
+      assert(!adhkarOnlyRes.groupedMafatih.has("subh") && adhkarOnlyRes.groupedMafatih.get("ghuroob")?.some(d => d.rawItem.id === 182), "Fix 15 R82: filterWorshipSchedule(taqibat=false,adhkar=true) must keep #182 in ghuroob and hide it in subh");
+      assert(!adhkarOnlyRes.groupedMafatih.has("maghrib") && adhkarOnlyRes.groupedMafatih.get("morning_deeds")?.some(d => d.rawItem.id === 552), "Fix 15 R82: filterWorshipSchedule(taqibat=false,adhkar=true) must keep #552 in morning_deeds and hide it in maghrib");
+      assert(adhkarOnlyRes.groupedMafatih.get("layl")?.some(d => d.rawItem.id === 365), "Fix 15 R82: filterWorshipSchedule(taqibat=false,adhkar=true) must keep #365 in layl");
     }
   }
 

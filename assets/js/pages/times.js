@@ -50,8 +50,9 @@ function getTimesStationsDayKey(now = new Date()) {
 
 function openTimesDeed(rawItem, { triggerEl = null, dateObj = null, dateKey = null } = {}) {
   if (!rawItem) return;
+  const liveCivilKey = getCivilWorshipDayKey();
   const effDateObj = dateObj || resolveCivilHijriDate();
-  const effDateKey = (typeof dateKey === "string" && dateKey) || getHijriDateKey(effDateObj) || getCivilWorshipDayKey();
+  const effDateKey = (typeof dateKey === "string" && dateKey) || getHijriDateKey(effDateObj) || liveCivilKey;
   const tasbihPresetId = StateMod.getDedicatedTasbihPresetId(rawItem);
   if (tasbihPresetId) {
     const itemId = "m-" + rawItem.id;
@@ -70,7 +71,11 @@ function openTimesDeed(rawItem, { triggerEl = null, dateObj = null, dateKey = nu
     });
     return;
   }
-  openItemReader(rawItem, { dateObj: effDateObj, dayKey: effDateKey, triggerEl, from: "times" });
+  const readerOpts = { triggerEl, from: "times" };
+  if (effDateKey && effDateKey !== liveCivilKey) {
+    readerOpts.dayKey = effDateKey;
+  }
+  openItemReader(rawItem, readerOpts);
 }
 
 const timesInteractionsLoader = createLazyModuleLoader(() => import("./times-interactions.js"));
