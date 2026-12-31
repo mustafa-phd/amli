@@ -61,7 +61,15 @@ try {
 let failed = 0;
 for (const v of selected) {
   const start = performance.now();
-  const res = await v.fn(datasets);
+  let res;
+  try {
+    res = await v.fn(datasets);
+  } catch (err) {
+    failed++;
+    const ms = (performance.now() - start).toFixed(0);
+    console.error(`[FAIL] ${v.id} (${ms}ms) — uncaught exception:\n - ${err?.stack || err?.message || String(err)}`);
+    continue;
+  }
   const ms = (performance.now() - start).toFixed(0);
   if (res.ok) {
     console.log(`[PASS] ${res.name} (${ms}ms): ${res.summary}`);

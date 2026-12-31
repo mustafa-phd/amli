@@ -1,6 +1,6 @@
 // Lazy ES module: cross-tab-sync
 import { loadAlertPrefs, normalizeAlertPrefs } from "./alert-prefs.js";
-import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadTimerFilters, safeGetStorageItem, cancelRaf, clearTimer } from "./state.js";
+import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hasResolvedLocation, hydrateSavedLocationState, loadTimerFilters, safeGetStorageItem, cancelRaf, clearTimer } from "./state.js";
 import { isExcusedPauseActiveCached, getFreshCoreStations, runSafe, normalizeQadaLedger } from "./ui-helpers.js";
 import { rehydrateReaderPrefsFromStorage } from "./shell-dom.js";
 import { loadTasbihState } from "./tasbih-state.js";
@@ -26,6 +26,7 @@ import {
   addHijriDays,
   computeAutoHijriDate,
   scheduleNextSunsetRollover,
+  ensureSunsetEngineForHijri,
   hasActivePageConfig,
   rehydrateWorshipHistoryInPlace,
   rehydrateManifestHashesFromStorage,
@@ -339,6 +340,9 @@ function flushCrossTabSyncDomains() {
       flags.needActiveReaderRefresh = true;
       syncHijriDisplay();
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true });
+    }
+    if (hasResolvedLocation(state.location, state.coords) && typeof coreHooks.getSunsetBoundaries !== "function") {
+      ensureSunsetEngineForHijri(now);
     }
     if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
   };

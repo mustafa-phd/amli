@@ -5,6 +5,7 @@ import {
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
   OBLIGATORY_PRAYER_IDS,
+  NAWAFIL_ALERT_STATION_IDS,
   isAlertPrefEnabled,
   isPlainRecord,
   normalizeUiDigits
@@ -1007,6 +1008,7 @@ function isTimedDeedPrefEnabled(prefKey, prefs) {
 function collectPassiveAlertTimestamps({
   pt = null,
   sunnah = null,
+  ongoingNight = null,
   nextFajr = null,
   prefs = null,
   showAsrFadila = false,
@@ -1026,9 +1028,23 @@ function collectPassiveAlertTimestamps({
   };
   if (!occasionsOnly) {
     if (pt && typeof pt === "object") {
+      const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+        dayPt: pt,
+        eveningPt: pt,
+        showAsrFadila: Boolean(showAsrFadila),
+        showIshaOpt: Boolean(showIshaOpt)
+      });
+      const prayerStarts = {
+        fajr: pt.fajr,
+        dhuhr: pt.dhuhr,
+        asr: asrStart,
+        maghrib: pt.maghrib,
+        isha: ishaStart
+      };
       for (const prayerKey of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
-        if (isAlertPrefEnabled(prayerKey, prefs)) pushDate(pt[prayerKey], true, true);
+        if (isAlertPrefEnabled(prayerKey, prefs)) pushDate(prayerStarts[prayerKey], true, true);
       }
+      if (isAlertPrefEnabled("iftar", prefs)) pushDate(pt.maghrib, true, true);
       if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart(pt), true, true);
       if (isAlertPrefEnabled("shuruq", prefs)) pushDate(computeShuruqStart(pt), true, true);
       if (isAlertPrefEnabled("nawafil", prefs)) {
@@ -1037,9 +1053,10 @@ function collectPassiveAlertTimestamps({
           eveningPt: pt,
           eveningSunnah: sunnah,
           showAsrFadila: Boolean(showAsrFadila),
-          showIshaOpt: Boolean(showIshaOpt)
+          showIshaOpt: Boolean(showIshaOpt),
+          ishaStart
         });
-        for (const dt of Object.values(nawafil)) pushDate(dt, false, false);
+        for (const id of NAWAFIL_ALERT_STATION_IDS) pushDate(nawafil[id], false, true);
       }
       if (
         prefs &&
@@ -1049,7 +1066,7 @@ function collectPassiveAlertTimestamps({
         const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
         const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
         const pushTimedMs = ts => {
-          if (Number.isFinite(ts)) out.push({ ts, includePre: false, allowCatchup: true });
+          if (Number.isFinite(ts)) out.push({ ts, includePre: false, allowCatchup: false });
         };
         for (let i = 0; i < STANDALONE_TIMED_DEED_RULES.length; i++) {
           const rule = STANDALONE_TIMED_DEED_RULES[i];
@@ -1074,7 +1091,10 @@ function collectPassiveAlertTimestamps({
         }
       }
     }
-    if (sunnah?.nightPrayer && isAlertPrefEnabled("nightPrayer", prefs)) pushDate(sunnah.nightPrayer, true, true);
+    if (isAlertPrefEnabled("nightPrayer", prefs)) {
+      pushDate(sunnah?.nightPrayer, true, true);
+      pushDate(ongoingNight?.nightPrayer, true, true);
+    }
     if (isValidDateObj(nextFajr)) {
       if (isAlertPrefEnabled("fajr", prefs)) pushDate(nextFajr, true, true);
       if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart({ fajr: nextFajr }), true, true);
