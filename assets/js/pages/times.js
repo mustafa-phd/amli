@@ -39,6 +39,7 @@ import WorshipSchedule, {
   worshipCache,
   getCachedBaseTimes,
   isWorshipCacheValid,
+  resolveCurrentScheduleTimeContext,
   buildWorshipStations,
   warmWorshipCatalogIndexes,
   getStationTotalSteps
@@ -140,8 +141,11 @@ const worshipRenderState = {
 const PASS1_DRAWER_STATION_IDS = new Set(["subh", "morning_deeds", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
 const BOOT_IP_BARRIER_MS = 350;
 const worshipBootState = {
-  barrierActive: false,
+  locationGateActive: false,
+  sectionsBarrierActive: false,
   pendingPostBarrierRender: false,
+  heroCoreStations: null,
+  heroCoreDayKey: "",
   firstCardPaintDone: false,
   pendingDeferredLocationReflow: false,
   deferredListenersBound: false,
@@ -318,7 +322,7 @@ function flushDeferredLocationReflow() {
 
 function scheduleDeferredLocationReflow() {
   worshipBootState.pendingDeferredLocationReflow = true;
-  if (hasResolvedLocation() && !worshipBootState.barrierActive) {
+  if (hasResolvedLocation() && !worshipBootState.sectionsBarrierActive) {
     const now = new Date();
     state.stationsDayKey = getTimesStationsDayKey(now);
     state.stations = buildWorshipStations(now);
@@ -1090,10 +1094,10 @@ let pendingOccasionFocus = null;
 let dailyDeedsFocusBound = false;
 
 function focusDailyDeedsShelfIfReady() {
-  if (!pendingOccasionFocus || worshipBootState.barrierActive) return false;
+  if (!pendingOccasionFocus || worshipBootState.sectionsBarrierActive) return false;
   return Boolean(runWithTimesInteractions(
     (mod, ctx) => mod.focusDailyDeedsShelfIfReady(ctx),
-    () => Boolean(pendingOccasionFocus && !worshipBootState.barrierActive)
+    () => Boolean(pendingOccasionFocus && !worshipBootState.sectionsBarrierActive)
   ));
 }
 
@@ -1701,7 +1705,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
   const { activeNow, upcoming, endedFixed } = WorshipSchedule.partitionStations(now, coreStations);
 
   const isColdAtomicSwap = Boolean(
-    !worshipBootState.barrierActive && (
+    !worshipBootState.sectionsBarrierActive && (
       (container.dataset && (container.dataset.bootSkeleton === "1" || container.dataset.locEmpty === "1")) ||
       container.childElementCount === 0
     )
@@ -1750,7 +1754,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
   const activeEl = document.activeElement;
   const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
-  if (worshipBootState.barrierActive) {
+  if (worshipBootState.sectionsBarrierActive) {
     cancelDeferredSectionMount();
     renderDailySummary(coreStations, now);
     renderDailyUntimedSidebar(anytimeDeeds);
@@ -2013,6 +2017,36 @@ function refreshMonthlyTimetableIfOpen() {
   }
 }
 
+function buildBootHeroCoreStations(now = new Date()) {
+  if (!state.coords) return [];
+  const cachedBase = getCachedBaseTimes(now);
+  if (!cachedBase) return [];
+  const scheduleCtx = resolveCurrentScheduleTimeContext(now, cachedBase);
+  const civilDayKey = getCivilWorshipDayKey(now);
+  const nightDayKey = getIslamicDayKey(now) || civilDayKey;
+  return WorshipSchedule.buildCoreWorshipStations({
+    ...scheduleCtx,
+    civilDayKey,
+    nightDayKey,
+    showShuruq: state.showShuruq,
+    showAsrFadila: state.showAsrFadila,
+    showIshaOpt: state.showIshaOpt
+  });
+}
+
+function paintHeroFromCoreStations(now = new Date()) {
+  const dayKey = getTimesStationsDayKey(now);
+  if (!worshipBootState.heroCoreStations || worshipBootState.heroCoreDayKey !== dayKey) {
+    worshipBootState.heroCoreDayKey = dayKey;
+    worshipBootState.heroCoreStations = buildBootHeroCoreStations(now);
+  }
+  if (worshipBootState.heroCoreStations.length) {
+    updateHeroClock(now, worshipBootState.heroCoreStations);
+    return true;
+  }
+  return false;
+}
+
 function runWorshipClockTickTail(now, nowMs, syncSections = false) {
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
@@ -2047,9 +2081,11 @@ function renderWorshipTimes() {
     }
     return;
   }
-  if (worshipBootState.barrierActive) {
+  worshipBootState.locationGateActive = false;
+  if (worshipBootState.sectionsBarrierActive) {
     worshipBootState.pendingPostBarrierRender = true;
-    ensureHeroClockMounted(true);
+    const now = new Date();
+    if (!paintHeroFromCoreStations(now)) ensureHeroClockMounted(true);
     const container = $("#worshipSections");
     if (container) renderWorshipBootSkeleton(container);
     syncLocationUI();
@@ -2058,6 +2094,8 @@ function renderWorshipTimes() {
     if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
     return;
   }
+  worshipBootState.heroCoreStations = null;
+  worshipBootState.heroCoreDayKey = "";
   cancelDeferredSecondaryPass();
   cancelDeferredSectionMount();
   clearDeferredLocationReflowState();
@@ -2090,7 +2128,7 @@ function renderWorshipTimes() {
     const stationsSnapshot = state.stations;
     deferredSectionTimerId = setTimeout(() => {
       deferredSectionTimerId = null;
-      if (renderGen !== deferredSectionRenderGen || worshipBootState.barrierActive || !hasResolvedLocation() || state.stations !== stationsSnapshot) return;
+      if (renderGen !== deferredSectionRenderGen || worshipBootState.sectionsBarrierActive || !hasResolvedLocation() || state.stations !== stationsSnapshot) return;
       renderWorshipSections(now, state.stations, { deferSecondary: true });
       schedulePostRenderSecondary();
     }, 0);
@@ -2105,9 +2143,13 @@ function renderWorshipTimes() {
 }
 
 function tickWorshipClock() {
-  if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
+  if (!hasResolvedLocation() || worshipBootState.locationGateActive) return;
   const now = new Date();
   const nowMs = now.getTime();
+  if (worshipBootState.sectionsBarrierActive) {
+    paintHeroFromCoreStations(now);
+    return;
+  }
   if (worshipBootState.pendingDeferredLocationReflow) {
     const hijriRolled = syncHijriRollover(now);
     const dayKey = getTimesStationsDayKey(now);
@@ -2461,10 +2503,14 @@ function armWorshipBootBarrier(bootCtx) {
     /^https?:$/.test(window.location.protocol || "") &&
     typeof fetch === "function"
   );
-  const canUseBarrier = Boolean(isBrowser && blockingTasks.length > 0);
-  worshipBootState.barrierActive = canUseBarrier;
+  const useLocationGate = Boolean(isBrowser && blockingIpGeoTask);
+  const useSectionsBarrier = Boolean(isBrowser && blockingTasks.length > 0);
+  worshipBootState.locationGateActive = useLocationGate;
+  worshipBootState.sectionsBarrierActive = useSectionsBarrier;
   worshipBootState.pendingPostBarrierRender = false;
-  if (!canUseBarrier) return;
+  worshipBootState.heroCoreStations = null;
+  worshipBootState.heroCoreDayKey = "";
+  if (!useSectionsBarrier) return;
   const boundedWait = (task, ms) => {
     if (!task || typeof task.then !== "function") return Promise.resolve();
     return new Promise(resolve => {
@@ -2486,10 +2532,25 @@ function armWorshipBootBarrier(bootCtx) {
   if (blockingCatalogTask && typeof blockingCatalogTask.then === "function") {
     blockingCatalogTask.then(scheduleIncrementalCatalogIndexWarm, () => {});
   }
+  if (useLocationGate) {
+    boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS).then(() => {
+      if (!worshipBootState.locationGateActive) return;
+      worshipBootState.locationGateActive = false;
+      if (!hasResolvedLocation(state.location, state.coords) && state.locationStatus === "resolving") {
+        state.locationStatus = "failed";
+      }
+      if (worshipBootState.sectionsBarrierActive) {
+        renderWorshipTimes();
+      }
+    });
+  }
   boundedWait(unifiedBootTask, BOOT_IP_BARRIER_MS).then(() => {
-    if (!worshipBootState.barrierActive) return;
-    worshipBootState.barrierActive = false;
+    if (!worshipBootState.sectionsBarrierActive) return;
+    worshipBootState.locationGateActive = false;
+    worshipBootState.sectionsBarrierActive = false;
     worshipBootState.pendingPostBarrierRender = false;
+    worshipBootState.heroCoreStations = null;
+    worshipBootState.heroCoreDayKey = "";
     invalidateWorshipSections();
     renderWorshipTimes();
   });
@@ -2508,7 +2569,7 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
-    if (worshipBootState.barrierActive) {
+    if (worshipBootState.sectionsBarrierActive) {
       worshipBootState.pendingPostBarrierRender = true;
       return;
     }

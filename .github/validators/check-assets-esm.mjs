@@ -4310,8 +4310,8 @@ async function validatePerfBudgets() {
   assert(Boolean(fetchColdSrc), "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage");
   {
     const renderFnSrc = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/)?.[0] || "";
-    const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.barrierActive)");
-    assert(barrierGuardIdx > 0 && renderFnSrc.indexOf("buildWorshipStations(") > barrierGuardIdx && renderFnSrc.indexOf("updateHeroClock(") > barrierGuardIdx && renderFnSrc.indexOf("renderWorshipSections(") > barrierGuardIdx && renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") && renderFnSrc.includes("state.dirtyTabs.tracker = true;"), "times.js renderWorshipTimes must short-circuit when worshipBootState.barrierActive is true before buildWorshipStations/updateHeroClock/renderWorshipSections");
+    const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.sectionsBarrierActive)");
+    assert(barrierGuardIdx > 0 && renderFnSrc.indexOf("paintHeroFromCoreStations(", barrierGuardIdx) > barrierGuardIdx && renderFnSrc.indexOf("buildWorshipStations(") > barrierGuardIdx && renderFnSrc.indexOf("renderWorshipSections(") > barrierGuardIdx && renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") && renderFnSrc.includes("state.dirtyTabs.tracker = true;"), "times.js renderWorshipTimes must paint hero clock via paintHeroFromCoreStations and short-circuit sections when worshipBootState.sectionsBarrierActive is true before buildWorshipStations/renderWorshipSections");
   }
   const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
   const ensureOverlaysSrc = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/)?.[0] || "";
@@ -4430,48 +4430,68 @@ async function validatePerfBudgets() {
     );
   }
 
-  // 3. Runtime simulation of unified IP + catalog boot barrier (both IP-before-catalog and saved-location-before-catalog)
+  // 3. Runtime simulation of two-stage boot barrier (location hero gate + catalog sections gate)
   {
     const runBarrierScenario = async ({ hasSavedLocation }) => {
-      let buildStationsCalls = 0, renderSectionsCalls = 0, invalidations = 0;
+      let heroPaintCalls = 0, buildStationsCalls = 0, renderSectionsCalls = 0, invalidations = 0;
       let locationResolved = hasSavedLocation;
-      const bootState = { barrierActive: true, pendingPostBarrierRender: false };
+      const bootState = { locationGateActive: !hasSavedLocation, sectionsBarrierActive: true, pendingPostBarrierRender: false };
       let resolveIp, resolveCatalog;
       const ipWait = hasSavedLocation ? null : new Promise(r => { resolveIp = r; });
       const catalogWait = new Promise(r => { resolveCatalog = r; });
       const blockingTasks = [ipWait, catalogWait].filter(Boolean);
       const simRenderWorshipTimes = () => {
         if (!locationResolved) return;
-        if (bootState.barrierActive) { bootState.pendingPostBarrierRender = true; return; }
+        bootState.locationGateActive = false;
+        if (bootState.sectionsBarrierActive) {
+          bootState.pendingPostBarrierRender = true;
+          heroPaintCalls++;
+          return;
+        }
         buildStationsCalls++;
+        heroPaintCalls++;
         renderSectionsCalls++;
       };
       const simOnCatalogHydrated = () => {
-        if (bootState.barrierActive) { bootState.pendingPostBarrierRender = true; return; }
+        if (bootState.sectionsBarrierActive) { bootState.pendingPostBarrierRender = true; return; }
         invalidations++;
         simRenderWorshipTimes();
       };
-      const simTickWorshipClock = () => { if (!locationResolved || bootState.barrierActive) return; simRenderWorshipTimes(); };
+      const simTickWorshipClock = () => {
+        if (!locationResolved || bootState.locationGateActive) return;
+        if (bootState.sectionsBarrierActive) { heroPaintCalls++; return; }
+        simRenderWorshipTimes();
+      };
+      const locationGateDone = ipWait ? ipWait.then(() => {
+        if (!bootState.locationGateActive) return;
+        bootState.locationGateActive = false;
+        if (bootState.sectionsBarrierActive) simRenderWorshipTimes();
+      }) : null;
       const unifiedTask = blockingTasks.length === 1 ? blockingTasks[0] : Promise.all(blockingTasks);
       const barrierDone = unifiedTask.then(() => {
-        if (!bootState.barrierActive) return;
-        bootState.barrierActive = false;
+        if (!bootState.sectionsBarrierActive) return;
+        bootState.locationGateActive = false;
+        bootState.sectionsBarrierActive = false;
         bootState.pendingPostBarrierRender = false;
         invalidations++;
         simRenderWorshipTimes();
       });
       if (!hasSavedLocation) {
+        simRenderWorshipTimes();
+        simTickWorshipClock();
+        assert(heroPaintCalls === 0 && buildStationsCalls === 0 && renderSectionsCalls === 0, "Unresolved location must not paint hero or sections");
         locationResolved = true;
         resolveIp();
-        await Promise.resolve();
+        await locationGateDone;
+      } else {
+        simRenderWorshipTimes();
       }
-      simRenderWorshipTimes();
       simTickWorshipClock();
       simOnCatalogHydrated();
-      assert(bootState.pendingPostBarrierRender === true && buildStationsCalls === 0 && renderSectionsCalls === 0, `Pre-barrier events (savedLoc=${hasSavedLocation}) must trigger 0 renders (got ${buildStationsCalls}/${renderSectionsCalls})`);
+      assert(bootState.locationGateActive === false && bootState.sectionsBarrierActive === true && bootState.pendingPostBarrierRender === true && heroPaintCalls === 2 && buildStationsCalls === 0 && renderSectionsCalls === 0, `Pre-catalog events after location resolution (savedLoc=${hasSavedLocation}) must paint/tick hero immediately while triggering 0 section renders (got hero=${heroPaintCalls}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`);
       resolveCatalog();
       await barrierDone;
-      assert(bootState.barrierActive === false && bootState.pendingPostBarrierRender === false && invalidations === 1 && buildStationsCalls === 1 && renderSectionsCalls === 1, `Post-barrier settlement (savedLoc=${hasSavedLocation}) must execute exactly 1 authoritative render pass (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`);
+      assert(bootState.locationGateActive === false && bootState.sectionsBarrierActive === false && bootState.pendingPostBarrierRender === false && invalidations === 1 && buildStationsCalls === 1 && renderSectionsCalls === 1 && heroPaintCalls === 3, `Post-barrier settlement (savedLoc=${hasSavedLocation}) must execute exactly 1 authoritative section render pass and reconcile hero clock (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls}, hero=${heroPaintCalls})`);
     };
     await runBarrierScenario({ hasSavedLocation: false });
     await runBarrierScenario({ hasSavedLocation: true });
@@ -4589,8 +4609,8 @@ async function validatePerfBudgets() {
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
     { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 10 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 9 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 8 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 8 },
     { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 12 },
     { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 7, allowReaderModules: true }
@@ -4613,6 +4633,9 @@ async function validatePerfBudgets() {
       for (const forbidden of ["assets/js/alert-rules.min.js", "assets/js/alert-prefs.min.js", "assets/js/ui-helpers.min.js"]) {
         assert(!graph.has(forbidden), `index.html cold static graph must not include ${forbidden}`);
       }
+    }
+    if (html === "calendar.html" || html === "library.html") {
+      assert(!graph.has("assets/js/astro-engine.min.js"), `${html} cold static graph must not include assets/js/astro-engine.min.js`);
     }
     if (html === "aml.html") {
       for (const forbidden of ["assets/js/astro-engine.min.js", "assets/js/deed-modal.min.js", "assets/js/collections-prefs.min.js"]) {
@@ -4766,7 +4789,7 @@ const TIMES_INTERACTION_ONLY_FNS = [
 
 const PERF_SOURCE_CHECKS = [
   { file: "assets/js/tasbih-modal.js", mustInclude: ["function setSingleTextNodeValue("], mustMatch: [[/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"], [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"], [/setSingleTextNodeValue\(refs\.countMain,\s*countStr\)/, "tasbih-modal.js must update refs.countMain via setSingleTextNodeValue"]] },
-  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeStationBoundaryWindow", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"], ["scheduler.yield", "times.js must not use scheduler.yield()"], ["scheduleColdPaintSlice", "times.js must not delay active LCP cards behind scheduleColdPaintSlice"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask[\s\S]*?!state\.dataLoaded && bootCtx && bootCtx\.catalogTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.barrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations(?:,\s*\{[^}]*\}\s*=\s*\{\})?\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
+  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeStationBoundaryWindow", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"], ["scheduler.yield", "times.js must not use scheduler.yield()"], ["scheduleColdPaintSlice", "times.js must not delay active LCP cards behind scheduleColdPaintSlice"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?locationGateActive:\s*false,[\s\S]*?sectionsBarrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.locationGateActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask[\s\S]*?!state\.dataLoaded && bootCtx && bootCtx\.catalogTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.locationGateActive = false;[\s\S]*?worshipBootState\.sectionsBarrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.sectionsBarrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations(?:,\s*\{[^}]*\}\s*=\s*\{\})?\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },

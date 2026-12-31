@@ -1,7 +1,7 @@
 // Domain module: Alert scheduling, Hijri occasion payloads, Adhan/sound mode & timed-deed trigger rules (shared by browser & Worker).
 import { isValidDateObj, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, matchesWindowHijriDay, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { OBLIGATORY_ALERT_SOUND_KEYS, VALID_PRE_ALERT_MINUTES, normalizeAlertPrefs, ADHAN_CLIPS } from "./alert-prefs.js";
-import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, formatArCount, normAr } from "./state.js";
+import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, DIRECT_ALERT_PREF_MAP, formatArCount, normAr } from "./state.js";
 
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
@@ -410,18 +410,6 @@ function resolveTimedDeedInstancesForDay(dayOpts) {
 
 const PUSH_SYNC_SCHEMA_VERSION = 5;
 const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
-
-const DIRECT_ALERT_PREF_MAP = Object.freeze({
-  subh: "fajr",
-  shuruq: "shuruq",
-  dhuhr: "dhuhr",
-  asr: "asr",
-  maghrib: "maghrib",
-  isha: "isha",
-  imsak: "imsak",
-  iftar: "iftar",
-  layl: "nightPrayer"
-});
 
 const PRE_ALERT_MINUTE_FORMS = Object.freeze({
   one: "دقيقة واحدة",
