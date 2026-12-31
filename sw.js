@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v186';
+const CACHE_NAME = 'amli-v187';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -210,7 +210,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
   './assets/js/tasbih-state.min.js': 'c18d24f22e9b86f8',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': '6748e9096a43febd',
+  './assets/js/tz-calc.min.js': '560207e1068fdae9',
   './assets/js/ui-helpers.min.js': '95c825a77b9c7cc3',
   './assets/js/worship-engine.min.js': 'eb72b98d0597d665',
   './assets/js/worship-history.min.js': '58f78ff2f1a44d47',

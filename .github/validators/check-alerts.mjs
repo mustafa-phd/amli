@@ -60,6 +60,7 @@ import {
   getEffectiveAlertPrefs,
   hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
+  clearDeferredAlertTriggers,
   armGestureAudioUnlock,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
@@ -114,9 +115,11 @@ import {
   formatLocalTimeArabic,
   getFcmAccessToken,
   hashSubscriberToken,
+  invalidateFcmAccessToken,
   isD1SchemaError,
   mutateFcmTopicMembership,
   normalizeBucketInput,
+  parseServiceAccount,
   quantizeCoord,
   refreshFcmAccessTokenIfBudgeted,
   replenishAndCleanupSchedules,
@@ -5470,6 +5473,47 @@ export async function validateWebPush() {
           `Out-of-order trimRowsToCivilDayBudget must regroup via Map and match chunkJsonArrayRows (days=${oooTrim.committedDays}, rows=${oooTrim.rows.length}, through=${oooTrim.scheduleThroughUtc})`
         );
 
+        // (vi-b) Multi-chunk 64 KB fallback splitting from materialized tuples with <= 1 read per row
+        {
+          const medName = "أ".repeat(750); // 1500 UTF-8 bytes/row -> ~45 KB/day (30 rows/day), 3 days = 90 rows (< 200) & ~135 KB -> 3 chunks
+          const multiByteRows = [];
+          for (let d = 0; d < 3; d++) {
+            for (let r = 0; r < 30; r++) multiByteRows.push(makeTrackedRow(d, r, { name: medName }));
+          }
+          const multiTrim = trimRowsToCivilDayBudget(multiByteRows, Infinity);
+          const multiMaxReadsBeforeRef = Math.max(...multiByteRows.map(r => r._reads));
+          const multiRefChunks = chunkJsonArrayRows(multiTrim.rows, serializeTestScheduleRow);
+          const multiAllWithinCap = multiTrim.jsonChunks.every(c => Buffer.byteLength(c, "utf8") <= D1_BULK_INSERT_MAX_BYTES);
+          assert(
+            multiTrim.trimmed === false &&
+            multiTrim.committedDays === 3 &&
+            multiTrim.rows.length === 90 &&
+            multiTrim.jsonChunks.length >= 3 &&
+            multiAllWithinCap &&
+            multiMaxReadsBeforeRef <= 1 &&
+            JSON.stringify(multiTrim.jsonChunks) === JSON.stringify(multiRefChunks),
+            `Multi-chunk 64KB fallback splitting must materialize each row at most once and match chunkJsonArrayRows (chunks=${multiTrim.jsonChunks.length}, maxReads=${multiMaxReadsBeforeRef}, withinCap=${multiAllWithinCap})`
+          );
+
+          // Budgeted multi-chunk 64KB rollback (limit=2 -> day 3 rolls back cleanly with <= 1 read/row)
+          const multiBudgetRows = [];
+          for (let d = 0; d < 3; d++) {
+            for (let r = 0; r < 30; r++) multiBudgetRows.push(makeTrackedRow(d, r, { name: medName }));
+          }
+          const multiBudgetTrim = trimRowsToCivilDayBudget(multiBudgetRows, 2);
+          const multiBudgetMaxReads = Math.max(...multiBudgetRows.map(r => r._reads));
+          const multiBudgetRef = chunkJsonArrayRows(multiBudgetTrim.rows, serializeTestScheduleRow);
+          assert(
+            multiBudgetTrim.trimmed === true &&
+            multiBudgetTrim.committedDays === 2 &&
+            multiBudgetTrim.rows.length === 60 &&
+            multiBudgetTrim.jsonChunks.length === 2 &&
+            multiBudgetMaxReads <= 1 &&
+            JSON.stringify(multiBudgetTrim.jsonChunks) === JSON.stringify(multiBudgetRef),
+            `Budgeted multi-chunk 64KB rollback must keep 2 days with <= 1 read/row (days=${multiBudgetTrim.committedDays}, chunks=${multiBudgetTrim.jsonChunks.length}, maxReads=${multiBudgetMaxReads})`
+          );
+        }
+
         // (vii) TIMED_DEEDS_CATALOG carries frozen _alertTarget matching resolveTimedDeedAlertTarget
         //       and precomputeBucketSchedules skips formatLocalTimeArabic for discarded past stations on dayOffset = -1
         assert(TIMED_DEEDS_CATALOG.length > 0 && TIMED_DEEDS_CATALOG.every(item => { const expected = resolveTimedDeedAlertTarget(item); return (item._alertTarget && Object.isFrozen(item._alertTarget) && item._alertTarget.topicStationId === expected.topicStationId && item._alertTarget.slotPrefix === expected.slotPrefix); }), "Every TIMED_DEEDS_CATALOG entry must carry a frozen _alertTarget matching resolveTimedDeedAlertTarget");
@@ -8073,6 +8117,54 @@ export async function validateWebPush() {
         }
       );
 
+      // Fresh subscribe must dispatch all topic additions in a single parallel wave (no lone probe wave)
+      {
+        const wavePrefs = { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true };
+        const expectedWaveTopics = resolveSubscribedTopics(baghdadBucketId, wavePrefs).topics;
+        let inFlightAdds = 0;
+        let maxConcurrentAdds = 0;
+        let addBatches = 0;
+        const addDeferreds = [];
+        await runWorkerScenario(
+          {
+            fcm: {
+              accessToken: "ya29.fresh-wave-tok",
+              fisToken: "fis-wave",
+              fcmToken: "fcm-fresh-wave",
+              onBatchAdd: () => {
+                inFlightAdds++;
+                if (inFlightAdds > maxConcurrentAdds) maxConcurrentAdds = inFlightAdds;
+                const d = createDeferred();
+                addDeferreds.push(d);
+                if (addDeferreds.length === expectedWaveTopics.length) {
+                  addBatches++;
+                  for (const item of addDeferreds.splice(0)) item.resolve();
+                }
+                return d.promise.then(() => {
+                  inFlightAdds--;
+                  return jsonResponse({ results: [{}] });
+                });
+              }
+            }
+          },
+          async ({ postSubscribe: postWave, makeSub }) => {
+            const waveRes = await postWave({
+              subscription: makeSub("fresh-wave"),
+              alertPrefs: wavePrefs
+            });
+            const waveJson = await waveRes.json();
+            assert(
+              waveRes.status === 200 &&
+              waveJson.ok === true &&
+              expectedWaveTopics.length >= 6 &&
+              maxConcurrentAdds === expectedWaveTopics.length &&
+              addBatches === 1,
+              `Fresh /api/push/subscribe must dispatch all ${expectedWaveTopics.length} iid/v1:batchAdd calls in 1 parallel wave without probing (status=${waveRes.status}, maxConcurrent=${maxConcurrentAdds}, waves=${addBatches})`
+            );
+          }
+        );
+      }
+
       // updateFcmTopicSubscriptions bounded to remaining subrequest budget
       const tinyBudget = createSubrequestBudget(3);
       let budgetFetchCalls = 0;
@@ -8129,6 +8221,106 @@ export async function validateWebPush() {
       });
       const tightPending = getSchedules(tight401Db).filter(r => r.status === "pending").length;
       assert(tightFetches === 8 && tightRes.sent === 2 && tightRes.retried === 2 && tightRes.failed === 0 && tightPending === 2, `Budget-exhausted 401 retries must return un-retried rows to pending (fetches=${tightFetches}, res=${JSON.stringify(tightRes)}, pending=${tightPending})`);
+
+      // 13d-ii. Immediate OAuth2 token eviction on 401 (budget===1, OAuth2 503 during Cron 401 refresh, concurrent refresh protection, rs256KeyCache retention)
+      {
+        const saParsed = parseServiceAccount(serviceAccountJson);
+        resetFcmTokenCache();
+
+        // (a) budget.remaining() === 1: refresh skipped, but stale token is still evicted
+        let b1OauthCalls = 0;
+        const b1Fetch = async () => {
+          b1OauthCalls++;
+          return jsonResponse({ access_token: `ya29.b1-${b1OauthCalls}`, expires_in: 3600 });
+        };
+        const tok1 = await getFcmAccessToken(saParsed, { fetchImpl: b1Fetch, nowMs: 1_700_000_000_000 });
+        const skippedRefresh = await refreshFcmAccessTokenIfBudgeted(
+          opts => getFcmAccessToken(saParsed, { fetchImpl: b1Fetch, nowMs: 1_700_000_001_000, ...opts }),
+          createSubrequestBudget(1),
+          2,
+          { staleToken: tok1 }
+        );
+        const tok2 = await getFcmAccessToken(saParsed, { fetchImpl: b1Fetch, nowMs: 1_700_000_002_000 });
+        assert(
+          tok1 === "ya29.b1-1" && skippedRefresh === null && tok2 === "ya29.b1-2" && b1OauthCalls === 2,
+          `refreshFcmAccessTokenIfBudgeted must evict staleToken even when budget.remaining() === 1 (tok1=${tok1}, skipped=${skippedRefresh}, tok2=${tok2}, calls=${b1OauthCalls})`
+        );
+
+        // (b) OAuth2 HTTP 503 during Cron 401 refresh evicts revoked token so Run 2 incurs 0 wasted 401 subrequests
+        const evictMinSec = tightMinSec + 3600;
+        let evictOauthCalls = 0;
+        let run2Wasted401s = 0;
+        const evictRows = makeBurstRows(3, "evict503", { station_id: "subh", formatted_time: "05:15 ص", fire_at_utc: evictMinSec + 5 });
+        const { db: evictDb, res: run1Res } = await runCronDispatch({
+          nowSec: evictMinSec,
+          resetTokenCache: true,
+          rows: evictRows,
+          nowFn: () => (evictMinSec + 5) * 1000,
+          sleepFn: async () => {},
+          onOAuth: () => {
+            evictOauthCalls++;
+            if (evictOauthCalls === 1) return jsonResponse({ access_token: "ya29.revoked-503", expires_in: 3600 });
+            if (evictOauthCalls === 2) return new Response("OAuth temporary 503", { status: 503 });
+            return jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 });
+          },
+          onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.revoked-503"
+            ? new Response("Unauthorized", { status: 401 })
+            : jsonResponse({ name: "ok" })
+        });
+        const { res: run2Res } = await runCronDispatch({
+          db: evictDb,
+          nowSec: evictMinSec + 60,
+          resetTokenCache: false,
+          nowFn: () => (evictMinSec + 65) * 1000,
+          sleepFn: async () => {},
+          onOAuth: () => {
+            evictOauthCalls++;
+            return jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 });
+          },
+          onSend: (_p, _u, opts) => {
+            if (opts.headers.authorization === "Bearer ya29.revoked-503") {
+              run2Wasted401s++;
+              return new Response("Unauthorized", { status: 401 });
+            }
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        assert(
+          run1Res.retried === 3 && run2Res.sent === 3 && run2Wasted401s === 0 && evictOauthCalls === 3,
+          `OAuth2 HTTP 503 during Cron 401 refresh must evict revoked token so Run 2 sends with 0 wasted 401s (run1=${JSON.stringify(run1Res)}, run2=${JSON.stringify(run2Res)}, wasted401=${run2Wasted401s}, oauth=${evictOauthCalls})`
+        );
+
+        // (c) Concurrent refresh protection: staleToken mismatch must not clobber a newer cached token
+        resetFcmTokenCache();
+        let concCalls = 0;
+        const concFetch = async () => jsonResponse({ access_token: `ya29.conc-${++concCalls}`, expires_in: 3600 });
+        const newerTok = await getFcmAccessToken(saParsed, { fetchImpl: concFetch, nowMs: 1_700_000_010_000 });
+        const mismatchEvicted = invalidateFcmAccessToken("ya29.lagging-old");
+        const stillNewer = await getFcmAccessToken(saParsed, { fetchImpl: concFetch, nowMs: 1_700_000_011_000 });
+        assert(
+          newerTok === "ya29.conc-1" && mismatchEvicted === false && stillNewer === "ya29.conc-1" && concCalls === 1,
+          `invalidateFcmAccessToken must not evict a newer cached token when staleToken differs (evicted=${mismatchEvicted}, stillNewer=${stillNewer}, calls=${concCalls})`
+        );
+
+        // (d) rs256KeyCache retention: invalidateFcmAccessToken clears token without forcing crypto.subtle.importKey re-import
+        resetFcmTokenCache();
+        let importKeyCalls = 0;
+        const countingCrypto = {
+          subtle: {
+            importKey: (...args) => { importKeyCalls++; return globalThis.crypto.subtle.importKey(...args); },
+            sign: (...args) => globalThis.crypto.subtle.sign(...args)
+          }
+        };
+        let keyOauthCalls = 0;
+        const keyFetch = async () => jsonResponse({ access_token: `ya29.key-${++keyOauthCalls}`, expires_in: 3600 });
+        const kt1 = await getFcmAccessToken(saParsed, { fetchImpl: keyFetch, cryptoImpl: countingCrypto, nowMs: 1_700_000_020_000 });
+        const evictedKt1 = invalidateFcmAccessToken(kt1);
+        const kt2 = await getFcmAccessToken(saParsed, { fetchImpl: keyFetch, cryptoImpl: countingCrypto, nowMs: 1_700_000_021_000 });
+        assert(
+          evictedKt1 === true && kt1 === "ya29.key-1" && kt2 === "ya29.key-2" && importKeyCalls === 1,
+          `invalidateFcmAccessToken must preserve rs256KeyCache across token refreshes (evicted=${evictedKt1}, kt1=${kt1}, kt2=${kt2}, importKeyCalls=${importKeyCalls})`
+        );
+      }
     }
 
     // 13e. Transient status === 0 network errors reset fresh rows to pending, mark stale rows failed; local validation error marks failed
@@ -8867,6 +9059,73 @@ export async function validateWebPush() {
       );
       assert(okUnsubRes.status === 200 && unsub401Fetch.getOAuthCalls() === 2 && unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count === 0 && unsubFix.getPendingCount(oldBucketId) === 0 && unsubCheckDb.stats.batchCalls - unsubBatchesBefore === 1, `Verified /api/push/unsubscribe must recover 401, decrement subscriber_count to 0, and atomically delete empty-bucket pending schedules in 1 batch (oauth=${unsub401Fetch.getOAuthCalls()}, count=${unsubCheckDb.buckets.get(oldBucketId)?.subscriber_count})`);
 
+      // 18b-4a. Concurrent IID + D1 execution on /api/push/unsubscribe (D1 release starts while IID batchRemove is still in-flight; IID error stays 200; D1 error returns 500)
+      {
+        const concFix = await createWorkerD1Fixture({
+          useRawServiceAccount: true,
+          buckets: [{ bucket_id: oldBucketId, subscriber_count: 1 }],
+          subscribers: [[oldBucketId, "fcm-tok-unsub-conc"]],
+          schedules: [{ bucket_id: oldBucketId, tag: "r83-unsub-conc", fire_at_utc: Math.floor(Date.now() / 1000) + 7200 }]
+        });
+        const concProof = await signBucketProof(serviceAccountObj.private_key, oldBucketId, "fcm-tok-unsub-conc");
+        const iidGate = createDeferred();
+        let iidInFlight = 0;
+        let maxIidInFlight = 0;
+        let d1StartedWhileIidInFlight = false;
+        const origBatch = concFix.db.batch.bind(concFix.db);
+        concFix.db.batch = async stmts => {
+          if (iidInFlight > 0) {
+            d1StartedWhileIidInFlight = true;
+            iidGate.resolve();
+          }
+          return origBatch(stmts);
+        };
+        const concUnsubFetch = createMockFcmFetch({
+          strictThis: false,
+          accessToken: "ya29.unsub-conc",
+          onBatchRemove: () => {
+            iidInFlight++;
+            if (iidInFlight > maxIidInFlight) maxIidInFlight = iidInFlight;
+            return iidGate.promise.then(() => {
+              iidInFlight--;
+              return jsonResponse({ results: [{}] });
+            });
+          }
+        });
+        // Warm OAuth2 cache so IID batchRemove starts immediately in Wave 1 alongside D1
+        resetFcmTokenCache();
+        await getFcmAccessToken(parseServiceAccount(serviceAccountJson), { fetchImpl: concUnsubFetch });
+        const concRes = await concFix.withFcmFetch(concUnsubFetch, () =>
+          concFix.postUnsubscribe({
+            fcmToken: "fcm-tok-unsub-conc",
+            topics: [`amli_${oldBucketId}_subh`, `amli_${oldBucketId}_dhuhr`, `amli_${oldBucketId}_asr`],
+            bucketId: oldBucketId,
+            bucketProof: concProof
+          })
+        );
+        assert(
+          concRes.status === 200 &&
+          d1StartedWhileIidInFlight === true &&
+          maxIidInFlight === 3 &&
+          concFix.db.buckets.get(oldBucketId)?.subscriber_count === 0,
+          `/api/push/unsubscribe must run single-wave IID removal concurrently with D1 bucket release (status=${concRes.status}, overlap=${d1StartedWhileIidInFlight}, maxIid=${maxIidInFlight}, count=${concFix.db.buckets.get(oldBucketId)?.subscriber_count})`
+        );
+
+        // D1 persistence error still returns HTTP 500 even when IID succeeds
+        concFix.db.batch = async () => { throw new Error("Simulated D1 failure"); };
+        const d1ErrRes = await withPatched(console, { error: () => {} }, () =>
+          concFix.withFcmFetch({ strictThis: false }, () =>
+            concFix.postUnsubscribe({
+              fcmToken: "fcm-tok-unsub-conc",
+              topics: [`amli_${oldBucketId}_subh`],
+              bucketId: oldBucketId,
+              bucketProof: concProof
+            })
+          )
+        );
+        assert(d1ErrRes.status === 500, `/api/push/unsubscribe must still return HTTP 500 when D1 persistence fails (got ${d1ErrRes.status})`);
+      }
+
       // 18b-4b. Replay resistance: 5x /api/push/unsubscribe replays and 3x previousBucketProof replays cannot drain shared buckets;
       //         zero raw fcmToken stored in D1; 60-day stale membership pruning keeps subscriber_count accurate
       {
@@ -9298,14 +9557,20 @@ export async function validateWebPush() {
       {
         storage: false,
         timers: true,
-        globals: { requestAnimationFrame: undefined, cancelAnimationFrame: undefined },
+        globals: {
+          Date: createFakeDateClass(Date.parse("2026-12-31T10:00:00Z"), { hasInstance: true }),
+          requestAnimationFrame: undefined,
+          cancelAnimationFrame: undefined
+        },
         globalKeys: ["document"],
         state: ["activeTab", "alertPrefs", "coords", "location", "locationStatus", "stations", "stationsDayKey", "worshipHistory", "renderedTabs", "dirtyTabs"],
         coreHooks: ["runForegroundAlertCycleFromState"],
-        lazyHooks: { runForegroundAlertCycle: undefined }
+        lazyHooks: { runForegroundAlertCycle: undefined },
+        cleanup: clearDeferredAlertTriggers
       },
       async ({ setGlobal, timers }) => {
         const runSecondaryBootCase = ({ perm, soundMode, hasBeenActive, resolvedLocation = true, fireInteraction = false, cancelBeforeIdle = false }) => {
+          clearDeferredAlertTriggers();
           timers.clear();
           const { doc } = createMockDocument();
           doc.readyState = "complete";
@@ -9370,7 +9635,7 @@ export async function validateWebPush() {
         assert(unresolvedGranted.callsOnBoot === 0, `Unresolved /settings even with granted permission must skip runForegroundAlertCycleFromState (got ${unresolvedGranted.callsOnBoot})`);
 
         const coldDefault = runSecondaryBootCase({ perm: "default", soundMode: "soft", hasBeenActive: false, resolvedLocation: true, fireInteraction: true });
-        assert(coldDefault.callsOnBoot === 0, `Cold unactivated /settings with default permission must skip runForegroundAlertCycleFromState on boot (got ${coldDefault.callsOnBoot})`);
+        assert(coldDefault.callsOnBoot === 0 && coldDefault.pointerdownListeners === 1, `Cold unactivated /settings with default permission must skip runForegroundAlertCycleFromState on boot and bind 1 pointerdown listener (got callsOnBoot=${coldDefault.callsOnBoot}, pointerdownListeners=${coldDefault.pointerdownListeners})`);
         assert(coldDefault.callsBeforeIdle === 0 && coldDefault.queuedIdleCount === 1, `Cold resolved /settings must defer post-interaction alert sync to idle (got beforeIdle=${coldDefault.callsBeforeIdle}, queuedIdle=${coldDefault.queuedIdleCount})`);
         assert(coldDefault.callsAfterInteraction === 1, `Cold resolved /settings must trigger runForegroundAlertCycleFromState once after idle flush (got ${coldDefault.callsAfterInteraction})`);
 
@@ -9726,7 +9991,7 @@ export async function validateWebPush() {
     let bgSyncCalls = 0;
     await withMockEnv(
       {
-        state: ["activeTab", "coords", "alertPrefs", "renderedTabs"],
+        state: ["activeTab", "coords", "location", "alertPrefs", "renderedTabs"],
         coreHooks: {
           runForegroundAlertCycleFromState: () => { fgCycleCalls++; return []; },
           triggerBackgroundAlertSync: () => { bgSyncCalls++; return null; },
@@ -9739,6 +10004,7 @@ export async function validateWebPush() {
       async () => {
         await withMockEnv({ storage: true, notification: { permission: "granted" } }, async () => {
           state.alertPrefs = null;
+          state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
           for (const secPage of ["aml", "tracker", "calendar", "library", "settings"]) {
             state.activeTab = secPage;
             state.coords = BAGHDAD_COORDS;
@@ -9754,20 +10020,57 @@ export async function validateWebPush() {
           assert(fgCycleCalls === 0, `syncLocationTimezoneEffects on 'times' must NOT invoke secondary-page syncPageLiveState (calls=${fgCycleCalls})`);
         });
 
-        // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation
+        // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation (quiet clock outside catch-up windows)
         const secMockDom = createMockDocument({ page: "aml" });
         await withMockEnv(
-          { storage: true, dom: secMockDom, notification: { permission: "default" }, lazyHooks: { runForegroundAlertCycle: undefined } },
+          {
+            storage: true,
+            dom: secMockDom,
+            notification: { permission: "default" },
+            globals: { Date: createFakeDateClass(Date.parse("2026-12-31T10:00:00Z"), { hasInstance: true }) },
+            lazyHooks: { runForegroundAlertCycle: undefined },
+            cleanup: clearDeferredAlertTriggers
+          },
           async () => {
+            clearDeferredAlertTriggers();
             state.renderedTabs.tracker = false;
             state.activeTab = "aml";
             state.alertPrefs = null;
+            state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
             state.coords = BAGHDAD_COORDS;
             fgCycleCalls = 0;
             coreHooks.syncLocationTimezoneEffects();
             coreHooks.syncLocationTimezoneEffects();
             const pointerdownAdds = secMockDom.doc.listenerCount("pointerdown");
             assert(pointerdownAdds === 1 && fgCycleCalls === 0, `Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`);
+          }
+        );
+
+        // Verify eager Baghdad catch-up window (2026-12-31T14:29:00Z = 17:29 Asia/Baghdad, within 5m of Maghrib) schedules catch-up callback without binding pointerdown
+        const catchupMockDom = createMockDocument({ page: "aml" });
+        await withMockEnv(
+          {
+            storage: true,
+            timers: true,
+            dom: catchupMockDom,
+            notification: { permission: "default" },
+            globals: { Date: createFakeDateClass(Date.parse("2026-12-31T14:29:00Z"), { hasInstance: true }) },
+            lazyHooks: { runForegroundAlertCycle: undefined },
+            cleanup: clearDeferredAlertTriggers
+          },
+          async ({ timers }) => {
+            clearDeferredAlertTriggers();
+            state.renderedTabs.tracker = false;
+            state.activeTab = "aml";
+            state.alertPrefs = null;
+            state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
+            state.coords = BAGHDAD_COORDS;
+            fgCycleCalls = 0;
+            coreHooks.syncLocationTimezoneEffects();
+            const pointerdownAdds = catchupMockDom.doc.listenerCount("pointerdown");
+            assert(pointerdownAdds === 0 && fgCycleCalls === 0, `Baghdad catch-up window must schedule eager catch-up without binding pointerdown before flush (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`);
+            timers.flushAll();
+            assert(fgCycleCalls === 1, `Flushing Baghdad catch-up timer must invoke runForegroundAlertCycleFromState once (fgCalls=${fgCycleCalls})`);
           }
         );
       }
