@@ -232,8 +232,30 @@ function isCompositeBleedMain(rawMain) {
 
 const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
 const BROAD_COMPOUND_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
-const BROAD_COMPOUND_TYPES = new Set(["سور وآيات ومرويات ومقدمات"]);
+const COMPOUND_UMBRELLA_SHELVES = new Set(["الاستخارة والتفاؤل"]);
+const ATOMIC_ITEM_TYPES = new Set([
+  "أدعية",
+  "تعقيبات",
+  "صلاة",
+  "صلوات ركعتية",
+  "صلوات على المعصومين",
+  "مناجاة"
+]);
+const COMPOUND_ITEM_TYPES = new Set([
+  "زيارات وإذن دخول ووداع",
+  "تسبيحات وتهليلات واستغفار",
+  "استخارة وتفاؤل",
+  "سور وآيات ومرويات ومقدمات",
+  "فضائل وثواب وخواص",
+  "أعمال ومناسك",
+  "آداب وأحكام",
+  "أحراز وعوذات"
+]);
 const BROAD_COMPOUND_TAGS = new Set(["السور والآيات", "الفرج", "قضاء الحوائج"]);
+
+function isCompoundItemType(rawType) {
+  return Boolean(rawType && (COMPOUND_ITEM_TYPES.has(rawType) || !ATOMIC_ITEM_TYPES.has(rawType)));
+}
 
 function getMainSearchInfo(rawMainInput) {
   const rawKey = typeof rawMainInput === "string" ? rawMainInput : "";
@@ -303,10 +325,13 @@ function computeItemSearchFields(it) {
   const sMain = normMain === mainInfo.normMain ? mainInfo.sMain : finalizeArSearch(normMain);
   const rawType = typeof it.type === "string" ? it.type.trim() : "";
   const sType = rawType ? getNormalizedType(rawType) : "";
-  const sTypeSpecific = BROAD_COMPOUND_TYPES.has(rawType) ? "" : sType;
+  const isCompoundType = isCompoundItemType(rawType);
+  const sTypeGlobal = isCompoundType ? "" : sType;
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
-  const sShelfSpecific = BROAD_COMPOUND_SHELVES.has(shelf) ? "" : sShelf;
+  const isCompoundShelf = COMPOUND_UMBRELLA_SHELVES.has(shelf);
+  const sShelfGlobal = isCompoundShelf ? "" : sShelf;
+  const sShelfSpecific = (isCompoundShelf || BROAD_COMPOUND_SHELVES.has(shelf)) ? "" : sShelf;
   const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
   const sTemporal = getNormalizedTemporal(getItemTemporalLabel(it), rawTemporal);
   let sTags = "";
@@ -331,8 +356,7 @@ function computeItemSearchFields(it) {
   if (sMain && !mainInfo.isBleed) {
     if (sMain === mainInfo.sMain) {
       if (mainInfo.hasZiyarahWord) {
-        const itemType = typeof it.type === "string" ? it.type.trim() : "";
-        sSafeMain = itemType && itemType !== "زيارات وإذن دخول ووداع" ? mainInfo.sMainNoZiyarah : sMain;
+        sSafeMain = rawType && rawType !== "زيارات وإذن دخول ووداع" ? mainInfo.sMainNoZiyarah : sMain;
       } else {
         sSafeMain = sMain;
       }
@@ -340,30 +364,30 @@ function computeItemSearchFields(it) {
       sSafeMain = getSafeMainSearchText(it, sMain, mainInfo.isBleed);
     }
   }
-  const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
-  const sOther = joinNonEmptySearchParts(sCal, sShelf);
+  const sCoreText = joinNonEmptySearchParts(sTitle, sAbout, sSafeMain);
   const sGlobal = joinNonEmptySearchParts(
-    joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
-    joinNonEmptySearchParts(sType, sShelf),
+    sCoreText,
+    joinNonEmptySearchParts(sTypeGlobal, sShelfGlobal),
     joinNonEmptySearchParts(sTemporal, sTags)
   );
-  const sSpecificGlobal = joinNonEmptySearchParts(
-    joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
-    joinNonEmptySearchParts(sTypeSpecific, sShelfSpecific),
-    joinNonEmptySearchParts(sTemporal, sTagsSpecific)
-  );
+  const sSpecificGlobal = (sShelfSpecific === sShelfGlobal && sTagsSpecific === sTags)
+    ? sGlobal
+    : joinNonEmptySearchParts(
+        sCoreText,
+        joinNonEmptySearchParts(sTypeGlobal, sShelfSpecific),
+        joinNonEmptySearchParts(sTemporal, sTagsSpecific)
+      );
 
   entry = {
     _normTitle: normTitle,
     _normMain: normMain,
     _sTitle: sTitle,
     _sType: sType,
+    _isCompoundType: isCompoundType,
     _sShelf: sShelf,
     _sTags: sTags,
     _sAbout: sAbout,
     _sSafeMain: sSafeMain,
-    _sCal: sCal,
-    _sOther: sOther,
     _sGlobal: sGlobal,
     _sSpecificGlobal: sSpecificGlobal
   };
@@ -524,7 +548,12 @@ const MORPHOLOGICAL_EQUIV_GROUPS = [
   ["ظالم", "ظالمين", "ظلمة", "مظلوم"],
   ["مؤمن", "مؤمنين", "مؤمنات"],
   ["صحة", "عافية", "شفاء"],
-  ["مرض", "مريض", "مرضى"],
+  ["مرض", "مريض", "مرضى", "أمراض"],
+  ["ميت", "أموات"],
+  ["تعقيب", "تعقيبات"],
+  ["ركعة", "ركعات"],
+  ["معصوم", "معصومين"],
+  ["إمام", "أئمة"],
   ["قبر", "قبور"],
   ["سجود", "سجدة"],
   ["ولد", "أولاد"],
@@ -1084,6 +1113,9 @@ function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
     if (querySpec.excludeImamAskari && IMAM_ASKARI_TAG_RE.test(fullHay)) return false;
     if (querySpec.excludeFuneralCarrying && FUNERAL_CARRYING_RE.test(fullHay)) return false;
   }
+  if (querySpec.queryNorm && (searchFields._sType === querySpec.queryNorm || searchFields._sShelf === querySpec.queryNorm)) {
+    return true;
+  }
   const wantSpecific = typeof querySpec.useSpecificGlobal === "boolean"
     ? querySpec.useSpecificGlobal
     : shouldUseSpecificGlobalHaystack(querySpec);
@@ -1208,16 +1240,19 @@ function metadataFieldMatchScore(fieldText, querySpec) {
 
 function computeMetadataMatchTier(sf, querySpec) {
   if (!sf || !querySpec) return 0;
-  const typeScore = metadataFieldMatchScore(sf._sType, querySpec);
-  if (typeScore === 2) return 8;
-  const shelfScore = metadataFieldMatchScore(sf._sShelf, querySpec);
-  if (shelfScore === 2) return 6;
+  const isExactTypeFacet = Boolean(sf._sType && querySpec.queryNorm && sf._sType === querySpec.queryNorm);
+  if (isExactTypeFacet) return 8;
+  const typeScore = sf._isCompoundType ? 0 : metadataFieldMatchScore(sf._sType, querySpec);
+  if (typeScore === 2) return 7;
   const tagsScore = metadataFieldMatchScore(sf._sTags, querySpec);
   const descScore = metadataFieldMatchScore(sf._sAbout, querySpec) || metadataFieldMatchScore(sf._sSafeMain, querySpec);
-  if (tagsScore === 2 || descScore === 2) return 4;
+  const shelfScore = metadataFieldMatchScore(sf._sShelf, querySpec);
+  if ((tagsScore === 2 || descScore === 2) && shelfScore === 2) return 6.5;
+  if (tagsScore === 2 || descScore === 2) return 6;
+  if (shelfScore === 2) return 4;
   if (typeScore === 1) return 3;
-  if (shelfScore === 1) return 2.5;
-  if (tagsScore === 1 || descScore === 1) return 1.5;
+  if (tagsScore === 1 || descScore === 1) return 2;
+  if (shelfScore === 1) return 1.5;
   return 0;
 }
 

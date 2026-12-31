@@ -17,6 +17,7 @@ import {
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,
+  getItemSearchFields,
   computeItemSearchFields,
   precomputeSearchFields,
   matchesItemSearchQuery,
@@ -38,6 +39,8 @@ const GLOBAL_SEARCH_MOBILE_SYNC_COUNT = 4;
 const GLOBAL_SEARCH_DESKTOP_SYNC_COUNT = 8;
 const GLOBAL_SEARCH_FRAME_BUDGET_MS = 12;
 const GLOBAL_SEARCH_CHUNK_SIZE = 8;
+const GLOBAL_SEARCH_COLD_SLICE_MS = 12;
+const GLOBAL_SEARCH_COLD_BATCH_SIZE = 8;
 let globalSearchUserExpanded = false;
 
 function getInitialGlobalSearchPageSize(matchesDesktop = isDesktopViewport()) {
@@ -354,6 +357,7 @@ function createSearchFacetController({
 
   function select(value) {
     debouncedRenderGlobalSearch.cancel();
+    if (typeof pauseIdleSearchPrecomputation === "function") pauseIdleSearchPrecomputation();
     applySelection(value);
     globalSearchUserExpanded = false;
     state.globalSearchLimit = getInitialGlobalSearchPageSize();
@@ -503,7 +507,7 @@ const categoriesFacet = createSearchFacetController({
   afterSelect: () => setSearchCatsDropdownOpen(false, { restoreFocus: true })
 });
 
-function evaluateGlobalSearchState(
+function createGlobalSearchEvalContext(
   query = state.globalSearch,
   temporalFilter = state.globalSearchTemporal,
   typeFilter = state.globalSearchType,
@@ -518,51 +522,60 @@ function evaluateGlobalSearchState(
   const catF = categoryFilter || "all";
   const hasTypeFilter = typeF !== "all";
   const hasCatFilter = catF !== "all" && catF !== "الكل";
-  const isUnfilteredPass = !querySpec && !isSavedTf && nonSavedTf === "all" && !hasTypeFilter && !hasCatFilter;
+  return {
+    items,
+    querySpec,
+    isSavedTf,
+    nonSavedTf,
+    typeF,
+    catF,
+    hasTypeFilter,
+    hasCatFilter,
+    isUnfilteredPass: !querySpec && !isSavedTf && nonSavedTf === "all" && !hasTypeFilter && !hasCatFilter,
+    plainMatches: [],
+    actCounts: new Map(),
+    actTotal: 0,
+    catCounts: new Map(),
+    catTotal: 0,
+    savedCount: 0
+  };
+}
 
-  const plainMatches = [];
+function accumulateGlobalSearchItem(ctx, it) {
+  if (!isDiscoverableEntry(it)) return;
+  if (ctx.nonSavedTf !== "all" && getItemTemporalCategory(it) !== ctx.nonSavedTf) return;
 
-  const actCounts = new Map();
-  let actTotal = 0;
+  const itemType = typeof it.type === "string" ? it.type.trim() : "";
+  const matchesType = !ctx.hasTypeFilter || itemType === ctx.typeF;
+  const shelf = getCanonicalShelf(it);
+  const matchesCat = !ctx.hasCatFilter || shelf === ctx.catF;
+  const isSaved = ctx.isSavedTf ? isItemInAnyCollection(it.id) : false;
+  const inActFacet = (!ctx.isSavedTf || isSaved) && matchesCat;
+  const inCatFacet = matchesType;
 
-  const catCounts = new Map();
-  let catTotal = 0;
-  let savedCount = 0;
+  if (!inActFacet && !inCatFacet) return;
+  if (ctx.querySpec && !matchesSearchQuerySpec(it, ctx.querySpec)) return;
 
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!isDiscoverableEntry(it)) continue;
-    if (nonSavedTf !== "all" && getItemTemporalCategory(it) !== nonSavedTf) continue;
-
-    const itemType = typeof it.type === "string" ? it.type.trim() : "";
-    const matchesType = !hasTypeFilter || itemType === typeF;
-    const shelf = getCanonicalShelf(it);
-    const matchesCat = !hasCatFilter || shelf === catF;
-    const isSaved = isSavedTf ? isItemInAnyCollection(it.id) : false;
-    const inActFacet = (!isSavedTf || isSaved) && matchesCat;
-    const inCatFacet = matchesType;
-
-    if (!inActFacet && !inCatFacet) continue;
-    if (querySpec && !matchesSearchQuerySpec(it, querySpec)) continue;
-
-    if (inActFacet) {
-      actTotal++;
-      if (itemType) {
-        actCounts.set(itemType, (actCounts.get(itemType) || 0) + 1);
-      }
-    }
-
-    if (inCatFacet) {
-      catTotal++;
-      if (isSavedTf ? isSaved : isItemInAnyCollection(it.id)) savedCount++;
-      catCounts.set(shelf, (catCounts.get(shelf) || 0) + 1);
-    }
-
-    if (inActFacet && inCatFacet) {
-      plainMatches.push(it);
+  if (inActFacet) {
+    ctx.actTotal++;
+    if (itemType) {
+      ctx.actCounts.set(itemType, (ctx.actCounts.get(itemType) || 0) + 1);
     }
   }
 
+  if (inCatFacet) {
+    ctx.catTotal++;
+    if (ctx.isSavedTf ? isSaved : isItemInAnyCollection(it.id)) ctx.savedCount++;
+    ctx.catCounts.set(shelf, (ctx.catCounts.get(shelf) || 0) + 1);
+  }
+
+  if (inActFacet && inCatFacet) {
+    ctx.plainMatches.push(it);
+  }
+}
+
+function finalizeGlobalSearchEval(ctx) {
+  const { items, querySpec, isUnfilteredPass, plainMatches, actCounts, actTotal, catCounts, catTotal, savedCount } = ctx;
   const actBaseOrder = isUnfilteredPass ? actTypesCache.getFromCounts(items, actCounts) : actTypesCache.get(items);
   const catBaseOrder = isUnfilteredPass ? categoriesCache.getFromCounts(items, catCounts) : categoriesCache.get(items);
 
@@ -591,6 +604,19 @@ function evaluateGlobalSearchState(
   ];
 
   return { matches, actTypeEntries, categoryEntries };
+}
+
+function evaluateGlobalSearchState(
+  query = state.globalSearch,
+  temporalFilter = state.globalSearchTemporal,
+  typeFilter = state.globalSearchType,
+  categoryFilter = state.globalSearchCategory
+) {
+  const ctx = createGlobalSearchEvalContext(query, temporalFilter, typeFilter, categoryFilter);
+  for (let i = 0; i < ctx.items.length; i++) {
+    accumulateGlobalSearchItem(ctx, ctx.items[i]);
+  }
+  return finalizeGlobalSearchEval(ctx);
 }
 
 function refreshAllSearchFacets({ actTypeEntries = null, categoryEntries = null } = {}) {
@@ -845,6 +871,7 @@ function resetAllGlobalSearchFilters() {
   if (typeof debouncedRenderGlobalSearch === "function" && typeof debouncedRenderGlobalSearch.cancel === "function") {
     debouncedRenderGlobalSearch.cancel();
   }
+  pauseIdleSearchPrecomputation();
   state.globalSearch = "";
   state.globalSearchTemporal = "all";
   state.globalSearchType = "all";
@@ -865,7 +892,25 @@ let gsCachedQNorm = "";
 let gsCachedRenderedCount = 0;
 let gsCancelBatch = null;
 let gsPendingDomTimerId = null;
+let gsPendingEvalTimerId = null;
+let gsSearchQueryToken = 0;
 let gsColdHydrationDone = false;
+
+const scheduleIdleSearchResume = debounce(() => {
+  scheduleIdleSearchPrecomputation.resume();
+}, 400);
+
+function pauseIdleSearchPrecomputation() {
+  scheduleIdleSearchPrecomputation.pause();
+  scheduleIdleSearchResume.cancel();
+}
+
+function cancelPendingGlobalSearchEval() {
+  if (gsPendingEvalTimerId !== null) {
+    clearTimeout(gsPendingEvalTimerId);
+    gsPendingEvalTimerId = null;
+  }
+}
 
 function cancelPendingGlobalSearchDom() {
   if (gsPendingDomTimerId !== null) {
@@ -875,6 +920,7 @@ function cancelPendingGlobalSearchDom() {
 }
 
 function cancelGlobalSearchBatch() {
+  cancelPendingGlobalSearchEval();
   cancelPendingGlobalSearchDom();
   if (typeof gsCancelBatch !== "function") return false;
   const cancel = gsCancelBatch;
@@ -1015,6 +1061,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
       renderNode: createGlobalSearchCard,
       onComplete: () => {
         gsCancelBatch = null;
+        scheduleIdleSearchResume();
       }
     });
     gsCachedCombined = combined;
@@ -1053,6 +1100,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   });
 
   if (!combined.length) {
+    scheduleIdleSearchResume();
     if (announce) announceStatus("لا توجد نتائج مطابقة في البحث الشامل");
     return;
   }
@@ -1068,8 +1116,10 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
   const loadMoreBtn = $("#globalSearchLoadMoreBtn");
   if (!grid) return;
 
+  const token = ++gsSearchQueryToken;
+  cancelGlobalSearchBatch();
+
   if (!state.dataLoaded) {
-    cancelGlobalSearchBatch();
     if (countEl) countEl.textContent = "جارٍ التحميل...";
     if (loadMoreBtn) loadMoreBtn.hidden = true;
     renderDataPending(grid);
@@ -1081,38 +1131,80 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
     hideRecentQueriesTray();
   }
 
-  const { matches: metaMatches, actTypeEntries, categoryEntries } = evaluateGlobalSearchState(
+  const ctx = createGlobalSearchEvalContext(
     state.globalSearch,
     state.globalSearchTemporal,
     state.globalSearchType,
     state.globalSearchCategory
   );
-  refreshAllSearchFacets({ actTypeEntries, categoryEntries });
-  cancelPendingGlobalSearchDom();
-  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-  const focusInGrid = Boolean(
-    activeEl &&
-    activeEl !== document.body &&
-    activeEl !== document.documentElement &&
-    typeof grid.contains === "function" &&
-    grid.contains(activeEl)
+  const needsColdSlice = Boolean(
+    ctx.querySpec &&
+    typeof window !== "undefined" &&
+    typeof setTimeout === "function" &&
+    ctx.items.some(it => isDiscoverableEntry(it) && !getItemSearchFields(it))
   );
-  const shouldYieldColdDom = Boolean(
-    !gsColdHydrationDone &&
-    !focusInGrid &&
-    focusIndexOnLoadMoreEnd < 0 &&
-    typeof requestAnimationFrame === "function" &&
-    typeof setTimeout === "function"
-  );
-  gsColdHydrationDone = true;
-  if (shouldYieldColdDom) {
-    gsPendingDomTimerId = setTimeout(() => {
-      gsPendingDomTimerId = null;
-      renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
-    }, 0);
+
+  const mountEvaluatedResults = ({ matches: metaMatches, actTypeEntries, categoryEntries }) => {
+    if (token !== gsSearchQueryToken) return;
+    refreshAllSearchFacets({ actTypeEntries, categoryEntries });
+    cancelPendingGlobalSearchDom();
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    const focusInGrid = Boolean(
+      activeEl &&
+      activeEl !== document.body &&
+      activeEl !== document.documentElement &&
+      typeof grid.contains === "function" &&
+      grid.contains(activeEl)
+    );
+    const shouldYieldColdDom = Boolean(
+      !gsColdHydrationDone &&
+      !focusInGrid &&
+      focusIndexOnLoadMoreEnd < 0 &&
+      typeof requestAnimationFrame === "function" &&
+      typeof setTimeout === "function"
+    );
+    gsColdHydrationDone = true;
+    if (shouldYieldColdDom) {
+      gsPendingDomTimerId = setTimeout(() => {
+        gsPendingDomTimerId = null;
+        if (token !== gsSearchQueryToken) return;
+        renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
+      }, 0);
+      return;
+    }
+    renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
+  };
+
+  if (!needsColdSlice) {
+    for (let i = 0; i < ctx.items.length; i++) {
+      accumulateGlobalSearchItem(ctx, ctx.items[i]);
+    }
+    mountEvaluatedResults(finalizeGlobalSearchEval(ctx));
     return;
   }
-  renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
+
+  let idx = 0;
+  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const stepEval = () => {
+    if (token !== gsSearchQueryToken) return;
+    const startMs = getNow();
+    while (idx < ctx.items.length) {
+      const batchEnd = Math.min(ctx.items.length, idx + GLOBAL_SEARCH_COLD_BATCH_SIZE);
+      for (; idx < batchEnd; idx++) {
+        accumulateGlobalSearchItem(ctx, ctx.items[idx]);
+      }
+      if ((getNow() - startMs) >= GLOBAL_SEARCH_COLD_SLICE_MS) break;
+    }
+    if (idx < ctx.items.length) {
+      gsPendingEvalTimerId = setTimeout(() => {
+        gsPendingEvalTimerId = null;
+        stepEval();
+      }, 0);
+      return;
+    }
+    mountEvaluatedResults(finalizeGlobalSearchEval(ctx));
+  };
+  stepEval();
 }
 
 const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ announce: true }), 100);
@@ -1148,6 +1240,9 @@ const recentQueriesDropdown = createDismissibleDropdown({
 
 if (globalSearchInputEl) {
   globalSearchInputEl.oninput = e => {
+    pauseIdleSearchPrecomputation();
+    gsSearchQueryToken++;
+    cancelGlobalSearchBatch();
     state.globalSearch = e.target.value;
     globalSearchUserExpanded = false;
     state.globalSearchLimit = getInitialGlobalSearchPageSize();
@@ -1176,6 +1271,7 @@ if (globalSearchInputEl) {
     if (e.key === "Enter") {
       e.preventDefault();
       debouncedRenderGlobalSearch.cancel();
+      pauseIdleSearchPrecomputation();
       if (normArSearch(e.target.value)) {
         addRecentSearch(e.target.value);
         hideRecentQueriesTray();
@@ -1199,6 +1295,7 @@ if (recentQueriesTrayEl && typeof recentQueriesTrayEl.addEventListener === "func
 recentQueriesDropdown.bindGlobalDismiss();
 const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
   debouncedRenderGlobalSearch.cancel();
+  pauseIdleSearchPrecomputation();
   const input = $("#globalSearchInput");
   if (input) input.value = "";
   state.globalSearch = "";

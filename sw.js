@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v188';
+const CACHE_NAME = 'amli-v189';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -99,7 +99,7 @@ const ROUTE_ASSETS = {
   ],
   './calendar.html': [
     './assets/css/calendar.min.css?v=039986d1',
-    './assets/js/pages/calendar.min.js?v=3b9a0bb5',
+    './assets/js/pages/calendar.min.js?v=096b37f0',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -108,7 +108,7 @@ const ROUTE_ASSETS = {
   ],
   './library.html': [
     './assets/css/library.min.css?v=36ae5d09',
-    './assets/js/pages/library.min.js?v=9808784f',
+    './assets/js/pages/library.min.js?v=435ec9a0',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -195,15 +195,15 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
   './assets/js/notif-ui.min.js': '5056aaf10897b9ce',
   './assets/js/pages/aml.min.js': '383f2a1836ac6a58',
-  './assets/js/pages/calendar.min.js': '3b9a0bb5e2171b9a',
-  './assets/js/pages/library.min.js': '9808784f2382523b',
+  './assets/js/pages/calendar.min.js': '096b37f084ffecbc',
+  './assets/js/pages/library.min.js': '435ec9a0aa007ab2',
   './assets/js/pages/settings.min.js': 'dc9b6b6f0573639a',
   './assets/js/pages/times-interactions.min.js': 'a194d6ec6367ea29',
   './assets/js/pages/times.min.js': '9aca03a5386380ed',
   './assets/js/pages/tracker.min.js': '4efc1034196bf563',
   './assets/js/provenance-popover.min.js': 'e07a4be729bbd9c3',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
-  './assets/js/search-helpers.min.js': '4fc926fca1b0b9db',
+  './assets/js/search-helpers.min.js': '7e5ff75217340abf',
   './assets/js/shell-dom.min.js': 'b7b9fa4dedfc7ef0',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': '3fd9c402aa74a8be',
@@ -214,13 +214,13 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/ui-helpers.min.js': '95c825a77b9c7cc3',
   './assets/js/worship-engine.min.js': 'eb72b98d0597d665',
   './assets/js/worship-history.min.js': '58f78ff2f1a44d47',
-  './calendar.html': '4e3276ce5979d07a',
+  './calendar.html': 'aacd9169888f1b1e',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
-  './data/mafatih_home_index.json': '0db0fa2516a43bf1',
+  './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
   './index.html': 'ac65de1e7b5e2f50',
-  './library.html': 'a342d00f4150d379',
+  './library.html': '5c76e006530b1b19',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '0ac1c7f3781e109d',
   './tracker.html': '4a72d68e6896cc7a'

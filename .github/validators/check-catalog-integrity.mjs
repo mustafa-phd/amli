@@ -2594,6 +2594,7 @@ const HIGH_INTENT_QUERIES = [
   ["وقت السحر", 8]
 ];
 
+const ALLOWED_PRAYER_TRIGGER_TYPES = new Set(["صلاة", "تعقيبات", "صلوات ركعتية", "تسبيحات وتهليلات واستغفار", "زيارات وإذن دخول ووداع"]);
 const SURAH_KISA_TITLE_RE = /^(?:سورة|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
 
 export function validateShelfConsistency(datasets) {
@@ -2630,6 +2631,13 @@ export function validateShelfConsistency(datasets) {
     assert(Boolean(allowed), `ID ${it.id}: unknown item.type ${JSON.stringify(it.type)}`);
     if (allowed && cat) {
       assert(allowed.has(cat), `ID ${it.id}: category ${JSON.stringify(cat)} conflicts with type ${JSON.stringify(it.type)}`);
+    }
+    const prayerTriggers = it.execution_window?.prayer_triggers;
+    if (Array.isArray(prayerTriggers) && prayerTriggers.length > 0) {
+      assert(ALLOWED_PRAYER_TRIGGER_TYPES.has(it.type), `ID ${it.id}: non-empty prayer_triggers must use a prayer/taqibat type, got ${JSON.stringify(it.type)}`);
+    }
+    if (cat === "تعلم" && /(?:صلاة|الصلاة|تعقيب|سجدة الشكر|سجود الشكر|الوضوء|وضوء)/.test(it.title || "")) {
+      assert(it.type === "صلاة", `ID ${it.id}: تعلم entry mentioning prayer/taqib/sujud-al-shukr/wudu must use type="صلاة", got ${JSON.stringify(it.type)}`);
     }
     if (cat) shelfCounts.set(cat, (shelfCounts.get(cat) || 0) + 1);
     if (cat === "خواص السور والآيات") khawasItems.push(it);
@@ -2764,7 +2772,12 @@ export function validateShelfConsistency(datasets) {
     [61, "سور وآيات ومرويات ومقدمات", "خواص السور والآيات"],
     [62, "سور وآيات ومرويات ومقدمات", "خواص السور والآيات"],
     [9, "تعقيبات", "التعقيبات والأذكار"],
-    [573, "تعقيبات", "التعقيبات والأذكار"]
+    [573, "تعقيبات", "التعقيبات والأذكار"],
+    [365, "صلاة", "الأدعية المأثورة"],
+    [427, "صلاة", "خواص السور والآيات"],
+    [289, "صلاة", "تعلم"],
+    [104, "تعقيبات", "التعقيبات والأذكار"],
+    [150, "تعقيبات", "التعقيبات والأذكار"]
   ];
   for (const [id, expType, expCat] of expectedRemediatedTypeShelf) {
     const e = allFullById.get(id);
@@ -3395,13 +3408,48 @@ export function validateShelfConsistency(datasets) {
     const prayerTypeIds = discIndex.filter(it => it.type === "صلاة").map(it => it.id);
     const salahHits = runSearchIds("صلاة");
     const missingPrayerTypeIds = prayerTypeIds.filter(id => !salahHits.includes(id));
-    assert(prayerTypeIds.length === 20 && missingPrayerTypeIds.length === 0, `Round 82: query "صلاة" must recall all 20/20 type="صلاة" entries (missing ${JSON.stringify(missingPrayerTypeIds)})`);
+    assert(prayerTypeIds.length === 23 && missingPrayerTypeIds.length === 0, `Round 83: query "صلاة" must recall all 23/23 type="صلاة" entries (missing ${JSON.stringify(missingPrayerTypeIds)})`);
 
-    for (const facetType of ["صلوات ركعتية", "زيارات وإذن دخول ووداع", "تسبيحات وتهليلات واستغفار", "سور وآيات ومرويات ومقدمات"]) {
+    for (const facetType of ["صلوات ركعتية", "زيارات وإذن دخول ووداع", "تسبيحات وتهليلات واستغفار", "سور وآيات ومرويات ومقدمات", "استخارة وتفاؤل"]) {
       const expectedFacetIds = discIndex.filter(it => it.type === facetType).map(it => it.id);
       const facetHits = runSearchIds(facetType);
       const missingFacetIds = expectedFacetIds.filter(id => !facetHits.includes(id));
-      assert(expectedFacetIds.length > 0 && missingFacetIds.length === 0, `Round 82: exact facet query ${JSON.stringify(facetType)} must match 100% of its entries (missing ${JSON.stringify(missingFacetIds)})`);
+      assert(expectedFacetIds.length > 0 && missingFacetIds.length === 0, `Round 82/83: exact facet query ${JSON.stringify(facetType)} must match 100% of its entries (missing ${JSON.stringify(missingFacetIds)})`);
+    }
+
+    // Round 83: Compound-type sub-term bleed prevention & scoped learn-shelf أحكام precision
+    {
+      const idhnIds = runSortedSearchIds("إذن الدخول");
+      assert(idhnIds.length > 0 && idhnIds.includes(214) && idhnIds.includes(215), `Round 83: "إذن الدخول" must include entry-permission deeds #214/#215 (got ${JSON.stringify(idhnIds)})`);
+      for (const badId of [254, 103, 299, 268]) {
+        assert(!idhnIds.includes(badId), `Round 83: "إذن الدخول" must exclude unrelated ziyarah #${badId}`);
+      }
+
+      const wadaZiyarahIds = runSortedSearchIds("زيارة وداع");
+      assert(wadaZiyarahIds.length === 4 && [376, 227, 288, 234].every(id => wadaZiyarahIds.includes(id)), `Round 83: "زيارة وداع" must return only genuine farewell ziyarat [376,227,288,234], got ${JSON.stringify(wadaZiyarahIds)}`);
+
+      const wadaIds = runSortedSearchIds("وداع");
+      assert(wadaIds.length === 5 && [372, 376, 227, 288, 234].every(id => wadaIds.includes(id)), `Round 83: "وداع" must return only genuine farewell deeds, got ${JSON.stringify(wadaIds)}`);
+
+      for (const fq of ["استغفار", "التوبة"]) {
+        const fIds = runSortedSearchIds(fq);
+        for (const reqId of [423, 648, 502]) {
+          assert(fIds.includes(reqId), `Round 83: ${JSON.stringify(fq)} must include genuine forgiveness deed #${reqId}`);
+        }
+        for (const badId of [95, 145, 147, 466, 413, 188, 184, 675]) {
+          assert(!fIds.includes(badId), `Round 83: ${JSON.stringify(fq)} must exclude unrelated tasbih/tahlil deed #${badId}`);
+        }
+      }
+
+      const tafaulIds = runSortedSearchIds("تفاؤل");
+      assert(JSON.stringify(tafaulIds) === JSON.stringify([685]), `Round 83: "تفاؤل" must return only #685 without Istikhara bleed, got ${JSON.stringify(tafaulIds)}`);
+
+      const ahkamIds = runSortedSearchIds("أحكام");
+      const leakedLearn = ahkamIds.filter(id => {
+        const it = indexById.get(id);
+        return it && it.category === "تعلم" && it.type !== "آداب وأحكام" && !/أحكام/.test(`${it.title || ""} ${it.about || ""}`);
+      });
+      assert(leakedLearn.length === 0, `Round 83: "أحكام" must exclude non-fiqh تعلم entries, leaked ${JSON.stringify(leakedLearn)}`);
     }
 
     for (const etiquetteQuery of ["آداب الصلاة", "أحكام الصلاة"]) {
@@ -3496,11 +3544,13 @@ export function validateShelfConsistency(datasets) {
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 34 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
-    ["تعقيب", "التعقيب", { exactCount: 19 }], ["سجدة", "السجدة", { exactCount: 8 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["تعقيب", "التعقيب", { exactCount: 51 }], ["سجدة", "السجدة", { exactCount: 8 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["أمراض", "مرض", { nonEmpty: true }], ["ميت", "أموات", { nonEmpty: true }], ["تعقيب", "تعقيبات", { exactCount: 51 }],
+    ["ركعات", "ركعة", { nonEmpty: true }], ["معصوم", "المعصومين", { nonEmpty: true }], ["أئمة", "الإمام", { nonEmpty: true }],
     ["مرضى", "مريض", { nonEmpty: true }], ["قبر", "قبور", { nonEmpty: true }], ["سجود", "سجدة", { nonEmpty: true }],
     ["ولد", "أولاد", { nonEmpty: true }], ["مسجد", "مساجد", { nonEmpty: true }], ["شيطان", "شياطين", { nonEmpty: true }],
     ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
-    ["صلاة", "الصلاة", { exactCount: 141 }],
+    ["صلاة", "الصلاة", { exactCount: 142 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],

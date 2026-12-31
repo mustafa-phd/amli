@@ -1072,7 +1072,7 @@ const SHELF_CANONICAL_TAGS = Object.freeze({
   "الاستخارة والتفاؤل": [],
   "التعقيبات والأذكار": ["الأذكار"],
   "أعمال ومناسك": ["الأعمال والمناسك"],
-  "تعلم": ["الآداب والأحكام"],
+  "تعلم": [],
   "آداب وأدعية الموت": ["الموت", "الأموات"],
   "خواص السور والآيات": ["القرآن", "خواص السور"],
   "الأدعية المأثورة": ["الدعاء"],
@@ -1543,9 +1543,13 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   // Prayer / Topical Wudu / Ethics / Recurrence
   const prayerTitleAbout = normArSearch(`${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`)
     .replace(/(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g, " ");
+  const rawTitleAbout = normArSearch(`${item?.title || ""} ${cleanedAbout}`);
   pushRules([
     [cat !== "الصلوات على المعصومين" && (cat === "الصلوات المستحبة" || cat === "الصلوات اليومية" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
     [hasArWord(titleAbout, "وضوء|الوضوء"), ["الوضوء"]],
+    [item?.type === "آداب وأحكام" || hasArWord(rawTitleAbout, "احكام|الاحكام") || /اداب واحكام/.test(rawTitleAbout), ["الآداب والأحكام"]],
+    [cat === "تعلم" && item?.type === "فضائل وثواب وخواص", ["الفضائل"]],
+    [cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات", ["المرويات"]],
     [cat !== "أدعية الآلام والأسقام" && cat !== "آداب وأدعية الموت" && !/بيت الخلا|الختان/.test(titleAbout) && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم"), ["الأخلاق والآداب"]],
     [Boolean(RECURRENCE_TAGS[ew.recurrence]), [RECURRENCE_TAGS[ew.recurrence]]]
   ]);

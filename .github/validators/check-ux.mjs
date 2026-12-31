@@ -3085,6 +3085,11 @@ async function validateCalendarUx() {
       setSearchDisclosureOpen("cats", true);
       assert(catsPanel.hidden === false && catsList.children.length === evalRes.categoryEntries.length, `Opening #searchCatsPanel must immediately populate ${evalRes.categoryEntries.length} facet buttons (got ${catsList.children.length})`);
     }
+    // 5d. Regression: calendar.js idle precomputation pause-resume & 12ms cold search time-slicing
+    assert(calendarJs.includes("getItemSearchFields"), "calendar.js must import getItemSearchFields to detect uncached cold items");
+    assert(calendarJs.includes("GLOBAL_SEARCH_COLD_SLICE_MS = 12") && calendarJs.includes("GLOBAL_SEARCH_COLD_BATCH_SIZE = 8"), "calendar.js must keep 12ms slice / 8-item micro-batch cold search constants");
+    assert(calendarJs.includes("scheduleIdleSearchPrecomputation.pause()") && calendarJs.includes("scheduleIdleSearchPrecomputation.resume()"), "calendar.js must pause idle search precomputation during typing/filtering and resume after debounce");
+    assert(calendarJs.includes("gsSearchQueryToken") && calendarJs.includes("cancelPendingGlobalSearchEval"), "calendar.js must cancel stale cold-search evaluation slices with a monotonic query token");
   }
   }
 
