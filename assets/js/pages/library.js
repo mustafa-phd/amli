@@ -153,9 +153,7 @@ function getLibrarySearchFields(it) {
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
   const sf = computeItemSearchFields(it);
-  const precomputed = typeof sf?._sGlobal === "string"
-    ? sf._sGlobal
-    : (typeof sf?._sOther === "string" ? sf._sOther : "");
+  const precomputed = typeof sf?._sGlobal === "string" ? sf._sGlobal : "";
   const precomputedSpecific = typeof sf?._sSpecificGlobal === "string" ? sf._sSpecificGlobal : "";
   const rawSubtitle = typeof it.subtitle === "string" ? it.subtitle.trim() : "";
   const subtitleNorm = rawSubtitle ? normArSearch(rawSubtitle) : "";
@@ -182,7 +180,13 @@ function getLibrarySearchFields(it) {
     hay = normArSearch(baseParts.join(" "));
     specificHay = hay;
   }
-  const entry = { hay, specificHay, titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "") };
+  const entry = {
+    hay,
+    specificHay,
+    _sType: typeof sf?._sType === "string" ? sf._sType : "",
+    _sShelf: typeof sf?._sShelf === "string" ? sf._sShelf : "",
+    titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "")
+  };
   librarySearchFieldCache.set(it, entry);
   return entry;
 }
@@ -191,7 +195,7 @@ function matchesLibraryQuery(fieldsOrText, querySpec) {
   if (!querySpec) return true;
   if (fieldsOrText && typeof fieldsOrText === "object") {
     return matchesItemSearchQuery(
-      { _sGlobal: fieldsOrText.hay, _sSpecificGlobal: fieldsOrText.specificHay },
+      { _sGlobal: fieldsOrText.hay, _sSpecificGlobal: fieldsOrText.specificHay, _sType: fieldsOrText._sType, _sShelf: fieldsOrText._sShelf },
       querySpec
     );
   }

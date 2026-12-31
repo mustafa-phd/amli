@@ -3242,20 +3242,33 @@ function validateHydrationPerf(datasets) {
         .replace(/\s+/g, " ")
         .trim()
       : "";
-    const expCal = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""}`);
-    const expOther = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
     const rawTemporal = typeof raw.temporal === "string" && raw.temporal.trim() && !raw.temporal.includes("بدون تاريخ أو وقت محدد") ? raw.temporal : "";
     const expTemporal = `${getItemTemporalLabel(raw)} ${rawTemporal}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
     const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
-    const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${raw.type || ""} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
+    const ATOMIC_TYPES = new Set(["أدعية", "تعقيبات", "صلاة", "صلوات ركعتية", "صلوات على المعصومين", "مناجاة"]);
+    const BROAD_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
+    const BROAD_TAGS = new Set(["السور والآيات", "الفرج", "قضاء الحوائج"]);
+    const rawType = typeof raw.type === "string" ? raw.type.trim() : "";
+    const expTypeGlobal = ATOMIC_TYPES.has(rawType) ? rawType : "";
+    const expShelf = getCanonicalShelf(raw);
+    const expShelfGlobal = expShelf === "الاستخارة والتفاؤل" ? "" : expShelf;
+    const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${expTypeGlobal} ${expShelfGlobal} ${expTemporal} ${expTags}`);
+    const hasBroadTag = Array.isArray(raw.tags) && raw.tags.some(t => BROAD_TAGS.has(t));
+    const isNonBroad = !BROAD_SHELVES.has(expShelf) && !hasBroadTag;
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
       if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
     }
-    if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal || typeof sf._sSpecificGlobal !== "string") {
-      if (errors.length < 25) errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal/_sSpecificGlobal)`);
+    if (!sf || sf._sTitle !== expTitle || sf._sGlobal !== expGlobal || typeof sf._sSpecificGlobal !== "string") {
+      if (errors.length < 25) errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sGlobal/_sSpecificGlobal)`);
+    }
+    if (sf && ("_sCal" in sf || "_sOther" in sf)) {
+      if (errors.length < 25) errors.push(`item ${raw.id}: dead _sCal/_sOther fields must not be allocated on search fields`);
+    }
+    if (sf && isNonBroad && sf._sSpecificGlobal !== sf._sGlobal) {
+      if (errors.length < 25) errors.push(`item ${raw.id}: _sSpecificGlobal must reuse _sGlobal for non-broad items`);
     }
     if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_sSpecificGlobal" in h || "_normTitle" in h || "_normMain" in h) {
       if (errors.length < 25) errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
@@ -3292,7 +3305,7 @@ function validateHydrationPerf(datasets) {
   precomputeSearchFields(edgeItems);
   for (const it of edgeItems) {
     const sf = getItemSearchFields(it) || {};
-    for (const key of ["_sTitle", "_sCal", "_sOther", "_sGlobal"]) {
+    for (const key of ["_sTitle", "_sGlobal", "_sSpecificGlobal"]) {
       const v = sf[key];
       assert(!(typeof v !== "string" || v !== v.trim() || /\s{2,}/.test(v)), `edge item ${it.id} ${key} has malformed whitespace: ${JSON.stringify(v)}`);
     }
