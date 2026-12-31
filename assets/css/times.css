@@ -90,7 +90,6 @@
 .w-drawer-item.is-done .w-drawer-item-title,.shelf-deed-btn.is-done .shelf-deed-title,.w-card-wrap.is-done .w-name{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-drawer-item.is-done .w-drawer-item-title,.shelf-deed-btn.is-done .shelf-deed-title{color:var(--c-on-surface-variant)}
 .w-drawer-item-done-ic{color:var(--c-primary)}
-.w-drawer-item-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .w-drawer-item-title{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .w-drawer-item-meta{font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
 .w-drawer-item-chev{color:var(--c-on-surface-subtle)}
@@ -292,5 +291,4 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
   .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #999!important}
   .hero-clock .ms{color:#000!important}
   .w-card-wrap,.prayer-group{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
-  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }

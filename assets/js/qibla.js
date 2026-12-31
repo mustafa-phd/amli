@@ -702,12 +702,12 @@ function refreshQiblaLocationUI() {
 }
 
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
-  coreHooks.resetSharedModalState("qiblaDialogOpen");
   qiblaRuntime.position = null;
   qiblaRuntime.wasAligned = false;
-
-  $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
-  $("#dlgBody").innerHTML = `<div class="qibla-shell" id="qiblaDialogShell">
+  coreHooks.openSharedModal({
+    flag: "qiblaDialogOpen",
+    title: "بوصلة اتجاه القبلة",
+    bodyHtml: `<div class="qibla-shell" id="qiblaDialogShell">
 <div class="qibla-compass-wrap" id="qiblaCompassWrap" data-mode="static" data-has-bearing="false">
 <div class="qibla-svg-stage">
 <svg class="qibla-compass-svg" id="qiblaCompassSvg" viewBox="0 0 300 300" role="img" aria-label="بوصلة اتجاه القبلة — بانتظار تحديد الموقع">
@@ -760,15 +760,14 @@ ${buildQiblaDialTicksSvg()}
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
 <div class="qibla-cta-bar" id="qiblaCtaBar" hidden></div>
-</div>`;
-
-  const pickLocBtn = $("#qiblaPickLocBtn");
-  if (pickLocBtn) {
-    pickLocBtn.onclick = () => coreHooks.openLocationModal?.(pickLocBtn);
-  }
-
-  refreshQiblaLocationUI();
-  coreHooks.showModal(triggerEl);
+</div>`,
+    triggerEl,
+    onReady: () => {
+      const pickLocBtn = $("#qiblaPickLocBtn");
+      if (pickLocBtn) pickLocBtn.onclick = () => coreHooks.openLocationModal?.(pickLocBtn);
+      refreshQiblaLocationUI();
+    }
+  });
   startQiblaSensor(permissionPromise);
   acquireGpsForQibla();
 }

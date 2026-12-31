@@ -4,7 +4,7 @@ import * as ShellDomMod from "../shell-dom.js";
 import * as CoreAppMod from "../core-app.js";
 import WorshipSchedule, { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
-const { transitionContainerSafely, focusElementSafely, filterHomeDeedsWithQuery, escapeHtml } = ShellDomMod;
+const { transitionContainerSafely, focusElementSafely, filterHomeDeedsWithQuery, escapeHtml, reconcileChildOrder } = ShellDomMod;
 const { $, el, setTextIfChanged, coreHooks, lazyHooks, state, OBLIGATORY_PRAYER_IDS, SHELF_TOOLBAR_MIN_DEEDS, hasResolvedLocation, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, isDesktopViewport, safeSetStorageItem, DAY_MS, SHELF_FILTER_KEY } = StateMod;
 const {
   fmtTimeWithSeconds,
@@ -92,35 +92,6 @@ function renderDailySummary(stations, now = new Date()) {
   }
   bar.setAttribute("aria-label", `إنجاز الأعمال الواجبة اليوم: ${completed} من ${total} (${pct}%)`);
   bar.title = `إنجاز الأعمال الواجبة اليوم: ${completed}/${total} (${pct}%)`;
-}
-
-function reconcileChildOrder(parent, desiredChildren) {
-  if (desiredChildren.length === 0) {
-    while (parent.lastElementChild) {
-      parent.lastElementChild.remove();
-    }
-    return;
-  }
-  const desiredSet = new Set(desiredChildren);
-  for (let i = parent.children.length - 1; i >= 0; i--) {
-    const ch = parent.children[i];
-    if (!desiredSet.has(ch)) {
-      ch.remove();
-    }
-  }
-  for (let i = 0; i < desiredChildren.length; i++) {
-    const child = desiredChildren[i];
-    const current = parent.children[i] || null;
-    if (current !== child) {
-      if (typeof parent.moveBefore === "function" && child.isConnected && parent.isConnected) {
-        try {
-          parent.moveBefore(child, current);
-          continue;
-        } catch {}
-      }
-      parent.insertBefore(child, current);
-    }
-  }
 }
 
 function buildCardFootHtml(stMode, sectionMode, dateKey, itemId, totalSteps, prog) {
@@ -777,7 +748,6 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
         initialCount: initialBatchSize,
         chunkSize: SHELF_CHUNK_SIZE,
         frameBudgetMs: SHELF_FRAME_BUDGET_MS,
-        reconcile: reconcileChildOrder,
         cancelTarget: refs,
         cancelProp: "cancelBatch",
         useFragmentWhenEmpty: true

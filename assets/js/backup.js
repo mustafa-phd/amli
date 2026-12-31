@@ -3,7 +3,7 @@
 import { normalizeCalcSettings, isValidHijriDateKey, isLegacyGregorianDateKey } from "./tz-calc.js";
 import { loadAlertPrefs } from "./alert-rules.js";
 import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, normalizeAlertPrefs, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, TIMER_FILTER_KEYS, normalizeTimerFilters, loadTimerFilters, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
-import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, normalizePositiveIntIds, setFieldError, clearFieldError, bindTablistKeyboard, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe, QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./ui-helpers.js";
+import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, normalizePositiveIntIds, setFieldError, clearFieldError, bindTwoTabController, bindBoundedTextFileInput, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe, QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./ui-helpers.js";
 import { clampReaderFontSize, normalizeReaderLineHeight, loadReaderPrefs, buildAccessibleButtonLabel } from "./shell-dom.js";
 import { createCachedIdbOpener, runIdbReadOnlyRequest, runIdbReadWriteTx } from "./catalog-sync.js";
 import {
@@ -16,8 +16,7 @@ import {
   buildLocationPayload,
   buildUnifiedLocationSettingsRecord,
   closeModal,
-  showModal,
-  resetSharedModalState,
+  openSharedModal,
   renderTasbihUI,
   renderTrackerTab,
   syncAlertPrefsUI
@@ -1269,169 +1268,149 @@ function countCurrentWorshipHistoryDays() {
 }
 
 function openBackupModal(triggerEl = null, options = {}) {
-  resetSharedModalState("backupDialogOpen");
   const initialTab = options.initialTab === "import" ? "import" : "export";
   const hasFileHandleSync = supportsFileHandleSync();
-
   const currentWorshipDays = countCurrentWorshipHistoryDays();
 
-  $("#dlgTitle").textContent = "النسخ الاحتياطي والاستعادة";
-  $("#dlgBody").innerHTML = buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDays });
+  openSharedModal({
+    flag: "backupDialogOpen",
+    title: "النسخ الاحتياطي والاستعادة",
+    bodyHtml: buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDays }),
+    triggerEl,
+    onReady: () => {
+      let pendingValidated = null;
 
-  let pendingValidated = null;
+      const tabExport = $("#backupTabExport");
+      const tabImport = $("#backupTabImport");
+      const panelExport = $("#backupPanelExport");
+      const panelImport = $("#backupPanelImport");
+      const exportErrEl = $("#backupExportError");
+      const importErrEl = $("#backupImportError");
+      const codeInput = $("#backupImportCodeInput");
+      const pwdInputImport = $("#backupImportPassphrase");
+      const pwdWrapImport = $("#backupImportPassphraseWrap");
+      const fileInput = $("#backupImportFileInput");
+      const previewBox = $("#backupImportPreview");
 
-  const tabExport = $("#backupTabExport");
-  const tabImport = $("#backupTabImport");
-  const panelExport = $("#backupPanelExport");
-  const panelImport = $("#backupPanelImport");
-  const exportErrEl = $("#backupExportError");
-  const importErrEl = $("#backupImportError");
-  const codeInput = $("#backupImportCodeInput");
-  const pwdInputImport = $("#backupImportPassphrase");
-  const pwdWrapImport = $("#backupImportPassphraseWrap");
-  const fileInput = $("#backupImportFileInput");
-  const previewBox = $("#backupImportPreview");
+      bindTwoTabController({
+        tabsBar: $("#backupDlgTabs"),
+        tabs: [tabExport, tabImport],
+        panels: [panelExport, panelImport],
+        keys: ["export", "import"]
+      });
 
-  function switchBackupTab(nextTab, { focusTab = false } = {}) {
-    const isExport = nextTab !== "import";
-    for (const [tab, active] of [[tabExport, isExport], [tabImport, !isExport]]) {
-      if (!tab) continue;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-    }
-    if (panelExport) panelExport.hidden = !isExport;
-    if (panelImport) panelImport.hidden = isExport;
-    if (focusTab) (isExport ? tabExport : tabImport)?.focus();
-  }
+      const showExportErr = msg => {
+        if (!exportErrEl) return;
+        exportErrEl.textContent = msg || "";
+        exportErrEl.hidden = !msg;
+      };
 
-  if (tabExport) tabExport.onclick = () => switchBackupTab("export");
-  if (tabImport) tabImport.onclick = () => switchBackupTab("import");
-  const tabsBar = $("#backupDlgTabs");
-  if (tabsBar) {
-    bindTablistKeyboard(tabsBar, () => [tabExport, tabImport], (_tab, idx) => {
-      switchBackupTab(idx === 1 ? "import" : "export", { focusTab: true });
-    });
-  }
+      const showImportErr = (msg, targetInput = null) => {
+        clearFieldError([codeInput, pwdInputImport], importErrEl);
+        if (!msg) return;
+        const field = targetInput || (pwdInputImport && !pwdInputImport.hidden ? pwdInputImport : codeInput);
+        setFieldError(field, importErrEl, msg, { focus: Boolean(targetInput) });
+      };
 
-  const showExportErr = msg => {
-    if (!exportErrEl) return;
-    exportErrEl.textContent = msg || "";
-    exportErrEl.hidden = !msg;
-  };
+      bindBackupExportPanel({ showExportErr, hasFileHandleSync });
 
-  const showImportErr = (msg, targetInput = null) => {
-    clearFieldError([codeInput, pwdInputImport], importErrEl);
-    if (!msg) return;
-    const field = targetInput || (pwdInputImport && !pwdInputImport.hidden ? pwdInputImport : codeInput);
-    setFieldError(field, importErrEl, msg, { focus: Boolean(targetInput) });
-  };
-
-  bindBackupExportPanel({ showExportErr, hasFileHandleSync });
-
-  function syncImportPassphraseVisibility() {
-    if (!codeInput || !pwdInputImport) return;
-    const extracted = extractPortableBackupCode(codeInput.value);
-    const isEnc = Boolean(extracted && extracted.startsWith(BACKUP_PREFIX_ENC));
-    pwdInputImport.hidden = !isEnc;
-    if (pwdWrapImport) pwdWrapImport.hidden = !isEnc;
-  }
-
-  if (codeInput) {
-    codeInput.oninput = () => {
-      syncImportPassphraseVisibility();
-      pendingValidated = null;
-      if (previewBox) previewBox.hidden = true;
-      showImportErr("");
-    };
-  }
-  if (pwdInputImport) pwdInputImport.oninput = () => showImportErr("");
-
-  async function runImportPreview() {
-    showImportErr("");
-    pendingValidated = null;
-    if (previewBox) previewBox.hidden = true;
-    const raw = codeInput ? codeInput.value : "";
-    const pwd = pwdInputImport && !pwdInputImport.hidden ? pwdInputImport.value : "";
-    try {
-      const decoded = await decodePortableBackupCode(raw, pwd);
-      if (decoded.needsPassphrase) {
-        if (pwdWrapImport) pwdWrapImport.hidden = false;
-        if (pwdInputImport) pwdInputImport.hidden = false;
-        showImportErr("هذه النسخة مشفرة؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.", pwdInputImport);
-        return;
+      function syncImportPassphraseVisibility() {
+        if (!codeInput || !pwdInputImport) return;
+        const extracted = extractPortableBackupCode(codeInput.value);
+        const isEnc = Boolean(extracted && extracted.startsWith(BACKUP_PREFIX_ENC));
+        pwdInputImport.hidden = !isEnc;
+        if (pwdWrapImport) pwdWrapImport.hidden = !isEnc;
       }
-      const validated = validateAndNormalizeBackupEnvelope(decoded.envelope);
-      pendingValidated = validated;
-      const dateEl = $("#backupPreviewDate");
-      if (dateEl) dateEl.textContent = formatGregorianTimestampAr(validated.exportedAt);
-      renderBackupPreviewStats($("#backupPreviewStats"), validated.counts);
-      if (previewBox) previewBox.hidden = false;
-      announceStatus("تمت معاينة النسخة الاحتياطية بنجاح");
-    } catch (err) {
-      showImportErr(err && err.message ? err.message : "تعذرت قراءة النسخة الاحتياطية. لم يتم تعديل بياناتك.");
-    }
-  }
 
-  if (fileInput) {
-    fileInput.onchange = async e => {
-      const file = e.target && e.target.files && e.target.files[0];
-      if (!file) return;
-      showImportErr("");
-      try {
-        if (typeof file.size === "number" && file.size > BACKUP_IMPORT_MAX_RAW_CHARS) {
+      if (codeInput) {
+        codeInput.oninput = () => {
+          syncImportPassphraseVisibility();
+          pendingValidated = null;
+          if (previewBox) previewBox.hidden = true;
+          showImportErr("");
+        };
+      }
+      if (pwdInputImport) pwdInputImport.oninput = () => showImportErr("");
+
+      async function runImportPreview() {
+        showImportErr("");
+        pendingValidated = null;
+        if (previewBox) previewBox.hidden = true;
+        const raw = codeInput ? codeInput.value : "";
+        const pwd = pwdInputImport && !pwdInputImport.hidden ? pwdInputImport.value : "";
+        try {
+          const decoded = await decodePortableBackupCode(raw, pwd);
+          if (decoded.needsPassphrase) {
+            if (pwdWrapImport) pwdWrapImport.hidden = false;
+            if (pwdInputImport) pwdInputImport.hidden = false;
+            showImportErr("هذه النسخة مشفرة؛ أدخل كلمة المرور ثم اضغط معاينة النسخة الاحتياطية.", pwdInputImport);
+            return;
+          }
+          const validated = validateAndNormalizeBackupEnvelope(decoded.envelope);
+          pendingValidated = validated;
+          const dateEl = $("#backupPreviewDate");
+          if (dateEl) dateEl.textContent = formatGregorianTimestampAr(validated.exportedAt);
+          renderBackupPreviewStats($("#backupPreviewStats"), validated.counts);
+          if (previewBox) previewBox.hidden = false;
+          announceStatus("تمت معاينة النسخة الاحتياطية بنجاح");
+        } catch (err) {
+          showImportErr(err && err.message ? err.message : "تعذرت قراءة النسخة الاحتياطية. لم يتم تعديل بياناتك.");
+        }
+      }
+
+      bindBoundedTextFileInput(fileInput, {
+        maxBytes: BACKUP_IMPORT_MAX_RAW_CHARS,
+        resetValue: true,
+        onBeforeRead: () => showImportErr(""),
+        onOversize: () => {
           pendingValidated = null;
           if (previewBox) previewBox.hidden = true;
           showImportErr("حجم ملف النسخة الاحتياطية يتجاوز الحد الأقصى المسموح به (2 ميجابايت). لم يتم تعديل بياناتك.");
-          return;
-        }
-        const text = await file.text();
-        if (codeInput) codeInput.value = text;
-        syncImportPassphraseVisibility();
-        await runImportPreview();
-      } catch {
-        showImportErr("تعذرت قراءة الملف المختار. لم يتم تعديل بياناتك.");
-      } finally {
-        fileInput.value = "";
-      }
-    };
-  }
+        },
+        onText: async text => {
+          if (codeInput) codeInput.value = text;
+          syncImportPassphraseVisibility();
+          await runImportPreview();
+        },
+        onError: () => showImportErr("تعذرت قراءة الملف المختار. لم يتم تعديل بياناتك.")
+      });
 
-  const previewImportBtn = $("#backupPreviewImportBtn");
-  if (previewImportBtn) previewImportBtn.onclick = () => runImportPreview();
+      const previewImportBtn = $("#backupPreviewImportBtn");
+      if (previewImportBtn) previewImportBtn.onclick = () => runImportPreview();
 
-  const confirmRestoreBtn = $("#backupConfirmRestoreBtn");
-  if (confirmRestoreBtn) {
-    confirmRestoreBtn.onclick = () => {
-      if (!pendingValidated) return;
-      showImportErr("");
-      const modeInput = document.querySelector('input[name="backupRestoreMode"]:checked');
-      const mode = modeInput ? modeInput.value : "merge";
-      try {
-        applyBackupRestore(pendingValidated, mode);
-        rehydrateAppStateAfterImport({ clearCache: false });
-        closeModal();
-        toast(
-          mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
-          {
-            variant: "success",
-            duration: 8000,
-            actionLabel: "تراجع",
-            onAction: () => {
-              if (restorePreRestoreSnapshot()) {
-                toast("تم التراجع عن الاستعادة وإرجاع بياناتك السابقة");
-                announceStatus("تم التراجع عن استعادة النسخة الاحتياطية");
+      const confirmRestoreBtn = $("#backupConfirmRestoreBtn");
+      if (confirmRestoreBtn) {
+        confirmRestoreBtn.onclick = () => {
+          if (!pendingValidated) return;
+          showImportErr("");
+          const modeInput = document.querySelector('input[name="backupRestoreMode"]:checked');
+          const mode = modeInput ? modeInput.value : "merge";
+          try {
+            applyBackupRestore(pendingValidated, mode);
+            rehydrateAppStateAfterImport({ clearCache: false });
+            closeModal();
+            toast(
+              mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
+              {
+                variant: "success",
+                duration: 8000,
+                actionLabel: "تراجع",
+                onAction: () => {
+                  if (restorePreRestoreSnapshot()) {
+                    toast("تم التراجع عن الاستعادة وإرجاع بياناتك السابقة");
+                    announceStatus("تم التراجع عن استعادة النسخة الاحتياطية");
+                  }
+                }
               }
-            }
+            );
+            announceStatus("تمت استعادة النسخة الاحتياطية وتحديث البيانات");
+          } catch (err) {
+            showImportErr(err && err.message ? err.message : "تعذر تطبيق الاستعادة.");
           }
-        );
-        announceStatus("تمت استعادة النسخة الاحتياطية وتحديث البيانات");
-      } catch (err) {
-        showImportErr(err && err.message ? err.message : "تعذر تطبيق الاستعادة.");
+        };
       }
-    };
-  }
-
-  showModal(triggerEl);
+    }
+  });
 }
 
 function buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDays }) {

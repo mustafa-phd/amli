@@ -1,7 +1,7 @@
 // Page entry module: Global Search (calendar.html).
-import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml } from "../shell-dom.js";
+import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml, getNowMs } from "../shell-dom.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged, isDesktopViewport } from "../state.js";
-import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown, getDeedType } from "../ui-helpers.js";
+import { preserveFocusAcrossRender, hideAndMoveFocus, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown, getDeedType, bindSearchInputWithClear } from "../ui-helpers.js";
 import {
   bootPage,
   closeHeaderPopovers,
@@ -1184,16 +1184,15 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
   }
 
   let idx = 0;
-  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const stepEval = () => {
     if (token !== gsSearchQueryToken) return;
-    const startMs = getNow();
+    const startMs = getNowMs();
     while (idx < ctx.items.length) {
       const batchEnd = Math.min(ctx.items.length, idx + GLOBAL_SEARCH_COLD_BATCH_SIZE);
       for (; idx < batchEnd; idx++) {
         accumulateGlobalSearchItem(ctx, ctx.items[idx]);
       }
-      if ((getNow() - startMs) >= GLOBAL_SEARCH_COLD_SLICE_MS) break;
+      if ((getNowMs() - startMs) >= GLOBAL_SEARCH_COLD_SLICE_MS) break;
     }
     if (idx < ctx.items.length) {
       gsPendingEvalTimerId = setTimeout(() => {
@@ -1238,24 +1237,34 @@ const recentQueriesDropdown = createDismissibleDropdown({
   getContainer: () => searchControlsWrapEl
 });
 
-if (globalSearchInputEl) {
-  globalSearchInputEl.oninput = e => {
+bindSearchInputWithClear({
+  input: globalSearchInputEl,
+  clearBtn: $("#clearGlobalSearch"),
+  getClearBtn: () => $("#clearGlobalSearch"),
+  trimForClear: false,
+  hideClearWithFocus: true,
+  onInput: value => {
     pauseIdleSearchPrecomputation();
     gsSearchQueryToken++;
     cancelGlobalSearchBatch();
-    state.globalSearch = e.target.value;
+    state.globalSearch = value;
     globalSearchUserExpanded = false;
     state.globalSearchLimit = getInitialGlobalSearchPageSize();
-    const clearBtn = $("#clearGlobalSearch");
-    if (state.globalSearch) {
-      if (clearBtn) clearBtn.hidden = false;
-      hideRecentQueriesTray();
-    } else {
-      if (clearBtn) hideAndMoveFocus(clearBtn, globalSearchInputEl);
-      showRecentQueriesTray();
-    }
+    if (state.globalSearch) hideRecentQueriesTray();
+    else showRecentQueriesTray();
     debouncedRenderGlobalSearch();
-  };
+  },
+  onClear: () => {
+    debouncedRenderGlobalSearch.cancel();
+    pauseIdleSearchPrecomputation();
+    state.globalSearch = "";
+    globalSearchUserExpanded = false;
+    state.globalSearchLimit = getInitialGlobalSearchPageSize();
+    showRecentQueriesTray();
+    renderGlobalSearchResults({ announce: true });
+  }
+});
+if (globalSearchInputEl) {
   globalSearchInputEl.addEventListener("focus", e => {
     if (suppressRecentTrayOnNextFocus) {
       suppressRecentTrayOnNextFocus = false;
@@ -1293,18 +1302,6 @@ if (recentQueriesTrayEl && typeof recentQueriesTrayEl.addEventListener === "func
   });
 }
 recentQueriesDropdown.bindGlobalDismiss();
-const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
-  debouncedRenderGlobalSearch.cancel();
-  pauseIdleSearchPrecomputation();
-  const input = $("#globalSearchInput");
-  if (input) input.value = "";
-  state.globalSearch = "";
-  globalSearchUserExpanded = false;
-  state.globalSearchLimit = getInitialGlobalSearchPageSize();
-  hideAndMoveFocus(clearGlobalSearchBtnEl, input, true);
-  showRecentQueriesTray();
-  renderGlobalSearchResults({ announce: true });
-});
 bindOnClick("#clearAllRecentQueriesBtn", () => clearAllRecentSearches());
 bindOnClick("#globalSearchLoadMoreBtn", () => {
   const grid = $("#globalSearchGrid");

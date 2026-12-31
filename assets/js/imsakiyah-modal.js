@@ -2,7 +2,7 @@
 import TzDate, { addHijriDays, getFastingDayInfo } from "./tz-calc.js";
 import AstroEngine from "./astro-engine.js";
 import { transitionContainerSafely, focusElementSafely, appendNodesInFrames, cancelNodeBatch, escapeHtml } from "./shell-dom.js";
-import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks } from "./state.js";
+import { $, el, setTextIfChanged, HIJRI_MONTHS, DOW_NAMES, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, AR_DAY_FORMS, state, hasResolvedLocation, ic, announceStatus, formatArCount, lazyHooks, cancelRaf, clearTimer } from "./state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, formatGregorianDateAr, setAttrIfChanged, setHiddenIfChanged, buildLocationEmptyCard } from "./ui-helpers.js";
 import {
   fmtTime,
@@ -13,10 +13,9 @@ import {
   formatHijriDateAr,
   setHijriOffset,
   getActiveTimeZone,
-  showModal,
+  openSharedModal,
   closeModal,
   openLocationModal,
-  resetSharedModalState,
   syncDlgSourceButton,
   closeDlgSourcePopover
 } from "./core-app.js";
@@ -122,17 +121,26 @@ function cancelMonthlyTimetablePrecompute() {
   precomputeUsesIdle = false;
 }
 
-function scheduleMonthlyTimetablePrecompute({
+function normalizeMonthlyTimetableQuery({
   year,
   month,
   coords = state.coords,
   calcSettings = state.calcSettings,
   timeZone = getActiveTimeZone(),
   todayHijri = getTodayHijriForDisplay(new Date()),
-  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
-  delayMs = 0
-}) {
+  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0
+} = {}) {
+  const safeYear = Math.trunc(Number(year) || todayHijri.year);
+  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
+  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
+  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset: safeOffset });
+  return { safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, safeOffset, cacheKey };
+}
+
+function scheduleMonthlyTimetablePrecompute(query = {}) {
   cancelMonthlyTimetablePrecompute();
+  const { safeYear: year, safeMonth: month, coords, calcSettings, timeZone, todayHijri, safeOffset: hijriOffset } = normalizeMonthlyTimetableQuery(query);
+  const delayMs = query.delayMs || 0;
   const candidates = [
     shiftHijriMonth(year, month, 1),
     shiftHijriMonth(year, month, -1)
@@ -174,26 +182,9 @@ function scheduleMonthlyTimetablePrecompute({
     }
     while (idx < targets.length) {
       const target = targets[idx++];
-      const key = buildMonthlyCacheKey({
-        safeYear: target.year,
-        safeMonth: target.month,
-        coords,
-        calcSettings,
-        timeZone,
-        todayHijri,
-        hijriOffset
-      });
-      if (monthlyTimetableCache.has(key)) continue;
-      computeMonthlyTimetable({
-        year: target.year,
-        month: target.month,
-        coords,
-        calcSettings,
-        timeZone,
-        todayHijri,
-        hijriOffset,
-        now: new Date()
-      });
+      const nextQuery = { year: target.year, month: target.month, coords, calcSettings, timeZone, todayHijri, hijriOffset };
+      if (monthlyTimetableCache.has(normalizeMonthlyTimetableQuery(nextQuery).cacheKey)) continue;
+      computeMonthlyTimetable({ ...nextQuery, now: new Date() });
       break;
     }
     if (idx < targets.length && token === precomputeToken) {
@@ -234,14 +225,8 @@ function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZ
 
 function cancelPendingMonthlyRender() {
   deferredRenderToken += 1;
-  if (deferredRenderRaf != null) {
-    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(deferredRenderRaf);
-    deferredRenderRaf = null;
-  }
-  if (deferredRenderTimer != null) {
-    if (typeof clearTimeout === "function") clearTimeout(deferredRenderTimer);
-    deferredRenderTimer = null;
-  }
+  deferredRenderRaf = cancelRaf(deferredRenderRaf);
+  deferredRenderTimer = clearTimer(deferredRenderTimer);
   deferredRenderFlush = null;
 }
 
@@ -249,14 +234,8 @@ function flushDeferredMonthlyRender() {
   if (typeof deferredRenderFlush !== "function") return false;
   const flush = deferredRenderFlush;
   deferredRenderFlush = null;
-  if (deferredRenderRaf != null) {
-    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(deferredRenderRaf);
-    deferredRenderRaf = null;
-  }
-  if (deferredRenderTimer != null) {
-    if (typeof clearTimeout === "function") clearTimeout(deferredRenderTimer);
-    deferredRenderTimer = null;
-  }
+  deferredRenderRaf = cancelRaf(deferredRenderRaf);
+  deferredRenderTimer = clearTimer(deferredRenderTimer);
   flush();
   return true;
 }
@@ -267,46 +246,14 @@ function clearMonthlyTimetableCache() {
   monthlyTimetableCache.clear();
 }
 
-function normalizeMonthlyTimetableQuery({
-  year,
-  month,
-  coords = state.coords,
-  calcSettings = state.calcSettings,
-  timeZone = getActiveTimeZone(),
-  todayHijri = getTodayHijriForDisplay(new Date()),
-  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0
-} = {}) {
-  const safeYear = Math.trunc(Number(year) || todayHijri.year);
-  const safeMonth = Math.max(1, Math.min(12, Math.trunc(Number(month) || todayHijri.month)));
-  const safeOffset = Number.isInteger(hijriOffset) ? hijriOffset : 0;
-  const cacheKey = buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset: safeOffset });
-  return { safeYear, safeMonth, safeOffset, cacheKey };
-}
-
 function getCachedMonthlyTimetable(query = {}) {
   const { cacheKey } = normalizeMonthlyTimetableQuery(query);
   return monthlyTimetableCache.get(cacheKey) || null;
 }
 
-function computeMonthlyTimetable({
-  year,
-  month,
-  coords = state.coords,
-  calcSettings = state.calcSettings,
-  timeZone = getActiveTimeZone(),
-  todayHijri = getTodayHijriForDisplay(new Date()),
-  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
-  now = new Date()
-} = {}) {
-  const { safeYear, safeMonth, safeOffset, cacheKey } = normalizeMonthlyTimetableQuery({
-    year,
-    month,
-    coords,
-    calcSettings,
-    timeZone,
-    todayHijri,
-    hijriOffset
-  });
+function computeMonthlyTimetable(query = {}) {
+  const { safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, safeOffset, cacheKey } = normalizeMonthlyTimetableQuery(query);
+  const now = query.now || new Date();
   if (monthlyTimetableCache.has(cacheKey)) {
     return monthlyTimetableCache.get(cacheKey);
   }
@@ -1062,36 +1009,31 @@ function renderMonthlyTimetableBody(options = {}) {
 }
 
 function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
-  resetSharedModalState();
   const todayHijri = getTodayHijriForDisplay(new Date());
-  const targetYear = Number.isInteger(year) ? year : todayHijri.year;
-  const targetMonth = Number.isInteger(month) ? month : todayHijri.month;
-
   const modalState = {
     isMonthlyTimetable: true,
-    year: targetYear,
-    month: targetMonth
+    year: Number.isInteger(year) ? year : todayHijri.year,
+    month: Number.isInteger(month) ? month : todayHijri.month
   };
-  state.activeModal = modalState;
-  syncDlgSourceButton(null);
-  closeDlgSourcePopover(false);
-
-  const dlgTitle = $("#dlgTitle");
-  if (dlgTitle) dlgTitle.textContent = "الإمساكية الشهرية";
-
-  const modalRoot = $("#modalRoot");
-  if (modalRoot) modalRoot.classList.add("modal-root--timetable");
-  renderMonthlyTimetableBody({ deferUncached: true });
-  showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) });
+  openSharedModal({
+    title: "الإمساكية الشهرية",
+    rootClass: "modal-root--timetable",
+    triggerEl,
+    modalOptions: { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) },
+    onReady: () => {
+      state.activeModal = modalState;
+      syncDlgSourceButton(null);
+      closeDlgSourcePopover(false);
+      renderMonthlyTimetableBody({ deferUncached: true });
+    }
+  });
 }
 
 function openHijriAdjustModal(triggerEl = null) {
-  resetSharedModalState();
-
   let draftOffset = state.hijriOffset;
-
-  $("#dlgTitle").textContent = "التاريخ الهجري";
-  $("#dlgBody").innerHTML = `
+  openSharedModal({
+    title: "التاريخ الهجري",
+    bodyHtml: `
     <div class="hijri-dlg-stack" id="hijriAdjustDialog">
       <div class="hijri-dlg-preview" id="hijriDlgPreview" aria-live="polite">
         <div class="hijri-dlg-preview-head">
@@ -1124,113 +1066,115 @@ function openHijriAdjustModal(triggerEl = null) {
         </button>
       </div>
     </div>
-  `;
+  `,
+    triggerEl: triggerEl || $("#hijriOffsetBtn"),
+    onReady: () => {
+      const dlgEl = $("#hijriAdjustDialog");
+      const prevDateEl = $("#hijriDlgPreviewDate");
+      const prevGregEl = $("#hijriDlgPreviewGreg");
+      const prevBadgeEl = $("#hijriDlgPreviewBadge");
+      const decBtn = $("#hijriCustomDecBtn");
+      const incBtn = $("#hijriCustomIncBtn");
+      const inputEl = $("#hijriCustomOffsetInput");
+      const resetBtn = $("#hijriDlgResetBtn");
+      const applyBtn = $("#hijriDlgApplyBtn");
+      const stepperWrap = decBtn?.parentElement || incBtn?.parentElement || dlgEl;
 
-  const dlgEl = $("#hijriAdjustDialog");
-  const prevDateEl = $("#hijriDlgPreviewDate");
-  const prevGregEl = $("#hijriDlgPreviewGreg");
-  const prevBadgeEl = $("#hijriDlgPreviewBadge");
-  const decBtn = $("#hijriCustomDecBtn");
-  const incBtn = $("#hijriCustomIncBtn");
-  const inputEl = $("#hijriCustomOffsetInput");
-  const resetBtn = $("#hijriDlgResetBtn");
-  const applyBtn = $("#hijriDlgApplyBtn");
-  const stepperWrap = decBtn?.parentElement || incBtn?.parentElement || dlgEl;
+      const renderPreview = () => {
+        const now = new Date();
+        const dayCtx = getIslamicDayContext(now);
+        const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
+        const previewDate = addHijriDays(autoDate, draftOffset);
+        const gregDate = dayCtx.shiftedGreg;
 
-  const renderPreview = () => {
-    const now = new Date();
-    const dayCtx = getIslamicDayContext(now);
-    const autoDate = dayCtx.autoHijri || computeAutoHijriDate(now);
-    const previewDate = addHijriDays(autoDate, draftOffset);
-    const gregDate = dayCtx.shiftedGreg;
-
-    if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
-    if (prevGregEl) {
-      const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
-      prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
-    }
-    if (prevBadgeEl) {
-      if (draftOffset === 0) {
-        prevBadgeEl.textContent = "افتراضي";
-      } else {
-        const sign = draftOffset > 0 ? "+" : "−";
-        const daysLabel = formatArCount(Math.abs(draftOffset), AR_DAY_FORMS.oblique);
-        prevBadgeEl.textContent = `${sign}${daysLabel}`;
-      }
-    }
-    if (inputEl && document.activeElement !== inputEl) {
-      inputEl.value = String(draftOffset);
-    }
-    syncBoundStepperFocus(stepperWrap, {
-      decBtn,
-      incBtn,
-      decDisabled: draftOffset <= HIJRI_OFFSET_MIN,
-      incDisabled: draftOffset >= HIJRI_OFFSET_MAX,
-      fallbackEl: inputEl
-    });
-    if (resetBtn) {
-      const resetDisabled = state.hijriOffset === 0 && draftOffset === 0;
-      if (resetDisabled) {
-        const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-        if (activeEl && (activeEl === resetBtn || resetBtn.contains?.(activeEl))) {
-          const fallbackTargets = [applyBtn, incBtn, $("#dlgCloseBtn")];
-          for (const target of fallbackTargets) {
-            if (target && !target.disabled && focusElementSafely(target)) break;
+        if (prevDateEl) prevDateEl.textContent = formatHijriDateAr(previewDate);
+        if (prevGregEl) {
+          const sunsetNote = dayCtx.isAfterSunset ? " (بعد الغروب)" : "";
+          prevGregEl.textContent = `${formatGregorianDateAr(gregDate, { weekday: true, utc: true })}${sunsetNote}`;
+        }
+        if (prevBadgeEl) {
+          if (draftOffset === 0) {
+            prevBadgeEl.textContent = "افتراضي";
+          } else {
+            const sign = draftOffset > 0 ? "+" : "−";
+            const daysLabel = formatArCount(Math.abs(draftOffset), AR_DAY_FORMS.oblique);
+            prevBadgeEl.textContent = `${sign}${daysLabel}`;
           }
         }
-      }
-      resetBtn.disabled = resetDisabled;
-    }
-  };
+        if (inputEl && document.activeElement !== inputEl) {
+          inputEl.value = String(draftOffset);
+        }
+        syncBoundStepperFocus(stepperWrap, {
+          decBtn,
+          incBtn,
+          decDisabled: draftOffset <= HIJRI_OFFSET_MIN,
+          incDisabled: draftOffset >= HIJRI_OFFSET_MAX,
+          fallbackEl: inputEl
+        });
+        if (resetBtn) {
+          const resetDisabled = state.hijriOffset === 0 && draftOffset === 0;
+          if (resetDisabled) {
+            const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+            if (activeEl && (activeEl === resetBtn || resetBtn.contains?.(activeEl))) {
+              const fallbackTargets = [applyBtn, incBtn, $("#dlgCloseBtn")];
+              for (const target of fallbackTargets) {
+                if (target && !target.disabled && focusElementSafely(target)) break;
+              }
+            }
+          }
+          resetBtn.disabled = resetDisabled;
+        }
+      };
 
-  const stepOffset = delta => {
-    draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, draftOffset + delta));
-    if (inputEl) inputEl.value = String(draftOffset);
-    renderPreview();
-  };
-
-  if (decBtn) decBtn.onclick = () => stepOffset(-1);
-  if (incBtn) incBtn.onclick = () => stepOffset(1);
-  if (inputEl) {
-    inputEl.oninput = () => {
-      const raw = inputEl.value.trim();
-      if (!/^[+-]?\d+$/.test(raw)) return;
-      const parsed = Number.parseInt(raw, 10);
-      if (Number.isInteger(parsed)) {
-        draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, parsed));
+      const stepOffset = delta => {
+        draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, draftOffset + delta));
+        if (inputEl) inputEl.value = String(draftOffset);
         renderPreview();
-      }
-    };
-    inputEl.onblur = () => {
-      inputEl.value = String(draftOffset);
-    };
-  }
-  if (resetBtn) {
-    resetBtn.onclick = () => {
-      draftOffset = 0;
-      const activeEl = document.activeElement;
-      if (activeEl && typeof activeEl.blur === "function" && (
-        activeEl === inputEl ||
-        (dlgEl?.contains?.(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || ""))
-      )) {
-        activeEl.blur();
-      }
-      if (inputEl) inputEl.value = "0";
-      setHijriOffset(0);
-      renderPreview();
-    };
-  }
-  if (applyBtn) {
-    applyBtn.onclick = () => {
-      if (draftOffset !== state.hijriOffset) {
-        setHijriOffset(draftOffset);
-      }
-      closeModal();
-    };
-  }
+      };
 
-  renderPreview();
-  showModal(triggerEl || $("#hijriOffsetBtn"));
+      if (decBtn) decBtn.onclick = () => stepOffset(-1);
+      if (incBtn) incBtn.onclick = () => stepOffset(1);
+      if (inputEl) {
+        inputEl.oninput = () => {
+          const raw = inputEl.value.trim();
+          if (!/^[+-]?\d+$/.test(raw)) return;
+          const parsed = Number.parseInt(raw, 10);
+          if (Number.isInteger(parsed)) {
+            draftOffset = Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, parsed));
+            renderPreview();
+          }
+        };
+        inputEl.onblur = () => {
+          inputEl.value = String(draftOffset);
+        };
+      }
+      if (resetBtn) {
+        resetBtn.onclick = () => {
+          draftOffset = 0;
+          const activeEl = document.activeElement;
+          if (activeEl && typeof activeEl.blur === "function" && (
+            activeEl === inputEl ||
+            (dlgEl?.contains?.(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || ""))
+          )) {
+            activeEl.blur();
+          }
+          if (inputEl) inputEl.value = "0";
+          setHijriOffset(0);
+          renderPreview();
+        };
+      }
+      if (applyBtn) {
+        applyBtn.onclick = () => {
+          if (draftOffset !== state.hijriOffset) {
+            setHijriOffset(draftOffset);
+          }
+          closeModal();
+        };
+      }
+
+      renderPreview();
+    }
+  });
 }
 
 Object.assign(lazyHooks, {

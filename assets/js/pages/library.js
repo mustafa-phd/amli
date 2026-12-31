@@ -1,7 +1,7 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import { $, el, setTextIfChanged, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf } from "../state.js";
-import { $$, setAttrIfChanged, toggleClassIfChanged, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage } from "../ui-helpers.js";
-import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce } from "../shell-dom.js";
+import { $, el, setTextIfChanged, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits } from "../state.js";
+import { $$, setAttrIfChanged, toggleClassIfChanged, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage, bindSearchInputWithClear } from "../ui-helpers.js";
+import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce, getNowMs, reconcileChildOrder } from "../shell-dom.js";
 import {
   bootPage,
   toast,
@@ -14,9 +14,8 @@ import {
   isReferenceNote,
   getItemAccordionCount,
   openItemReader,
-  showModal,
+  openSharedModal,
   closeModal,
-  resetSharedModalState,
   loadCatalogInBackground,
   resolveCanonicalItem,
   ensureDeedSharedCss,
@@ -346,38 +345,31 @@ function bindLibrarySearchControls() {
   if (!input && !clearBtn) return;
   if (librarySearchEventsBound && (!input || input.dataset?.libSearchBound === "1")) return;
   librarySearchEventsBound = true;
-  if (input) {
-    if (input.dataset) input.dataset.libSearchBound = "1";
-    input.oninput = e => {
-      librarySearchQuery = e && e.target ? String(e.target.value || "") : "";
+  if (input && input.dataset) input.dataset.libSearchBound = "1";
+  bindSearchInputWithClear({
+    input,
+    clearBtn,
+    getClearBtn: () => $("#librarySearchClearBtn"),
+    onInput: value => {
+      librarySearchQuery = value;
       libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
-      const trimmed = librarySearchQuery.trim();
-      const clr = $("#librarySearchClearBtn");
-      if (clr) clr.hidden = !trimmed;
-      if (trimmed && !librarySearchBackfillPromise && hasSavedItemsMissingTags()) {
+      if (librarySearchQuery.trim() && !librarySearchBackfillPromise && hasSavedItemsMissingTags()) {
         librarySearchBackfillPromise = Promise.resolve(
           loadCatalogInBackground({ index: true, schedule: false, buckets: false })
         )
           .then(() => {
-            if (librarySearchQuery.trim()) {
-              renderLibraryTab({ gridOnly: true, announce: true });
-            }
+            if (librarySearchQuery.trim()) renderLibraryTab({ gridOnly: true, announce: true });
           })
           .catch(() => {})
           .finally(() => {
             librarySearchBackfillPromise = null;
           });
       }
-      if (typeof window !== "undefined") {
-        scheduleLibrarySearchRender();
-      } else {
-        renderLibraryTab({ gridOnly: true, announce: true });
-      }
-    };
-  }
-  if (clearBtn) {
-    clearBtn.onclick = () => clearLibrarySearch({ gridOnly: true });
-  }
+      if (typeof window !== "undefined") scheduleLibrarySearchRender();
+      else renderLibraryTab({ gridOnly: true, announce: true });
+    },
+    onClear: () => clearLibrarySearch({ gridOnly: true })
+  });
 }
 
 function buildPickerRowAriaLabel(isSaved, title, colName) {
@@ -607,17 +599,16 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
 
   const matched = [];
   let idx = 0;
-  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const stepFilter = () => {
     if (activePickerState !== pickerStateRef || pickerStateRef.queryToken !== token) return;
-    const startMs = getNow();
+    const startMs = getNowMs();
     while (idx < items.length) {
       const batchEnd = Math.min(items.length, idx + PICKER_COLD_FILTER_BATCH);
       for (; idx < batchEnd; idx++) {
         const it = items[idx];
         if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
       }
-      if ((getNow() - startMs) >= PICKER_COLD_FILTER_SLICE_MS) break;
+      if ((getNowMs() - startMs) >= PICKER_COLD_FILTER_SLICE_MS) break;
     }
     if (idx < items.length) {
       const tid = setTimeout(() => {
@@ -698,35 +689,30 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
     activePickerState.query = nextQuery;
     activePickerState.limit = DEED_PICKER_PAGE_SIZE;
   };
-  if (searchInput) {
-    searchInput.onfocus = () => {
+  bindSearchInputWithClear({
+    input: searchInput,
+    clearBtn,
+    onFocus: () => {
       if (!activePickerState || !state.dataLoaded) return;
       scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
       runIdleLibrarySearchPrecomputation.resume();
-    };
-    searchInput.oninput = e => {
+    },
+    onInput: value => {
       if (!activePickerState) return;
       activePickerState.isTyping = true;
       runIdleLibrarySearchPrecomputation.pause();
       scheduleIdleLibrarySearchResume.cancel();
-      resetPickerQuery(e && e.target ? String(e.target.value || "") : "");
-      if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
+      resetPickerQuery(value);
       if (typeof window !== "undefined") schedulePickerSearchRender();
       else renderCollectionDeedPickerList({ announce: true, frameChunked: true });
-    };
-  }
-  if (clearBtn) {
-    clearBtn.onclick = () => {
+    },
+    onClear: () => {
       if (!activePickerState) return;
       resetPickerQuery("", { cancelScheduledRender: true });
-      if (searchInput) {
-        searchInput.value = "";
-        searchInput.focus();
-      }
       renderCollectionDeedPickerList({ frameChunked: true });
       announceStatus("تم مسح البحث في قائمة الأعمال");
-    };
-  }
+    }
+  });
   if (moreBtn) {
     moreBtn.onclick = () => {
       if (!activePickerState) return;
@@ -741,85 +727,77 @@ function bindCollectionPickerControls(searchInput, clearBtn, moreBtn, doneBtn) {
 function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuery = "") {
   const targetCol = resolvePickerTargetCollection(col);
   if (!targetCol) return;
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
-
   const cleanInitial = typeof initialQuery === "string" ? initialQuery : "";
-  activePickerState = {
-    colId: targetCol.id,
-    query: cleanInitial,
-    limit: DEED_PICKER_PAGE_SIZE,
-    pendingColdCatalog: !state.dataLoaded,
-    renderedCatalogSource: null,
-    queryToken: 0,
-    cancelFilterBatch: null,
-    isTyping: false
-  };
+  let pickerState = null;
 
-  dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
-  dlgBody.classList.add("dlg-body--flush-bottom");
-  dlgBody.innerHTML = buildCollectionPickerModalHtml(targetCol, cleanInitial);
+  openSharedModal({
+    requireElements: true,
+    title: `إضافة أعمال إلى «${targetCol.name}»`,
+    bodyClass: "dlg-body--flush-bottom",
+    bodyHtml: buildCollectionPickerModalHtml(targetCol, cleanInitial),
+    triggerEl,
+    onReady: () => {
+      pickerState = {
+        colId: targetCol.id,
+        query: cleanInitial,
+        limit: DEED_PICKER_PAGE_SIZE,
+        pendingColdCatalog: !state.dataLoaded,
+        renderedCatalogSource: null,
+        queryToken: 0,
+        cancelFilterBatch: null,
+        isTyping: false
+      };
+      activePickerState = pickerState;
 
-  const searchInput = $("#libPickerSearchInput");
-  bindCollectionPickerControls(searchInput, $("#libPickerSearchClearBtn"), $("#libPickerMoreBtn"), $("#libPickerDoneBtn"));
+      const searchInput = $("#libPickerSearchInput");
+      bindCollectionPickerControls(searchInput, $("#libPickerSearchClearBtn"), $("#libPickerMoreBtn"), $("#libPickerDoneBtn"));
 
-  let pickerInitialRafId = null;
-  const pickerState = activePickerState;
-  const flushPickerOnClose = () => {
-    cancelRaf(pickerInitialRafId);
-    pickerInitialRafId = null;
-    cancelActivePickerFilterBatch();
-    cancelActivePickerFrameBatch();
-    schedulePickerSearchRender.cancel();
-    scheduleIdleLibrarySearchResume.cancel();
-    activePickerState = null;
-    if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
-    runIdleLibrarySearchPrecomputation.resume();
-    if (state.dirtyTabs && state.dirtyTabs.library) {
-      state.dirtyTabs.library = false;
-      renderLibraryTab();
-    }
-  };
-
-  if (state.dataLoaded) {
-    scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
-    runIdleLibrarySearchPrecomputation.resume();
-  } else {
-    loadCatalogInBackground({ index: true, schedule: false, buckets: false })
-      .then(() => {
-        pickerState.pendingColdCatalog = false;
+      if (state.dataLoaded) {
         scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
-        if (activePickerState === pickerState) {
-          if (pickerState.renderedCatalogSource !== state.data) renderCollectionDeedPickerList({ frameChunked: true });
-          if (!pickerState.isTyping) runIdleLibrarySearchPrecomputation.resume();
-        } else {
-          runIdleLibrarySearchPrecomputation.resume();
-        }
-      })
-      .catch(() => {
-        pickerState.pendingColdCatalog = false;
-        scheduleIdleLibrarySearchResume.cancel();
         runIdleLibrarySearchPrecomputation.resume();
-      });
-  }
+      } else {
+        loadCatalogInBackground({ index: true, schedule: false, buckets: false })
+          .then(() => {
+            pickerState.pendingColdCatalog = false;
+            scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
+            if (activePickerState === pickerState) {
+              if (pickerState.renderedCatalogSource !== state.data) renderCollectionDeedPickerList({ frameChunked: true });
+              if (!pickerState.isTyping) runIdleLibrarySearchPrecomputation.resume();
+            } else {
+              runIdleLibrarySearchPrecomputation.resume();
+            }
+          })
+          .catch(() => {
+            pickerState.pendingColdCatalog = false;
+            scheduleIdleLibrarySearchResume.cancel();
+            runIdleLibrarySearchPrecomputation.resume();
+          });
+      }
 
-  showModal(triggerEl, {
-    sheet: true,
-    onClose: flushPickerOnClose,
-    initialFocusEl: searchInput,
-    fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")
-  });
-  if (typeof requestAnimationFrame === "function") {
-    pickerInitialRafId = requestAnimationFrame(() => {
-      pickerInitialRafId = null;
+      return {
+        sheet: true,
+        onClose: () => {
+          cancelActivePickerFilterBatch();
+          cancelActivePickerFrameBatch();
+          schedulePickerSearchRender.cancel();
+          scheduleIdleLibrarySearchResume.cancel();
+          activePickerState = null;
+          if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(getPickerCatalogItems());
+          runIdleLibrarySearchPrecomputation.resume();
+          if (state.dirtyTabs && state.dirtyTabs.library) {
+            state.dirtyTabs.library = false;
+            renderLibraryTab();
+          }
+        },
+        initialFocusEl: searchInput,
+        fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")
+      };
+    },
+    deferRender: () => {
       if (activePickerState !== pickerState) return;
       renderCollectionDeedPickerList({ frameChunked: true });
-    });
-  } else {
-    renderCollectionDeedPickerList({ frameChunked: true });
-  }
+    }
+  });
 }
 
 function getCatalogItemById(id) {
@@ -854,14 +832,12 @@ const COLLECTION_NAME_MODAL_MODES = {
 function openCollectionNameModal({ mode = "create", col = null, triggerEl = null } = {}) {
   const isRename = mode === "rename";
   if (isRename && (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID)) return;
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
   const cfg = COLLECTION_NAME_MODAL_MODES[isRename ? "rename" : "create"];
-  dlgTitle.textContent = cfg.title;
   const inputExtra = isRename ? `value="${escapeHtml(col.name)}"` : 'placeholder="مثال: أدعية ليلة الجمعة"';
-  dlgBody.innerHTML = `
+  openSharedModal({
+    requireElements: true,
+    title: cfg.title,
+    bodyHtml: `
     <form class="lib-col-dlg-form" id="${cfg.formId}" novalidate>
       <label class="lib-col-dlg-label" for="libColNameInput">${cfg.labelText}</label>
       <input class="col-new-input" id="libColNameInput" type="text" maxlength="40" autocomplete="off" ${inputExtra} required>
@@ -872,38 +848,42 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
         <button type="submit" class="btn sl" id="libColSubmitBtn">${ic(cfg.submitIcon, "s16")}<span>${cfg.submitLabel}</span></button>
       </div>
     </form>
-  `;
-  const form = $(`#${cfg.formId}`);
-  const input = $("#libColNameInput");
-  const errBox = $("#libColFormError");
-  const cancelBtn = $("#libColCancelBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (input) input.oninput = () => { if (errBox && !errBox.hidden) clearFieldError(input, errBox); };
-  if (form) {
-    form.onsubmit = e => {
-      e.preventDefault();
-      const res = isRename ? renameCollection(col.id, input ? input.value : "") : createCollection(input ? input.value : "");
-      if (!res.ok) {
-        setFieldError(input, errBox, getCollectionErrorMessage(res.reason), { focus: true, announce: true });
-        return;
+  `,
+    triggerEl,
+    onReady: () => {
+      const form = $(`#${cfg.formId}`);
+      const input = $("#libColNameInput");
+      const errBox = $("#libColFormError");
+      const cancelBtn = $("#libColCancelBtn");
+      if (cancelBtn) cancelBtn.onclick = () => closeModal();
+      if (input) input.oninput = () => { if (errBox && !errBox.hidden) clearFieldError(input, errBox); };
+      if (form) {
+        form.onsubmit = e => {
+          e.preventDefault();
+          const res = isRename ? renameCollection(col.id, input ? input.value : "") : createCollection(input ? input.value : "");
+          if (!res.ok) {
+            setFieldError(input, errBox, getCollectionErrorMessage(res.reason), { focus: true, announce: true });
+            return;
+          }
+          clearFieldError(input, errBox);
+          if (!isRename) {
+            state.activeLibraryCollectionId = res.collection.id;
+            setLibrarySearchQuery("");
+          }
+          renderLibraryTab();
+          closeModal();
+          notifyLibraryStatus(cfg.successMsg(res.collection.name));
+        };
       }
-      clearFieldError(input, errBox);
-      if (!isRename) {
-        state.activeLibraryCollectionId = res.collection.id;
-        setLibrarySearchQuery("");
+      ensureDeedSharedCss();
+      if (input && isRename && typeof input.addEventListener === "function") {
+        input.addEventListener("focus", () => { if (typeof input.select === "function") input.select(); }, { once: true });
       }
-      renderLibraryTab();
-      closeModal();
-      notifyLibraryStatus(cfg.successMsg(res.collection.name));
-    };
-  }
-  ensureDeedSharedCss();
-  if (input && isRename && typeof input.addEventListener === "function") {
-    input.addEventListener("focus", () => { if (typeof input.select === "function") input.select(); }, { once: true });
-  }
-  showModal(triggerEl, {
-    initialFocusEl: input,
-    fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")
+      return {
+        initialFocusEl: input,
+        fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")
+      };
+    }
   });
 }
 
@@ -1490,21 +1470,6 @@ function renderLibraryTab(options = {}) {
       grid.innerHTML = "";
     }
 
-    const reconcileChildrenInPlace = (parent, desiredNodes) => {
-      const desiredSet = new Set(desiredNodes);
-      for (let i = parent.children.length - 1; i >= 0; i--) {
-        const child = parent.children[i];
-        if (!desiredSet.has(child)) parent.removeChild(child);
-      }
-      for (let i = 0; i < desiredNodes.length; i++) {
-        const node = desiredNodes[i];
-        const cur = parent.children[i];
-        if (cur === node) continue;
-        if (cur) parent.insertBefore(node, cur);
-        else parent.appendChild(node);
-      }
-    };
-
     const groupState = new Map();
     let renderedCount = 0;
 
@@ -1522,7 +1487,7 @@ function renderLibraryTab(options = {}) {
         let entry;
         if (reusedEl) {
           updateLibrarySectionGroupCount(reusedEl, typeName, groupItems.length);
-          reconcileChildrenInPlace(reusedEl._groupGrid, desiredCards);
+          reconcileChildOrder(reusedEl._groupGrid, desiredCards);
           entry = { groupEl: reusedEl, groupGrid: reusedEl._groupGrid, rendered: take };
         } else {
           entry = createLibrarySectionGroup(typeName, groupItems.length);
@@ -1534,7 +1499,7 @@ function renderLibraryTab(options = {}) {
         groupState.set(typeName, entry);
         desiredGroupEls.push(entry.groupEl);
       }
-      reconcileChildrenInPlace(grid, desiredGroupEls);
+      reconcileChildOrder(grid, desiredGroupEls);
     }
 
     const appendLibrarySlice = (budget, insertBeforeEl = null) => {

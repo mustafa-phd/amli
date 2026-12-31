@@ -1230,12 +1230,11 @@ export function appendNodesInFrames(container, items, options = {}) {
   const syncCount = Math.max(0, Math.min(total, Number.isFinite(initialCount) ? Math.floor(initialCount) : 10));
   const stepSize = Math.max(1, Number.isFinite(chunkSize) ? Math.floor(chunkSize) : 10);
   const budgetMs = Number.isFinite(frameBudgetMs) && frameBudgetMs > 0 ? frameBudgetMs : 0;
-  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const appendSlice = (start, maxEnd, useBudget = false) => {
     const canFrag = typeof document !== "undefined" && typeof document.createDocumentFragment === "function";
     const target = canFrag ? document.createDocumentFragment() : container;
     const mounted = [];
-    const startMs = useBudget && budgetMs > 0 ? getNow() : 0;
+    const startMs = useBudget && budgetMs > 0 ? getNowMs() : 0;
     let end = start;
     for (let i = start; i < maxEnd; i++) {
       const node = typeof renderNode === "function" ? renderNode(list[i], i) : list[i];
@@ -1244,7 +1243,7 @@ export function appendNodesInFrames(container, items, options = {}) {
         target.appendChild(node);
         mounted.push(node);
       }
-      if (useBudget && budgetMs > 0 && end < maxEnd && (getNow() - startMs) >= budgetMs) {
+      if (useBudget && budgetMs > 0 && end < maxEnd && (getNowMs() - startMs) >= budgetMs) {
         break;
       }
     }
@@ -1303,13 +1302,48 @@ export function cancelNodeBatch(target, prop = "_cancelBatch") {
   return true;
 }
 
+export function reconcileChildOrder(parent, desiredChildren) {
+  if (!parent) return;
+  const list = Array.isArray(desiredChildren) ? desiredChildren : [];
+  if (list.length === 0) {
+    while (parent.children.length > 0) {
+      const last = parent.lastElementChild || parent.children[parent.children.length - 1];
+      if (typeof last.remove === "function") last.remove();
+      else parent.removeChild(last);
+    }
+    return;
+  }
+  const desiredSet = new Set(list);
+  for (let i = parent.children.length - 1; i >= 0; i--) {
+    const ch = parent.children[i];
+    if (!desiredSet.has(ch)) {
+      if (typeof ch.remove === "function") ch.remove();
+      else parent.removeChild(ch);
+    }
+  }
+  for (let i = 0; i < list.length; i++) {
+    const child = list[i];
+    const current = parent.children[i] || null;
+    if (current !== child) {
+      if (typeof parent.moveBefore === "function" && child.isConnected && parent.isConnected) {
+        try {
+          parent.moveBefore(child, current);
+          continue;
+        } catch {}
+      }
+      if (current) parent.insertBefore(child, current);
+      else parent.appendChild(child);
+    }
+  }
+}
+
 export function reconcileNodesInFrames(container, specs, options = {}) {
   const {
     initialCount = 10,
     chunkSize = 10,
     frameBudgetMs = 0,
     renderNode = null,
-    reconcile = null,
+    reconcile = reconcileChildOrder,
     cancelTarget = container,
     cancelProp = "_cancelBatch",
     useFragmentWhenEmpty = false,

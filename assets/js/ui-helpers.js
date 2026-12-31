@@ -424,6 +424,136 @@ function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
   }
 }
 
+function bindSearchInputWithClear({
+  input,
+  clearBtn,
+  getClearBtn = null,
+  trimForClear = true,
+  hideClearWithFocus = false,
+  stopClearPropagation = false,
+  onFocus = null,
+  onInput = null,
+  onClear = null
+} = {}) {
+  const resolveClearBtn = () => (typeof getClearBtn === "function" ? getClearBtn() : clearBtn);
+  if (input) {
+    if (typeof onFocus === "function") input.onfocus = onFocus;
+    input.oninput = e => {
+      const value = e && e.target ? String(e.target.value || "") : String(input.value || "");
+      const hasQuery = Boolean(trimForClear ? value.trim() : value);
+      const btn = resolveClearBtn();
+      if (btn) {
+        if (!hasQuery && hideClearWithFocus) hideAndMoveFocus(btn, input);
+        else setHiddenIfChanged(btn, !hasQuery);
+      }
+      if (typeof onInput === "function") onInput(value, e);
+    };
+  }
+  const btn = resolveClearBtn();
+  if (btn) {
+    btn.onclick = e => {
+      if (stopClearPropagation && e) e.stopPropagation();
+      if (input) input.value = "";
+      if (hideClearWithFocus) hideAndMoveFocus(btn, input, true);
+      else {
+        setHiddenIfChanged(btn, true);
+        if (input && typeof input.focus === "function") input.focus();
+      }
+      if (typeof onClear === "function") onClear(e);
+    };
+  }
+}
+
+function bindTwoTabController({
+  tabsBar,
+  tabs,
+  panels,
+  keys = ["first", "second"],
+  onSwitch = null,
+  bindClick = true,
+  useAddEventListener = false
+} = {}) {
+  const resolveList = listOrGetter => (typeof listOrGetter === "function" ? listOrGetter() : listOrGetter) || [];
+  const resolveKey = key => (key === keys[1] ? keys[1] : keys[0]);
+  const sync = activeKey => {
+    const k = resolveKey(activeKey);
+    const isFirst = k === keys[0];
+    const [tabA, tabB] = resolveList(tabs);
+    const [panelA, panelB] = resolveList(panels);
+    for (const [tab, active] of [[tabA, isFirst], [tabB, !isFirst]]) {
+      if (!tab) continue;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    }
+    if (panelA) panelA.hidden = !isFirst;
+    if (panelB) panelB.hidden = isFirst;
+    return k;
+  };
+  const activate = (nextKey, opts = {}) => {
+    const k = sync(nextKey);
+    if (typeof onSwitch === "function") onSwitch(k, opts);
+    if (opts.focusTab) {
+      const [tabA, tabB] = resolveList(tabs);
+      const target = k === keys[0] ? tabA : tabB;
+      if (target && typeof target.focus === "function") target.focus();
+    }
+    return k;
+  };
+  const bind = (bar = tabsBar) => {
+    if (bindClick) {
+      const [tabA, tabB] = resolveList(tabs);
+      const attach = (el, key) => {
+        if (!el) return;
+        if (useAddEventListener && typeof el.addEventListener === "function") el.addEventListener("click", () => activate(key));
+        else el.onclick = () => activate(key);
+      };
+      attach(tabA, keys[0]);
+      attach(tabB, keys[1]);
+    }
+    if (bar) {
+      bindTablistKeyboard(bar, () => resolveList(tabs), (_tab, idx) => {
+        activate(idx === 1 ? keys[1] : keys[0], { focusTab: true });
+      });
+    }
+  };
+  if (tabsBar) bind(tabsBar);
+  return { sync, activate, bind };
+}
+
+function bindBoundedTextFileInput(inputEl, {
+  maxBytes,
+  onOversize,
+  onText,
+  onError,
+  onBeforeRead = null,
+  resetValue = false,
+  useAddEventListener = false
+} = {}) {
+  if (!inputEl) return;
+  const handler = async e => {
+    const file = e?.target?.files?.[0];
+    if (!file) return;
+    if (typeof onBeforeRead === "function") onBeforeRead(file);
+    try {
+      if (Number.isFinite(maxBytes) && typeof file.size === "number" && file.size > maxBytes) {
+        if (typeof onOversize === "function") onOversize(file);
+        return;
+      }
+      const text = await file.text();
+      if (typeof onText === "function") await onText(text, file);
+    } catch (err) {
+      if (typeof onError === "function") onError(err, file);
+    } finally {
+      if (resetValue) inputEl.value = "";
+    }
+  };
+  if (useAddEventListener && typeof inputEl.addEventListener === "function") {
+    inputEl.addEventListener("change", handler);
+  } else {
+    inputEl.onchange = handler;
+  }
+}
+
 export function renderDataPending(box) {
   if (!box) return;
   box.innerHTML = "";
@@ -1612,6 +1742,9 @@ export {
   relocateFocusBeforeStateChange,
   hideAndMoveFocus,
   bindTablistKeyboard,
+  bindSearchInputWithClear,
+  bindTwoTabController,
+  bindBoundedTextFileInput,
   QADA_CATEGORY_IDS,
   QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
