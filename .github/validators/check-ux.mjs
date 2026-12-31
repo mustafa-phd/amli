@@ -83,7 +83,7 @@ import { getTodayWorshipDhikrStats } from "../../assets/js/worship-history.js";
 import "../../assets/js/cross-tab-sync.js";
 import { saveAlertPrefs, syncNotifBtn, handleNotifBtnClick, handleNotifEnableClick, handleNotifDisableClick } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
-import { buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml } from "../../assets/js/pages/aml.js";
+import { TASBIH_ELIGIBLE_DEED_IDS, buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml, flushPendingReaderArabicChunks } from "../../assets/js/pages/aml.js";
 import { getCitationPendingNoticeText, renderProvenanceHtml, renderActSourcePopoverHtml } from "../../assets/js/provenance-popover.js";
 import {
   TASBIH_PRESETS, TASBIH_PRESET_ORDER, DEED_TASBIH_PRESETS,
@@ -118,7 +118,7 @@ export async function validateUxCore(datasets) {
     ["swJs", "sw.js"], ["coreJs", "assets/js/core-app.js"], ["stateJs", "assets/js/state.js"], ["shellDomJs", "assets/js/shell-dom.js"],
     ["notifUiJs", "assets/js/notif-ui.js"], ["hijriModalJs", "assets/js/imsakiyah-modal.js"], ["qiblaJs", "assets/js/qibla.js"],
     ["locationHubJs", "assets/js/location-hub.js"], ["locationIpJs", "assets/js/location-ip.js"], ["timesJs", "assets/js/pages/times.js"],
-    ["timesInteractionsJs", "assets/js/pages/times-interactions.js"], ["worshipScheduleJs", "assets/js/worship-engine.js"],
+    ["timesSectionsJs", "assets/js/pages/times-sections.js"], ["timesInteractionsJs", "assets/js/pages/times-interactions.js"], ["worshipScheduleJs", "assets/js/worship-engine.js"],
     ["worshipHistoryJs", "assets/js/worship-history.js"], ["catalogStoreJs", "assets/js/catalog-store.js"], ["calendarJs", "assets/js/pages/calendar.js"],
     ["libraryJs", "assets/js/pages/library.js"], ["settingsJs", "assets/js/pages/settings.js"], ["trackerJs", "assets/js/pages/tracker.js"],
     ["amlJs", "assets/js/pages/aml.js"], ["tasbihModalJs", "assets/js/tasbih-modal.js"], ["tasbihStateJs", "assets/js/tasbih-state.js"],
@@ -130,7 +130,7 @@ export async function validateUxCore(datasets) {
     ["libraryHtml", "library.html"], ["trackerHtml", "tracker.html"], ["settingsHtml", "settings.html"], ["amlHtml", "aml.html"],
     ["spriteSvg", "assets/icons/sprite.svg"]
   ].map(([k, rel]) => [k, readText(rel)]));
-  sources.timesAllJs = `${sources.timesJs}\n${sources.timesInteractionsJs}`;
+  sources.timesAllJs = `${sources.timesJs}\n${sources.timesSectionsJs}\n${sources.timesInteractionsJs}`;
   sources.timesCssNoPrint = sources.timesCss.replace(/@media print\{[\s\S]*$/m, "");
 
   const {
@@ -151,7 +151,8 @@ export async function validateUxCore(datasets) {
     { file: "amlJs", mustInclude: ["normalizeUiDigits(", "BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())", "formatArCount(", 'id="readerCompleteBtn"', '"اكتمل"', '"إكمال العمل"', "stripArabicTashkeel", "updateReaderProgressUI", "scaleX(", "const SAJDA_SHUKR_JUMP_IDS = new Set([435, 436, 437]);", "const SAJDA_SHUKR_DUAS_ID = 438;", 'id="readerSajdaDuasBtn"', "buildDeedUrl(", "navigator.share({ title, url })", "تم نسخ رابط العمل إلى الحافظة", 'params.get("from") === "times"', "const allowComplete = isOpenedFromTimesPage()", "(nonActionable || !allowComplete)", "إرشادات التحضير والأداء", "{ showCompleteBtn: false }", "{ includeWudu: true, wuduFirst: true, defaultOpenFirst: false }", "const readerPrepCheckedSteps = new Set()", "readerPrepCheckedSteps.clear()", 'const guideIcon = "menu_book"', '<details class="reader-sources-accordion" id="readerSourcesAccordion">', "المصادر", "hasEmbeddedCitations", "merged.citations", "c.primary_book || c.book_title", "mod.ensureCitationsLoaded({ itemId: it.id, refresh: false })", 'bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll())', "function resetTransientReaderUiOnLeave()"], mustExclude: ["(٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله)", 'id="readerCompleteBar"', 'id="readerSearchBtn"', 'id="readerSearchBar"', 'id="readerTypoBtn"', 'id="readerTypoPopover"', 'id="readerSourceBtn"', 'id="readerSourcePopover"', 'id="readerReciteDock"', 'id="readerReciteDockBtn"', 'id="readerCounterBtn"', 'id="readerCounterStrip"', 'id="readerPrepDisclosure"', "hasFallbackCits", "READER_VIEW_HTML", "ensureReaderOverlay", "readerCopyBtn", "copyTextWithFeedback", "نسخ النص", "آداب وكيفية الأداء", "renderOptionalWuduHtml", "bindOptionalWuduHandlers", "اختياري", "RECURRENCE_LABELS_AR", "timing-pill", "bindModalChecklistHandlers", "setStepChecked"], mustMatch: [/const mainLabel = normalizeUiDigits\(/, /function\s+openReaderCollectionSheet[\s\S]{0,250}pauseReaderAutoScroll\(\)/, /function\s+openReaderGuideSheet[\s\S]{0,250}pauseReaderAutoScroll\(\)/, /if\s*\(\s*(?:scroller\.)?scrollTop\s*>\s*24\s*\)\s*hideResumeChip\(\)/] },
     { file: "timesInteractionsJs", mustInclude: ["normalizeUiDigits", "normalizeUiDigits(label)", "aria-disabled", "obligatory", "w-drawer-search", "w-drawer-filter-chip", "function syncDeedFilterToolbar(", 'ic("check_circle-fill"', "bar._debouncedNotify", "cloneDrawerDoneIcon", "cloneNode(true)", "reconcileChildOrder(listEl,"] },
     { file: "timesAllJs", mustInclude: ["refreshWorshipProgressUI"], mustExclude: ["card-check-btn", "timerFilterHint", "input.disabled = isLocked", 'ic("lock"', "function syncShelfToolbar(", "|${shelfQuery}|"] },
-    { file: "timesJs", mustInclude: ["formatArCount(", "fmtTimeWithSeconds(st.time)", "reconcileChildOrder(refs.grid,", '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', 'shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد")', "worshipRenderState.sectionsSignature = null;", "untimedNeedsSync", 'from: "times"', '<span class="wo-filter-btn-label">فلترة</span>', "function openTimesDeed(", "getDedicatedTasbihPresetId(", "autoCloseOnComplete: true", "onComplete:"], mustExclude: ["heroLiveClock", "إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", "locBannerBrandBtn", "locBannerPickBtn", "تفعيل GPS", ".step-chk", "getEducationalProstrationCards", "EDUCATIONAL_PROSTRATION_KIND", "سجدة الشكر (تعليمية)", "is-educational-card"], mustMatch: [/const\s+openHeroEntry[\s\S]{0,300}dateKey:\s*entry\.item\.completionDayKey[\s\S]{0,120}openStationModal\(entry\.item,\s*\{\s*triggerEl\s*\}\)/], mustNotMatch: [/import\s*\{[^}]*\bgetDedicatedTasbihPresetId\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/] },
+    { file: "timesJs", mustInclude: ["formatArCount(", "worshipRenderState.sectionsSignature = null;", 'from: "times"', '<span class="wo-filter-btn-label">فلترة</span>', "function openTimesDeed(", "getDedicatedTasbihPresetId(", "autoCloseOnComplete: true", "onComplete:"], mustExclude: ["heroLiveClock", "إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", "locBannerBrandBtn", "locBannerPickBtn", "تفعيل GPS", ".step-chk", "getEducationalProstrationCards", "EDUCATIONAL_PROSTRATION_KIND", "سجدة الشكر (تعليمية)", "is-educational-card"], mustMatch: [/const\s+openHeroEntry[\s\S]{0,300}dateKey:\s*entry\.item\.completionDayKey[\s\S]{0,120}openStationModal\(entry\.item,\s*\{\s*triggerEl\s*\}\)/], mustNotMatch: [/import\s*\{[^}]*\bgetDedicatedTasbihPresetId\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/] },
+    { file: "timesSectionsJs", mustInclude: ["fmtTimeWithSeconds(st.time)", "reconcileChildOrder(refs.grid,", '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', 'shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد")', "untimedNeedsSync"] },
     { file: "hijriModalJs", mustInclude: ["formatArCount(", '$("#dlgTitle").textContent = "التاريخ الهجري";', '<label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>', 'id="hijriCustomOffsetInput"', 'id="hijriDlgResetBtn"'], mustExclude: ["${coreHooks.formatHijriOffsetTag(draftOffset)} يوم", "تعديل التاريخ الهجري (رؤية الهلال)", "التاريخ الافتراضي", "بدون إزاحة", "الإزاحة المفعّلة حالياً", "hijriDlgAutoDate", "hijriDlgCurrentOffset", "hijri-dlg-meta", "ضبط سريع لرؤية الهلال", "hijri-preset-grid", "hijri-preset-btn", "data-hijri-preset", "إزاحة مخصصة بالأيام", "hijri-dlg-note", "hijri-custom-hint", "إعادة ضبط سريع", "إعادة الضبط للافتراضي"], mustMatch: [/id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/], mustNotMatch: [/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/] },
     { file: "calendarJs", mustInclude: ["normalizeUiDigits(", "formatArCount(", "#searchActsList", "#desktopCatList", "function removeRecentSearch("], mustExclude: ["${publishableCount} نصاً", "${progress.total} نصاً", "gs-temporal-badge"], mustMatch: [/syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"أصناف"/] },
     { file: "settingsJs", mustInclude: ["formatArCount(", "#prayerAlerts", "setTasbihSound", "setTasbihFullAreaTap", "applyReaderTashkeel", "focusOfflineLibraryCard", "clearOfflineLibraryPack"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "الموقع التقريبي", "التاريخ الافتراضي", "ضبط سريع لرؤية الهلال", "إزاحة مخصصة بالأيام", "إعادة ضبط سريع", "focusCancel: true"] },
@@ -1592,6 +1593,35 @@ export async function validateUxCore(datasets) {
       }
       assert(unpunctuatedChecked === unpunctuatedCheckIds.size, `Expected all ${unpunctuatedCheckIds.size} unpunctuated/taqibat deeds in catalog sweep, checked ${unpunctuatedChecked}`);
       assert(flagshipChecked === flagshipPunctuatedIds.size, `Expected all ${flagshipPunctuatedIds.size} flagship punctuated deeds in catalog sweep, checked ${flagshipChecked}`);
+
+      // Exact parity between TASBIH_ELIGIBLE_DEED_IDS in aml.js and Object.keys(DEED_TASBIH_PRESETS) in tasbih-state.js
+      const presetDeedIdSet = new Set(Object.keys(DEED_TASBIH_PRESETS).map(Number));
+      assert(
+        TASBIH_ELIGIBLE_DEED_IDS instanceof Set &&
+        TASBIH_ELIGIBLE_DEED_IDS.size === presetDeedIdSet.size &&
+        Array.from(presetDeedIdSet).every(id => TASBIH_ELIGIBLE_DEED_IDS.has(id)),
+        `aml.js TASBIH_ELIGIBLE_DEED_IDS (${TASBIH_ELIGIBLE_DEED_IDS?.size}) must match Object.keys(DEED_TASBIH_PRESETS) (${presetDeedIdSet.size}) exactly`
+      );
+      assert(typeof flushPendingReaderArabicChunks === "function", "aml.js must export flushPendingReaderArabicChunks");
+      const amlSrc = readText("assets/js/pages/aml.js");
+      assert(!/^\s*import\s+[^\n]*tasbih-state\.js/m.test(amlSrc), "aml.js must not statically import tasbih-state.js");
+      assert(
+        amlSrc.includes("const READER_ARABIC_CHUNK_SIZE = 4;") &&
+        amlSrc.includes('id="readerTasbihLaunchSlot"') &&
+        amlSrc.includes('import("../tasbih-state.js")') &&
+        amlSrc.includes("function scheduleReaderArabicChunks(") &&
+        amlSrc.includes("function cancelPendingReaderArabicChunks(") &&
+        amlSrc.includes('window.addEventListener("beforeprint", flushPendingReaderArabicChunks)'),
+        "aml.js must lazy-load tasbih-state.js into #readerTasbihLaunchSlot, chunk Arabic segments in batches of 4, cancel stale chunks, and flush on beforeprint"
+      );
+      assert(
+        /function refreshReaderTextDisplay\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/.test(amlSrc) &&
+        /function closeReader\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/.test(amlSrc) &&
+        /function startReaderAutoScroll\(\)[\s\S]*?flushPendingReaderArabicChunks\(\);/.test(amlSrc) &&
+        /if \(preservePosition\)\s*\{\s*flushPendingReaderArabicChunks\(\);/.test(amlSrc) &&
+        /btn\.onclick\s*=\s*\(\)\s*=>\s*\{\s*flushPendingReaderArabicChunks\(\);/.test(amlSrc),
+        "aml.js must cancel stale chunks in refreshReaderTextDisplay/closeReader and flush pending chunks before auto-scroll, preservePosition, and resume click"
+      );
     }
   );
 
@@ -1737,7 +1767,8 @@ export function validateA11y() {
     { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}', 'fallbackFocusTarget: () => $("#qadaImportBtn")', 'return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
     { file: "assets/js/pages/aml.js", mustInclude: ["function refreshActiveReaderOnVisible(", "refreshActiveReaderOnVisible(", "syncDisclosureTrigger", 'provBox.setAttribute("aria-busy", "true")', 'role="status" aria-live="polite"', "جارٍ تحميل المصادر والتخريج...", 'announceStatus("تم تحميل المصادر والتخريج")', 'role="alert"', 'id="readerSourcesRetryBtn"', "إعادة المحاولة", 'const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";', 'guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'], mustExclude: ["loadProvenancePopoverModule()\n            .then("], mustNotMatch: [/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/] },
     { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")', "relocateFocusBeforeStateChange", "relocateFocusBeforeStateChange(btn, fallbackTargets)", "relocateFocusBeforeStateChange(cancelBtn, fallbackTargets)"] },
-    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "ShellDomMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)', "if (bar._lastSummaryKey === summaryKey) return;", "announceStatus(statusMsg);"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
+    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely("], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
+    { file: "assets/js/pages/times-sections.js", mustInclude: ['heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "ShellDomMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)', "if (bar._lastSummaryKey === summaryKey) return;", "announceStatus(statusMsg);"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "ShellDomMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
@@ -1818,6 +1849,7 @@ export function validateA11y() {
   // === PART 3: WCAG 2.2 Structural, Focus, ARIA & Popover Checks ===
   const sharedShellJs = readText("assets/js/shell-dom.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesSectionsJs = readText("assets/js/pages/times-sections.js");
   const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const indexHtml = readText("index.html");
@@ -1957,9 +1989,9 @@ export function validateA11y() {
 
   const unresolvedBlockSrc = (timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/)?.[0] || "").match(/if\s*\(!hasResolvedLocation\(\)\)\s*\{([\s\S]*?)\n\s*return;\n\s*\}/)?.[1] || "";
   const renderLocEmptySrc = timesInteractionsJs.match(/export function renderWorshipLocationEmpty\([\s\S]*?\n\}/)?.[0] || "";
-  const buildFootSrc = timesJs.match(/function buildCardFootHtml\([\s\S]*?\n\}/)?.[0] || "";
+  const buildFootSrc = timesSectionsJs.match(/function buildCardFootHtml\([\s\S]*?\n\}/)?.[0] || "";
   const syncShelfFnSrc = sharedShellJs.match(/export function syncShelfDeedButtonsCompletion\([\s\S]*?\n\}/)?.[0] || "";
-  const syncDrawerFnSrc = timesJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
+  const syncDrawerFnSrc = timesSectionsJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
   runSourceChecks(assert, { unresolvedBlockSrc, renderLocEmptySrc, buildFootSrc, syncShelfFnSrc, syncDrawerFnSrc }, [
     {
       file: "unresolvedBlockSrc",
@@ -3551,25 +3583,34 @@ async function validateHomeDeedSearch(datasets) {
   const { errors, assert } = createAssert();
 
   // 1. Static architecture & lazy-loading guardrails
-  const timesJs = readText("assets/js/pages/times.js");
+  const timesSectionsJs = readText("assets/js/pages/times-sections.js");
   runSourceChecks(assert, [
     {
       file: "assets/js/pages/times.js",
       mustInclude: [
-        "createLazyModuleLoader(() => import(\"./times-interactions.js\"))",
+        "createLazyModuleLoader(() => import(\"./times-interactions.js\"))"
+      ],
+      mustExclude: [
+        ["search-helpers.js", "times.js must NOT import search-helpers.js directly"]
+      ],
+      mustNotMatch: [[/import\s+[\s\S]*?search-helpers\.js/, "times.js must NOT import search-helpers.js directly"]]
+    },
+    {
+      file: "assets/js/pages/times-sections.js",
+      mustInclude: [
         ".compileHomeDeedQuery(",
         ".matchesHomeDeedQuery(",
         "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
-        ["curRaw !== compiledShelfQuery.rawQuery", "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"],
+        ["curRaw !== compiledShelfQuery.rawQuery", "times-sections.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"],
         "ShellDomMod.createDeedFilterToolbarShell", "ShellDomMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("
       ],
       mustExclude: [
-        ["search-helpers.js", "times.js must NOT import search-helpers.js directly"],
+        ["search-helpers.js", "times-sections.js must NOT import search-helpers.js directly"],
         ["!hay.includes(shelfQuery)", "Home daily shelf search must not fall back to literal contiguous .includes(query)"],
-        ['deed.isMonthly ? "شهري"', "times.js must not render recurrence pills in #dailyUntimedWrap"],
-        ["shelf-deed-pill", "times.js must not render .shelf-deed-pill recurrence badges in #dailyUntimedWrap"]
+        ['deed.isMonthly ? "شهري"', "times-sections.js must not render recurrence pills in #dailyUntimedWrap"],
+        ["shelf-deed-pill", "times-sections.js must not render .shelf-deed-pill recurrence badges in #dailyUntimedWrap"]
       ],
-      mustNotMatch: [[/import\s+[\s\S]*?search-helpers\.js/, "times.js must NOT import search-helpers.js directly"]]
+      mustNotMatch: [[/import\s+[\s\S]*?search-helpers\.js/, "times-sections.js must NOT import search-helpers.js directly"]]
     },
     {
       file: "assets/js/pages/times-interactions.js",
@@ -4106,10 +4147,10 @@ async function validateHomeDeedSearch(datasets) {
       { file: "loadMoreBind", mustExclude: [['querySelectorAll(".gs-card")', "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')"]] }
     ]);
 
-    const mobileBatchSize = Number(timesJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
-    const desktopBatchSize = Number(timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
-    const shelfChunkSize = Number(timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/)?.[1] || 0);
-    assert(mobileBatchSize >= 8 && mobileBatchSize <= 12 && desktopBatchSize >= 60 && shelfChunkSize >= 4 && shelfChunkSize <= 12, `times.js shelf batch thresholds must be 8-12 mobile / >=60 desktop / 4-12 chunk so mobile expansion streams via appendNodesInFrames (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`);
+    const mobileBatchSize = Number(timesSectionsJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    const desktopBatchSize = Number(timesSectionsJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    const shelfChunkSize = Number(timesSectionsJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    assert(mobileBatchSize >= 8 && mobileBatchSize <= 12 && desktopBatchSize >= 60 && shelfChunkSize >= 4 && shelfChunkSize <= 12, `times-sections.js shelf batch thresholds must be 8-12 mobile / >=60 desktop / 4-12 chunk so mobile expansion streams via appendNodesInFrames (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`);
 
     const timesInteractionsSrc = readText("assets/js/pages/times-interactions.js");
     const drawerInitialBatchSize = Number(timesInteractionsSrc.match(/const DRAWER_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);

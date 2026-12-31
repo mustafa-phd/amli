@@ -1270,7 +1270,8 @@ function bootPage(pageConfig = {}) {
   _dc();
   activePageConfig = pageConfig;
   _paintReady = false; _paintQ = [];
-  const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
+  const deferCatalog = Boolean(pageConfig?.deferCatalogUntilHero === true);
+  const earlyCatalogTask = typeof document !== "undefined" && !deferCatalog ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
   const isBrowserOrigin = Boolean(typeof process === "undefined" && typeof window !== "undefined" && window.location && /^https?:$/.test(window.location.protocol || ""));
   const isUnsetLoc = () => !hasResolvedLocation(state.location, state.coords);
   const allowIpGeo = Boolean(pageConfig?.parallelIpGeo === true);
@@ -1302,16 +1303,22 @@ function bootPage(pageConfig = {}) {
     loadReaderPrefs();
     state.hijriOffset = readHijriOffset();
     if (page !== "aml") loadHijriDate(undefined, { deferRollover: isBrowserOrigin });
-    const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
+    let catalogTask = deferCatalog ? null : (earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds));
+    const startCatalogLoad = () => {
+      if (!catalogTask) catalogTask = loadCatalogInBackground(pageConfig.catalogNeeds);
+      bootCtx.catalogTask = catalogTask;
+      return catalogTask;
+    };
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
       || (isBrowserOrigin && allowIpGeo && isUnsetLoc() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
-    const bootCtx = { catalogTask, ipGeoTask };
+    const bootCtx = { catalogTask, ipGeoTask, startCatalogLoad };
     loadWorshipHistory(); loadQadaLedger();
     if (isBrowserOrigin && !ipGeoTask && isUnsetLoc() && state.locationStatus === "resolving") {
       state.locationStatus = "failed";
     }
     pageConfig?.onBeforeRender?.(bootCtx);
     typeof pageConfig?.onRender === "function" ? pageConfig.onRender() : ensureTabRendered(page);
+    if (!isBrowserOrigin && deferCatalog && !catalogTask) startCatalogLoad();
     if (page !== "times" && (!pageConfig.catalogNeeds?.index || state.dataLoaded)) markFirstPaintReady();
     syncLocationUI();
     syncTasbihFabVisibility();

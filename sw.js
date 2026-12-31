@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v189';
+const CACHE_NAME = 'amli-v190';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -90,9 +90,11 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=1b19c175',
-    './assets/js/pages/times.min.js?v=9aca03a5',
+    './assets/js/pages/times.min.js?v=54b66637',
     './assets/js/astro-engine.min.js',
+    './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
+    './assets/js/pages/times-sections.min.js',
     './assets/js/catalog-store.min.js',
     './data/mafatih_home_index.json',
     './data/calendar_schedule.json'
@@ -135,7 +137,7 @@ const ROUTE_ASSETS = {
   './aml.html': [
     './assets/css/deed-shared.min.css?v=a3e08af0',
     './assets/css/aml.min.css?v=1dbb5f94',
-    './assets/js/pages/aml.min.js?v=383f2a18',
+    './assets/js/pages/aml.min.js?v=2004143d',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
@@ -168,7 +170,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'dfcc05d9facb22f8',
+  './aml.html': '52a1545b7646cf55',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
   './assets/css/base.min.css': '0a418d93c21bbcf2',
   './assets/css/calendar.min.css': '039986d1e2c007cf',
@@ -188,23 +190,24 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': '164fd146a69580aa',
   './assets/js/catalog-sync.min.js': '3a36cb5c6661551e',
   './assets/js/collections-prefs.min.js': 'f7aa0d936bf0bbe8',
-  './assets/js/core-app.min.js': '01eb98fd04945815',
+  './assets/js/core-app.min.js': 'b0456213452f2659',
   './assets/js/cross-tab-sync.min.js': '994237c1e26a2c24',
   './assets/js/imsakiyah-modal.min.js': '9aeecf429b82a4b0',
   './assets/js/location-hub.min.js': 'f52a559f8093c37b',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
   './assets/js/notif-ui.min.js': '5056aaf10897b9ce',
-  './assets/js/pages/aml.min.js': '383f2a1836ac6a58',
+  './assets/js/pages/aml.min.js': '2004143d1c2ec150',
   './assets/js/pages/calendar.min.js': '096b37f084ffecbc',
   './assets/js/pages/library.min.js': '435ec9a0aa007ab2',
   './assets/js/pages/settings.min.js': 'dc9b6b6f0573639a',
   './assets/js/pages/times-interactions.min.js': 'a194d6ec6367ea29',
-  './assets/js/pages/times.min.js': '9aca03a5386380ed',
+  './assets/js/pages/times-sections.min.js': 'a071f21562a63de3',
+  './assets/js/pages/times.min.js': '54b66637bfe3a267',
   './assets/js/pages/tracker.min.js': '4efc1034196bf563',
   './assets/js/provenance-popover.min.js': 'e07a4be729bbd9c3',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/search-helpers.min.js': '7e5ff75217340abf',
-  './assets/js/shell-dom.min.js': 'b7b9fa4dedfc7ef0',
+  './assets/js/shell-dom.min.js': 'ecef74e988674dbf',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': '3fd9c402aa74a8be',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
@@ -212,14 +215,15 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
   './assets/js/tz-calc.min.js': '560207e1068fdae9',
   './assets/js/ui-helpers.min.js': '95c825a77b9c7cc3',
-  './assets/js/worship-engine.min.js': 'eb72b98d0597d665',
+  './assets/js/worship-core.min.js': '19f44ca7146300ef',
+  './assets/js/worship-engine.min.js': 'a73a76f891da1039',
   './assets/js/worship-history.min.js': '58f78ff2f1a44d47',
   './calendar.html': 'aacd9169888f1b1e',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'ac65de1e7b5e2f50',
+  './index.html': 'f703556bff17da1c',
   './library.html': '5c76e006530b1b19',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '0ac1c7f3781e109d',
