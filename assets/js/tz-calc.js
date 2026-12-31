@@ -390,7 +390,7 @@ const TzDate = {
 export const CALC_SETTINGS_VERSION = 1;
 export const CALC_ANGLE_MIN = 0;
 export const CALC_ANGLE_MAX = 30;
-export const CALC_METHOD_IDS = Object.freeze([
+const CALC_METHOD_IDS = Object.freeze([
   "Jafari",
   "Tehran",
   "MuslimWorldLeague",
@@ -1057,53 +1057,20 @@ function collectPassiveAlertTimestamps({
           const ew = rule.ew;
           const mask = resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen);
           if (mask === 0) continue;
-          const matchDay = (mask & 1) !== 0;
-          const matchNight = (mask & 2) !== 0;
-          if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
-            if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
-              const sunriseMs = pt.sunrise.getTime();
-              const daySpanMs = Math.max(3600000, pt.sunset.getTime() - sunriseMs);
-              const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
-              const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-              pushTimedMs(sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000);
-            }
-            continue;
-          }
-          if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
-            const offMs = resolvePrayerTriggerStartOffset(ew) * 60000;
-            for (let j = 0; j < ew.prayer_triggers.length; j++) {
-              const trig = ew.prayer_triggers[j];
-              if (isNightPrayerTrigger(trig) ? !matchNight : !matchDay) continue;
-              const base = resolveBaseAnchorDate(trig, pt, sunnah);
-              if (base) pushTimedMs(base.getTime() + offMs);
-            }
-            continue;
-          }
-          if (Array.isArray(ew.windows) && ew.windows.length > 0) {
-            for (let j = 0; j < ew.windows.length; j++) {
-              const w = ew.windows[j];
-              if (!w || !w.start_anchor) continue;
-              if (w.phase === "night" && !matchNight) continue;
-              if (w.phase === "day" && !matchDay) continue;
-              const isNightWin = w.phase === "night" || (w.phase !== "day" && (w.start_anchor === "maghrib" || w.start_anchor === "isha" || w.start_anchor === "midnight" || w.start_anchor === "last_third" || (w.start_anchor === "sunset" && w.end_anchor === "next_fajr")));
-              if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
-                const refDow = isNightWin ? resolvedNightDow : civilDow;
-                if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
-              }
-              if (!matchesWindowHijriDay(w, isNightWin ? nextNightHijri : dayHijri)) continue;
-              const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
-              if (base) pushTimedMs(base.getTime() + (Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0) * 60000);
-            }
-            continue;
-          }
-          const isEveAnchor = ew.is_eve === true || ew.phase === "night";
-          const isNightDefault = isEveAnchor || isNocturnalAnchor(ew.start_anchor) || ew.start_anchor === "isha";
-          if (isNightDefault ? !matchNight : !matchDay) continue;
-          const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
-            ? "sunset"
-            : ew.start_anchor;
-          const base = resolveBaseAnchorDate(anchor, pt, sunnah);
-          if (base) pushTimedMs(base.getTime() + (Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0) * 60000);
+          visitExecutionWindowFireTimesMs(
+            ew,
+            pt,
+            sunnah,
+            {
+              matchDay: (mask & 1) !== 0,
+              matchNight: (mask & 2) !== 0,
+              civilDow,
+              nightDow: resolvedNightDow,
+              dayHijri,
+              nextNightHijri
+            },
+            pushTimedMs
+          );
         }
       }
     }
@@ -1114,11 +1081,94 @@ function collectPassiveAlertTimestamps({
     }
   }
   if (includeOccasions && pt && typeof pt === "object" && prefs && isAlertPrefEnabled("hijriOccasions", prefs)) {
-    if (isValidDateObj(pt.sunrise)) out.push({ ts: pt.sunrise.getTime() + 30 * 60000, includePre: false, allowCatchup: true });
-    else if (isValidDateObj(pt.fajr)) out.push({ ts: pt.fajr.getTime() + 60 * 60000, includePre: false, allowCatchup: true });
-    if (isValidDateObj(pt.maghrib)) out.push({ ts: pt.maghrib.getTime() + 15 * 60000, includePre: false, allowCatchup: true });
+    const { dayMs, eveMs } = resolveHijriOccasionFireTimesMs(pt);
+    if (Number.isFinite(dayMs)) out.push({ ts: dayMs, includePre: false, allowCatchup: true });
+    if (Number.isFinite(eveMs)) out.push({ ts: eveMs, includePre: false, allowCatchup: true });
   }
   return out;
+}
+
+function isNocturnalWindowAnchor(startAnchor, endAnchor) {
+  return startAnchor === "maghrib"
+    || startAnchor === "isha"
+    || startAnchor === "midnight"
+    || startAnchor === "last_third"
+    || (startAnchor === "sunset" && endAnchor === "next_fajr");
+}
+
+function resolveHijriOccasionFireTimesMs(pt) {
+  if (!pt || typeof pt !== "object") return { dayMs: null, eveMs: null };
+  const dayMs = isValidDateObj(pt.sunrise)
+    ? pt.sunrise.getTime() + 30 * 60000
+    : (isValidDateObj(pt.fajr) ? pt.fajr.getTime() + 60 * 60000 : null);
+  const eveMs = isValidDateObj(pt.maghrib) ? pt.maghrib.getTime() + 15 * 60000 : null;
+  return { dayMs, eveMs };
+}
+
+function visitExecutionWindowFireTimesMs(
+  ew,
+  pt,
+  sunnah,
+  { matchDay = true, matchNight = true, civilDow = null, nightDow = null, dayHijri = null, nextNightHijri = null } = {},
+  onTrigger
+) {
+  if (!ew || !pt || typeof onTrigger !== "function") return;
+
+  if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
+    if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
+      const sunriseMs = pt.sunrise.getTime();
+      const daySpanMs = Math.max(3600000, pt.sunset.getTime() - sunriseMs);
+      const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
+      const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+      onTrigger(sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000, `dh${ew.day_hour}`, false);
+    }
+    return;
+  }
+
+  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
+    const offMs = resolvePrayerTriggerStartOffset(ew) * 60000;
+    for (let i = 0; i < ew.prayer_triggers.length; i++) {
+      const trig = ew.prayer_triggers[i];
+      const isNightTrig = isNightPrayerTrigger(trig);
+      if (isNightTrig ? !matchNight : !matchDay) continue;
+      const base = resolveBaseAnchorDate(trig, pt, sunnah);
+      if (base) onTrigger(base.getTime() + offMs, trig, isNightTrig);
+    }
+    return;
+  }
+
+  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
+    for (let i = 0; i < ew.windows.length; i++) {
+      const w = ew.windows[i];
+      if (!w || !w.start_anchor) continue;
+      if (w.phase === "night" && !matchNight) continue;
+      if (w.phase === "day" && !matchDay) continue;
+      const isNightWin = w.phase === "night" || (w.phase !== "day" && isNocturnalWindowAnchor(w.start_anchor, w.end_anchor));
+      if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
+        const refDow = isNightWin ? nightDow : civilDow;
+        if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
+      }
+      if (!matchesWindowHijriDay(w, isNightWin ? nextNightHijri : dayHijri)) continue;
+      const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
+      if (base) {
+        const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
+        onTrigger(base.getTime() + off * 60000, `${w.start_anchor}_${i}`, isNightWin);
+      }
+    }
+    return;
+  }
+
+  const isEveAnchor = ew.is_eve === true || ew.phase === "night";
+  const isNightDefault = isEveAnchor || isNocturnalWindowAnchor(ew.start_anchor, ew.end_anchor);
+  if (isNightDefault ? !matchNight : !matchDay) return;
+  const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
+    ? "sunset"
+    : ew.start_anchor;
+  const base = resolveBaseAnchorDate(anchor, pt, sunnah);
+  if (base) {
+    const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
+    onTrigger(base.getTime() + off * 60000, anchor || "deed", isNightDefault);
+  }
 }
 
 function resolveBaseAnchorDate(anchor, pt, sunnah) {
@@ -1465,6 +1515,9 @@ export {
   computeNafilahStartTimes,
   STANDALONE_TIMED_DEED_RULES,
   collectPassiveAlertTimestamps,
+  isNocturnalWindowAnchor,
+  resolveHijriOccasionFireTimesMs,
+  visitExecutionWindowFireTimesMs,
   resolveBaseAnchorDate,
   resolvePrayerTriggerStartOffset,
   isNightPrayerTrigger,

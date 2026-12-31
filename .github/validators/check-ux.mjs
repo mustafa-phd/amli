@@ -95,7 +95,7 @@ import {
   resetTasbih, startNewTasbihRound, selectTasbihPreset, saveTasbihCustomPreset,
   updateTasbihCustomPreset, deleteTasbihCustomPreset
 } from "../../assets/js/tasbih-modal.js";
-import { DEED_PICKER_PAGE_SIZE, LIBRARY_GRID_PAGE_SIZE, renderLibraryTab, openCollectionDeedPickerModal, setLibrarySearchQuery, getLibrarySearchQuery, filterLibraryItems } from "../../assets/js/pages/library.js";
+import { DEED_PICKER_PAGE_SIZE, LIBRARY_GRID_PAGE_SIZE, renderLibraryTab, openCollectionDeedPickerModal, setLibrarySearchQuery, filterLibraryItems } from "../../assets/js/pages/library.js";
 import { computeItemSearchFields, createFacetOrderCache, getCanonicalShelf, getSafeMainSearchText, getSearchQuerySpec, matchesItemSearchQuery, normArSearch, sortSearchMatches } from "../../assets/js/search-helpers.js";
 import { compileHomeDeedQuery, getShelfDeedSearchHay, loadSearchHelpersModule, matchesHomeDeedQuery, populateDrawerList, sortHomeDeedMatches, syncDeedFilterToolbar } from "../../assets/js/pages/times-interactions.js";
 
@@ -3335,7 +3335,7 @@ async function validateLibrarySearchPicker() {
     assert(Boolean(initialKumaylCard), "Initial render must produce a card node for Dua Kumayl");
     searchInput.value = "دعاء كميل";
     searchInput.oninput({ target: searchInput });
-    assert(getLibrarySearchQuery() === "دعاء كميل", "Search input handler must update librarySearchQuery");
+    assert(searchInput.value === "دعاء كميل", "Search input handler must preserve #librarySearchInput.value");
     assert(byId.get("librarySearchClearBtn").hidden === false, "Clear button must be visible for non-empty query");
     assert(grid.children.length === 1 && grid.children[0].classList.contains("lib-type-group"), "Filtered results must remain grouped by act type");
     const reusedKumaylCard = grid.children[0]?.children?.[1]?.children?.[0];
@@ -3354,7 +3354,7 @@ async function validateLibrarySearchPicker() {
     // 2d. Clear search button restores full collection and focuses #librarySearchInput
     const prevFocus = searchInput.focusCalls;
     byId.get("librarySearchClearBtn").click();
-    assert(getLibrarySearchQuery() === "", "Clear button must reset search query");
+    assert(searchInput.value === "" && byId.get("librarySearchClearBtn").hidden === true, "Clear button must reset #librarySearchInput.value and hide #librarySearchClearBtn");
     assert(grid.children.length === 3, "Clear button must restore all 3 saved item groups");
     assert(searchInput.focusCalls > prevFocus, "Clear button must restore focus to #librarySearchInput");
 

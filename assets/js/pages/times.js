@@ -27,7 +27,6 @@ const {
   renderTrackerChecklist,
   getItemProgress,
   normArSearch,
-  shouldEagerLoadAlertSync,
   scheduleDeferredAlertSync,
   clearDeferredAlertTriggers,
   triggerPassiveAlertBoundaryLoad,
@@ -2610,4 +2609,4 @@ bootPage({
   }
 });
 
-export { shouldEagerLoadAlertSync, scheduleDeferredAlertSync, clearDeferredAlertTriggers };
+export { scheduleDeferredAlertSync, clearDeferredAlertTriggers };

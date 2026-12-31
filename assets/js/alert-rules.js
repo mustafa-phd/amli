@@ -1,5 +1,5 @@
 // Domain module: Alert scheduling, Hijri occasion payloads, Adhan/sound mode & timed-deed trigger rules (shared by browser & Worker).
-import { isValidDateObj, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, matchesWindowHijriDay, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
+import { isValidDateObj, visitExecutionWindowFireTimesMs, resolveHijriOccasionFireTimesMs, resolveMonthLengths, resolveTimedDeedPhaseMask, resolveTimedDeedPhaseMatch } from "./tz-calc.js";
 import { OBLIGATORY_ALERT_SOUND_KEYS, VALID_PRE_ALERT_MINUTES, normalizeAlertPrefs, ADHAN_CLIPS } from "./alert-prefs.js";
 import { HIJRI_MONTHS, NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS, DIRECT_ALERT_PREF_MAP, formatArCount, normAr } from "./state.js";
 
@@ -97,16 +97,14 @@ function resolveHijriOccasionsForDay({ dayHijri = null, nextNightHijri = null, p
       nightStart
     });
   };
+  const { dayMs, eveMs } = resolveHijriOccasionFireTimesMs(pt);
   const dayOcc = getHijriOccasionForPhase(dayHijri, "day");
-  if (dayOcc) {
-    const time = isValidDateObj(pt.sunrise)
-      ? new Date(pt.sunrise.getTime() + 30 * 60000)
-      : (isValidDateObj(pt.fajr) ? new Date(pt.fajr.getTime() + 60 * 60000) : null);
-    pushOccasion(dayOcc, time, false, null);
+  if (dayOcc && Number.isFinite(dayMs)) {
+    pushOccasion(dayOcc, new Date(dayMs), false, null);
   }
   const eveOcc = getHijriOccasionForPhase(nextNightHijri, "eve");
-  if (eveOcc && isValidDateObj(pt.maghrib)) {
-    pushOccasion(eveOcc, new Date(pt.maghrib.getTime() + 15 * 60000), true, pt.maghrib);
+  if (eveOcc && Number.isFinite(eveMs)) {
+    pushOccasion(eveOcc, new Date(eveMs), true, pt.maghrib);
   }
   return out;
 }
@@ -235,14 +233,6 @@ function getDeedSlotKey(fireDateOrMs) {
   return String(getDeedSlotMinute(ms));
 }
 
-function isNocturnalWindowAnchor(startAnchor, endAnchor) {
-  return startAnchor === "maghrib"
-    || startAnchor === "isha"
-    || startAnchor === "midnight"
-    || startAnchor === "last_third"
-    || (startAnchor === "sunset" && endAnchor === "next_fajr");
-}
-
 function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, matchNight = true, civilDow = null, nightDow = null, dayHijri = null, nextNightHijri = null } = {}) {
   const ew = it?.execution_window;
   if (!ew || !pt) return [];
@@ -270,68 +260,18 @@ function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, mat
 }
 
 function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger, includeMeta = false, dayHijri = null, nextNightHijri = null) {
-  const emitTrigger = (fireMs, triggerKey, isNight) => {
-    if (!Number.isFinite(fireMs)) return;
-    const slotMin = getDeedSlotMinute(fireMs);
-    if (includeMeta) onTrigger(it, fireMs, slotMin, triggerKey, isNight);
-    else onTrigger(it, fireMs, slotMin);
-  };
-
-  if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
-    if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
-      const sunriseMs = pt.sunrise.getTime();
-      const daySpanMs = Math.max(3600000, pt.sunset.getTime() - sunriseMs);
-      const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
-      const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-      emitTrigger(sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000, `dh${ew.day_hour}`, false);
+  visitExecutionWindowFireTimesMs(
+    ew,
+    pt,
+    sunnah,
+    { matchDay, matchNight, civilDow, nightDow, dayHijri, nextNightHijri },
+    (fireMs, triggerKey, isNight) => {
+      if (!Number.isFinite(fireMs)) return;
+      const slotMin = getDeedSlotMinute(fireMs);
+      if (includeMeta) onTrigger(it, fireMs, slotMin, triggerKey, isNight);
+      else onTrigger(it, fireMs, slotMin);
     }
-    return;
-  }
-
-  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
-    const offMs = resolvePrayerTriggerStartOffset(ew) * 60000;
-    for (let i = 0; i < ew.prayer_triggers.length; i++) {
-      const trig = ew.prayer_triggers[i];
-      const isNightTrig = isNightPrayerTrigger(trig);
-      if (isNightTrig ? !matchNight : !matchDay) continue;
-      const base = resolveBaseAnchorDate(trig, pt, sunnah);
-      if (base) emitTrigger(base.getTime() + offMs, trig, isNightTrig);
-    }
-    return;
-  }
-
-  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
-    for (let i = 0; i < ew.windows.length; i++) {
-      const w = ew.windows[i];
-      if (!w || !w.start_anchor) continue;
-      if (w.phase === "night" && !matchNight) continue;
-      if (w.phase === "day" && !matchDay) continue;
-      const isNightWin = w.phase === "night" || isNocturnalWindowAnchor(w.start_anchor, w.end_anchor);
-      if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
-        const refDow = isNightWin ? nightDow : civilDow;
-        if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
-      }
-      if (!matchesWindowHijriDay(w, isNightWin ? nextNightHijri : dayHijri)) continue;
-      const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
-      if (base) {
-        const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
-        emitTrigger(base.getTime() + off * 60000, `${w.start_anchor}_${i}`, isNightWin);
-      }
-    }
-    return;
-  }
-
-  const isEveAnchor = ew.is_eve === true || ew.phase === "night";
-  const isNightDefault = isEveAnchor || isNocturnalWindowAnchor(ew.start_anchor, ew.end_anchor);
-  if (isNightDefault ? !matchNight : !matchDay) return;
-  const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
-    ? "sunset"
-    : ew.start_anchor;
-  const base = resolveBaseAnchorDate(anchor, pt, sunnah);
-  if (base) {
-    const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-    emitTrigger(base.getTime() + off * 60000, anchor || "deed", isNightDefault);
-  }
+  );
 }
 
 function traverseTimedDeedTriggersForDay(dayOpts, onTrigger, includeMeta = false, onItemDone = null) {

@@ -1591,7 +1591,7 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
 }
 
 function resolvePrayerTriggerWindow(ew, ctx, isEveWindow = false) {
-  const { pt, asrStart, ishaStart, endOfNight, now, isAfterSunset } = ctx;
+  const { pt, asrStart, ishaStart, endOfNight, now } = ctx;
   const useOngoingNight = Boolean(ctx.isOngoingEveningBeforeLegalMidnight && (isEveWindow || ew.end_anchor === "next_fajr"));
   const ongoingNightPt = useOngoingNight ? resolveOngoingNightPt(ctx) : null;
   const ongoingNightSunnah = useOngoingNight ? resolveOngoingSunnahForCtx(ctx) : null;
@@ -2330,7 +2330,6 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     });
   };
 
-  const activeMLen = activeOccHijri ? monthLen(activeOccHijri.year, activeOccHijri.month) : 30;
   const useBuckets = Boolean(state.hijriDayBuckets);
   const phaseCtx = resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx);
   const inSunsetToMaghribTwilight = Boolean(activeOccHijri && phaseCtx.inSunsetToMaghribTwilight);

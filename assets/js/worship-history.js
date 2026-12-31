@@ -279,10 +279,6 @@ function mergeNormalizedWorshipDayEntries(a, b) {
   return out;
 }
 
-function mergeWorshipDayEntries(existing, incoming) {
-  return mergeNormalizedWorshipDayEntries(normalizeWorshipDayEntry(existing), normalizeWorshipDayEntry(incoming));
-}
-
 function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shiftDelta = 0 } = {}) {
   if (!isPlainRecord(rawHistory)) return { history: {}, dirty: Boolean(rawHistory && typeof rawHistory === "object") };
   let cutoffKey = "";
@@ -971,7 +967,6 @@ Object.assign(coreHooks, {
   getItemProgress,
   setStepChecked,
   toggleItemCompleteAll,
-  mergeWorshipDayEntries,
   mergeAndPruneWorshipHistories,
   shiftHijriWorshipHistoryKeys,
   shiftQadaLedgerDates,

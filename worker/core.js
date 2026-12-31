@@ -1564,29 +1564,6 @@ function buildBucketScheduleStatementsFromChunks(
   return stmts;
 }
 
-/**
- * Builds set-based `json_each` D1 prepared statements to upsert precomputed schedule rows
- * (chunked by <= 200 rows and <= 64 KB per statement, 1 bound param each) and update
- * `push_buckets.schedule_through_utc` (and optionally `schedule_schema_version`).
- */
-function buildBucketScheduleStatements(
-  db,
-  bucketId,
-  rows,
-  scheduleThroughUtc,
-  nowSec = Math.floor(Date.now() / 1000),
-  opts = {}
-) {
-  return buildBucketScheduleStatementsFromChunks(
-    db,
-    bucketId,
-    chunkJsonArrayRows(rows, serializeScheduleBulkRow),
-    scheduleThroughUtc,
-    nowSec,
-    opts
-  );
-}
-
 function buildBudgetedBucketScheduleStatements(
   db,
   bucketId,
@@ -2344,7 +2321,6 @@ export {
   utf8ByteLength,
   chunkJsonArrayRows,
   trimRowsToCivilDayBudget,
-  buildBucketScheduleStatements,
   buildBudgetedBucketScheduleStatements,
   buildPruneEmptyBucketsStatements,
   isD1SchemaError,

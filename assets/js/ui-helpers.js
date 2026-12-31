@@ -1168,10 +1168,6 @@ const _savedDeedMetaWriter = createDebouncedStorageWriter({
   }
 });
 
-function flushSavedDeedMetaCache() {
-  return _savedDeedMetaWriter.flush();
-}
-
 function resetSavedDeedMetaCache() {
   _savedDeedMetaWriter.clear();
   _savedDeedMetaWriter.setDirty(false);
@@ -1475,7 +1471,6 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
 }
 
 coreHooks.syncSavedDeedMetaCache = syncSavedDeedMetaCache;
-coreHooks.flushSavedDeedMetaCache = flushSavedDeedMetaCache;
 
 export {
   GREGORIAN_MONTHS_AR,
@@ -1525,6 +1520,5 @@ export {
   getQadaTotals,
   getQadaTotalCount,
   readSavedDeedMetaCache,
-  syncSavedDeedMetaCache,
-  flushSavedDeedMetaCache
+  syncSavedDeedMetaCache
 };
