@@ -501,8 +501,6 @@ export function openNativeDialog(dlg) {
       syncModalLayerState();
     });
   }
-  syncModalScrollLock(dlg);
-  const visiblePopovers = syncHostedOverlays(dlg, { promoteVisible: false });
   dlg.hidden = false;
   try { dlg.setAttribute?.("aria-modal", "true"); } catch {}
   if (typeof dlg.showPopover === "function") {
@@ -511,16 +509,18 @@ export function openNativeDialog(dlg) {
         dlg.setAttribute?.("popover", "manual");
       }
     } catch {}
-    setDialogOpenFallback(dlg, true);
     try {
       const isPopOpen = typeof dlg.matches === "function" && dlg.matches(":popover-open");
       if (!isPopOpen) dlg.showPopover();
     } catch {}
+    setDialogOpenFallback(dlg, true);
   } else if (typeof dlg.show === "function" && !dlg.open) {
     try { dlg.show(); } catch {}
   } else {
     setDialogOpenFallback(dlg, true);
   }
+  syncModalScrollLock(dlg);
+  const visiblePopovers = syncHostedOverlays(dlg, { promoteVisible: false });
   syncModalBackgroundIsolation();
   syncModalInteractionGuards();
   if (visiblePopovers) {

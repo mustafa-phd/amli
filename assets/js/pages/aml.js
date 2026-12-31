@@ -1,8 +1,7 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import { isValidHijriDateKey } from "../tz-calc.js";
-import * as TasbihStateMod from "../tasbih-state.js";
 import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight, escapeHtml } from "../shell-dom.js";
-import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, clearTimer, createLazyModuleLoader, DETAIL_CHUNK_STEP, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
 import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, setHiddenIfChanged, getDeedType, getCollectionErrorMessage, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache } from "../ui-helpers.js";
 import {
   bootPage,
@@ -26,8 +25,15 @@ import {
   loadDeedModalModule
 } from "../core-app.js";
 
-const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
-const TASBIH_PRESETS = TasbihStateMod.TASBIH_PRESETS || {};
+const TASBIH_ELIGIBLE_DEED_IDS = new Set([
+  3, 4, 5, 6, 7, 8, 20, 23, 26, 27, 28, 30, 31, 34, 35, 96,
+  106, 119, 145, 147, 159, 160, 173, 179, 184, 185, 186, 188, 209, 364, 413, 415,
+  422, 426, 427, 429, 436, 439, 467, 471, 482, 484, 496, 498, 499, 502, 504, 703
+]);
+const tasbihStateLoader = createLazyModuleLoader(() => import("../tasbih-state.js"));
+const READER_ARABIC_CHUNK_SIZE = 4;
+let readerRenderToken = 0;
+let pendingReaderArabicChunks = null;
 
 const {
   getItemProgress,
@@ -541,16 +547,95 @@ function splitReaderArabicSegments(text) {
   return segs;
 }
 
-function renderReaderArabicSegmentsHtml(text) {
-  const segs = splitReaderArabicSegments(text);
-  if (segs.length <= 1) return escapeHtml(text);
+function renderReaderArabicSegmentRangeHtml(segs, startIdx, endIdx) {
   let html = "";
-  for (let i = 0; i < segs.length; i++) {
+  const limit = Math.min(endIdx, segs.length);
+  for (let i = startIdx; i < limit; i++) {
     const seg = segs[i];
     const cls = seg.cont ? "arabic-seg arabic-seg--cont" : "arabic-seg";
     html += `<p class="${cls}">${escapeHtml(seg.text)}</p>`;
   }
   return html;
+}
+
+function renderReaderArabicSegmentsHtml(text) {
+  const segs = splitReaderArabicSegments(text);
+  if (segs.length <= 1) return escapeHtml(text);
+  return renderReaderArabicSegmentRangeHtml(segs, 0, segs.length);
+}
+
+function appendReaderArabicHtml(box, html) {
+  if (!box || !html) return;
+  if (typeof box.insertAdjacentHTML === "function") {
+    box.insertAdjacentHTML("beforeend", html);
+  } else {
+    box.innerHTML += html;
+  }
+}
+
+function cancelPendingReaderArabicChunks() {
+  if (!pendingReaderArabicChunks) return;
+  cancelRaf(pendingReaderArabicChunks.rafId);
+  clearTimer(pendingReaderArabicChunks.timerId);
+  pendingReaderArabicChunks = null;
+}
+
+function flushPendingReaderArabicChunks() {
+  const pending = pendingReaderArabicChunks;
+  if (!pending) return false;
+  cancelPendingReaderArabicChunks();
+  if (pending.token !== readerRenderToken) return false;
+  if (pending.box && pending.box.isConnected !== false && pending.nextIdx < pending.segs.length) {
+    appendReaderArabicHtml(pending.box, renderReaderArabicSegmentRangeHtml(pending.segs, pending.nextIdx, pending.segs.length));
+    refreshReaderScrollMetrics();
+    return true;
+  }
+  return false;
+}
+
+function scheduleReaderArabicChunks(box, segs, startIdx, renderToken) {
+  cancelPendingReaderArabicChunks();
+  if (!box || !Array.isArray(segs) || startIdx >= segs.length) return;
+  if (typeof requestAnimationFrame !== "function" && typeof setTimeout !== "function") {
+    appendReaderArabicHtml(box, renderReaderArabicSegmentRangeHtml(segs, startIdx, segs.length));
+    refreshReaderScrollMetrics();
+    return;
+  }
+  const job = { token: renderToken, box, segs, nextIdx: startIdx, rafId: null, timerId: null };
+  pendingReaderArabicChunks = job;
+  const runBatch = () => {
+    if (pendingReaderArabicChunks !== job || job.token !== readerRenderToken || job.box.isConnected === false) {
+      if (pendingReaderArabicChunks === job) cancelPendingReaderArabicChunks();
+      return;
+    }
+    const endIdx = Math.min(job.nextIdx + READER_ARABIC_CHUNK_SIZE, job.segs.length);
+    appendReaderArabicHtml(job.box, renderReaderArabicSegmentRangeHtml(job.segs, job.nextIdx, endIdx));
+    job.nextIdx = endIdx;
+    if (job.nextIdx >= job.segs.length) {
+      pendingReaderArabicChunks = null;
+      refreshReaderScrollMetrics();
+      return;
+    }
+    scheduleNext();
+  };
+  const scheduleNext = () => {
+    if (typeof requestAnimationFrame === "function") {
+      job.rafId = requestAnimationFrame(() => {
+        job.rafId = null;
+        if (pendingReaderArabicChunks !== job || job.token !== readerRenderToken) return;
+        job.timerId = setTimeout(() => {
+          job.timerId = null;
+          runBatch();
+        }, 0);
+      });
+    } else {
+      job.timerId = setTimeout(() => {
+        job.timerId = null;
+        runBatch();
+      }, 0);
+    }
+  };
+  scheduleNext();
 }
 
 function resetReaderProgressUI() {
@@ -653,6 +738,8 @@ function restoreReaderScrollRatio(savedRatio, onRestored = null) {
 function refreshReaderTextDisplay() {
   const item = state.activeReader && state.activeReader.item;
   if (!item) return;
+  readerRenderToken += 1;
+  cancelPendingReaderArabicChunks();
   const box = $("#readerArabicBox");
   const afterBox = $(".after-ziyarah-text");
   if (!box && !afterBox) return;
@@ -892,6 +979,7 @@ function stepReaderAutoScroll(ts) {
 }
 
 function startReaderAutoScroll() {
+  flushPendingReaderArabicChunks();
   if (prefersReducedMotion()) {
     stopReaderAutoScroll({ silent: true });
     toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
@@ -1102,6 +1190,7 @@ function showResumeChipIfEligible(merged) {
   const pct = Math.max(1, Math.min(99, Math.round(saved.ratio * 100)));
   label.textContent = `متابعة القراءة من ${pct}%`;
   btn.onclick = () => {
+    flushPendingReaderArabicChunks();
     const maxScroll = getReaderMaxScroll();
     scrollReaderTo(saved.ratio * maxScroll, prefersReducedMotion() ? "instant" : "smooth");
     const bodyEl = $("#readerBody");
@@ -1124,13 +1213,15 @@ function renderSourcesErrorHtml() {
   `;
 }
 
-function renderDeedTasbihLaunchHtml(item) {
-  if (!item || item.id == null) return "";
-  const presetIds = DEED_TASBIH_PRESETS[Number(item.id)];
+function renderDeedTasbihLaunchHtml(item, tasbihMod) {
+  if (!item || item.id == null || !tasbihMod) return "";
+  const deedPresets = tasbihMod.DEED_TASBIH_PRESETS || {};
+  const presets = tasbihMod.TASBIH_PRESETS || {};
+  const presetIds = deedPresets[Number(item.id)];
   if (!Array.isArray(presetIds) || !presetIds.length) return "";
   const valid = presetIds
-    .filter(pid => typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid))
-    .map(pid => TASBIH_PRESETS[pid]);
+    .filter(pid => typeof pid === "string" && Object.hasOwn(presets, pid))
+    .map(pid => presets[pid]);
   if (!valid.length) return "";
   const btnsHtml = valid.map(preset => `
     <button type="button" class="btn tonal sl reader-tasbih-launch-btn" data-reader-tasbih-preset="${escapeHtml(preset.id)}">
@@ -1139,6 +1230,33 @@ function renderDeedTasbihLaunchHtml(item) {
     </button>
   `).join("");
   return `<div class="reader-tasbih-launch-bar" id="readerTasbihLaunchBar" role="region" aria-label="تسبيح العمل">${btnsHtml}</div>`;
+}
+
+function bindReaderTasbihLaunchButtons(rootEl) {
+  if (!rootEl) return;
+  $$("[data-reader-tasbih-preset]", rootEl).forEach(btn => {
+    btn.onclick = () => {
+      const pid = btn.dataset.readerTasbihPreset;
+      if (pid) openTasbihModal({ presetId: pid, triggerEl: btn, autoCloseOnComplete: true });
+    };
+  });
+}
+
+function mountDeedTasbihLaunchSlot(merged, slotEl, renderToken) {
+  if (!slotEl || !merged) return;
+  const apply = mod => {
+    if (!mod || renderToken !== readerRenderToken || slotEl.isConnected === false) return;
+    const html = renderDeedTasbihLaunchHtml(merged, mod);
+    if (!html) return;
+    slotEl.innerHTML = html;
+    bindReaderTasbihLaunchButtons(slotEl);
+  };
+  const loaded = tasbihStateLoader.get();
+  if (loaded) {
+    apply(loaded);
+    return;
+  }
+  tasbihStateLoader.load().then(apply).catch(() => {});
 }
 
 const SAJDA_SHUKR_JUMP_IDS = new Set([435, 436, 437]);
@@ -1186,6 +1304,8 @@ function resolveReaderDateKey({ explicitDayKey = "", dateObj = null } = {}) {
 }
 
 function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false, explicitDayKey = "" } = {}) {
+  const renderToken = ++readerRenderToken;
+  cancelPendingReaderArabicChunks();
   const hadScrollOffset = !preservePosition && getReaderScrollTop() > 0;
   if (!preservePosition) readerPrepCheckedSteps.clear();
   const merged = detail
@@ -1212,8 +1332,15 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h3 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h3><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
     : "";
 
+  const arabicSegs = arabicText ? splitReaderArabicSegments(displayedArabic) : [];
+  const shouldChunkArabic = arabicSegs.length > READER_ARABIC_CHUNK_SIZE;
+  const initialArabicHtml = arabicText
+    ? (shouldChunkArabic
+      ? renderReaderArabicSegmentRangeHtml(arabicSegs, 0, READER_ARABIC_CHUNK_SIZE)
+      : renderReaderArabicSegmentsHtml(displayedArabic))
+    : "";
   const textBlock = arabicText
-    ? `<div class="arabic-box" id="readerArabicBox">${renderReaderArabicSegmentsHtml(displayedArabic)}</div>`
+    ? `<div class="arabic-box" id="readerArabicBox">${initialArabicHtml}</div>`
     : (nonActionable
       ? ""
       : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`);
@@ -1238,7 +1365,8 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const bodyEl = $("#readerBody");
   if (bodyEl) {
     const descHtml = desc ? `<p class="dlg-desc">${desc}</p>` : "";
-    const deedTasbihHtml = nonActionable ? "" : renderDeedTasbihLaunchHtml(merged);
+    const hasTasbihPresets = !nonActionable && TASBIH_ELIGIBLE_DEED_IDS.has(Number(merged.id));
+    const deedTasbihHtml = hasTasbihPresets ? `<div id="readerTasbihLaunchSlot"></div>` : "";
     const sajdaDuasLinkHtml = renderSajdaDuasLinkHtml(merged);
     const sourcesAccordionHtml = renderSourcesAccordionHtml(merged);
     bodyEl.innerHTML = `
@@ -1250,12 +1378,14 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       ${sajdaDuasLinkHtml}
       ${sourcesAccordionHtml}
     `;
-    $$("[data-reader-tasbih-preset]", bodyEl).forEach(btn => {
-      btn.onclick = () => {
-        const pid = btn.dataset.readerTasbihPreset;
-        if (pid) openTasbihModal({ presetId: pid, triggerEl: btn, autoCloseOnComplete: true });
-      };
-    });
+    if (hasTasbihPresets) {
+      const slotEl = bodyEl.querySelector ? bodyEl.querySelector("#readerTasbihLaunchSlot") : $("#readerTasbihLaunchSlot");
+      mountDeedTasbihLaunchSlot(merged, slotEl, renderToken);
+    }
+    if (shouldChunkArabic) {
+      const arabicBoxEl = bodyEl.querySelector ? bodyEl.querySelector("#readerArabicBox") : $("#readerArabicBox");
+      scheduleReaderArabicChunks(arabicBoxEl, arabicSegs, READER_ARABIC_CHUNK_SIZE, renderToken);
+    }
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
@@ -1376,6 +1506,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   syncReaderAutoScrollUI();
 
   if (preservePosition) {
+    flushPendingReaderArabicChunks();
     refreshReaderScrollMetrics();
     return;
   }
@@ -1611,6 +1742,8 @@ function navigateBackFromStandaloneReader() {
 }
 
 function closeReader() {
+  readerRenderToken += 1;
+  cancelPendingReaderArabicChunks();
   flushPendingReadingProgress();
   cancelModalRequest();
   stopReaderAutoScroll({ silent: true });
@@ -1685,6 +1818,7 @@ if (typeof window !== "undefined" && $("#readerView")) {
     window.addEventListener(ev, pauseOnUserScroll, { passive: true });
   });
   window.addEventListener("resize", refreshReaderScrollMetrics, { passive: true });
+  window.addEventListener("beforeprint", flushPendingReaderArabicChunks);
 }
 
 bindClick("#readerScrollTopBtn", () => {
@@ -1763,9 +1897,11 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  TASBIH_ELIGIBLE_DEED_IDS,
   buildDeedUrl,
   splitReaderArabicSegments,
   renderReaderArabicSegmentsHtml,
+  flushPendingReaderArabicChunks,
   renderReaderItemContent,
   openItemReader,
   refreshActiveReaderOnVisible

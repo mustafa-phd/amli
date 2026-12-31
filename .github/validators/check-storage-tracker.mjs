@@ -2781,6 +2781,7 @@ async function runCrossTabSyncChecks(assert) {
 
         const dialogEvents = [];
         let dlgHidden = true, dlgOpen = false, dlgPopOpen = false;
+        let showPopoverSawOpenAttr = null, showPopoverSawModalOpen = null;
         const dlgAttrs = new Map();
         const fakeDlg = {
           isConnected: true,
@@ -2790,17 +2791,26 @@ async function runCrossTabSyncChecks(assert) {
           set open(v) { dlgOpen = v; },
           getAttribute(k) { return dlgAttrs.has(k) ? dlgAttrs.get(k) : null; },
           hasAttribute(k) { return dlgAttrs.has(k); },
-          setAttribute(k, v) { dlgAttrs.set(k, String(v)); if (k === "open") dlgOpen = true; },
+          setAttribute(k, v) { dlgAttrs.set(k, String(v)); if (k === "open") { dlgOpen = true; dialogEvents.push("attr:open"); } },
           removeAttribute(k) { dlgAttrs.delete(k); if (k === "open") dlgOpen = false; },
           matches(sel) { return sel === ":popover-open" && dlgPopOpen; },
           dispatchEvent(ev) { dialogEvents.push(`event:${ev?.type}`); return true; },
           appendChild(node) { node.parentNode = this; dialogEvents.push(`append:${node.id}`); return node; },
-          showPopover() { dlgPopOpen = true; dialogEvents.push("showPopover"); },
+          showPopover() {
+            showPopoverSawOpenAttr = dlgAttrs.has("open");
+            showPopoverSawModalOpen = document.documentElement?.dataset?.modalOpen === "true";
+            dlgPopOpen = true;
+            dialogEvents.push("showPopover");
+          },
           hidePopover() { dlgPopOpen = false; dialogEvents.push("hidePopover"); },
           showModal() { dlgOpen = true; dialogEvents.push("showModal"); }
         };
         openNativeDialog(fakeDlg);
-        assert(dialogEvents.indexOf("hidden=false") !== -1 && dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showPopover") && !dialogEvents.includes("showModal") && dlgAttrs.get("popover") === "manual" && dlgAttrs.get("aria-modal") === "true" && fakeDlg.open === true, `openNativeDialog must unhide and promote via popover="manual" + showPopover() without showModal() (${dialogEvents.join(",")})`);
+        const showIdx = dialogEvents.indexOf("showPopover");
+        const openAttrIdx = dialogEvents.indexOf("attr:open");
+        const firstAppendIdx = dialogEvents.findIndex(e => e.startsWith("append:"));
+        assert(dialogEvents.indexOf("hidden=false") !== -1 && dialogEvents.indexOf("hidden=false") < showIdx && !dialogEvents.includes("showModal") && dlgAttrs.get("popover") === "manual" && dlgAttrs.get("aria-modal") === "true" && fakeDlg.open === true, `openNativeDialog must unhide and promote via popover="manual" + showPopover() without showModal() (${dialogEvents.join(",")})`);
+        assert(showPopoverSawOpenAttr === false && showPopoverSawModalOpen === false && openAttrIdx > showIdx && (firstAppendIdx === -1 || firstAppendIdx > showIdx) && document.documentElement?.dataset?.modalOpen === "true", `openNativeDialog must defer open="", html[data-modal-open], and overlay reparenting until after showPopover() (${dialogEvents.join(",")})`);
         closeNativeDialog(fakeDlg);
         assert(dialogEvents.includes("hidePopover") && dialogEvents.includes("hidden=true") && dialogEvents.includes("event:close") && fakeDlg.open === false, `closeNativeDialog must hidePopover, clear open, hide dialog, and dispatch close event (${dialogEvents.join(",")})`);
 

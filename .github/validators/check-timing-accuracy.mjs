@@ -3742,7 +3742,7 @@ async function validateFastingTaxonomy(datasets) {
       assert(WorshipSchedule.getShelfDeedRecurrencePill === undefined, "getShelfDeedRecurrencePill must be removed from WorshipSchedule");
       runSourceChecks(assert, [
         { file: "assets/js/alert-sync.js", mustExclude: [['"bayn"', "alert-sync.js must not reference bayn"]] },
-        { file: "assets/js/pages/times.js", mustInclude: [["worship-section-divider", "times.js must render worship-section-divider"]], mustExclude: [["shelf-deed-pill", "times.js must remove shelf-deed-pill from #dailyUntimedWrap"], ["worship-group-divider", "times.js must remove .worship-group-divider"]] },
+        { file: "assets/js/pages/times-sections.js", mustInclude: [["worship-section-divider", "times-sections.js must render worship-section-divider"]], mustExclude: [["shelf-deed-pill", "times-sections.js must remove shelf-deed-pill from #dailyUntimedWrap"], ["worship-group-divider", "times-sections.js must remove .worship-group-divider"]] },
         { file: "assets/css/times.css", mustInclude: [[".worship-section-divider", "times.css must style .worship-section-divider"]], mustExclude: [[".shelf-deed-pill", "times.css must remove .shelf-deed-pill"], [".worship-group-divider", "times.css must remove .worship-group-divider"]] }
       ]);
       state.hijri = { year: 1448, month: 4, day: 10 };
@@ -4925,10 +4925,15 @@ async function validateNormArMemoization(datasets) {
   // 4. Static regression checks for deferred mainNorm, _normType caching, and hoisted islamicDayName
   runSourceChecks(assert, [
     {
+      file: "assets/js/worship-core.js",
+      mustInclude: [
+        ["getOrComputeItemNormField", "worship-core.js must fall back to shared getOrComputeItemNormField"],
+        ['getItemNormField(raw, "_normType", "type")', "worship-core.js isTaqibatDeed must cache type via _normType"]
+      ]
+    },
+    {
       file: "assets/js/worship-engine.js",
       mustInclude: [
-        ["getOrComputeItemNormField", "worship-engine.js must fall back to shared getOrComputeItemNormField"],
-        ['getItemNormField(raw, "_normType", "type")', "worship-engine.js isTaqibatDeed must cache type via _normType"],
         ['getItemNormField(it, "_normType", "type")', "worship-engine.js classifyWorshipItem must cache type via _normType"]
       ],
       mustMatch: [[/const nightDayName = normArSafe\(DOW_NAMES\[(?:ongoingNightDow|nightDow)\]\);\s*const civilDayName = normArSafe\(DOW_NAMES\[civilDow\]\);[\s\S]{0,1400}for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist nightDayName and civilDayName outside the state.data loop"]]
@@ -4936,7 +4941,7 @@ async function validateNormArMemoization(datasets) {
     { file: "assets/js/search-helpers.js", mustInclude: [["getOrComputeItemNormField", "search-helpers.js must reuse getOrComputeItemNormField"]] }
   ]);
   const weJs = readText("assets/js/worship-engine.js");
-  const resolveParentBody = weJs.slice(weJs.indexOf("function resolveParentStationId"), weJs.indexOf("function getValidTimeMs"));
+  const resolveParentBody = weJs.slice(weJs.indexOf("function resolveParentStationId"), weJs.indexOf("function sortDrawerDeeds"));
   const classifyBody = weJs.slice(weJs.indexOf("function classifyWorshipItem"), weJs.indexOf("function analyzeTimedSpecToggleDeps"));
   assert(Boolean(resolveParentBody), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
   assert(Boolean(classifyBody), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
@@ -5072,9 +5077,10 @@ async function validateNormArMemoization(datasets) {
         `Recommended/optional station must NOT be classified as obligatory: ${JSON.stringify(nonObl)}`
       );
     }
+    const timesSectionsJs = readText("assets/js/pages/times-sections.js");
     assert(
-      timesJs.includes("stations.filter(WorshipSchedule.isObligatoryStation)"),
-      "renderDailySummary in times.js must filter stations via WorshipSchedule.isObligatoryStation"
+      timesSectionsJs.includes("stations.filter(WorshipSchedule.isObligatoryStation)"),
+      "renderDailySummary in times-sections.js must filter stations via WorshipSchedule.isObligatoryStation"
     );
   }
 
