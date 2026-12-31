@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v187';
+const CACHE_NAME = 'amli-v188';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -116,7 +116,7 @@ const ROUTE_ASSETS = {
   ],
   './tracker.html': [
     './assets/css/tracker.min.css?v=4027bade',
-    './assets/js/pages/tracker.min.js?v=56da03e9',
+    './assets/js/pages/tracker.min.js?v=4efc1034',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
@@ -179,32 +179,32 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '1b19c175d7b73fee',
   './assets/css/tracker.min.css': '4027bade5d575729',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '712325243da3fe1a',
+  './assets/js/adhan-audio.min.js': '0152fdb717a40b75',
   './assets/js/alert-prefs.min.js': '650243e0eb63a8db',
   './assets/js/alert-rules.min.js': '9a430d7bef341c54',
-  './assets/js/alert-sync.min.js': '73415b1cf5a5d7be',
-  './assets/js/astro-engine.min.js': '3de380dc476104c4',
+  './assets/js/alert-sync.min.js': '85b20ff255dfdd35',
+  './assets/js/astro-engine.min.js': '90923fdd48245f98',
   './assets/js/backup.min.js': '69a16578f385ba8d',
   './assets/js/catalog-store.min.js': '164fd146a69580aa',
   './assets/js/catalog-sync.min.js': '3a36cb5c6661551e',
   './assets/js/collections-prefs.min.js': 'f7aa0d936bf0bbe8',
-  './assets/js/core-app.min.js': '0cc1a85be1d85dae',
+  './assets/js/core-app.min.js': '01eb98fd04945815',
   './assets/js/cross-tab-sync.min.js': '994237c1e26a2c24',
   './assets/js/imsakiyah-modal.min.js': '9aeecf429b82a4b0',
   './assets/js/location-hub.min.js': 'f52a559f8093c37b',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
-  './assets/js/notif-ui.min.js': 'a7ff35236039202b',
+  './assets/js/notif-ui.min.js': '5056aaf10897b9ce',
   './assets/js/pages/aml.min.js': '383f2a1836ac6a58',
   './assets/js/pages/calendar.min.js': '3b9a0bb5e2171b9a',
   './assets/js/pages/library.min.js': '9808784f2382523b',
   './assets/js/pages/settings.min.js': 'dc9b6b6f0573639a',
   './assets/js/pages/times-interactions.min.js': 'a194d6ec6367ea29',
   './assets/js/pages/times.min.js': '9aca03a5386380ed',
-  './assets/js/pages/tracker.min.js': '56da03e9c7ef7a41',
+  './assets/js/pages/tracker.min.js': '4efc1034196bf563',
   './assets/js/provenance-popover.min.js': 'e07a4be729bbd9c3',
   './assets/js/qibla.min.js': 'd9b2591ec63c8ea8',
   './assets/js/search-helpers.min.js': '4fc926fca1b0b9db',
-  './assets/js/shell-dom.min.js': '0b9733ddf5f1e801',
+  './assets/js/shell-dom.min.js': 'b7b9fa4dedfc7ef0',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': '3fd9c402aa74a8be',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
@@ -223,7 +223,7 @@ const PRECACHE_HASHES = Object.freeze({
   './library.html': 'a342d00f4150d379',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '0ac1c7f3781e109d',
-  './tracker.html': '765b43b93027d312'
+  './tracker.html': '4a72d68e6896cc7a'
 });
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
@@ -323,11 +323,11 @@ async function buildAudioRangeResponse(res, rangeHeader) {
     }
     return headers;
   };
-  const buf = await base.arrayBuffer();
-  const total = buf.byteLength;
+  const blob = await base.blob();
+  const total = blob.size;
   const parsed = parseSingleByteRange(rangeHeader, total);
   if (!parsed || parsed.kind === 'invalid') {
-    return new Response(buf, { status: 200, statusText: base.statusText, headers: makeHeaders({ 'content-length': String(total) }) });
+    return new Response(blob, { status: 200, statusText: base.statusText, headers: makeHeaders({ 'content-length': String(total) }) });
   }
   if (parsed.kind === 'unsatisfiable') {
     return new Response(null, {
@@ -336,13 +336,13 @@ async function buildAudioRangeResponse(res, rangeHeader) {
       headers: makeHeaders({ 'content-range': `bytes */${total}`, 'content-length': '0' })
     });
   }
-  const slice = buf.slice(parsed.start, parsed.end + 1);
+  const slice = blob.slice(parsed.start, parsed.end + 1, blob.type);
   return new Response(slice, {
     status: 206,
     statusText: 'Partial Content',
     headers: makeHeaders({
       'content-range': `bytes ${parsed.start}-${parsed.end}/${total}`,
-      'content-length': String(slice.byteLength)
+      'content-length': String(slice.size)
     })
   });
 }
@@ -1193,12 +1193,13 @@ async function dispatchSwAlertBatch({
   fired,
   getItemTag,
   buildIndividualPayload,
-  buildOverflowPayload
+  buildOverflowPayload,
+  visibilityTracker = null
 }) {
   const shownTags = [];
   let shownCount = 0;
   for (const item of individual) {
-    const shown = await showSwAlertNotification(buildIndividualPayload(item));
+    const shown = await showSwAlertNotification({ ...buildIndividualPayload(item), visibilityTracker });
     if (shown) {
       const itemTag = getItemTag(item);
       if (itemTag) {
@@ -1209,7 +1210,7 @@ async function dispatchSwAlertBatch({
     }
   }
   if (overflow.length > 0) {
-    const summaryShown = await showSwAlertNotification(buildOverflowPayload(overflow));
+    const summaryShown = await showSwAlertNotification({ ...buildOverflowPayload(overflow), visibilityTracker });
     if (summaryShown) {
       shownCount++;
       for (const item of overflow) {
@@ -1352,15 +1353,13 @@ async function loadPrunedFiredMap(schedule, extraTags = []) {
   return pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
 }
 
-let pushNotificationShownCount = 0;
-
-async function showBareVisibleNotification(title, body) {
+async function showBareVisibleNotification(title, body, visibilityTracker = null) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   try {
     await self.registration.showNotification(title || 'إعمالي', {
       body: body || 'تحديث تنبيهات الصلاة'
     });
-    pushNotificationShownCount++;
+    if (visibilityTracker) visibilityTracker.shown = true;
     return true;
   } catch {
     return false;
@@ -1377,7 +1376,8 @@ async function displaySwNotification(title, {
   requireInteraction = undefined,
   vibrate = null,
   fallbackOptions = null,
-  allowBareFallback = false
+  allowBareFallback = false,
+  visibilityTracker = null
 }) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   const baseOptions = {
@@ -1403,17 +1403,17 @@ async function displaySwNotification(title, {
   const retryOptions = fallbackOptions || (hasExtended ? baseOptions : null);
   try {
     await self.registration.showNotification(title, options);
-    pushNotificationShownCount++;
+    if (visibilityTracker) visibilityTracker.shown = true;
     return true;
   } catch {
     if (retryOptions) {
       try {
         await self.registration.showNotification(title, retryOptions);
-        pushNotificationShownCount++;
+        if (visibilityTracker) visibilityTracker.shown = true;
         return true;
       } catch {}
     }
-    return allowBareFallback ? showBareVisibleNotification(title, body) : false;
+    return allowBareFallback ? showBareVisibleNotification(title, body, visibilityTracker) : false;
   }
 }
 
@@ -1468,7 +1468,8 @@ async function showSwAlertNotification({
   fastingType = '',
   alertKind = '',
   url = '',
-  extraData = null
+  extraData = null,
+  visibilityTracker = null
 }) {
   const { isAdhanStation, url: defaultClickUrl } = unpackNotificationAlertMeta({ stationId, isPreAlert, isHijriOccasion, fastingType, alertKind });
   const resolvedAlertKind = alertKind || (isHijriOccasion ? 'dua' : (isAdhanStation ? 'adhan' : 'prayer'));
@@ -1494,6 +1495,7 @@ async function showSwAlertNotification({
     tag,
     data,
     actions,
+    visibilityTracker,
     ...(isAdhanStation
       ? {
           silent: false,
@@ -1525,7 +1527,8 @@ function showSilentCoalescedNotification({
   stationName = '',
   alertKind = 'prayer',
   url = '/',
-  extraData = null
+  extraData = null,
+  visibilityTracker = null
 } = {}) {
   const baseTag = tag || `${formatUtcDateKey(new Date())}-push-fallback`;
   const resolvedTag = preserveLiveTag && tag && !tag.endsWith('-coalesced')
@@ -1550,7 +1553,8 @@ function showSilentCoalescedNotification({
       silent: true,
       renotify: false
     },
-    allowBareFallback: true
+    allowBareFallback: true,
+    visibilityTracker
   });
 }
 
@@ -1718,10 +1722,9 @@ function resolvePushMuteReason({
   }
 
   const normalizedBaseId = trimStr(baseStationId).toLowerCase();
-  const hasScheduleExcusedWindows = Array.isArray(schedule?.excusedWindows) && schedule.excusedWindows.length > 0;
   const isExcusedMuted = isScheduleExcusedPaused(schedule)
     || isTimeInExcusedWindows(targetTimeMs, schedule?.excusedWindows)
-    || (!hasScheduleExcusedWindows && pushCtx?.excusedMuted === true);
+    || pushCtx?.excusedMuted === true;
   if (isExcusedMuted && normalizedBaseId && EXCUSED_MUTE_STATION_IDS.has(normalizedBaseId)) {
     return { body: 'تم كتم تنبيهات الأذان لوضع العذر الشرعي', tag: `${fallbackDatePrefix}-excused-muted`, extraData: { excusedMuted: true } };
   }
@@ -1733,7 +1736,7 @@ function resolvePushMuteReason({
   return null;
 }
 
-async function handleIncomingPush(pushData) {
+async function handleIncomingPush(pushData, visibilityTracker = null) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   const raw = parsePushPayload(pushData) || {};
   const stationId = trimStr(raw.stationId);
@@ -1762,7 +1765,8 @@ async function handleIncomingPush(pushData) {
       alertKind: 'prayer',
       url: '/',
       ...opts,
-      extraData: { fromPush: true, coalesced: true, ...(extraData || {}) }
+      extraData: { fromPush: true, coalesced: true, ...(extraData || {}) },
+      visibilityTracker
     }).then(() => false);
 
     const normalizedBaseId = baseStationId.toLowerCase();
@@ -1848,7 +1852,8 @@ async function handleIncomingPush(pushData) {
           url: `/aml?id=${deed.id}`,
           extraData: { fromPush: true, isDeedAlert: true, deedId: deed.id }
         }),
-        buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${civilDatePrefix}-deeds-overflow-${slotId}`, { isDeedOnly: true, fromPush: true })
+        buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${civilDatePrefix}-deeds-overflow-${slotId}`, { isDeedOnly: true, fromPush: true }),
+        visibilityTracker
       });
       if (shownCount > 0) {
         await commitFiredAlertsInSw(fired, shownDeedTags, civilDatePrefix);
@@ -1912,10 +1917,11 @@ async function handleIncomingPush(pushData) {
       fastingType,
       alertKind,
       url: typeof raw.url === 'string' ? raw.url : '',
-      extraData
+      extraData,
+      visibilityTracker
     });
     if (!shown) {
-      await showBareVisibleNotification(title, body);
+      await showBareVisibleNotification(title, body, visibilityTracker);
       return false;
     }
     fired[tag] = true;
@@ -2170,17 +2176,18 @@ async function handlePushSubscriptionChange(event) {
 }
 
 self.addEventListener('push', e => {
-  const beforeCount = pushNotificationShownCount;
+  const visibilityTracker = { shown: false };
   const fallback = () => showSilentCoalescedNotification({
     title: 'إعمالي',
     body: 'تحديث تنبيهات الصلاة',
     tag: `${formatUtcDateKey(new Date())}-push-fallback`,
-    extraData: { fromPush: true, fallback: true }
+    extraData: { fromPush: true, fallback: true },
+    visibilityTracker
   }).catch(() => false);
   e.waitUntil(
     Promise.resolve()
-      .then(() => handleIncomingPush(e?.data))
-      .then(shown => (shown === false && pushNotificationShownCount === beforeCount ? fallback() : shown))
+      .then(() => handleIncomingPush(e?.data, visibilityTracker))
+      .then(shown => (!visibilityTracker.shown ? fallback() : shown))
       .catch(fallback)
   );
 });

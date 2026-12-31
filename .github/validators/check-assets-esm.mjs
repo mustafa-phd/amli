@@ -2515,6 +2515,38 @@ export async function validateSwCacheSafety() {
           cachedFullLen === 2048,
           `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v3, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
         );
+
+        // 2-byte bytes=0-1 probe must slice via Blob.slice() without calling arrayBuffer() on cached audio response
+        let cachedArrayBufferCalls = 0;
+        const probeUrl = `${ORIGIN}/assets/audio/adhan-blob-probe.mp3`;
+        const origAudioMatch = audioCache.match.bind(audioCache);
+        await audioCache.put(probeUrl, mp3Res(rangeBytes, 200));
+        audioCache.match = async req => {
+          const hit = await origAudioMatch(req);
+          if (hit && (typeof req === "string" ? req : req?.url) === probeUrl) {
+            hit.arrayBuffer = async () => {
+              cachedArrayBufferCalls++;
+              throw new Error("buildAudioRangeResponse must not call arrayBuffer()");
+            };
+          }
+          return hit;
+        };
+        try {
+          const probeRes = await audioSandbox.dispatchFetch(probeUrl, { headers: { range: "bytes=0-1" }, wait: true });
+          const probeBuf = new Uint8Array(await probeRes.arrayBuffer());
+          assert(
+            cachedArrayBufferCalls === 0 &&
+            probeRes.status === 206 &&
+            probeRes.headers.get("content-range") === "bytes 0-1/2048" &&
+            probeRes.headers.get("content-length") === "2" &&
+            probeBuf.length === 2 &&
+            probeBuf[0] === rangeBytes[0] &&
+            probeBuf[1] === rangeBytes[1],
+            `sw.js buildAudioRangeResponse must slice cached audio with Blob.slice() without calling arrayBuffer() (abCalls=${cachedArrayBufferCalls}, status=${probeRes.status}, cr=${probeRes.headers.get("content-range")}, len=${probeBuf.length})`
+          );
+        } finally {
+          audioCache.match = origAudioMatch;
+        }
       }
     }
   }

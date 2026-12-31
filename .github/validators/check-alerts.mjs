@@ -62,6 +62,10 @@ import {
   shouldEagerLoadAlertSync,
   clearDeferredAlertTriggers,
   armGestureAudioUnlock,
+  scheduleNextSunsetRollover,
+  scheduleDeferredAlertPrefSync,
+  flushDeferredAlertPrefSync,
+  cancelDeferredAlertPrefSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, handleAdhanAudioCached, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
@@ -1364,6 +1368,48 @@ async function validateAlertsAudio() {
       setGlobal("navigator", { userActivation: { hasBeenActive: true } });
       const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
       assert(autoplayBlockedRes.played === false && autoplayBlockedRes.cached === false && autoplayBlockedRes.reason === "autoplay-blocked" && autoplayAudioCtorCalls === 1 && autoplayFetchCalls === 0 && bannerEl.hidden === false && playBtnEl?.hidden === false, `NotAllowedError branch must show tap-to-play banner without redundant cacheAdhanClip fetch (res=${JSON.stringify(autoplayBlockedRes)}, audio=${autoplayAudioCtorCalls}, fetchCalls=${autoplayFetchCalls})`);
+
+      // 7f-3: Adhan banner keyboard focus preservation across Play-to-Stop, Stop-to-Play, pre-banner restoration, and external focus isolation
+      {
+        const preTriggerBtn = dom.doc.createElement("button");
+        preTriggerBtn.id = "preBannerTriggerBtn";
+        dom.doc.body.appendChild(preTriggerBtn);
+        const closeBtnEl = dom.byId.get("adhanBannerCloseBtn");
+        const wireFocus = node => {
+          if (!node) return;
+          node.focus = () => { dom.doc.activeElement = node; };
+        };
+        [preTriggerBtn, playBtnEl, stopBtnEl, closeBtnEl].forEach(wireFocus);
+        [playBtnEl, stopBtnEl, closeBtnEl].forEach(btn => {
+          if (btn && !bannerEl.contains?.(btn)) bannerEl.appendChild(btn);
+        });
+        stopAdhanPlayback({ silent: true, broadcast: false });
+        preTriggerBtn.focus();
+        assert(dom.doc.activeElement === preTriggerBtn, "Pre-banner trigger must hold focus before opening #adhanBanner");
+
+        // Open gesture banner (external focus must NOT be stolen)
+        setMockAudio({ onPlay: () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })) });
+        await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
+        assert(bannerEl.hidden === false && playBtnEl.hidden === false && stopBtnEl.hidden === true, "Autoplay-blocked banner must show Play button");
+        assert(dom.doc.activeElement === preTriggerBtn, "Showing #adhanBanner must not steal focus when activeElement is outside #adhanBanner");
+
+        // Move focus onto Play button -> Play-to-Stop swap must keep banner open and transfer focus to #adhanStopBtn
+        playBtnEl.focus();
+        setMockAudio({ onPlay: () => Promise.resolve() });
+        const playSwapRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة الفجر" });
+        assert(playSwapRes.played === true && bannerEl.hidden === false && stopBtnEl.hidden === false && playBtnEl.hidden === true, "Play-to-Stop swap must keep #adhanBanner open with Stop visible");
+        assert(dom.doc.activeElement === stopBtnEl, `Play-to-Stop swap must move focus from hidden #adhanBannerPlayBtn to #adhanStopBtn (active=${dom.doc.activeElement?.id})`);
+
+        // Stop-to-Play swap (e.g., new clip hits NotAllowedError while Stop is focused) must transfer focus to #adhanBannerPlayBtn
+        setMockAudio({ onPlay: () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })) });
+        await playAdhanClipDirect("adhan_najaf", { fromUserGesture: false, stationName: "صلاة الظهر" });
+        assert(bannerEl.hidden === false && playBtnEl.hidden === false && stopBtnEl.hidden === true, "Stop-to-Play swap must show Play button");
+        assert(dom.doc.activeElement === playBtnEl, `Stop-to-Play swap must move focus from hidden #adhanStopBtn to #adhanBannerPlayBtn (active=${dom.doc.activeElement?.id})`);
+
+        // Genuine stopAdhanPlayback must hide banner and restore focus to the original pre-banner control
+        stopAdhanPlayback({ silent: true, broadcast: false });
+        assert(bannerEl.hidden === true && dom.doc.activeElement === preTriggerBtn, `stopAdhanPlayback must hide #adhanBanner and restore focus to pre-banner trigger (hidden=${bannerEl.hidden}, active=${dom.doc.activeElement?.id})`);
+      }
 
       // 7g. SW-controlled page delegation: online playAdhanClip skips immediate cacheAdhanClip (0 page fetch, 0 page cache.put, schedules prune);
       //     Settings prefetch (cacheAdhanClip) issues 1 fetch, cancels unused body, and does 0 page cache.put;
@@ -3548,7 +3594,7 @@ async function validateAlertsSchedule() {
               return win;
             };
 
-            // (1) Safari macOS, Firefox, and iOS Safari with default/denied/absent Notification permission bind pointerdown/touchend/click/keydown
+            // (1) Safari macOS, Firefox, and iOS Safari with default/denied/absent Notification permission bind touchend/click/keydown (NOT pointerdown)
             for (const [label, ua, permState] of [
               ["Safari macOS default", SAFARI_MAC_UA, "default"],
               ["Firefox denied", FIREFOX_UA, "denied"],
@@ -3562,13 +3608,15 @@ async function validateAlertsSchedule() {
               const win = setupGestureWin({ userActivation: { hasBeenActive: false }, userAgent: ua }, permState);
               state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf" };
               bootPage({ page: "times", onRender: () => {} });
-              assert(win.listenerCount("pointerdown") === 1 && win.listenerCount("touchend") === 1 && win.listenerCount("click") === 1 && win.listenerCount("keydown") === 1, `${label} must bind pointerdown/touchend/click/keydown when audio alerts are enabled (pd=${win.listenerCount("pointerdown")}, te=${win.listenerCount("touchend")}, click=${win.listenerCount("click")}, keydown=${win.listenerCount("keydown")})`);
+              assert(win.listenerCount("pointerdown") === 0 && win.listenerCount("touchend") === 1 && win.listenerCount("click") === 1 && win.listenerCount("keydown") === 1, `${label} must bind touchend/click/keydown without pointerdown when audio alerts are enabled (pd=${win.listenerCount("pointerdown")}, te=${win.listenerCount("touchend")}, click=${win.listenerCount("click")}, keydown=${win.listenerCount("keydown")})`);
               win.dispatch("keydown", { type: "keydown", key: "Tab" });
-              assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0 && win.listenerCount("pointerdown") === 1, `${label} non-activating Tab keydown must not consume unlock listeners or allocate audio (resumes=${ctxResumes}, audio=${audioConstructs})`);
+              assert(ctxResumes === 0 && lazyHooks._sharedAudioCtx === null && audioConstructs === 0 && win.listenerCount("touchend") === 1, `${label} non-activating Tab keydown must not consume unlock listeners or allocate audio (resumes=${ctxResumes}, audio=${audioConstructs})`);
               win.dispatch("pointerdown");
+              assert(ctxResumes === 0 && audioConstructs === 0 && win.listenerCount("touchend") === 1, `${label} pointerdown must NOT consume unlock listeners or allocate audio`);
+              win.dispatch("touchend");
               await Promise.resolve();
               await Promise.resolve();
-              assert(ctxResumes === 1 && lazyHooks._sharedAudioCtx instanceof CountingCtx && audioConstructs === 1 && lazyHooks._unlockedAudioEl instanceof CountingAudio && win.listenerCount("pointerdown") === 0 && win.listenerCount("touchend") === 0 && win.listenerCount("click") === 0 && win.listenerCount("keydown") === 0, `${label} pointerdown must unlock AudioContext + Audio once and detach all listeners (resumes=${ctxResumes}, audio=${audioConstructs}, click=${win.listenerCount("click")})`);
+              assert(ctxResumes === 1 && lazyHooks._sharedAudioCtx instanceof CountingCtx && audioConstructs === 1 && lazyHooks._unlockedAudioEl instanceof CountingAudio && lazyHooks._unlockedAudioEl.muted === false && win.listenerCount("touchend") === 0 && win.listenerCount("click") === 0 && win.listenerCount("keydown") === 0, `${label} touchend must unlock AudioContext + unmuted Audio once and detach all listeners (resumes=${ctxResumes}, audio=${audioConstructs}, muted=${lazyHooks._unlockedAudioEl?.muted}, click=${win.listenerCount("click")})`);
             }
 
             // (2) Tab booting with alerts disabled or soundMode="off" binds 0 listeners, then armGestureAudioUnlock re-arms after enabling
@@ -11587,6 +11635,316 @@ export async function validateWebPush() {
             assert(handled === true && statusEl.textContent === "تم حفظ مقطع الأذان للتشغيل دون إنترنت.", `handleAdhanAudioCached must update #alertCacheStatus out of loading text (handled=${handled}, text=${statusEl.textContent})`);
             handleAdhanAudioCached({ type: "ADHAN_AUDIO_CACHED", url: resolveAdhanClipUrl("adhan_najaf"), ok: false });
             assert(statusEl.textContent.includes("تعذر حفظ المقطع"), `handleAdhanAudioCached(ok:false) must show fallback error text (text=${statusEl.textContent})`);
+          }
+        });
+      }
+
+      // --- Round 83 Wave 2 Regression Tests ---
+      // R83W2-1a: boundaryWake dispatches due timed deeds after SW fired hydration while normal cold load suppresses them silently
+      {
+        const alertSyncMod = await import("../../assets/js/alert-sync.js");
+        const deedStart = new Date("2026-06-15T06:00:00Z");
+        const wakeNow = new Date(deedStart.getTime() + 50);
+        const deedStation = {
+          id: "deed_999",
+          name: "دعاء العهد",
+          time: deedStart,
+          isCore: false,
+          isDeedAlert: true,
+          deedId: 999,
+          alertPrefKey: "extraStations"
+        };
+        for (const [isWake, expectNotif] of [[true, true], [false, false]]) {
+          const shownNotifs = [];
+          const domW = createNotificationMockDocument({ page: "times" });
+          await withAlertClientEnv({ dom: domW, storage: true }, async ({ setGlobal }) => {
+            state.coords = BAGHDAD_COORDS;
+            state.location = BAGHDAD_LOCATION;
+            state.alertPrefs = normalizeAlertPrefs({ enabled: true, extraStations: true, soundMode: "off" });
+            state.firedToday = {};
+            const MockN = installMockNotification({ permission: "granted", onConstruct: (t, o) => shownNotifs.push({ t, o }) });
+            setGlobal("Notification", MockN);
+            const c = createMockCaches({ stateful: true });
+            setGlobal("caches", c.caches);
+            alertSyncMod.resetForegroundHydrationState();
+            alertSyncMod.runForegroundAlertCycle(wakeNow, [deedStation], { syncSw: false, boundaryWake: isWake });
+            await flushMicrotasks();
+            await flushMicrotasks();
+            await new Promise(r => setTimeout(r, 10));
+            await flushMicrotasks();
+            const firedCount = Object.keys(state.firedToday).filter(k => k.includes("deed_999")).length;
+            assert(
+              firedCount === 1 && (expectNotif ? shownNotifs.length >= 1 : shownNotifs.length === 0),
+              `R83W2-1a (boundaryWake=${isWake}): expected notif=${expectNotif}, fired=1 (got notifs=${shownNotifs.length}, fired=${firedCount})`
+            );
+          });
+        }
+      }
+
+      // R83W2-1b: computePassiveAlertBoundary secondary-page coords returns finite next-day Dhuhr before sunset & high-lat post-midnight prevPt eve
+      {
+        const preSunsetNow = new Date("2026-06-15T13:30:00Z"); // 16:30 Asia/Baghdad (after Dhuhr, before Sunset)
+        const dhuhrOnlyPrefs = normalizeAlertPrefs({
+          enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: true,
+          asr: false, maghrib: false, isha: false, iftar: false,
+          nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0
+        });
+        const nextDhuhrRes = coreHooks._pab(preSunsetNow, dhuhrOnlyPrefs, {
+          coords: BAGHDAD_COORDS,
+          calcSettings: DEFAULT_CALC_SETTINGS,
+          timeZone: BAGHDAD_TZ,
+          hijriOffset: 0
+        });
+        assert(
+          Number.isFinite(nextDhuhrRes.boundaryMs) && nextDhuhrRes.boundaryMs > preSunsetNow.getTime(),
+          `R83W2-1b: secondary-page coords before sunset with only dhuhr enabled must return finite next-day boundaryMs (got ${nextDhuhrRes.boundaryMs})`
+        );
+
+        // High-latitude (Oslo in June): sunset/maghrib is near 22:45+02:00, eve occasion (maghrib+15m) can cross midnight or carry from prevPt
+        const osloCoords = { lat: 64.1466, lng: -21.9426 }; // Reykjavik June: sunset ~23:55 UTC, maghrib+15m is post-midnight UTC
+        const reykNow = new Date("2026-06-21T00:05:00Z");
+        const occPrefs = normalizeAlertPrefs({
+          enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false,
+          asr: false, maghrib: false, isha: false, iftar: false,
+          nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: true, preAlertMinutes: 0
+        });
+        const prevPtRes = coreHooks._pab(reykNow, occPrefs, {
+          coords: osloCoords,
+          calcSettings: DEFAULT_CALC_SETTINGS,
+          timeZone: "Atlantic/Reykjavik",
+          hijriOffset: 0
+        });
+        assert(
+          Number.isFinite(prevPtRes.boundaryMs) && prevPtRes.boundaryMs > reykNow.getTime() && prevPtRes.boundaryMs - reykNow.getTime() < 2 * 3600 * 1000,
+          `R83W2-1b: high-lat secondary-page coords before post-midnight prevPt eve must return carried-over prevPt timestamp (got delta=${prevPtRes.boundaryMs - reykNow.getTime()})`
+        );
+      }
+
+      // R83W2-1c: Persisted pageshow runs syncHijriRollover before onForegroundLifecycle("bfcache") & syncPageLiveState
+      {
+        const callOrder = [];
+        const domPs = createMockDocument({ page: "tracker" }).doc;
+        domPs.readyState = "complete";
+        await withAlertClientEnv({ dom: domPs, storage: true }, async ({ setGlobal }) => {
+          const winPs = createMockEventTarget({ location: { href: "https://amli.local/tracker.html" } });
+          setGlobal("window", winPs);
+          state.coords = BAGHDAD_COORDS;
+          state.location = BAGHDAD_LOCATION;
+          const origOnFg = lazyHooks.onForegroundLifecycle;
+          const origCycle = coreHooks.runForegroundAlertCycleFromState;
+          const origGetSunset = coreHooks.getSunsetBoundaries;
+          try {
+            let hijriRolled = false;
+            state.hijri = { year: 1447, month: 8, day: 30 };
+            lazyHooks.onForegroundLifecycle = reason => {
+              if (reason === "bfcache") callOrder.push(`bfcache:${state.hijri?.month}/${state.hijri?.day}`);
+            };
+            coreHooks.runForegroundAlertCycleFromState = () => {
+              callOrder.push(`sync:${state.hijri?.month}/${state.hijri?.day}`);
+              return [];
+            };
+            bootPage({ pageId: "tracker", onRender: () => {} });
+            callOrder.length = 0;
+            // Force a stale hijri state that syncHijriRollover will advance
+            const prevHijri = { ...state.hijri };
+            state.hijri = { year: 1440, month: 1, day: 1 };
+            winPs.dispatch("pageshow", { persisted: true });
+            hijriRolled = state.hijri.year !== 1440;
+            assert(
+              hijriRolled && callOrder.length >= 1 && !callOrder[0].includes("1440") && !callOrder.some(c => c.endsWith(":1/1")),
+              `R83W2-1c: persisted pageshow must roll over state.hijri before bfcache/syncPageLiveState (order=${JSON.stringify(callOrder)}, hijri=${JSON.stringify(state.hijri)})`
+            );
+            state.hijri = prevHijri;
+          } finally {
+            lazyHooks.onForegroundLifecycle = origOnFg;
+            coreHooks.runForegroundAlertCycleFromState = origCycle;
+            coreHooks.getSunsetBoundaries = origGetSunset;
+          }
+        });
+      }
+
+      // R83W2-2a & 2b: SW per-event push visibility tracker (concurrent push isolation) & unconditional pushCtx.excusedMuted
+      {
+        assert(!SW_SOURCE.includes("pushNotificationShownCount"), "R83W2-2a: sw.js must not contain module-level pushNotificationShownCount");
+        let failSecondPushPrimary = true;
+        const swConc = loadSwSandbox(SW_SOURCE, {
+          origin: "https://amli.local",
+          onShowNotification: async (title, opts) => {
+            if (failSecondPushPrimary && opts?.tag?.includes("push-b-fail")) {
+              failSecondPushPrimary = false;
+              throw new Error("Simulated primary showNotification failure for Push B");
+            }
+            if (opts?.body?.includes("Push B") && !opts?.data?.fallback && !opts?.data?.coalesced) {
+              throw new Error("Simulated bare fallback failure for Push B");
+            }
+          }
+        });
+        const evA = swConc.dispatchPush({ stationId: "fajr", stationName: "صلاة الفجر", tag: "2026-06-15-push-a-ok", fireAtUtc: Date.parse("2026-06-15T02:00:00Z") });
+        const evB = swConc.dispatchPush({ stationId: "dhuhr", stationName: "صلاة الظهر", body: "Push B", tag: "2026-06-15-push-b-fail", fireAtUtc: Date.parse("2026-06-15T09:00:00Z") });
+        await Promise.all([evA, evB]);
+        const hasFallbackB = swConc.shownNotifs.some(n => n.opts?.data?.fallback === true);
+        assert(
+          swConc.shownNotifs.length >= 2 && hasFallbackB,
+          `R83W2-2a: concurrent Push B failure must invoke fallback() even after Push A succeeds (shown=${swConc.shownNotifs.length}, hasFallbackB=${hasFallbackB})`
+        );
+
+        // R83W2-2b: pushCtx.excusedMuted === true mutes obligatory dhuhr even when schedule.excusedWindows has a past entry
+        const swExc = loadSwSandbox(SW_SOURCE, {
+          origin: "https://amli.local"
+        });
+        const pastStart = Date.parse("2026-06-10T00:00:00Z");
+        const pastEnd = Date.parse("2026-06-10T23:59:59Z");
+        await swExc.seedCache("amli-alerts-v2", [
+          ["https://amli.local/__prayer_schedule__.json", jsonResponse({
+            enabled: true,
+            excusedPauseActive: false,
+            excusedWindows: [{ startMs: pastStart, endMs: pastEnd }],
+            stations: []
+          })],
+          ["https://amli.local/__push_context__.json", jsonResponse({
+            excusedMuted: true,
+            alertPrefs: { enabled: true, dhuhr: true }
+          })]
+        ]);
+        await swExc.dispatchPush({
+          stationId: "dhuhr",
+          baseStationId: "dhuhr",
+          stationName: "صلاة الظهر",
+          tag: "2026-06-15-dhuhr-exc",
+          fireAtUtc: Date.parse("2026-06-15T09:15:00Z")
+        });
+        assert(
+          swExc.shownNotifs.length === 1 && swExc.shownNotifs[0].opts?.silent === true && swExc.shownNotifs[0].opts?.data?.excusedMuted === true,
+          `R83W2-2b: pushCtx.excusedMuted=true must mute obligatory dhuhr even when schedule.excusedWindows is non-empty (got ${JSON.stringify(swExc.shownNotifs)})`
+        );
+      }
+
+      // R83W2-3a & 3b: Async ctx.resume() chime-only listener detach & stale local playAdhanClip does not clobber active remote banner
+      {
+        await withAlertClientEnv({ dom: createNotificationMockDocument({ page: "times" }), storage: true }, async ({ setGlobal }) => {
+          let resumeResolve = null;
+          class AsyncResumeCtx {
+            constructor() { this.state = "suspended"; }
+            resume() {
+              return new Promise(r => {
+                resumeResolve = () => { this.state = "running"; r(); };
+              });
+            }
+          }
+          const winChime = createMockEventTarget({ location: { href: "https://amli.local/" }, AudioContext: AsyncResumeCtx });
+          setGlobal("window", winChime);
+          setGlobal("AudioContext", AsyncResumeCtx);
+          setGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15" });
+          lazyHooks._sharedAudioCtx = null;
+          lazyHooks._unlockedAudioEl = null;
+          state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} });
+          armGestureAudioUnlock();
+          assert(winChime.listenerCount("touchend") === 1, "R83W2-3a: chime-only mode must bind touchend");
+          winChime.dispatch("touchend");
+          assert(typeof resumeResolve === "function" && winChime.listenerCount("touchend") === 0, "R83W2-3a: listeners stay detached while async ctx.resume() is pending");
+          resumeResolve();
+          await flushMicrotasks();
+          await flushMicrotasks();
+          assert(lazyHooks._sharedAudioCtx?.state === "running" && winChime.listenerCount("touchend") === 0 && winChime.listenerCount("click") === 0, "R83W2-3a: chime-only mode must NOT re-arm listeners once async ctx.resume() settles to running");
+          lazyHooks._sharedAudioCtx = null;
+        });
+
+        // R83W2-3b: Superseded local playAdhanClip rejecting/resolving after handleRemoteAdhanPlaying must NOT hide remote banner
+        const domStale = createNotificationMockDocument({ page: "times" });
+        await withAlertClientEnv({ dom: domStale, storage: true }, async ({ setGlobal }) => {
+          let rejectStalePlay = null;
+          class PendingPlayAudio {
+            constructor() { this.paused = false; }
+            play() { return new Promise((_, rej) => { rejectStalePlay = rej; }); }
+            pause() { this.paused = true; }
+          }
+          setGlobal("Audio", PendingPlayAudio);
+          setGlobal("window", { Audio: PendingPlayAudio, location: { href: "https://amli.local/" } });
+          lazyHooks._unlockedAudioEl = null;
+          const stalePromise = playAdhanClipDirect("adhan_najaf", { fromUserGesture: false, stationName: "صلاة الفجر" });
+          await flushMicrotasks();
+          writeAdhanLease({ tabId: "other-tab-r83w2", playbackId: "pb-remote-83", label: "أذان الفجر", clipId: "adhan_najaf", stationName: "الفجر", startedAt: Date.now() });
+          handleRemoteAdhanPlaying({ tabId: "other-tab-r83w2", playbackId: "pb-remote-83", label: "أذان الفجر", clipId: "adhan_najaf", stationName: "الفجر" });
+          assert(getAdhanBannerOwner() === "remote" && domStale.byId.get("adhanBanner")?.hidden === false, "R83W2-3b: remote banner must be open before stale local play settles");
+          rejectStalePlay(new Error("Superseded local failure"));
+          const staleRes = await stalePromise;
+          assert(
+            staleRes.reason === "cancelled" && getAdhanBannerOwner() === "remote" && domStale.byId.get("adhanBanner")?.hidden === false,
+            `R83W2-3b: stale local playAdhanClip settlement must not hide active remote banner (res=${JSON.stringify(staleRes)}, owner=${getAdhanBannerOwner()}, hidden=${domStale.byId.get("adhanBanner")?.hidden})`
+          );
+          stopAdhanPlayback({ silent: true, broadcast: false });
+        });
+      }
+
+      // R83W2-6: Coalesced deferred alert preference sync coordinator (debounce, cancel on disable, pagehide/hidden flush)
+      {
+        const domCo = createNotificationMockDocument({ page: "settings" });
+        await withAlertClientEnv({ dom: domCo, storage: true }, async ({ setGlobal }) => {
+          const timers = createFakeTimerScheduler();
+          const winCo = createMockEventTarget({ location: { href: "https://amli.local/settings.html" } });
+          setGlobal("window", winCo);
+          setGlobal("setTimeout", timers.setTimeout);
+          setGlobal("clearTimeout", timers.clearTimeout);
+          const origBg = coreHooks.triggerBackgroundAlertSync;
+          const origFg = coreHooks.runForegroundAlertCycleFromState;
+          let bgCalls = [];
+          let fgCalls = 0;
+          try {
+            coreHooks.triggerBackgroundAlertSync = opts => { bgCalls.push(opts); return null; };
+            coreHooks.runForegroundAlertCycleFromState = () => { fgCalls++; return []; };
+            state.alertPrefs = saveAlertPrefs(normalizeAlertPrefs({ enabled: true, imsak: true, shuruq: false, asr: false, isha: false }));
+            const cardEl = domCo.byId.get("settingsAlertsCard") || domCo.doc.createElement("div");
+            const makeToggle = (id, key, checked) => {
+              let inp = domCo.byId.get(id);
+              if (!inp) {
+                inp = domCo.doc.createElement("input");
+                inp.id = id;
+                inp.type = "checkbox";
+                inp.setAttribute("data-alert-key", key);
+                cardEl.appendChild(inp);
+              }
+              inp.checked = checked;
+              return inp;
+            };
+            const imsakEl = makeToggle("alertToggleImsak", "imsak", true);
+            const shuruqEl = makeToggle("alertToggleShuruq", "shuruq", false);
+            bindAlertToggleContainer(cardEl);
+
+            // 1. Rapid toggles persist synchronously, defer sync, and coalesce into 1 force:false sync after 250ms
+            imsakEl.checked = false; imsakEl.onchange();
+            shuruqEl.checked = true; shuruqEl.onchange();
+            assert(state.alertPrefs.imsak === false && state.alertPrefs.shuruq === true && loadAlertPrefs().shuruq === true, "R83W2-6: rapid toggles must persist state.alertPrefs and localStorage synchronously");
+            assert(bgCalls.length === 0 && fgCalls === 0, `R83W2-6: rapid toggles must defer background/foreground sync (bg=${bgCalls.length}, fg=${fgCalls})`);
+            timers.flushAll();
+            assert(bgCalls.length === 1 && bgCalls[0]?.force === false && fgCalls === 1, `R83W2-6: rapid toggles must coalesce into 1 deferred sync with force:false (bg=${JSON.stringify(bgCalls)}, fg=${fgCalls})`);
+
+            // 2. handleNotifDisableClick cancels pending deferred sync
+            bgCalls = [];
+            fgCalls = 0;
+            shuruqEl.checked = false; shuruqEl.onchange();
+            assert(timers.timers.size > 0, "R83W2-6: toggle must arm debounce timer");
+            handleNotifDisableClick();
+            assert(timers.timers.size === 0, "R83W2-6: handleNotifDisableClick must cancel pending deferred alert sync timer");
+
+            // 3. pagehide and hidden visibilitychange flush immediately
+            bgCalls = [];
+            fgCalls = 0;
+            state.alertPrefs = saveAlertPrefs(normalizeAlertPrefs({ enabled: true, imsak: true }));
+            scheduleDeferredAlertPrefSync({ delayMs: 250 });
+            assert(bgCalls.length === 0, "R83W2-6: scheduled sync must wait before pagehide");
+            winCo.dispatch("pagehide");
+            assert(bgCalls.length === 1 && timers.timers.size === 0, `R83W2-6: pagehide must flush pending deferred sync immediately (bg=${bgCalls.length})`);
+
+            bgCalls = [];
+            scheduleDeferredAlertPrefSync({ delayMs: 250 });
+            domCo.doc.visibilityState = "hidden";
+            domCo.doc.hidden = true;
+            domCo.doc.dispatch("visibilitychange");
+            assert(bgCalls.length === 1 && timers.timers.size === 0, `R83W2-6: hidden visibilitychange must flush pending deferred sync immediately (bg=${bgCalls.length})`);
+          } finally {
+            cancelDeferredAlertPrefSync();
+            coreHooks.triggerBackgroundAlertSync = origBg;
+            coreHooks.runForegroundAlertCycleFromState = origFg;
           }
         });
       }

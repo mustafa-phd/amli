@@ -20,7 +20,9 @@ import {
   getActiveTimeZone,
   closeModal,
   openTasbihModal,
-  schedulePostPaintIdleWork
+  schedulePostPaintIdleWork,
+  scheduleDeferredAlertPrefSync,
+  flushDeferredAlertPrefSync
 } from "../core-app.js";
 
 const {
@@ -1373,37 +1375,8 @@ if (trackerHistoryRangeBtn) {
     announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
   };
 }
-let cancelPendingExcusedAlertSync = null;
-
-function runExcusedAlertSync() {
-  const syncNow = new Date();
-  if (Array.isArray(state.stations) && state.stations.length) {
-    coreHooks.scheduleNextStationAlert?.(syncNow, state.stations);
-  } else {
-    coreHooks.runForegroundAlertCycleFromState?.({ now: syncNow, syncSw: false });
-  }
-  coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: true });
-}
-
-function cancelScheduledExcusedAlertSync() {
-  if (!cancelPendingExcusedAlertSync) return;
-  const cancel = cancelPendingExcusedAlertSync;
-  cancelPendingExcusedAlertSync = null;
-  cancel();
-}
-
-function flushScheduledExcusedAlertSync() {
-  if (!cancelPendingExcusedAlertSync) return;
-  cancelScheduledExcusedAlertSync();
-  runExcusedAlertSync();
-}
-
 function schedulePostPaintExcusedAlertSync() {
-  cancelScheduledExcusedAlertSync();
-  cancelPendingExcusedAlertSync = schedulePostPaintIdleWork(() => {
-    cancelPendingExcusedAlertSync = null;
-    runExcusedAlertSync();
-  }, 250, 0);
+  scheduleDeferredAlertPrefSync({ delayMs: 0 });
 }
 
 function applyExcusedPauseToggleUI(syncNow) {
@@ -2271,7 +2244,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("hashchange", handleTrackerHash);
   window.addEventListener("pagehide", () => {
     clearFajrRefreshTimer();
-    flushScheduledExcusedAlertSync();
+    flushDeferredAlertPrefSync();
   });
 }
 
@@ -2322,7 +2295,7 @@ bootPage({
   },
   onHidden() {
     clearFajrRefreshTimer();
-    flushScheduledExcusedAlertSync();
+    flushDeferredAlertPrefSync();
   }
 });
 
