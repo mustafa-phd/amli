@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v192';
+const CACHE_NAME = 'amli-v193';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -143,7 +143,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=d5824ddd',
+  './assets/css/overlays.min.css?v=6b13846d',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -174,7 +174,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/calendar.min.css': '0a8a28b23604d248',
   './assets/css/deed-shared.min.css': 'a3e08af0ff1f7455',
   './assets/css/library.min.css': '36ae5d097371c616',
-  './assets/css/overlays.min.css': 'd5824ddd6ba0fdf6',
+  './assets/css/overlays.min.css': '6b13846df97b9cc0',
   './assets/css/settings.min.css': 'ec269b12ea768756',
   './assets/css/times.min.css': '01f77d98dc760458',
   './assets/css/tracker.min.css': 'c289b7adca01ea3f',
@@ -187,7 +187,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/catalog-store.min.js': '0a4e10c30e5961a6',
   './assets/js/catalog-sync.min.js': 'ca374bc8e7332c91',
   './assets/js/collections-prefs.min.js': '1d60218898087026',
-  './assets/js/core-app.min.js': '1aa4f2ead57cacc1',
+  './assets/js/core-app.min.js': '7339f2d2ca31ad51',
   './assets/js/cross-tab-sync.min.js': 'a9c5ba41dae49f40',
   './assets/js/imsakiyah-modal.min.js': 'd7179e7a220d3720',
   './assets/js/location-hub.min.js': 'aa11d255f5ff131e',
@@ -202,9 +202,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/times.min.js': '4415157b9f3a4629',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': 'd35104242ca5636c',
-  './assets/js/qibla.min.js': 'df3f7f12db8ca77d',
+  './assets/js/qibla.min.js': '4235b068584a2d32',
   './assets/js/search-helpers.min.js': '5597e8c6ba4f05d2',
-  './assets/js/shell-dom.min.js': 'c7ddfe6301bd1841',
+  './assets/js/shell-dom.min.js': '02a7ff982cb01127',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': 'e84537a5ba0ac8ae',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
