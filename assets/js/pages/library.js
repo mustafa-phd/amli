@@ -130,10 +130,6 @@ const scheduleIdleLibrarySearchResume = debounce(() => {
   runIdleLibrarySearchPrecomputation.resume();
 }, 400);
 
-function getLibrarySearchQuery() {
-  return librarySearchQuery;
-}
-
 function setLibrarySearchQuery(query) {
   librarySearchQuery = typeof query === "string" ? query : "";
   const input = $("#librarySearchInput");
@@ -1618,7 +1614,6 @@ export {
   renderLibraryTab,
   openCollectionDeedPickerModal,
   setLibrarySearchQuery,
-  getLibrarySearchQuery,
   matchesLibraryQuery,
   filterLibraryItems
 };

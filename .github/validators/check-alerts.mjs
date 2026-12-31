@@ -14,7 +14,7 @@ import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import { HIJRI_INTL, monthLen, resolveHijriCivilDate, computeImsakStart, computeShuruqStart, computeNafilahStartTimes, STANDALONE_TIMED_DEED_RULES, collectPassiveAlertTimestamps } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS, normalizeAlertPrefs, buildSwAlertScheduleBase, loadAlertPrefs } from "../../assets/js/alert-prefs.js";
-import { onFirstUserInteraction, bindGestureAudioUnlock } from "../../assets/js/shell-dom.js";
+import { onFirstUserInteraction } from "../../assets/js/shell-dom.js";
 import { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, invalidateStorageCacheKey, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, safeRemoveStorageItem, readExcusedPauseActive } from "../../assets/js/state.js";
 import {
   EXCUSED_MUTE_STATION_IDS,
@@ -60,8 +60,6 @@ import {
   hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
   armGestureAudioUnlock,
-  getAdhanLifecycleState,
-  isAdhanSessionActive,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifDisableClick, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
@@ -96,11 +94,11 @@ import {
   REPLENISH_MAX_ROWS_PER_RUN,
   SENDING_LEASE_SEC,
   STALE_BUCKET_RETENTION_SEC,
-  buildBucketScheduleStatements,
   buildBudgetedBucketScheduleStatements,
   buildPruneEmptyBucketsStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
+  chunkJsonArrayRows,
   claimDueSchedules,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -210,7 +208,7 @@ async function persistBucketSchedules(
   nowSec = Math.floor(Date.now() / 1000),
   { d1Budget = null, scheduleSchemaVersion = null } = {}
 ) {
-  const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec, { scheduleSchemaVersion });
+  const { stmts } = buildBudgetedBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, Infinity, nowSec, { scheduleSchemaVersion });
   await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
   return rows.length;
 }
@@ -658,7 +656,6 @@ const ALERT_SOURCE_CHECKS = [
 async function validateAlertsAudio() {
   const { errors, assert, finish } = createAlertAssert("alerts-audio");
   const {
-    shouldEagerLoadAlertSync,
     scheduleDeferredAlertSync,
     clearDeferredAlertTriggers
   } = await import("../../assets/js/pages/times.js");
@@ -685,8 +682,8 @@ async function validateAlertsAudio() {
       state.location = { name: "النجف", lat: 32.0, lon: 44.33, tz: "Asia/Baghdad", source: "city" };
       const activeTimers = timerScheduler.timers;
 
-      // 0. Home page boot gate: shouldEagerLoadAlertSync & scheduleDeferredAlertSync (before manual alert-sync.js import)
-      assert(typeof shouldEagerLoadAlertSync === "function", "times.js must export shouldEagerLoadAlertSync");
+      // 0. Home page boot gate: shouldEagerLoadAlertSync (core-app.js) & scheduleDeferredAlertSync (times.js)
+      assert(typeof shouldEagerLoadAlertSync === "function", "core-app.js must export shouldEagerLoadAlertSync");
       assert(typeof scheduleDeferredAlertSync === "function", "times.js must export scheduleDeferredAlertSync");
 
       const setPermForBootGate = (permState, idleTasks = null, { hasBeenActive = false, omitUserActivation = false } = {}) => {
@@ -5289,11 +5286,22 @@ export async function validateWebPush() {
       // Verify every write batch respects D1_REPLENISH_BATCH_STMTS and any bulk UPDATE push_buckets only appears as the trailing statement of a batch
       const { writeBatches, bucketUpdatesCount, atomicBucketsOk } = inspectReplenishWriteBatches(scaleDb);
       assert(atomicBucketsOk && bucketUpdatesCount >= 1 && bucketUpdatesCount < 200 && writeBatches.length < 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with coalesced INSERT chunks and trailing bulk UPDATE push_buckets (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
-      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/core.js");
       assert(typeof buildBudgetedBucketScheduleStatements === "function", "buildBudgetedBucketScheduleStatements must be exported from worker/core.js");
 
       // 5b-ii. O(R) trimRowsToCivilDayBudget incremental chunking, per-day rollback (row & byte limits), and single-pass chunk reuse
       {
+        const serializeTestScheduleRow = r => JSON.stringify([
+          r.bucket_id,
+          r.topic,
+          r.station_id,
+          r.station_name,
+          r.is_pre_alert,
+          r.pre_alert_minutes,
+          r.formatted_time,
+          r.tag,
+          r.fire_at_utc,
+          typeof r.fasting_type === "string" ? r.fasting_type : ""
+        ]);
         const makeCaptureDb = () => ({
           prepare(sql) {
             return {
@@ -5335,9 +5343,7 @@ export async function validateWebPush() {
           for (let r = 0; r < 60; r++) rowLimitRows.push(makeTrackedRow(d, r));
         }
         const trimmedByRows = trimRowsToCivilDayBudget(rowLimitRows, 1);
-        const refRowChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", trimmedByRows.rows, trimmedByRows.scheduleThroughUtc, 1000)
-          .slice(0, -1)
-          .map(s => s.params[0]);
+        const refRowChunks = chunkJsonArrayRows(trimmedByRows.rows, serializeTestScheduleRow);
         assert(trimmedByRows.trimmed === true && trimmedByRows.committedDays === 3 && trimmedByRows.rows.length === 180 && trimmedByRows.scheduleThroughUtc === "2027-01-03" && trimmedByRows.jsonChunks.length === 1 && JSON.stringify(trimmedByRows.jsonChunks) === JSON.stringify(refRowChunks), `trimRowsToCivilDayBudget row-limit rollback must stop at day 3 with byte-identical jsonChunks (days=${trimmedByRows.committedDays}, rows=${trimmedByRows.rows.length}, chunks=${trimmedByRows.jsonChunks.length})`);
 
         // (ii) Byte-limit rollback: 4 days x 10 rows with ~2KB station_name each (~20KB/day).
@@ -5348,9 +5354,7 @@ export async function validateWebPush() {
           for (let r = 0; r < 10; r++) byteLimitRows.push(makeTrackedRow(d, r, { name: bigName }));
         }
         const trimmedByBytes = trimRowsToCivilDayBudget(byteLimitRows, 1);
-        const refByteChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", trimmedByBytes.rows, trimmedByBytes.scheduleThroughUtc, 1000)
-          .slice(0, -1)
-          .map(s => s.params[0]);
+        const refByteChunks = chunkJsonArrayRows(trimmedByBytes.rows, serializeTestScheduleRow);
         assert(trimmedByBytes.trimmed === true && trimmedByBytes.committedDays === 3 && trimmedByBytes.rows.length === 30 && trimmedByBytes.scheduleThroughUtc === "2027-01-03" && trimmedByBytes.jsonChunks.length === 1 && Buffer.byteLength(trimmedByBytes.jsonChunks[0], "utf8") <= D1_BULK_INSERT_MAX_BYTES && JSON.stringify(trimmedByBytes.jsonChunks) === JSON.stringify(refByteChunks), `trimRowsToCivilDayBudget byte-limit rollback must respect 64KB cap and match chunkJsonArrayRows (days=${trimmedByBytes.committedDays}, rows=${trimmedByBytes.rows.length}, bytes=${Buffer.byteLength(trimmedByBytes.jsonChunks[0] || "", "utf8")})`);
 
         // (iii) Single-pass verification in buildBudgetedBucketScheduleStatements (both trimmed & untrimmed)
@@ -5369,9 +5373,7 @@ export async function validateWebPush() {
         }
         const budgetedFull = buildBudgetedBucketScheduleStatements(captureDb, "0123456789abcdef", singlePassFullRows, "2027-01-05", Infinity, 1000);
         const fullAllOnce = singlePassFullRows.every(r => r._reads === 1);
-        const refFullChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", singlePassFullRows, "2027-01-05", 1000)
-          .slice(0, -1)
-          .map(s => s.params[0]);
+        const refFullChunks = chunkJsonArrayRows(singlePassFullRows, serializeTestScheduleRow);
         const actualFullChunks = budgetedFull.stmts.slice(0, -1).map(s => s.params[0]);
         assert(budgetedFull.trimmed === false && budgetedFull.committedDays === null && budgetedFull.scheduleThroughUtc === "2027-01-05" && budgetedFull.rows === singlePassFullRows && fullAllOnce && JSON.stringify(actualFullChunks) === JSON.stringify(refFullChunks), `buildBudgetedBucketScheduleStatements (Infinity/untrimmed) must run in a single pass and match chunkJsonArrayRows (fullAllOnce=${fullAllOnce}, trimmed=${budgetedFull.trimmed})`);
 
@@ -5410,16 +5412,14 @@ export async function validateWebPush() {
         for (let r = 40; r < 60; r++) oooRows.push(makeTrackedRow(1, r)); // out-of-order day 1
         for (let r = 0; r < 60; r++) oooRows.push(makeTrackedRow(3, r)); // day 3 exceeds 200-row cap
         const oooTrim = trimRowsToCivilDayBudget(oooRows, 1);
-        const oooRefChunks = buildBucketScheduleStatements(captureDb, "0123456789abcdef", oooTrim.rows, oooTrim.scheduleThroughUtc, 1000)
-          .slice(0, -1)
-          .map(s => s.params[0]);
+        const oooRefChunks = chunkJsonArrayRows(oooTrim.rows, serializeTestScheduleRow);
         const oooMaxReads = Math.max(...oooRows.map(r => r._reads));
         assert(
           oooTrim.trimmed === true &&
           oooTrim.committedDays === 3 &&
           oooTrim.rows.length === 160 &&
           oooTrim.scheduleThroughUtc === "2027-01-03" &&
-          oooMaxReads <= 2 && // 1 in trimRowsToCivilDayBudget + 1 in buildBucketScheduleStatements ref
+          oooMaxReads <= 2 && // 1 in trimRowsToCivilDayBudget + 1 in chunkJsonArrayRows ref
           JSON.stringify(oooTrim.jsonChunks) === JSON.stringify(oooRefChunks),
           `Out-of-order trimRowsToCivilDayBudget must regroup via Map and match chunkJsonArrayRows (days=${oooTrim.committedDays}, rows=${oooTrim.rows.length}, through=${oooTrim.scheduleThroughUtc})`
         );

@@ -8,10 +8,10 @@ import {
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule, { buildWorshipStations, worshipCache, getWorshipCacheKey, isWorshipCacheValid, isActiveScheduleCompletionDayKey, resolveExecutionWindow, classifyWorshipItem } from "../../assets/js/worship-engine.js";
-import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset, matchesWindowHijriDay } from "../../assets/js/tz-calc.js";
+import TzDate, { lookupDayBucketIds, resolvePrayerTriggerStartOffset, matchesWindowHijriDay, isNocturnalWindowAnchor, visitExecutionWindowFireTimesMs, resolveHijriOccasionFireTimesMs } from "../../assets/js/tz-calc.js";
 import { ALERT_CATCHUP_MS } from "../../assets/js/alert-prefs.js";
 import { state, coreHooks, lazyHooks, HIJRI_CONFIG, ALERT_PREFS_KEY, HIJRI_OFFSET_KEY, CANONICAL_SHELF_ORDER, normalizeTimerFilters, normAr, getOrComputeItemNormField } from "../../assets/js/state.js";
-import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay } from "../../assets/js/alert-rules.js";
+import { resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, visitTimedDeedTriggersForDay, resolveHijriOccasionsForDay } from "../../assets/js/alert-rules.js";
 import {
   invalidateWorshipCache, syncProgressViews, syncHijriRollover, scheduleNextSunsetRollover,
   setHijriOffset, triggerBackgroundAlertSync, dismissToast, getHijriDateKey, getIslamicDayKey,
@@ -2946,6 +2946,64 @@ function validateOccasionFallback(datasets) {
           `Direct resolveTimedDeedFireTimesForItem must match resolveTimedDeedInstancesForDay for item #${it.id}`
         );
       }
+
+      // 7. Shared tz-calc.js fire-time & Hijri occasion helpers: nocturnal-anchor semantics, 4 branches, and sunrise->fajr fallback
+      assert(isNocturnalWindowAnchor("sunset", "next_fajr") === true, "isNocturnalWindowAnchor must treat sunset..next_fajr as nocturnal");
+      assert(isNocturnalWindowAnchor("sunset", "maghrib") === false && isNocturnalWindowAnchor("sunset", undefined) === false, "isNocturnalWindowAnchor must treat sunset without next_fajr as non-nocturnal");
+      assert(isNocturnalWindowAnchor("maghrib") === true && isNocturnalWindowAnchor("isha") === true && isNocturnalWindowAnchor("midnight") === true && isNocturnalWindowAnchor("last_third") === true, "isNocturnalWindowAnchor must treat maghrib/isha/midnight/last_third as nocturnal");
+
+      const collectSharedTriggers = (ew, opts) => {
+        const out = [];
+        visitExecutionWindowFireTimesMs(ew, parityPt, paritySunnah, opts, (fireMs, triggerKey, isNight) => {
+          out.push({ fireMs, triggerKey, isNight });
+        });
+        return out;
+      };
+      // Default branch: sunset alone is daytime (matchDay only), sunset + next_fajr is nocturnal (matchNight only)
+      const sunsetDayOnly = collectSharedTriggers({ start_anchor: "sunset", end_anchor: "maghrib" }, { matchDay: true, matchNight: false });
+      const sunsetDaySkippedAtNight = collectSharedTriggers({ start_anchor: "sunset", end_anchor: "maghrib" }, { matchDay: false, matchNight: true });
+      const sunsetEvePaired = collectSharedTriggers({ start_anchor: "sunset", end_anchor: "next_fajr" }, { matchDay: false, matchNight: true });
+      const sunsetEveSkippedByDay = collectSharedTriggers({ start_anchor: "sunset", end_anchor: "next_fajr" }, { matchDay: true, matchNight: false });
+      assert(
+        sunsetDayOnly.length === 1 && sunsetDayOnly[0].fireMs === parityPt.sunset.getTime() && sunsetDayOnly[0].isNight === false && sunsetDaySkippedAtNight.length === 0,
+        `Default sunset without next_fajr must fire only on matchDay with isNight=false (day=${JSON.stringify(sunsetDayOnly)}, night=${JSON.stringify(sunsetDaySkippedAtNight)})`
+      );
+      assert(
+        sunsetEvePaired.length === 1 && sunsetEvePaired[0].fireMs === parityPt.sunset.getTime() && sunsetEvePaired[0].isNight === true && sunsetEveSkippedByDay.length === 0,
+        `Default sunset with next_fajr must fire only on matchNight with isNight=true (night=${JSON.stringify(sunsetEvePaired)}, day=${JSON.stringify(sunsetEveSkippedByDay)})`
+      );
+      // Windows branch: explicit w.phase === "day" keeps isNight=false even if anchor is nocturnal
+      const explicitDayWin = collectSharedTriggers(
+        { windows: [{ start_anchor: "sunset", end_anchor: "next_fajr", phase: "day", weekdays: [4] }] },
+        { matchDay: true, matchNight: false, civilDow: 4, nightDow: 5 }
+      );
+      assert(
+        explicitDayWin.length === 1 && explicitDayWin[0].isNight === false && explicitDayWin[0].triggerKey === "sunset_0",
+        `Window with explicit phase='day' must preserve isNight=false and check civilDow (got ${JSON.stringify(explicitDayWin)})`
+      );
+      // Hijri occasion fire-time offsets: sunrise+30m, fallback to fajr+60m when sunrise is missing, maghrib+15m
+      const occWithSunrise = resolveHijriOccasionFireTimesMs(parityPt);
+      assert(
+        occWithSunrise.dayMs === parityPt.sunrise.getTime() + 30 * 60000 && occWithSunrise.eveMs === parityPt.maghrib.getTime() + 15 * 60000,
+        `resolveHijriOccasionFireTimesMs must return sunrise+30m and maghrib+15m (got ${JSON.stringify(occWithSunrise)})`
+      );
+      const ptNoSunrise = { fajr: parityPt.fajr, maghrib: parityPt.maghrib };
+      const occFallbackFajr = resolveHijriOccasionFireTimesMs(ptNoSunrise);
+      assert(
+        occFallbackFajr.dayMs === parityPt.fajr.getTime() + 60 * 60000 && occFallbackFajr.eveMs === parityPt.maghrib.getTime() + 15 * 60000,
+        `resolveHijriOccasionFireTimesMs must fall back to fajr+60m when sunrise is missing (got ${JSON.stringify(occFallbackFajr)})`
+      );
+      const occDayResolved = resolveHijriOccasionsForDay({
+        dayHijri: { year: 1448, month: 1, day: 10 },
+        nextNightHijri: { year: 1448, month: 9, day: 1 },
+        pt: ptNoSunrise
+      });
+      assert(
+        occDayResolved.length === 2 &&
+        occDayResolved[0].time.getTime() === occFallbackFajr.dayMs &&
+        occDayResolved[1].time.getTime() === occFallbackFajr.eveMs,
+        `resolveHijriOccasionsForDay must delegate to resolveHijriOccasionFireTimesMs including sunrise->fajr fallback (got ${JSON.stringify(occDayResolved)})`
+      );
     }
 
     // Per-weekday prayers (IDs 704-710) surface in buckets.weekday["0"]-["6"] and on Home times view for each matching weekday
