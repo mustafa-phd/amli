@@ -80,7 +80,7 @@ export function isPlainRecord(val) {
 export const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 export const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
 export const ALERT_PREFS_DEFAULTS_VERSION = 5;
-export const DEFAULT_ALERT_PREFS = Object.freeze({
+const DEFAULT_ALERT_PREFS = Object.freeze({
   defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
   enabled: true,
   fajr: true,
@@ -101,7 +101,7 @@ export const DEFAULT_ALERT_PREFS = Object.freeze({
   userMutedAlerts: Object.freeze({})
 });
 export const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
-export const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
+const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
 export const ALERT_BOOL_KEYS = Object.freeze(["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
 export const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "nawafil", "extraStations", "hijriOccasions"]);
 
@@ -1134,6 +1134,75 @@ export function createCachedCacheOpener(cacheName) {
     return promise;
   };
   return { open, reset, hasApi };
+}
+
+export const itemDetailCache = new Map();
+
+export function getRequiredDetailBuckets(items = state.data) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const buckets = new Set();
+  for (const it of items) {
+    if (!it || typeof it !== "object") continue;
+    const id = Number(it.id);
+    if (Number.isFinite(id) && id >= 0) buckets.add(Math.floor(id / DETAIL_CHUNK_STEP));
+  }
+  return Array.from(buckets).sort((a, b) => a - b);
+}
+
+export function getManifestDetailBuckets(manifest = state.catalogManifest) {
+  if (!manifest?.files || typeof manifest.files !== "object") return [];
+  const buckets = [], re = /^details\/chunk_(\d+)\.json$/;
+  for (const key of Object.keys(manifest.files)) {
+    const m = re.exec(key);
+    if (m) buckets.push(Number(m[1]));
+  }
+  return buckets.sort((a, b) => a - b);
+}
+
+export function getKnownDetailBuckets() {
+  const fromCatalog = getRequiredDetailBuckets(state.data);
+  if (fromCatalog.length > 0) return fromCatalog;
+  const fromManifest = getManifestDetailBuckets(state.catalogManifest);
+  return fromManifest.length > 0 ? fromManifest : [];
+}
+
+export function buildLocationPayload(loc) {
+  if (!loc) return null;
+  return {
+    lat: Number(loc.lat),
+    lng: Number(loc.lng),
+    cityAr: loc.cityAr || "",
+    countryAr: loc.countryAr || "",
+    tz: typeof loc.tz === "string" ? loc.tz.trim() : "",
+    source: loc.source || "manual"
+  };
+}
+
+export function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
+  const out = { version: 1 };
+  if (loc) Object.assign(out, loc);
+  if (typeof onlineGeocodingEnabled === "boolean") out.onlineGeocodingEnabled = onlineGeocodingEnabled;
+  if (calc) {
+    const { method, customAngles, highLatitudeRule, madhab, adjustments } = calc;
+    Object.assign(out, { method, customAngles, highLatitudeRule, madhab, adjustments });
+  }
+  return Object.keys(out).length > 1 ? out : null;
+}
+
+export function writeUnifiedLocationSettings(partial) {
+  if (typeof localStorage === "undefined") return null;
+  const next = { version: 1, ...readLocalStorageJson(LOCATION_SETTINGS_KEY, {}, { plainObject: true }), ...partial };
+  writeLocalStorageJson(LOCATION_SETTINGS_KEY, next);
+  return next;
+}
+
+export function syncWorshipTogglesFromStorage() {
+  WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+    const val = safeGetStorageItem(storageKey) === "1";
+    state[stateKey] = val;
+    const input = $(selector);
+    if (input) input.checked = val;
+  });
 }
 
 

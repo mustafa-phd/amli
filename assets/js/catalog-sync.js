@@ -1,6 +1,6 @@
 // Lazy ES module: IndexedDB detail fallback, URL fallback lookup, on-demand manifest staleness checks, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, isAbortErr, createCachedCacheOpener } from "./state.js";
-import { getRequiredDetailBuckets, itemDetailCache, ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, isAbortErr, createCachedCacheOpener, getRequiredDetailBuckets, itemDetailCache } from "./state.js";
+import { ensureCitationsLoaded, getCivilWorshipDayKey } from "./core-app.js";
 import {
   readStoredManifestHashes,
   loadCatalogManifest

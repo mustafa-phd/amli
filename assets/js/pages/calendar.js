@@ -606,13 +606,8 @@ function finalizeGlobalSearchEval(ctx) {
   return { matches, actTypeEntries, categoryEntries };
 }
 
-function evaluateGlobalSearchState(
-  query = state.globalSearch,
-  temporalFilter = state.globalSearchTemporal,
-  typeFilter = state.globalSearchType,
-  categoryFilter = state.globalSearchCategory
-) {
-  const ctx = createGlobalSearchEvalContext(query, temporalFilter, typeFilter, categoryFilter);
+function evaluateGlobalSearchState(...args) {
+  const ctx = createGlobalSearchEvalContext(...args);
   for (let i = 0; i < ctx.items.length; i++) {
     accumulateGlobalSearchItem(ctx, ctx.items[i]);
   }

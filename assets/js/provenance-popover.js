@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
-import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr } from "./state.js";
+import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, itemDetailCache, getKnownDetailBuckets } from "./state.js";
 import { WUDU_STEPS, escapeHtml } from "./shell-dom.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistProgressUI, bindChecklistStepHandlers, createDismissibleDropdown } from "./ui-helpers.js";
 import {
@@ -11,9 +11,7 @@ import {
   getAccordionItems,
   syncProgressViews,
   openTasbihInTracker,
-  itemDetailCache,
-  loadCatalogManifest,
-  getKnownDetailBuckets
+  loadCatalogManifest
 } from "./core-app.js";
 
 function formatCitationVolumePage(citation) {
@@ -28,19 +26,11 @@ function formatCitationVolumePage(citation) {
   return parts.join("، ");
 }
 
-function resolveCitationSourceTier(citation, sourcesMap = null) {
-  return getCitationSourceTier(citation, sourcesMap);
-}
-
 const SOURCE_TIER_PILLS = {
   secondary: '<span class="prov-tier-pill is-secondary" data-source-tier="secondary">مصدر ثانوي</span>',
   compiler: '<span class="prov-tier-pill is-compiler" data-source-tier="compiler">جمع مفاتيح الجنان</span>',
   primary: '<span class="prov-tier-pill is-primary" data-source-tier="primary">مصدر أولي</span>'
 };
-
-function renderSourceTierPillHtml(sourceTier) {
-  return SOURCE_TIER_PILLS[sourceTier] || SOURCE_TIER_PILLS.primary;
-}
 
 function getCitationPendingNoticeText(citations, tierOrOptions = null) {
   if (!Array.isArray(citations) || citations.length === 0) return "";
@@ -75,7 +65,7 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     if (c.narrator_specificity !== "compiler") allCompilerOnly = false;
     if (c.narrator_specificity === "generic_umbrella") hasGenericNarrator = true;
     const hasPage = Number.isInteger(c.page) && c.page >= 1;
-    const srcTier = resolveCitationSourceTier(c, sourcesMap);
+    const srcTier = getCitationSourceTier(c, sourcesMap);
     if (srcTier === "primary") {
       if (hasPage) hasPaginatedCitation = true;
       else hasUnpaginatedPrimary = true;
@@ -112,11 +102,11 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
 function normalizeResolvedCitation(ref, src, sourcesMap) {
   const bookTitle = src ? (src.book_title || "") : (ref.book_title || ref.primary_book || "");
   const sourceTier = src
-    ? resolveCitationSourceTier(
+    ? getCitationSourceTier(
         { source_id: src.source_id, source_tier: src.source_tier || ref.source_tier, narrator_specificity: ref.narrator_specificity },
         sourcesMap
       )
-    : resolveCitationSourceTier(ref, sourcesMap);
+    : getCitationSourceTier(ref, sourcesMap);
   return {
     source_id: src ? src.source_id : (ref.source_id || ""),
     source_tier: sourceTier,
@@ -367,7 +357,7 @@ function extractCitationDisplayFields(c) {
   const volumePageText = normalizeUiDigits(c.volume_page || "");
   const noteText = normalizeUiDigits(c.note || "");
   const hasStructuredLoc = Boolean(sectionText || vpNum);
-  const tierPillHtml = renderSourceTierPillHtml(resolveCitationSourceTier(c));
+  const tierPillHtml = SOURCE_TIER_PILLS[getCitationSourceTier(c)] || SOURCE_TIER_PILLS.primary;
   return {
     bookTitle,
     authorText,

@@ -996,27 +996,21 @@ const AR_EXTRA_DEED_FORMS = Object.freeze({
 
 export function syncPaginatedLoadMore({
   footerEl = null,
-  countEl = null,
-  moreBtn = null,
   shownCount = 0,
   totalCount = 0,
   addedCount = 0,
-  alwaysShowOf = false,
   focusTarget = null,
   focusTargetOnHide = focusTarget,
-  useHideAndMoveFocus = false,
   removeFooterWhenDone = false,
-  itemForms = AR_EXTRA_DEED_FORMS
+  itemForms = AR_EXTRA_DEED_FORMS,
+  ...footerOpts
 } = {}) {
   syncPaginatedDeedFooter({
+    ...footerOpts,
     footerEl,
-    countEl,
-    moreBtn,
     shownCount,
     totalCount,
-    alwaysShowOf,
-    focusTargetOnHide,
-    useHideAndMoveFocus
+    focusTargetOnHide
   });
   if (removeFooterWhenDone && footerEl && shownCount >= totalCount) {
     footerEl.remove();
@@ -1487,6 +1481,23 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
       if (picked) extraById.set(picked.id, picked);
     }
   }
+  const resolveMergedMeta = (id, prev) => {
+    const source = extraById.get(id)
+      || (state.dataById instanceof Map ? state.dataById.get(id) : null)
+      || prev
+      || null;
+    if (!source) return null;
+    const rawPicked = source === prev ? prev : pickSavedDeedMeta(source);
+    return rawPicked ? (prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked) : null;
+  };
+  const commitCache = (cache, replaceParsed = false) => {
+    if (defer) {
+      if (replaceParsed) _savedDeedMetaParsed = cache;
+      _savedDeedMetaWriter.schedule();
+      return true;
+    }
+    return writeSavedDeedMetaCache(cache, { alreadyNormalized: true });
+  };
 
   if (savedIds === null && (changedIds || removedIds)) {
     const existing = readSavedDeedMetaCache();
@@ -1508,27 +1519,14 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
         if (!Number.isInteger(n) || n <= 0) continue;
         const key = String(n);
         const prev = existing[key] || null;
-        const source = extraById.get(n)
-          || (state.dataById instanceof Map ? state.dataById.get(n) : null)
-          || prev
-          || null;
-        if (!source) continue;
-        const rawPicked = source === prev ? prev : pickSavedDeedMeta(source);
-        if (rawPicked) {
-          const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
-          if (!isSavedDeedMetaEqual(prev, picked)) {
-            existing[key] = picked;
-            mutated = true;
-          }
+        const picked = resolveMergedMeta(n, prev);
+        if (picked && !isSavedDeedMetaEqual(prev, picked)) {
+          existing[key] = picked;
+          mutated = true;
         }
       }
     }
-    if (!mutated) return false;
-    if (defer) {
-      _savedDeedMetaWriter.schedule();
-      return true;
-    }
-    return writeSavedDeedMetaCache(existing, { alreadyNormalized: true });
+    return mutated ? commitCache(existing) : false;
   }
 
   const idSet = new Set();
@@ -1557,31 +1555,22 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
       collectIds(readLocalStorageJson(BOOKMARKS_KEY, null), readLocalStorageJson(COLLECTIONS_KEY, null));
     }
   }
+  const existing = readSavedDeedMetaCache();
   if (!idSet.size) {
     if (defer) {
-      const existing = readSavedDeedMetaCache();
       if (!Object.keys(existing).length) return false;
-      _savedDeedMetaParsed = Object.create(null);
-      _savedDeedMetaWriter.schedule();
-      return true;
+      return commitCache(Object.create(null), true);
     }
     return writeSavedDeedMetaCache(null);
   }
-  const existing = readSavedDeedMetaCache();
   const next = Object.create(null);
   let nextCount = 0;
   let allUnchanged = true;
   for (const id of idSet) {
     const key = String(id);
     const prev = existing[key] || null;
-    const source = extraById.get(id)
-      || (state.dataById instanceof Map ? state.dataById.get(id) : null)
-      || prev
-      || null;
-    if (!source) continue;
-    const rawPicked = source === prev ? prev : pickSavedDeedMeta(source);
-    if (rawPicked) {
-      const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
+    const picked = resolveMergedMeta(id, prev);
+    if (picked) {
       next[key] = picked;
       nextCount++;
       if (allUnchanged && !isSavedDeedMetaEqual(prev, picked)) {
@@ -1592,12 +1581,7 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null, changedIds = nu
   if (allUnchanged && Object.keys(existing).length === nextCount) {
     return false;
   }
-  if (defer) {
-    _savedDeedMetaParsed = next;
-    _savedDeedMetaWriter.schedule();
-    return true;
-  }
-  return writeSavedDeedMetaCache(next, { alreadyNormalized: true });
+  return commitCache(next, true);
 }
 
 coreHooks.syncSavedDeedMetaCache = syncSavedDeedMetaCache;

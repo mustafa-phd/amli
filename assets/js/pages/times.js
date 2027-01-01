@@ -217,7 +217,6 @@ let deferredSectionTimerId = null;
 let deferredSectionRenderGen = 0;
 let deferredBaseWarmTimerId = null;
 let deferredCatalogWarmTimerId = null;
-const DEFERRED_CARD_BATCH_SIZE = 4;
 
 function canDeferSecondaryRender() {
   return Boolean(typeof process === "undefined" && typeof setTimeout === "function");
@@ -1332,7 +1331,6 @@ function getTimesSectionsCtx() {
     timesInteractionsLoader,
     worshipOptionsDisclosureEl,
     getPendingOccasionFocus: () => pendingOccasionFocus,
-    setPendingOccasionFocus: val => { pendingOccasionFocus = val; },
     getDeferredSectionRenderGen: () => deferredSectionRenderGen,
     setDeferredSectionTimerId: id => { deferredSectionTimerId = id; },
     openTimesDeed,
@@ -1341,23 +1339,22 @@ function getTimesSectionsCtx() {
     runWithTimesInteractions,
     warmTimesInteractions,
     getTimesInteractionsCtx,
-    getTimerFilterSig,
-    getCoreStations,
-    getMemoizedCombinedTimedStations,
     getMemoizedFilteredSchedule,
     ensureWorshipOptionsToggleBtn,
     syncWorshipOptionsState,
-    syncWorshipToggleSummary,
     canDeferSecondaryRender,
     cancelDeferredSectionMount,
-    isSectionsFastGuardValid,
-    dispatchForegroundAlertCycle,
-    startWorshipClockInterval
+    isSectionsFastGuardValid
   };
 }
 
 function getTimesInteractionsCtx() {
   const sec = getLoadedTimesSections();
+  const fwd = Object.fromEntries(
+    "renderDailySummary getDrawerDeedId getDrawerFilterState buildCardFootHtml syncWorshipCardProgressState syncDrawerToggleSummary buildDrawerSig applyAnytimeShelfOpenState syncAnytimeShelf"
+      .split(" ")
+      .map(k => [k, (...a) => sec?.[k](...a)])
+  );
   return {
     worshipRenderState,
     worshipBootState,
@@ -1369,20 +1366,12 @@ function getTimesInteractionsCtx() {
     getMemoizedFilteredSchedule,
     updateHeroClock,
     renderWorshipSections,
-    renderDailySummary: (...a) => sec?.renderDailySummary(...a),
-    getDrawerDeedId: (...a) => sec?.getDrawerDeedId(...a),
-    getDrawerFilterState: (...a) => sec?.getDrawerFilterState(...a),
-    buildCardFootHtml: (...a) => sec?.buildCardFootHtml(...a),
-    syncWorshipCardProgressState: (...a) => sec?.syncWorshipCardProgressState(...a),
-    syncDrawerToggleSummary: (...a) => sec?.syncDrawerToggleSummary(...a),
-    buildDrawerSig: (...a) => sec?.buildDrawerSig(...a),
     transitionContainerSafely,
     openTimesDeed,
-    applyAnytimeShelfOpenState: (...a) => sec?.applyAnytimeShelfOpenState(...a),
-    syncAnytimeShelf: (...a) => sec?.syncAnytimeShelf(...a),
     invalidateWorshipSections,
     renderWorshipTimes,
-    scheduleWorshipToggleRender
+    scheduleWorshipToggleRender,
+    ...fwd
   };
 }
 

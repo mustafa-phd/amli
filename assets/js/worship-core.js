@@ -1048,10 +1048,6 @@ Object.assign(coreHooks, {
 
 export {
   addMins,
-  hasValidMidnight,
-  hasValidNightPrayer,
-  firstValidDate,
-  resolveNocturnalPhaseFlags,
   resolvePrecomputedOngoingNight,
   resolveScheduleTimeContext,
   clampWindow,
@@ -1063,10 +1059,7 @@ export {
   buildCoreWorshipStations,
   getValidTimeMs,
   CORE_STATION_ORDER,
-  hasDateSpecificSpec,
   getDeedSpecificityTier,
-  parseNumericCatalogId,
-  compareStationIds,
   compareDeedsBySpecificity,
   compareStationTieBreak,
   partitionStations,

@@ -878,22 +878,23 @@ function renderMonthlyTimetableBody(options = {}) {
   const normalizedQuery = normalizeMonthlyTimetableQuery(query);
   const renderKey = `${normalizedQuery.cacheKey}|${colsSig}`;
   const cachedData = monthlyTimetableCache.get(normalizedQuery.cacheKey) || null;
+  const buildSheetOptions = (mTitle, legendHtml, mNum, wrapLabel, tableLabel) => ({
+    monthTitleText: mTitle,
+    legendItemsHtml: legendHtml,
+    month: mNum,
+    wrapAriaLabel: wrapLabel,
+    tableAriaLabel: tableLabel,
+    totalCols,
+    colsSig,
+    timeCols
+  });
 
   if (!cachedData && options.deferUncached && typeof requestAnimationFrame === "function") {
     const { safeYear, safeMonth } = normalizedQuery;
     const { monthTitleText, wrapAriaLabel, tableAriaLabel } = formatMonthlyTimetableLabels(HIJRI_MONTHS[safeMonth - 1] || "", safeYear);
     const legendItemsHtml = buildMonthlyTimetableLegendHtml(0, 0, "", monthTitleText);
 
-    mountMonthlyTimetableSheet(dlgBody, {
-      monthTitleText,
-      legendItemsHtml,
-      month: safeMonth,
-      wrapAriaLabel,
-      tableAriaLabel,
-      totalCols,
-      colsSig,
-      timeCols
-    });
+    mountMonthlyTimetableSheet(dlgBody, buildSheetOptions(monthTitleText, legendItemsHtml, safeMonth, wrapAriaLabel, tableAriaLabel));
 
     const token = deferredRenderToken;
     const shellSheet = $("#imsakiyahSheet", dlgBody);
@@ -969,6 +970,15 @@ function renderMonthlyTimetableBody(options = {}) {
     todayHijri,
     delayMs: IMSAKIYAH_PRECOMPUTE_SETTLE_MS
   });
+  const patchRowsAndPrecompute = (sheet, tbody) => {
+    if (sheet) sheet._imsakiyahRenderKey = "";
+    patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
+      onComplete: () => {
+        if (sheet) sheet._imsakiyahRenderKey = renderKey;
+        precomputeAdjacentMonths();
+      }
+    });
+  };
 
   if (existingSheet && existingTbody) {
     const refs = getImsakiyahSheetRefs(existingSheet);
@@ -1012,14 +1022,8 @@ function renderMonthlyTimetableBody(options = {}) {
         state.activeModal._attachImsakiyahScrollCueObserver?.();
       }
     }
-    existingSheet._imsakiyahRenderKey = "";
     retainedImsakiyahRenderKey = "";
-    patchMonthlyTimetableRows(existingTbody, tableData.rows, timeCols, {
-      onComplete: () => {
-        existingSheet._imsakiyahRenderKey = renderKey;
-        precomputeAdjacentMonths();
-      }
-    });
+    patchRowsAndPrecompute(existingSheet, existingTbody);
     return;
   }
 
@@ -1027,30 +1031,12 @@ function renderMonthlyTimetableBody(options = {}) {
 
   mountMonthlyTimetableSheet(
     dlgBody,
-    {
-      monthTitleText,
-      legendItemsHtml,
-      month,
-      wrapAriaLabel,
-      tableAriaLabel,
-      totalCols,
-      colsSig,
-      timeCols
-    },
+    buildSheetOptions(monthTitleText, legendItemsHtml, month, wrapAriaLabel, tableAriaLabel),
     () => {
       const sheet = $("#imsakiyahSheet", dlgBody);
       const tbody = (sheet && $("#imsakiyahTable tbody", sheet)) || $("#imsakiyahTable tbody", dlgBody);
-      if (tbody) {
-        if (sheet) sheet._imsakiyahRenderKey = "";
-        patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
-          onComplete: () => {
-            if (sheet) sheet._imsakiyahRenderKey = renderKey;
-            precomputeAdjacentMonths();
-          }
-        });
-      } else {
-        precomputeAdjacentMonths();
-      }
+      if (tbody) patchRowsAndPrecompute(sheet, tbody);
+      else precomputeAdjacentMonths();
     }
   );
   if (options.announce !== false && (prevState === "loading" || prevState === "missing")) {
