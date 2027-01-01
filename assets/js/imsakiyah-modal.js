@@ -244,11 +244,8 @@ function clearMonthlyTimetableCache() {
   cancelMonthlyTimetablePrecompute();
   cancelPendingMonthlyRender();
   monthlyTimetableCache.clear();
-}
-
-function getCachedMonthlyTimetable(query = {}) {
-  const { cacheKey } = normalizeMonthlyTimetableQuery(query);
-  return monthlyTimetableCache.get(cacheKey) || null;
+  retainedImsakiyahSheet = null;
+  retainedImsakiyahRenderKey = "";
 }
 
 function computeMonthlyTimetable(query = {}) {
@@ -358,6 +355,8 @@ function computeMonthlyTimetable(query = {}) {
 }
 
 let imsakiyahCueIconTpl = null;
+let retainedImsakiyahSheet = null;
+let retainedImsakiyahRenderKey = "";
 
 function buildMonthlyTimetableDayCellParts(row) {
   const hasOccasionBadge = Boolean(row.fasting && row.fasting.type === "recommended" && row.fasting.occasion);
@@ -398,8 +397,7 @@ function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
   const dayLabelText = document.createTextNode("");
   const dayLabelEl = el("span", { class: "imsakiyah-day-name" }, dayLabelText);
   const hijriDateText = document.createTextNode("");
-  const cueIcon = getImsakiyahCueIconTemplate();
-  const cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true", hidden: true }, cueIcon ? cueIcon.cloneNode(true) : "");
+  const cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true", hidden: true });
   const srFastEl = el("span", { class: "sr-only", hidden: true }, "يوم صيام");
   const hijriDateEl = el("span", { class: "imsakiyah-date-hijri" }, hijriDateText, cueEl, srFastEl);
   const todayBadgeEl = el("span", { class: "imsakiyah-today-badge", hidden: true }, "اليوم");
@@ -460,6 +458,10 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
   }
 
   const hideFasting = !dayParts.isFasting;
+  if (!hideFasting && !slots.cueEl.firstElementChild) {
+    const cueIcon = getImsakiyahCueIconTemplate();
+    if (cueIcon) slots.cueEl.appendChild(cueIcon.cloneNode(true));
+  }
   setHiddenIfChanged(slots.cueEl, hideFasting);
   setHiddenIfChanged(slots.srFastEl, hideFasting);
   setHiddenIfChanged(slots.todayBadgeEl, !isToday);
@@ -505,6 +507,9 @@ function disconnectImsakiyahScrollObserver(modalState = state.activeModal) {
 
 function cancelMonthlyRowBatch(tbody) {
   if (!tbody) return;
+  if (tbody._cancelBatch || tbody._flushMonthlyRows) {
+    retainedImsakiyahRenderKey = "";
+  }
   cancelNodeBatch(tbody);
   tbody._flushMonthlyRows = null;
 }
@@ -530,15 +535,24 @@ function detachImsakiyahBeforePrintListener(modalState = state.activeModal) {
 }
 
 function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
+  const hadDeferredRender = typeof deferredRenderFlush === "function";
   cancelPendingMonthlyRender();
   cancelMonthlyTimetablePrecompute();
   disconnectImsakiyahScrollObserver(modalState);
   detachImsakiyahBeforePrintListener(modalState);
   if (modalState) modalState._attachImsakiyahScrollCueObserver = null;
-  const tbody = $("#imsakiyahTable tbody");
-  if (tbody) {
-    cancelMonthlyRowBatch(tbody);
-    clearTbodyChildren(tbody);
+  const sheet = $("#imsakiyahSheet");
+  const tbody = sheet ? $("#imsakiyahTable tbody", sheet) : $("#imsakiyahTable tbody");
+  const hadIncompleteRender = hadDeferredRender || Boolean(tbody && (tbody._cancelBatch || tbody._flushMonthlyRows));
+  if (tbody) cancelMonthlyRowBatch(tbody);
+  if (hadIncompleteRender) {
+    retainedImsakiyahRenderKey = "";
+    if (sheet) sheet._imsakiyahRenderKey = "";
+  }
+  if (sheet) {
+    if (typeof sheet.remove === "function") sheet.remove();
+    retainedImsakiyahSheet = sheet;
+    retainedImsakiyahRenderKey = hadIncompleteRender ? "" : (sheet._imsakiyahRenderKey || "");
   }
 }
 
@@ -601,14 +615,9 @@ function patchMonthlyTimetableRows(existingTbody, rows, timeCols = getActiveImsa
     }
     if (frag) existingTbody.appendChild(frag);
   };
-  const syncEnd = typeof requestAnimationFrame !== "function"
+  const syncEnd = (canPatchInPlace && existingTbody.children.length > IMSAKIYAH_INITIAL_ROWS) || typeof requestAnimationFrame !== "function"
     ? total
     : Math.min(total, IMSAKIYAH_INITIAL_ROWS);
-  if (canPatchInPlace && existingTbody.children.length > syncEnd) {
-    for (let i = syncEnd; i < existingTbody.children.length; i++) {
-      setHiddenIfChanged(existingTbody.children[i], true);
-    }
-  }
   appendPatchedRange(0, syncEnd);
   if (syncEnd >= total) {
     if (typeof opts.onComplete === "function") opts.onComplete();
@@ -788,6 +797,8 @@ function formatMonthlyTimetableLabels(monthName, year) {
 }
 
 function mountMonthlyTimetableSheet(dlgBody, sheetOpts, afterMount = null) {
+  retainedImsakiyahSheet = null;
+  retainedImsakiyahRenderKey = "";
   disconnectImsakiyahScrollObserver(state.activeModal);
   preserveFocusAcrossRender(
     dlgBody,
@@ -864,10 +875,12 @@ function renderMonthlyTimetableBody(options = {}) {
     timeZone: tz,
     todayHijri
   };
-  const cachedData = getCachedMonthlyTimetable(query);
+  const normalizedQuery = normalizeMonthlyTimetableQuery(query);
+  const renderKey = `${normalizedQuery.cacheKey}|${colsSig}`;
+  const cachedData = monthlyTimetableCache.get(normalizedQuery.cacheKey) || null;
 
   if (!cachedData && options.deferUncached && typeof requestAnimationFrame === "function") {
-    const { safeYear, safeMonth } = normalizeMonthlyTimetableQuery(query);
+    const { safeYear, safeMonth } = normalizedQuery;
     const { monthTitleText, wrapAriaLabel, tableAriaLabel } = formatMonthlyTimetableLabels(HIJRI_MONTHS[safeMonth - 1] || "", safeYear);
     const legendItemsHtml = buildMonthlyTimetableLegendHtml(0, 0, "", monthTitleText);
 
@@ -931,7 +944,21 @@ function renderMonthlyTimetableBody(options = {}) {
   });
   const { monthTitleText, wrapAriaLabel, tableAriaLabel } = formatMonthlyTimetableLabels(tableData.monthName, tableData.year);
 
-  const existingSheet = $("#imsakiyahSheet", dlgBody);
+  let existingSheet = $("#imsakiyahSheet", dlgBody);
+  let reattachedSheet = false;
+  if (!existingSheet && retainedImsakiyahSheet && typeof dlgBody.replaceChildren === "function") {
+    existingSheet = retainedImsakiyahSheet;
+    retainedImsakiyahSheet = null;
+    reattachedSheet = true;
+    preserveFocusAcrossRender(
+      dlgBody,
+      () => {
+        dlgBody.replaceChildren(existingSheet);
+        bindMonthlyTimetableHandlers(dlgBody);
+      },
+      { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
+    );
+  }
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   const precomputeAdjacentMonths = () => scheduleMonthlyTimetablePrecompute({
     year,
@@ -945,6 +972,19 @@ function renderMonthlyTimetableBody(options = {}) {
 
   if (existingSheet && existingTbody) {
     const refs = getImsakiyahSheetRefs(existingSheet);
+    if (
+      reattachedSheet &&
+      retainedImsakiyahRenderKey === renderKey &&
+      existingSheet._imsakiyahRenderKey === renderKey &&
+      existingTbody.children &&
+      existingTbody.children.length === tableData.rows.length &&
+      !existingTbody._cancelBatch &&
+      !existingTbody._flushMonthlyRows
+    ) {
+      if (refs.tableWrapEl) refs.tableWrapEl.scrollTop = 0;
+      precomputeAdjacentMonths();
+      return;
+    }
     if (existingTbody.children && existingTbody.children.length > 0 && refs.tableWrapEl) {
       refs.tableWrapEl.scrollTop = 0;
     }
@@ -972,8 +1012,13 @@ function renderMonthlyTimetableBody(options = {}) {
         state.activeModal._attachImsakiyahScrollCueObserver?.();
       }
     }
+    existingSheet._imsakiyahRenderKey = "";
+    retainedImsakiyahRenderKey = "";
     patchMonthlyTimetableRows(existingTbody, tableData.rows, timeCols, {
-      onComplete: precomputeAdjacentMonths
+      onComplete: () => {
+        existingSheet._imsakiyahRenderKey = renderKey;
+        precomputeAdjacentMonths();
+      }
     });
     return;
   }
@@ -993,10 +1038,15 @@ function renderMonthlyTimetableBody(options = {}) {
       timeCols
     },
     () => {
-      const tbody = $("#imsakiyahTable tbody", dlgBody);
+      const sheet = $("#imsakiyahSheet", dlgBody);
+      const tbody = (sheet && $("#imsakiyahTable tbody", sheet)) || $("#imsakiyahTable tbody", dlgBody);
       if (tbody) {
+        if (sheet) sheet._imsakiyahRenderKey = "";
         patchMonthlyTimetableRows(tbody, tableData.rows, timeCols, {
-          onComplete: precomputeAdjacentMonths
+          onComplete: () => {
+            if (sheet) sheet._imsakiyahRenderKey = renderKey;
+            precomputeAdjacentMonths();
+          }
         });
       } else {
         precomputeAdjacentMonths();

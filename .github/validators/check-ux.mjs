@@ -82,7 +82,7 @@ import { getTodayWorshipDhikrStats } from "../../assets/js/worship-history.js";
 import "../../assets/js/cross-tab-sync.js";
 import { saveAlertPrefs, syncNotifBtn, handleNotifBtnClick, handleNotifEnableClick, handleNotifDisableClick } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
-import { TASBIH_ELIGIBLE_DEED_IDS, buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml, flushPendingReaderArabicChunks } from "../../assets/js/pages/aml.js";
+import { TASBIH_ELIGIBLE_DEED_IDS, buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml, flushPendingReaderArabicChunks, renderReaderItemContent, refreshReaderTextDisplay, closeReader } from "../../assets/js/pages/aml.js";
 import { getCitationPendingNoticeText, renderProvenanceHtml, renderActSourcePopoverHtml } from "../../assets/js/provenance-popover.js";
 import {
   TASBIH_PRESETS, TASBIH_PRESET_ORDER, DEED_TASBIH_PRESETS,
@@ -1621,6 +1621,183 @@ export async function validateUxCore(datasets) {
         /btn\.onclick\s*=\s*\(\)\s*=>\s*\{\s*flushPendingReaderArabicChunks\(\);/.test(amlSrc),
         "aml.js must cancel stale chunks in refreshReaderTextDisplay/closeReader and flush pending chunks before auto-scroll, preservePosition, and resume click"
       );
+      assert(amlSrc.includes("function bindReaderSourcesAccordion("), "aml.js must extract #readerSourcesAccordion setup into bindReaderSourcesAccordion");
+
+      // Runtime Test: Deferred post-text blocks for chunked deeds (> 4 Arabic segments)
+      {
+        const frames = createFakeFrameScheduler();
+        const queuedTimeouts = [];
+        const fakeSetTimeout = (fn) => {
+          const id = queuedTimeouts.length + 1;
+          queuedTimeouts.push({ id, fn, cancelled: false });
+          return id;
+        };
+        const fakeClearTimeout = (id) => {
+          const entry = queuedTimeouts.find(t => t.id === id);
+          if (entry) entry.cancelled = true;
+        };
+        const drainChunkWork = () => {
+          let guard = 0;
+          while ((frames.getPendingCount() > 0 || queuedTimeouts.some(t => !t.cancelled)) && guard++ < 40) {
+            frames.flush();
+            const pending = queuedTimeouts.splice(0);
+            for (const t of pending) {
+              if (!t.cancelled) t.fn();
+            }
+          }
+        };
+        const chunkedText = Array.from({ length: 7 }, (_, i) => `فَقْرَةُ الدُّعَاءِ رَقَم ${i + 1}.`).join("\n\n");
+        const chunkedDeed = {
+          id: 435,
+          title: "زيارة مجزأة للاختبار",
+          arabic_text: chunkedText,
+          after_ziyarah: "دُعَاءُ الوَدَاعِ بَعْدَ الزِّيَارَةِ",
+          citations: [{ primary_book: "مفاتيح الجنان", page: "12" }]
+        };
+        const secondDeed = {
+          id: 58,
+          title: "دعاء ثانٍ للاختبار",
+          arabic_text: chunkedText,
+          after_ziyarah: "وداع ثانٍ",
+          citations: [{ primary_book: "مفاتيح الجنان", page: "20" }]
+        };
+
+        withMockEnv(
+          {
+            globalKeys: ["document", "window", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"],
+            state: ["activeReader", "progress", "readerShowTashkeel"]
+          },
+          ({ setGlobal }) => {
+            const { doc, byId } = createMockDocument({
+              page: "aml",
+              elements: [["readerView", "main", { hidden: false }], ["readerBody", "div"], ["a11yStatus", "div"]]
+            });
+            const readerBody = byId.get("readerBody");
+            readerBody.parentNode = doc.body;
+            const arabicBox = createMockElement("div", "readerArabicBox");
+            const afterTextEl = createMockElement("div", "");
+            let sourcesAcc = createMockElement("details", "readerSourcesAccordion");
+            let toggleCount = 0;
+            const origAddListener = sourcesAcc.addEventListener.bind(sourcesAcc);
+            sourcesAcc.addEventListener = (type, fn, opts) => {
+              if (type === "toggle") toggleCount++;
+              return origAddListener(type, fn, opts);
+            };
+            const resetDomHooks = () => {
+              readerBody.innerHTML = "";
+              arabicBox.innerHTML = "";
+              afterTextEl.textContent = "";
+              toggleCount = 0;
+              sourcesAcc = createMockElement("details", "readerSourcesAccordion");
+              const addL = sourcesAcc.addEventListener.bind(sourcesAcc);
+              sourcesAcc.addEventListener = (type, fn, opts) => {
+                if (type === "toggle") toggleCount++;
+                return addL(type, fn, opts);
+              };
+              sourcesAcc.parentNode = readerBody;
+              arabicBox.parentNode = readerBody;
+              afterTextEl.parentNode = readerBody;
+            };
+            readerBody.insertAdjacentHTML = (_pos, html) => { readerBody.innerHTML += html; };
+            arabicBox.insertAdjacentHTML = (_pos, html) => { arabicBox.innerHTML += html; };
+            readerBody.querySelector = sel => {
+              if (sel === "#readerArabicBox") return readerBody.innerHTML.includes('id="readerArabicBox"') ? arabicBox : null;
+              if (sel === "#readerSourcesAccordion") return readerBody.innerHTML.includes('id="readerSourcesAccordion"') ? sourcesAcc : null;
+              if (sel === ".after-ziyarah-text") return readerBody.innerHTML.includes('class="after-ziyarah-text"') ? afterTextEl : null;
+              return null;
+            };
+            doc.querySelector = sel => {
+              if (sel === "#readerBody") return readerBody;
+              if (sel === "#readerView") return byId.get("readerView");
+              if (sel === "#a11yStatus") return byId.get("a11yStatus");
+              return readerBody.querySelector(sel);
+            };
+            setGlobal("document", doc);
+            setGlobal("window", { location: { search: "", href: "https://amli.example/aml?id=435" }, history: { length: 1 } });
+            setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
+            setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
+            setGlobal("setTimeout", fakeSetTimeout);
+            setGlobal("clearTimeout", fakeClearTimeout);
+            state.progress = {};
+            state.readerShowTashkeel = true;
+
+            // 1) Initial chunked render omits trailing blocks until flushPendingReaderArabicChunks() runs
+            resetDomHooks();
+            renderReaderItemContent(chunkedDeed, null, "1447-09-01");
+            assert(
+              !readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
+              !readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') &&
+              !readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
+              toggleCount === 0,
+              "Chunked deed (>4 segments) must omit after-ziyarah, sajda link, and #readerSourcesAccordion from initial bodyEl.innerHTML"
+            );
+            assert(flushPendingReaderArabicChunks() === true, "flushPendingReaderArabicChunks() must return true while chunk streaming is pending");
+            assert(
+              readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
+              readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') &&
+              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
+              toggleCount === 1,
+              "flushPendingReaderArabicChunks() must mount deferred post-text blocks and bind #readerSourcesAccordion once"
+            );
+            assert(flushPendingReaderArabicChunks() === false && (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1, "Subsequent flushPendingReaderArabicChunks() must be a no-op without duplicating #readerSourcesAccordion");
+
+            // 2) Async chunk completion mounts deferred tail once
+            resetDomHooks();
+            renderReaderItemContent(chunkedDeed, null, "1447-09-01");
+            assert(!readerBody.innerHTML.includes('id="readerSourcesAccordion"'), "Async chunked deed must defer #readerSourcesAccordion until final batch");
+            drainChunkWork();
+            assert(
+              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
+              (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 &&
+              toggleCount === 1,
+              "Completing async Arabic chunks must mount deferred post-text blocks and bind #readerSourcesAccordion once"
+            );
+
+            // 3) refreshReaderTextDisplay() mid-stream mounts deferred tail and updates .after-ziyarah-text
+            resetDomHooks();
+            state.readerShowTashkeel = false;
+            renderReaderItemContent(chunkedDeed, null, "1447-09-01");
+            assert(!readerBody.innerHTML.includes('class="after-ziyarah-box"'), "Before mid-stream tashkeel refresh, deferred tail must still be unmounted");
+            refreshReaderTextDisplay();
+            assert(
+              readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
+              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
+              toggleCount === 1 &&
+              afterTextEl.textContent.length > 0 &&
+              !/[\u064B-\u065F]/.test(afterTextEl.textContent),
+              "refreshReaderTextDisplay() mid-stream must mount deferred tail, bind #readerSourcesAccordion, and update .after-ziyarah-text"
+            );
+            drainChunkWork();
+            assert((readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1, "Draining cancelled chunk timers after refreshReaderTextDisplay() must not duplicate #readerSourcesAccordion");
+
+            // 4) Fast deed switch (stale render token) prevents old job from mounting duplicate tails
+            resetDomHooks();
+            state.readerShowTashkeel = true;
+            renderReaderItemContent(chunkedDeed, null, "1447-09-01");
+            renderReaderItemContent(secondDeed, null, "1447-09-01");
+            drainChunkWork();
+            assert(
+              readerBody.innerHTML.includes("وداع ثانٍ") &&
+              !readerBody.innerHTML.includes("دُعَاءُ الوَدَاعِ بَعْدَ الزِّيَارَةِ") &&
+              (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 &&
+              toggleCount === 1,
+              "Stale render token from fast deed switch must cancel old deferred tail and mount only the active deed tail once"
+            );
+
+            // 5) closeReader() mid-stream cancels without mounting deferred tail
+            resetDomHooks();
+            renderReaderItemContent(chunkedDeed, null, "1447-09-01");
+            closeReader();
+            drainChunkWork();
+            assert(
+              !readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
+              !readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
+              toggleCount === 0,
+              "closeReader() mid-stream must cancel pending chunks without mounting deferred post-text blocks"
+            );
+          }
+        );
+      }
     }
   );
 
@@ -2778,23 +2955,25 @@ async function validateCalendarUx() {
           assert(r.trAttrs.includes("is-fasting-obligatory") && r.hijriCueHtml.includes("imsakiyah-fast-cue") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name, crescent cue beside Hijri date, and MM-DD Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
         }
 
-        // 10f. Pre-allocated hidden Imsakiyah row badge/cue slots: regular rows keep slots hidden and month switches toggle visibility in place with zero child node churn
+        // 10f. Pre-allocated hidden Imsakiyah row badge/cue slots + lazy fasting cue SVG cloning: regular rows keep slots hidden with no SVG child until shown, and month switches reuse slots in place
         const domTbody = createMockElement("tbody");
         sheetMap.set("#imsakiyahTable tbody", domTbody);
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Rajab
         lazyHooks.renderMonthlyTimetableBody();
         assert(domTbody.children.length >= 29, `DOM Rajab tbody must mount >=29 rows (got ${domTbody.children.length})`);
         const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
-        assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && domRegularRow._imsakiyahSlots.cueEl?.hidden === true && domRegularRow._imsakiyahSlots.srFastEl?.hidden === true && domRegularRow._imsakiyahSlots.todayBadgeEl?.hidden === true && domRegularRow._imsakiyahSlots.fastBadgeEl?.hidden === true), "Regular Imsakiyah rows must pre-allocate hidden cueEl/srFastEl/todayBadgeEl/fastBadgeEl slots");
+        assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && domRegularRow._imsakiyahSlots.cueEl?.hidden === true && !domRegularRow._imsakiyahSlots.cueEl.firstElementChild && domRegularRow._imsakiyahSlots.srFastEl?.hidden === true && domRegularRow._imsakiyahSlots.todayBadgeEl?.hidden === true && domRegularRow._imsakiyahSlots.fastBadgeEl?.hidden === true), "Regular Imsakiyah rows must pre-allocate hidden cueEl/srFastEl/todayBadgeEl/fastBadgeEl slots and lazily omit fasting cue SVG until shown");
         const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastBadgeEl && !tr._imsakiyahSlots.fastBadgeEl.hidden);
-        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl && domOccasionRow._imsakiyahSlots.cueEl && !domOccasionRow._imsakiyahSlots.cueEl.hidden && domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl), "Rajab DOM occasion rows must unhide fastBadgeEl inside dateSubEl beside Gregorian date and crescent cueEl directly inside hijriDateEl");
+        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.fastBadgeEl.parentNode === domOccasionRow._imsakiyahSlots.dateSubEl && domOccasionRow._imsakiyahSlots.cueEl && !domOccasionRow._imsakiyahSlots.cueEl.hidden && domOccasionRow._imsakiyahSlots.cueEl.firstElementChild && domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl), "Rajab DOM occasion rows must unhide fastBadgeEl inside dateSubEl beside Gregorian date and lazily clone crescent SVG inside hijriDateEl cueEl");
         const preSwitchSlotRefs = domTbody.children.slice(0, 29).map(tr => ({
           cueEl: tr._imsakiyahSlots.cueEl, srFastEl: tr._imsakiyahSlots.srFastEl, todayBadgeEl: tr._imsakiyahSlots.todayBadgeEl, fastBadgeEl: tr._imsakiyahSlots.fastBadgeEl
         }));
-        // Switch to Ramadan (obligatory fasting: crescent cue unhidden on all rows, occasion badges hidden in place with zero DOM node churn)
+        const preSwitchOccasionSvg = domOccasionRow._imsakiyahSlots.cueEl.firstElementChild;
+        // Switch to Ramadan (obligatory fasting: crescent cue unhidden on all rows, missing SVGs cloned lazily, existing SVGs reused, occasion badges hidden in place)
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(domTbody.children.every(tr => tr._imsakiyahSlots && tr._imsakiyahSlots.cueEl?.hidden === false && tr._imsakiyahSlots.srFastEl?.hidden === false && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && tr._imsakiyahSlots.fastBadgeEl?.hidden === true), "Switching to Ramadan must unhide crescent cueEl/srFastEl inside hijriDateEl on all obligatory rows and hide Rajab occasion badges in place");
+        assert(domTbody.children.every(tr => tr._imsakiyahSlots && tr._imsakiyahSlots.cueEl?.hidden === false && Boolean(tr._imsakiyahSlots.cueEl.firstElementChild) && tr._imsakiyahSlots.srFastEl?.hidden === false && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && tr._imsakiyahSlots.fastBadgeEl?.hidden === true), "Switching to Ramadan must unhide crescent cueEl/srFastEl with cloned SVG inside hijriDateEl on all obligatory rows and hide Rajab occasion badges in place");
+        assert(domOccasionRow._imsakiyahSlots.cueEl.firstElementChild === preSwitchOccasionSvg, "Rows that already cloned a fasting cue SVG must reuse it on subsequent fasting months without re-cloning");
         assert(preSwitchSlotRefs.every((refs, idx) => { const s = domTbody.children[idx]?._imsakiyahSlots; return s && s.cueEl === refs.cueEl && s.srFastEl === refs.srFastEl && s.todayBadgeEl === refs.todayBadgeEl && s.fastBadgeEl === refs.fastBadgeEl; }), "Month switch must reuse pre-allocated badge/cue DOM nodes with zero node additions or removals");
         // 10g. Dynamic Imsakiyah columns: Sunrise removed; Isha, Midnight (Night Prayer), Shuruq Prayer, and Asr added in chronological order when enabled
         const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false, timerFilters: { nightPrayer: false } }).map(c => c.key);
@@ -2850,19 +3029,18 @@ async function validateCalendarUx() {
                 assert(streamTbody.children.length >= 29 && streamTbody.children.every(tr => tr.classList.contains("is-fasting-obligatory")), `Draining rAF frames must complete all >=29 Ramadan rows (got ${streamTbody.children.length})`);
                 assert(streamTbody._cancelBatch === null && streamTbody._flushMonthlyRows === null, "Completing all streamed rows must clear batch cancel and flush hooks");
 
-                // Month switch with full mounted table hides off-screen rows (>= 8), patches first 8 visible rows synchronously, and chunks remaining rows across frames
+                // Month switch with full mounted table patches all rows in a single synchronous pass without hiding rows or queueing rAF chunks
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Back to Rajab
                 lazyHooks.renderMonthlyTimetableBody();
-                assert(frames.getPendingCount() > 0 && streamTbody.children.length >= 29 && streamTbody.children.slice(0, 8).every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory") === false) && streamTbody.children.slice(8).every(tr => tr.hidden === true), `Month switch must patch first 8 visible rows synchronously, hide off-screen rows (>=8), and queue remaining chunks (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
-                frames.flush();
-                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory") === false), `Draining month-switch rAF chunks must unhide and update all >=29 rows (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory") === false), `Full-table month switch must patch all >=29 rows in a single synchronous pass with zero hidden rows and zero queued rAF frames (pending=${frames.getPendingCount()}, rows=${streamTbody.children.length})`);
 
-                // Mid-chunk print flush during month switch synchronously unhides and patches all remaining rows
+                // Mid-stream print flush during cold progressive build synchronously mounts all remaining rows
+                streamTbody.replaceChildren();
                 state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 }; // Back to Ramadan
                 lazyHooks.renderMonthlyTimetableBody();
-                assert(frames.getPendingCount() > 0 && streamTbody.children[12].hidden === true && typeof streamTbody._flushMonthlyRows === "function", "Month switch mid-chunk must keep off-screen rows hidden and expose _flushMonthlyRows");
+                assert(frames.getPendingCount() > 0 && streamTbody.children.length === 8 && typeof streamTbody._flushMonthlyRows === "function", "Cold progressive build mid-stream must keep 8 mounted rows and expose _flushMonthlyRows");
                 streamTbody._flushMonthlyRows();
-                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory")), "Print flush mid-chunk must synchronously unhide and patch every row");
+                assert(frames.getPendingCount() === 0 && streamTbody.children.length >= 29 && streamTbody.children.every(tr => !tr.hidden && tr.classList.contains("is-fasting-obligatory")), "Print flush mid-stream must synchronously mount and show every row");
 
                 // Shell-first deferred open for an uncached month: defers computation post-paint (rAF + setTimeout(0)), supports synchronous print flush, and keeps cached opens synchronous
                 imsakiyahMod.clearMonthlyTimetableCache();
@@ -2884,6 +3062,163 @@ async function validateCalendarUx() {
               } finally {
                 frames.clear();
                 streamTbody.remove?.();
+              }
+            }
+          );
+        }
+
+        // 10i. Warm reopen sheet reuse, IntersectionObserver/beforeprint re-attachment, mid-stream abort invalidation, and clearMonthlyTimetableCache invalidation
+        {
+          const frames = createFakeFrameScheduler();
+          const mockWin = createMockEventTarget({ ...(globalThis.window || {}), print: () => {} });
+          let beforePrintAdded = 0;
+          let beforePrintRemoved = 0;
+          const origWinAdd = mockWin.addEventListener.bind(mockWin);
+          const origWinRemove = mockWin.removeEventListener.bind(mockWin);
+          mockWin.addEventListener = (type, fn, opts) => {
+            if (type === "beforeprint") beforePrintAdded++;
+            return origWinAdd(type, fn, opts);
+          };
+          mockWin.removeEventListener = (type, fn, opts) => {
+            if (type === "beforeprint") beforePrintRemoved++;
+            return origWinRemove(type, fn, opts);
+          };
+          let ioCreated = 0;
+          let ioDisconnected = 0;
+          class MockIO {
+            constructor() { ioCreated++; this.observed = []; }
+            observe(target) { this.observed.push(target); }
+            disconnect() { ioDisconnected++; }
+          }
+          const buildMockSheet = () => {
+            const s = createMockElement("div", "imsakiyahSheet");
+            const prevBtn = createMockElement("button", "imsakiyahPrevMonthBtn");
+            const nextBtn = createMockElement("button", "imsakiyahNextMonthBtn");
+            const printBtn = createMockElement("button", "imsakiyahPrintBtn");
+            const monthLabel = createMockElement("h4", "imsakiyahMonthLabel");
+            const legend = createMockElement("div", "imsakiyahFastLegend");
+            const minaNote = createMockElement("p", "imsakiyahMinaNote");
+            const scrollShell = createMockElement("div", "imsakiyahScrollShell");
+            const tableWrap = createMockElement("div", "imsakiyahTableWrap");
+            const table = createMockElement("table", "imsakiyahTable");
+            const lastTh = createMockElement("th", "");
+            const tb = createMockElement("tbody", "");
+            const map = new Map([
+              ["#imsakiyahPrevMonthBtn", prevBtn],
+              ["#imsakiyahNextMonthBtn", nextBtn],
+              ["#imsakiyahPrintBtn", printBtn],
+              ["#imsakiyahMonthLabel", monthLabel],
+              ["#imsakiyahFastLegend", legend],
+              ["#imsakiyahMinaNote", minaNote],
+              ["#imsakiyahScrollShell", scrollShell],
+              ["#imsakiyahTableWrap", tableWrap],
+              ["#imsakiyahTable", table],
+              ["#imsakiyahTable thead th:last-child", lastTh],
+              ["#imsakiyahTable tbody", tb]
+            ]);
+            s.querySelector = sel => map.get(sel) || null;
+            tb.parentNode = s;
+            s._mockTbody = tb;
+            s._mockNextBtn = nextBtn;
+            return s;
+          };
+          let createdSheets = 0;
+          const origInnerHtmlDesc = Object.getOwnPropertyDescriptor(dlgBody, "innerHTML");
+          const origDocQs = document.querySelector.bind(document);
+          const origDocById = document.getElementById.bind(document);
+          withPatched(
+            globalThis,
+            {
+              requestAnimationFrame: frames.requestAnimationFrame,
+              cancelAnimationFrame: frames.cancelAnimationFrame,
+              IntersectionObserver: MockIO,
+              window: mockWin
+            },
+            () => {
+              try {
+                let rawHtml = "";
+                Object.defineProperty(dlgBody, "innerHTML", {
+                  configurable: true,
+                  get() { return rawHtml; },
+                  set(val) {
+                    rawHtml = String(val || "");
+                    dlgBody.replaceChildren();
+                    if (rawHtml.includes('id="imsakiyahSheet"')) {
+                      createdSheets++;
+                      dlgBody.appendChild(buildMockSheet());
+                    }
+                  }
+                });
+                const findInDlg = sel => {
+                  const mounted = dlgBody.children.find(ch => ch.id === "imsakiyahSheet") || null;
+                  if (sel === "#imsakiyahSheet") return mounted;
+                  return mounted ? mounted.querySelector(sel) : null;
+                };
+                dlgBody.querySelector = sel => findInDlg(sel);
+                document.querySelector = sel => {
+                  if (sel === "#imsakiyahSheet" || sel.startsWith("#imsakiyah")) return findInDlg(sel);
+                  return origDocQs(sel);
+                };
+                document.getElementById = id => {
+                  if (id === "imsakiyahSheet" || id.startsWith("imsakiyah")) return findInDlg(`#${id}`);
+                  return origDocById(id);
+                };
+
+                imsakiyahMod.clearMonthlyTimetableCache();
+                // 1) Cold open + drain to completion
+                imsakiyahMod.openMonthlyTimetableModal({ year: 1448, month: 7 });
+                // Deferred uncached open -> flush rAF + timer by calling _flushMonthlyRows
+                const firstSheet = findInDlg("#imsakiyahSheet");
+                assert(Boolean(firstSheet) && createdSheets === 1, "Cold open must mount initial #imsakiyahSheet");
+                firstSheet._mockTbody._flushMonthlyRows?.();
+                frames.flush();
+                const firstRow0 = firstSheet._mockTbody.children[0];
+                assert(firstSheet._mockTbody.children.length >= 29 && Boolean(firstRow0), "Cold open flush must mount >=29 rows");
+
+                // 2) Close modal -> detaches sheet without clearing rows; overwrite dlgBody (simulating another modal)
+                closeModal({ restoreFocus: false });
+                assert(findInDlg("#imsakiyahSheet") === null && firstSheet._mockTbody.children.length >= 29, "Closing Imsakiyah modal must detach #imsakiyahSheet without clearing tbody rows");
+                assert(ioDisconnected >= 1 && beforePrintRemoved >= 1, "Closing Imsakiyah modal must disconnect IntersectionObserver and remove beforeprint listener");
+                dlgBody.innerHTML = `<div id="otherModalContent">other</div>`;
+
+                // 3) Warm reopen for same month -> re-attaches exact same sheet & rows with 0 new sheet builds and rebinds IO + beforeprint + buttons
+                const ioBeforeReopen = ioCreated;
+                const bpBeforeReopen = beforePrintAdded;
+                imsakiyahMod.openMonthlyTimetableModal({ year: 1448, month: 7 });
+                const reopenedSheet = findInDlg("#imsakiyahSheet");
+                assert(reopenedSheet === firstSheet && createdSheets === 1 && reopenedSheet._mockTbody.children[0] === firstRow0 && !reopenedSheet._mockTbody._cancelBatch && !reopenedSheet._mockTbody._flushMonthlyRows, `Warm reopen with matching render key must reuse detached #imsakiyahSheet and row nodes without rebuilding or queueing row batches (sameSheet=${reopenedSheet === firstSheet}, created=${createdSheets}, sameRow=${reopenedSheet?._mockTbody?.children?.[0] === firstRow0})`);
+                assert(ioCreated > ioBeforeReopen && beforePrintAdded > bpBeforeReopen && typeof reopenedSheet._mockNextBtn.onclick === "function", "Warm reopen must re-attach IntersectionObserver, beforeprint listener, and navigation handlers");
+
+                // 4) Mid-stream abort invalidates retained render key so next open completes all rows
+                closeModal({ restoreFocus: false });
+                imsakiyahMod.clearMonthlyTimetableCache();
+                // Pre-populate cache for Rajab so reopen enters progressive streaming synchronously
+                imsakiyahMod.computeMonthlyTimetable({ year: 1448, month: 7 });
+                imsakiyahMod.openMonthlyTimetableModal({ year: 1448, month: 7 });
+                const partialSheet = findInDlg("#imsakiyahSheet");
+                assert(partialSheet._mockTbody.children.length === 8 && frames.getPendingCount() > 0, "Cold cached open must mount 8 rows before streaming remaining rows");
+                closeModal({ restoreFocus: false });
+                imsakiyahMod.openMonthlyTimetableModal({ year: 1448, month: 7 });
+                frames.flush();
+                assert(findInDlg("#imsakiyahSheet") === partialSheet && partialSheet._mockTbody.children.length >= 29, `Closing mid-stream must invalidate retained render key so next open finishes all >=29 rows (sameSheet=${findInDlg("#imsakiyahSheet") === partialSheet}, rows=${partialSheet._mockTbody.children.length})`);
+
+                // 5) clearMonthlyTimetableCache() invalidates retained sheet so next open creates a fresh sheet
+                closeModal({ restoreFocus: false });
+                const sheetsBeforeClear = createdSheets;
+                imsakiyahMod.clearMonthlyTimetableCache();
+                imsakiyahMod.computeMonthlyTimetable({ year: 1448, month: 7 });
+                imsakiyahMod.openMonthlyTimetableModal({ year: 1448, month: 7 });
+                frames.flush();
+                assert(createdSheets === sheetsBeforeClear + 1 && findInDlg("#imsakiyahSheet") !== partialSheet, "clearMonthlyTimetableCache() must discard retained #imsakiyahSheet so next open builds a fresh sheet");
+                closeModal({ restoreFocus: false });
+              } finally {
+                frames.clear();
+                if (origInnerHtmlDesc) Object.defineProperty(dlgBody, "innerHTML", origInnerHtmlDesc);
+                else delete dlgBody.innerHTML;
+                document.querySelector = origDocQs;
+                document.getElementById = origDocById;
+                dlgBody.querySelector = sel => (sel === "#imsakiyahSheet" ? sheetEl : origDlgQs(sel));
+                imsakiyahMod.clearMonthlyTimetableCache();
               }
             }
           );

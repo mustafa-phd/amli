@@ -585,23 +585,30 @@ function flushPendingReaderArabicChunks() {
   if (!pending) return false;
   cancelPendingReaderArabicChunks();
   if (pending.token !== readerRenderToken) return false;
-  if (pending.box && pending.box.isConnected !== false && pending.nextIdx < pending.segs.length) {
-    appendReaderArabicHtml(pending.box, renderReaderArabicSegmentRangeHtml(pending.segs, pending.nextIdx, pending.segs.length));
+  if (pending.box && pending.box.isConnected !== false) {
+    if (pending.nextIdx < pending.segs.length) {
+      appendReaderArabicHtml(pending.box, renderReaderArabicSegmentRangeHtml(pending.segs, pending.nextIdx, pending.segs.length));
+    }
+    pending.onComplete?.();
     refreshReaderScrollMetrics();
     return true;
   }
   return false;
 }
 
-function scheduleReaderArabicChunks(box, segs, startIdx, renderToken) {
+function scheduleReaderArabicChunks(box, segs, startIdx, renderToken, onComplete = null) {
   cancelPendingReaderArabicChunks();
-  if (!box || !Array.isArray(segs) || startIdx >= segs.length) return;
+  if (!box || !Array.isArray(segs) || startIdx >= segs.length) {
+    onComplete?.();
+    return;
+  }
   if (typeof requestAnimationFrame !== "function" && typeof setTimeout !== "function") {
     appendReaderArabicHtml(box, renderReaderArabicSegmentRangeHtml(segs, startIdx, segs.length));
+    onComplete?.();
     refreshReaderScrollMetrics();
     return;
   }
-  const job = { token: renderToken, box, segs, nextIdx: startIdx, rafId: null, timerId: null };
+  const job = { token: renderToken, box, segs, nextIdx: startIdx, rafId: null, timerId: null, onComplete };
   pendingReaderArabicChunks = job;
   const runBatch = () => {
     if (pendingReaderArabicChunks !== job || job.token !== readerRenderToken || job.box.isConnected === false) {
@@ -613,6 +620,7 @@ function scheduleReaderArabicChunks(box, segs, startIdx, renderToken) {
     job.nextIdx = endIdx;
     if (job.nextIdx >= job.segs.length) {
       pendingReaderArabicChunks = null;
+      job.onComplete?.();
       refreshReaderScrollMetrics();
       return;
     }
@@ -738,6 +746,9 @@ function restoreReaderScrollRatio(savedRatio, onRestored = null) {
 function refreshReaderTextDisplay() {
   const item = state.activeReader && state.activeReader.item;
   if (!item) return;
+  if (pendingReaderArabicChunks && pendingReaderArabicChunks.token === readerRenderToken) {
+    pendingReaderArabicChunks.onComplete?.();
+  }
   readerRenderToken += 1;
   cancelPendingReaderArabicChunks();
   const box = $("#readerArabicBox");
@@ -1303,6 +1314,82 @@ function resolveReaderDateKey({ explicitDayKey = "", dateObj = null } = {}) {
   return getHijriDateKey(dateObj || state.hijri) || "";
 }
 
+function bindReaderSourcesAccordion(bodyEl, { it, merged, itemId, preserveSourcesOpen = false } = {}) {
+  const sourcesAcc = bodyEl?.querySelector ? bodyEl.querySelector("#readerSourcesAccordion") : $("#readerSourcesAccordion");
+  if (!sourcesAcc || typeof sourcesAcc.addEventListener !== "function") return;
+  const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
+  const itemBucket = Math.floor(Number(it.id) / DETAIL_CHUNK_STEP);
+  const hasEmbeddedCitations = () => Boolean(
+    Array.isArray(merged.citations) &&
+    merged.citations.length > 0 &&
+    merged.citations.every(c => c && typeof c === "object" && (
+      Boolean(String(c.primary_book || c.book_title || "").trim()) ||
+      Boolean(state.sourcesById && state.sourcesById.size > 0 && typeof c.source_id === "string" && state.sourcesById.has(c.source_id))
+    ))
+  );
+  const hasLoadedCatalogCitations = () => Boolean(
+    state.sourcesById && state.sourcesById.size > 0 &&
+    lazyHooks.isCitationBucketCached?.(itemBucket)
+  );
+  const needsDeferredSources = () => (
+    (typeof lazyHooks.renderProvenanceHtml !== "function" || (!hasEmbeddedCitations() && !hasLoadedCatalogCitations())) &&
+    typeof coreHooks.loadProvenancePopoverModule === "function"
+  );
+  const loadDeferredSources = ({ fromRetry = false } = {}) => {
+    if (isStale()) return;
+    const provBox = sourcesAcc.querySelector(".prov-box");
+    if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
+    const startActive = typeof document !== "undefined" ? document.activeElement : null;
+    const startedInProv = fromRetry || Boolean(startActive && provBox.contains?.(startActive));
+    provBox.setAttribute("aria-busy", "true");
+    provBox.innerHTML = `<div class="dlg-state" role="status" aria-live="polite">${ic("hourglass_top", "s20")}<p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p></div>`;
+    refreshReaderScrollMetrics();
+    coreHooks.loadProvenancePopoverModule()
+      .then(async mod => {
+        if (isStale()) return;
+        if (!hasEmbeddedCitations() && !hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
+          const citRes = await mod.ensureCitationsLoaded({ itemId: it.id, refresh: false });
+          if (isStale()) return;
+          if (citRes && !citRes.complete && !hasEmbeddedCitations()) {
+            throw new Error("Citations load failed");
+          }
+        }
+        const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+        const currentProv = sourcesAcc.querySelector(".prov-box");
+        const activeInProv = Boolean(activeEl && currentProv?.contains?.(activeEl));
+        const focusDropped = !activeEl || activeEl === document.body || activeEl === document.documentElement;
+        mod?.refreshActiveProvenanceSection?.();
+        announceStatus("تم تحميل المصادر والتخريج");
+        refreshReaderScrollMetrics();
+        if (activeInProv || (startedInProv && focusDropped)) {
+          focusElementSafely(sourcesAcc.querySelector("summary"));
+        }
+      })
+      .catch(() => {
+        if (isStale()) return;
+        const currentProv = sourcesAcc.querySelector(".prov-box");
+        if (!currentProv) return;
+        currentProv.removeAttribute("aria-busy");
+        currentProv.innerHTML = renderSourcesErrorHtml();
+        announceStatus("تعذر تحميل المصادر والتخريج");
+        const retryBtn = currentProv.querySelector("#readerSourcesRetryBtn");
+        if (retryBtn) retryBtn.onclick = () => loadDeferredSources({ fromRetry: true });
+        refreshReaderScrollMetrics();
+      });
+  };
+  sourcesAcc.addEventListener("toggle", () => {
+    if (sourcesAcc.open && needsDeferredSources()) {
+      loadDeferredSources();
+      return;
+    }
+    refreshReaderScrollMetrics();
+  });
+  if (preserveSourcesOpen) {
+    sourcesAcc.open = true;
+    if (needsDeferredSources()) loadDeferredSources();
+  }
+}
+
 function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false, explicitDayKey = "" } = {}) {
   const renderToken = ++readerRenderToken;
   cancelPendingReaderArabicChunks();
@@ -1374,9 +1461,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       ${timingHtml}
       ${deedTasbihHtml}
       ${textBlock}
-      ${afterZiyarahHtml}
-      ${sajdaDuasLinkHtml}
-      ${sourcesAccordionHtml}
+      ${shouldChunkArabic ? "" : `${afterZiyarahHtml}${sajdaDuasLinkHtml}${sourcesAccordionHtml}`}
     `;
     if (hasTasbihPresets) {
       const slotEl = bodyEl.querySelector ? bodyEl.querySelector("#readerTasbihLaunchSlot") : $("#readerTasbihLaunchSlot");
@@ -1384,81 +1469,18 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     }
     if (shouldChunkArabic) {
       const arabicBoxEl = bodyEl.querySelector ? bodyEl.querySelector("#readerArabicBox") : $("#readerArabicBox");
-      scheduleReaderArabicChunks(arabicBoxEl, arabicSegs, READER_ARABIC_CHUNK_SIZE, renderToken);
-    }
-    const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
-    if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
-      const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
-      const itemBucket = Math.floor(Number(it.id) / DETAIL_CHUNK_STEP);
-      const hasEmbeddedCitations = () => Boolean(
-        Array.isArray(merged.citations) &&
-        merged.citations.length > 0 &&
-        merged.citations.every(c => c && typeof c === "object" && (
-          Boolean(String(c.primary_book || c.book_title || "").trim()) ||
-          Boolean(state.sourcesById && state.sourcesById.size > 0 && typeof c.source_id === "string" && state.sourcesById.has(c.source_id))
-        ))
-      );
-      const hasLoadedCatalogCitations = () => Boolean(
-        state.sourcesById && state.sourcesById.size > 0 &&
-        lazyHooks.isCitationBucketCached?.(itemBucket)
-      );
-      const needsDeferredSources = () => (
-        (typeof lazyHooks.renderProvenanceHtml !== "function" || (!hasEmbeddedCitations() && !hasLoadedCatalogCitations())) &&
-        typeof coreHooks.loadProvenancePopoverModule === "function"
-      );
-      const loadDeferredSources = ({ fromRetry = false } = {}) => {
-        if (isStale()) return;
-        const provBox = sourcesAcc.querySelector(".prov-box");
-        if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
-        const startActive = typeof document !== "undefined" ? document.activeElement : null;
-        const startedInProv = fromRetry || Boolean(startActive && provBox.contains?.(startActive));
-        provBox.setAttribute("aria-busy", "true");
-        provBox.innerHTML = `<div class="dlg-state" role="status" aria-live="polite">${ic("hourglass_top", "s20")}<p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p></div>`;
-        refreshReaderScrollMetrics();
-        coreHooks.loadProvenancePopoverModule()
-          .then(async mod => {
-            if (isStale()) return;
-            if (!hasEmbeddedCitations() && !hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
-              const citRes = await mod.ensureCitationsLoaded({ itemId: it.id, refresh: false });
-              if (isStale()) return;
-              if (citRes && !citRes.complete && !hasEmbeddedCitations()) {
-                throw new Error("Citations load failed");
-              }
-            }
-            const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-            const currentProv = sourcesAcc.querySelector(".prov-box");
-            const activeInProv = Boolean(activeEl && currentProv?.contains?.(activeEl));
-            const focusDropped = !activeEl || activeEl === document.body || activeEl === document.documentElement;
-            mod?.refreshActiveProvenanceSection?.();
-            announceStatus("تم تحميل المصادر والتخريج");
-            refreshReaderScrollMetrics();
-            if (activeInProv || (startedInProv && focusDropped)) {
-              focusElementSafely(sourcesAcc.querySelector("summary"));
-            }
-          })
-          .catch(() => {
-            if (isStale()) return;
-            const currentProv = sourcesAcc.querySelector(".prov-box");
-            if (!currentProv) return;
-            currentProv.removeAttribute("aria-busy");
-            currentProv.innerHTML = renderSourcesErrorHtml();
-            announceStatus("تعذر تحميل المصادر والتخريج");
-            const retryBtn = currentProv.querySelector("#readerSourcesRetryBtn");
-            if (retryBtn) retryBtn.onclick = () => loadDeferredSources({ fromRetry: true });
-            refreshReaderScrollMetrics();
-          });
+      const deferredTailHtml = `${afterZiyarahHtml}${sajdaDuasLinkHtml}${sourcesAccordionHtml}`;
+      let deferredTailMounted = false;
+      const mountDeferredTail = () => {
+        if (deferredTailMounted || renderToken !== readerRenderToken || bodyEl.isConnected === false) return false;
+        deferredTailMounted = true;
+        if (deferredTailHtml) appendReaderArabicHtml(bodyEl, deferredTailHtml);
+        bindReaderSourcesAccordion(bodyEl, { it, merged, itemId, preserveSourcesOpen });
+        return true;
       };
-      sourcesAcc.addEventListener("toggle", () => {
-        if (sourcesAcc.open && needsDeferredSources()) {
-          loadDeferredSources();
-          return;
-        }
-        refreshReaderScrollMetrics();
-      });
-      if (preserveSourcesOpen) {
-        sourcesAcc.open = true;
-        if (needsDeferredSources()) loadDeferredSources();
-      }
+      scheduleReaderArabicChunks(arabicBoxEl, arabicSegs, READER_ARABIC_CHUNK_SIZE, renderToken, mountDeferredTail);
+    } else {
+      bindReaderSourcesAccordion(bodyEl, { it, merged, itemId, preserveSourcesOpen });
     }
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
@@ -1902,6 +1924,8 @@ export {
   splitReaderArabicSegments,
   renderReaderArabicSegmentsHtml,
   flushPendingReaderArabicChunks,
+  refreshReaderTextDisplay,
+  closeReader,
   renderReaderItemContent,
   openItemReader,
   refreshActiveReaderOnVisible
