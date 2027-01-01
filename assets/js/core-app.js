@@ -76,7 +76,7 @@ const getAdhanLifecycleState = () => _adhanState;
 const isAdhanSessionActive = () => _adhanState !== "idle" || Boolean(lazyHooks.isAdhanPlaying?.());
 function setAdhanLifecycleState(nextState, gen = null, { flush = true } = {}) {
   if (!ADHAN_LIFECYCLE_STATES.has(nextState)) return _adhanState;
-  if (Number.isInteger(gen) && gen !== lazyHooks._adhanGen) return _adhanState;
+  if (Number.isInteger(gen) && gen !== (lazyHooks._adhanGen || 0)) return _adhanState;
   _adhanState = nextState;
   if (nextState === "idle" && flush) flushPendingSwReload();
   return _adhanState;
@@ -317,13 +317,24 @@ async function handleNotifBtnClick(e) { return (await _loadLazy("notif-ui")).han
 
 const ADHAN_TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 let _adhanBus = null;
+function _handleIncomingStopAdhan(msg) {
+  if (msg?.tabId && msg.tabId === ADHAN_TAB_ID) return;
+  const lease = readAdhanLease();
+  if (lease) {
+    const pid = typeof msg?.playbackId === "string" ? msg.playbackId : "";
+    if (pid && lease.playbackId && lease.playbackId !== pid) return;
+    if (Number.isFinite(msg?.stoppedAt) && Number.isFinite(lease.startedAt) && lease.startedAt > msg.stoppedAt) return;
+  }
+  writeAdhanLease(null);
+  stopAdhanPlayback({ broadcast: false });
+}
 function _onAdhanBus(m) {
   if (!m || m.tabId === ADHAN_TAB_ID) return;
   if (m.type === "ADHAN_PLAYING") {
     const g = _bumpAdhanGen(), msg = { ...m, generation: g };
     if (lazyHooks.handleRemoteAdhanPlaying) lazyHooks.handleRemoteAdhanPlaying(msg);
     else _loadLazy("adhan-audio").then(x => { if (lazyHooks._adhanGen === g) x.handleRemoteAdhanPlaying(msg); }).catch(_noop);
-  } else if (m.type === "STOP_ADHAN") stopAdhanPlayback({ broadcast: false });
+  } else if (m.type === "STOP_ADHAN") _handleIncomingStopAdhan(m);
 }
 function _getAdhanBus() {
   if (_adhanBus !== null) return _adhanBus;
@@ -332,9 +343,12 @@ function _getAdhanBus() {
 }
 function emitAdhanBus(msg) {
   if (!msg || typeof msg !== "object") return;
-  if (msg.type === "ADHAN_PLAYING") writeAdhanLease({ ...msg, tabId: ADHAN_TAB_ID });
-  else if (msg.type === "STOP_ADHAN") { writeAdhanLease(null); try { navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" }); } catch {} }
-  try { _getAdhanBus()?.postMessage?.({ ...msg, tabId: ADHAN_TAB_ID }); } catch {}
+  const envelope = msg.type === "STOP_ADHAN"
+    ? { type: "STOP_ADHAN", playbackId: typeof msg.playbackId === "string" ? msg.playbackId : "", stoppedAt: Number.isFinite(msg.stoppedAt) ? msg.stoppedAt : Date.now(), tabId: ADHAN_TAB_ID }
+    : { ...msg, tabId: ADHAN_TAB_ID };
+  if (envelope.type === "ADHAN_PLAYING") writeAdhanLease(envelope);
+  else if (envelope.type === "STOP_ADHAN") { writeAdhanLease(null); try { navigator.serviceWorker?.controller?.postMessage?.(envelope); } catch {} }
+  try { _getAdhanBus()?.postMessage?.(envelope); } catch {}
 }
 function hydrateAdhanLease() {
   const l = readAdhanLease();
@@ -347,7 +361,7 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
   navigator.serviceWorker.addEventListener("message", e => {
     const d = e?.data;
     if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "", d);
-    else if (d?.type === "STOP_ADHAN") { writeAdhanLease(null); stopAdhanPlayback({ broadcast: false }); }
+    else if (d?.type === "STOP_ADHAN") _handleIncomingStopAdhan(d);
     else if (d?.type === "ALERT_FIRED") {
       const incoming = Array.isArray(d.tags) ? d.tags : (typeof d.tag === "string" && d.tag ? [d.tag] : []);
       if (incoming.length) {
@@ -1327,7 +1341,7 @@ function scheduleDeferredAlertSync({ secondary: sec = false } = {}) {
     _daA = 1;
     schedulePostPaintIdleWork(() => { _loadLazy("astro-engine").then(() => { _daA = 0; _ds({ secondary: sec }); }).catch(() => { _daA = 0; }); }, 2e3, 120);
   }
-  const { coords, calcSettings, showAsrFadila, showIshaOpt } = state, now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, { ...(src ? { src } : { coords, calcSettings, timeZone: getActiveTimeZone() }), hijriOffset: getHijriOffset(), showAsrFadila, showIshaOpt }) : { catchupDue: false, boundaryMs: Infinity };
+  const { coords, calcSettings, showAsrFadila, showIshaOpt } = state, now = new Date(), { catchupDue, boundaryMs: bm } = typeof ch._pab === "function" ? ch._pab(now, p, { ...(src ? { src } : {}), coords, calcSettings, timeZone: getActiveTimeZone(), hijriOffset: getHijriOffset(), showAsrFadila, showIshaOpt }) : { catchupDue: false, boundaryMs: Infinity };
   if (catchupDue) { _daLoad(false, true, sec); return; }
   if (typeof document !== "undefined" && typeof document.addEventListener === "function" && (!_daC || _daD !== document)) {
     if (_daC) { _daC(); _daC = _daD = null; }
@@ -1342,9 +1356,12 @@ function scheduleDeferredAlertSync({ secondary: sec = false } = {}) {
   } else { _daT = clearTimer(_daT); _daM = Infinity; }
 }
 const _ds = scheduleDeferredAlertSync;
-function syncPageLiveState(page = activePageConfig?.pageId || state.activeTab || getCurrentPageId()) {
+function syncPageLiveState(page = activePageConfig?.pageId || state.activeTab || getCurrentPageId(), { persisted = false } = {}) {
   hydrateAdhanLease();
-  if (page === "times") return;
+  if (page === "times") {
+    if (persisted && !_daL() && !Number.isFinite(_daM) && hasResolvedLocation(state.location, state.coords)) _ds();
+    return;
+  }
   if (!hasResolvedLocation(state.location, state.coords)) { _dc(); return; }
   if (_daL() || shouldEagerLoadAlertSync()) { _dc(); coreHooks.runForegroundAlertCycleFromState?.({ now: new Date(), syncSw: false }); return; }
   _ds({ secondary: true });
@@ -1469,9 +1486,9 @@ function bootPage(pageConfig = {}) {
         const persisted = Boolean(event?.persisted);
         if (persisted) reconcileStorageChangesOnVisible({ immediate: true });
         syncHijriRollover();
-        if (persisted) { lazyHooks.onForegroundLifecycle?.("bfcache"); syncPageLiveState(); }
+        if (persisted) lazyHooks.onForegroundLifecycle?.("bfcache");
         if (page !== "aml" && (persisted || sunsetRolloverTimerId === null)) scheduleNextSunsetRollover();
-        if (persisted) pageConfig?.onVisible?.({ persisted: true });
+        if (persisted) { pageConfig?.onVisible?.({ persisted: true }); syncPageLiveState(page, { persisted: true }); }
       });
     }
   };
@@ -1556,11 +1573,8 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false, skipWebPu
   const ref = now instanceof Date ? now : new Date(now);
   const prefs = getEffectiveAlertPrefs();
   if (prefs.enabled === false) {
-    if (!coreHooks.buildSwAlertScheduleBase) return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force, skipWebPush })).catch(() => null);
-    const tz = getActiveTimeZone(), dayKey = TzDate.getCivilDateKey(ref, tz), schedule = coreHooks.buildSwAlertScheduleBase(prefs, { dayKey, timezone: tz, updatedAt: ref.getTime() }), post = r => { try { (r?.active || sw.controller)?.postMessage?.({ type: "SYNC_PRAYER_SCHEDULE", schedule }); } catch {} };
-    try { (sw.ready?.then ? sw.ready : sw.getRegistration?.())?.then(post, () => {}) || post(null); } catch {}
-    if (!skipWebPush && globalThis.window?.PushManager) _loadLazy("alert-sync").then(m => m.unsubscribeWebPush(), () => {});
-    return schedule;
+    if (coreHooks.syncScheduleToServiceWorker) return coreHooks.syncScheduleToServiceWorker(ref, [], force, [], { skipWebPush });
+    return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force, skipWebPush })).catch(() => null);
   }
   const cacheFresh = Boolean(coreHooks.isWorshipCacheValid?.(ref));
   let st = cacheFresh ? (state.stations || []) : [];
@@ -1662,8 +1676,10 @@ const unlockAlertAudio = () => typeof lazyHooks.unlockAlertAudio === "function" 
 const playAlertChime = (m, o = {}) => {
   if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(m, o);
   if ((m || getEffectiveAlertPrefs().soundMode) === "off") return false;
+  const gen = Number.isInteger(o?.generation) ? o.generation : (lazyHooks._adhanGen || 0);
+  if (gen !== (lazyHooks._adhanGen || 0)) return false;
   if (o?.fromUserGesture) unlockGestureAudio({ primeAudio: false });
-  _loadLazy("adhan-audio").then(mod => mod.playAlertChime(m, o)).catch(_noop);
+  _loadLazy("adhan-audio").then(mod => { if (gen === (lazyHooks._adhanGen || 0)) mod.playAlertChime(m, { ...o, generation: gen }); }).catch(_noop);
   return true;
 };
 const handleAdhanBannerPlayClick = b => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(b) : void _loadLazy("adhan-audio").then(m => m.handleAdhanBannerPlayClick(b)).catch(_noop);

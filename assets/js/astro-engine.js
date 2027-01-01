@@ -3,9 +3,7 @@
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
 import TzDate, { DEFAULT_CALC_SETTINGS, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, pickValidSunset, resolveCombinedPrayerStarts, collectPassiveAlertTimestamps, resolveShiftedHijriCivilDate, addHijriDays, monthLen } from "./tz-calc.js";
-import { DAY_MS, ALERT_CATCHUP_MS, DIRECT_ALERT_PREF_MAP, NAWAFIL_ALERT_STATION_IDS, isAlertPrefEnabled, coreHooks } from "./state.js";
-
-const NAWAFIL_ALERT_STATION_SET = new Set(NAWAFIL_ALERT_STATION_IDS);
+import { DAY_MS, ALERT_CATCHUP_MS, coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -731,12 +729,6 @@ function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, ca
     if (allowCatchup && elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) catchupDue = true;
     else if (ts > nowMs && ts < boundaryMs) boundaryMs = ts;
   };
-  const addDt = (dt, includePre = true, allowCatchup = true) => {
-    if (!TzDate.isValidDateObj(dt)) return;
-    const ts = dt.getTime();
-    addMs(ts, allowCatchup);
-    if (includePre && preMs > 0) addMs(ts - preMs, allowCatchup);
-  };
   const addCollected = (opts) => {
     for (const entry of collectPassiveAlertTimestamps({ ...opts, prefs, showAsrFadila, showIshaOpt })) {
       addMs(entry.ts, entry.allowCatchup);
@@ -755,40 +747,15 @@ function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, ca
       nightMonthLen: nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30
     };
   };
-  if (src) {
-    for (const st of src.coreStations || []) {
-      const sid = st?.id;
-      if (!sid) continue;
-      if (Object.hasOwn(DIRECT_ALERT_PREF_MAP, sid)) {
-        if (isAlertPrefEnabled(DIRECT_ALERT_PREF_MAP[sid], prefs)) addDt(st.time, true);
-      } else if (NAWAFIL_ALERT_STATION_SET.has(sid) && isAlertPrefEnabled("nawafil", prefs)) {
-        addDt(st.time, false);
-      }
-    }
-    if (prefs && (isAlertPrefEnabled("extraStations", prefs) || isAlertPrefEnabled("nawafil", prefs) || isAlertPrefEnabled("nightPrayer", prefs))) {
-      for (const st of src.allStations || []) {
-        if (st && !st.isCore) addDt(st.time, false, false);
-      }
-    }
-    if (src.alertSpecials && typeof src.alertSpecials === "object") {
-      for (const [key, st] of Object.entries(src.alertSpecials)) {
-        const prefKey = Object.hasOwn(DIRECT_ALERT_PREF_MAP, key) ? DIRECT_ALERT_PREF_MAP[key] : null;
-        if (prefKey && isAlertPrefEnabled(prefKey, prefs)) addDt(st?.time, true);
-      }
-    }
-    if (src.nextBase) addCollected({ pt: src.nextBase.pt, sunnah: src.nextBase.sunnah, includeOccasions: true, ...buildDayTimingCtx(TzDate.shiftCalendarDate(now, 1, timeZone)) });
-    if (src.prevPt) addCollected({ pt: src.prevPt, occasionsOnly: true, includeOccasions: true });
-    if (src.basePt) addCollected({ pt: src.basePt, occasionsOnly: true, includeOccasions: true });
-  } else if (coords) {
-    const base = computeDaySchedule(coords, now, calcSettings, { timeZone });
-    const nextDate = TzDate.shiftCalendarDate(now, 1, timeZone);
-    const next = computeDaySchedule(coords, nextDate, calcSettings, { timeZone });
-    const prevDate = TzDate.shiftCalendarDate(now, -1, timeZone);
-    const prev = computeDaySchedule(coords, prevDate, calcSettings, { timeZone });
-    if (base) addCollected({ pt: base.pt, sunnah: base.sunnah, ongoingNight: base.ongoingNight, nextFajr: base.nextFajr, includeOccasions: true, ...buildDayTimingCtx(now) });
-    if (next) addCollected({ pt: next.pt, sunnah: next.sunnah, includeOccasions: true, ...buildDayTimingCtx(nextDate) });
-    if (prev) addCollected({ pt: prev.pt, sunnah: prev.sunnah, includeOccasions: true, ...buildDayTimingCtx(prevDate) });
-  }
+  const resolveSchedule = (cached, refDate) => cached || (coords ? computeDaySchedule(coords, refDate, calcSettings, { timeZone }) : null);
+  const nextDate = TzDate.shiftCalendarDate(now, 1, timeZone);
+  const prevDate = TzDate.shiftCalendarDate(now, -1, timeZone);
+  const base = resolveSchedule(src?.baseTimes, now);
+  const next = resolveSchedule(src?.nextBaseTimes, nextDate);
+  const prev = resolveSchedule(src?.prevBaseTimes, prevDate);
+  if (base) addCollected({ pt: base.pt, sunnah: base.sunnah, ongoingNight: base.ongoingNight, nextFajr: base.nextFajr, includeOccasions: true, ...buildDayTimingCtx(now) });
+  if (next) addCollected({ pt: next.pt, sunnah: next.sunnah, includeOccasions: true, ...buildDayTimingCtx(nextDate) });
+  if (prev) addCollected({ pt: prev.pt, sunnah: prev.sunnah, includeOccasions: true, ...buildDayTimingCtx(prevDate) });
   if (!Number.isFinite(boundaryMs) && src && Number.isFinite(src.nextTransitionMs) && src.nextTransitionMs > nowMs) {
     boundaryMs = src.nextTransitionMs;
   }

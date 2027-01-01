@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v198';
+const CACHE_NAME = 'amli-v199';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -90,7 +90,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=01f77d98',
-    './assets/js/pages/times.min.js?v=04f705b9',
+    './assets/js/pages/times.min.js?v=8682662d',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -179,15 +179,15 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '01f77d98dc760458',
   './assets/css/tracker.min.css': 'c289b7adca01ea3f',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': 'ef95fb524c7b0857',
-  './assets/js/alert-rules.min.js': '707ede7a4a55ac21',
-  './assets/js/alert-sync.min.js': '0099ce9000143626',
-  './assets/js/astro-engine.min.js': '79dc1d97340871ba',
+  './assets/js/adhan-audio.min.js': 'a954c5e55607b0dc',
+  './assets/js/alert-rules.min.js': '9e95eab8d341f119',
+  './assets/js/alert-sync.min.js': 'f65d627a3d391d80',
+  './assets/js/astro-engine.min.js': 'e7a6614d7248716c',
   './assets/js/backup.min.js': '30d60464f23beefb',
   './assets/js/catalog-store.min.js': '637256d5e01968b5',
   './assets/js/catalog-sync.min.js': '3c5cbd0ec059cfa4',
   './assets/js/collections-prefs.min.js': '1d60218898087026',
-  './assets/js/core-app.min.js': '3ba06e851c6a855b',
+  './assets/js/core-app.min.js': '756811e0008a25bb',
   './assets/js/cross-tab-sync.min.js': '2c7b6747b1a9127e',
   './assets/js/imsakiyah-modal.min.js': 'e8ce7a1a68c8831a',
   './assets/js/location-hub.min.js': 'aa11d255f5ff131e',
@@ -199,7 +199,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/settings.min.js': '791fd7897aa92a85',
   './assets/js/pages/times-interactions.min.js': 'bab631b3f7a74ed0',
   './assets/js/pages/times-sections.min.js': '47157fcc0d02dc91',
-  './assets/js/pages/times.min.js': '04f705b9bf8e45eb',
+  './assets/js/pages/times.min.js': '8682662dd6c2328d',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': 'f9db97a7b776be44',
   './assets/js/qibla.min.js': '4235b068584a2d32',
@@ -210,7 +210,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
   './assets/js/tasbih-state.min.js': 'c18d24f22e9b86f8',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
-  './assets/js/tz-calc.min.js': 'b7d98225f2cae9bc',
+  './assets/js/tz-calc.min.js': '1a3f382ec941ec2b',
   './assets/js/ui-helpers.min.js': '4b0b0be4bb54ab6c',
   './assets/js/worship-core.min.js': 'cf86aac3ade9ea9f',
   './assets/js/worship-engine.min.js': 'fd6cbfa327d58b1c',
@@ -220,7 +220,7 @@ const PRECACHE_HASHES = Object.freeze({
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '29b64c5085f54c6f',
+  './index.html': 'fd72ccb05155dc99',
   './library.html': '80d1b58688df2e5f',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': 'd1afd616da69b611',
@@ -1650,7 +1650,13 @@ self.addEventListener('message', e => {
     }));
   } else if (data.type === 'STOP_ADHAN') {
     const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
-    waitForWork(e, broadcastToWindowClients({ type: 'STOP_ADHAN' }, { excludeClientId: sourceClientId }));
+    const stopPayload = {
+      type: 'STOP_ADHAN',
+      playbackId: typeof data.playbackId === 'string' ? data.playbackId : '',
+      stoppedAt: Number.isFinite(data.stoppedAt) ? data.stoppedAt : Date.now(),
+      tabId: typeof data.tabId === 'string' ? data.tabId : ''
+    };
+    waitForWork(e, broadcastToWindowClients(stopPayload, { excludeClientId: sourceClientId }));
   } else if (data.type === 'MARK_PRAYER_FIRED' && (data.tag || (Array.isArray(data.tags) && data.tags.length))) {
     const incomingTags = [];
     if (Array.isArray(data.tags)) {
@@ -2216,7 +2222,7 @@ function normalizeRouteForMatch(rawUrl, { stripHomeActionParams = false } = {}) 
 }
 
 function broadcastStopAdhan() {
-  return broadcastToWindowClients({ type: 'STOP_ADHAN' });
+  return broadcastToWindowClients({ type: 'STOP_ADHAN', playbackId: '', stoppedAt: Date.now(), tabId: '' });
 }
 
 self.addEventListener('notificationclose', e => {

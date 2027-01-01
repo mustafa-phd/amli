@@ -840,7 +840,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
         frames.flush();
         await Promise.resolve();
         assert(scheduleCalls.length === 1 && scheduleCalls[0].count === 0, "Fix 1: cross-tab alertPrefs disable must immediately clear/reschedule nextStationAlertTimer with []");
-        assert(swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE" && Array.isArray(m.schedule?.stations) && m.schedule.stations.length === 0), "Fix 1: cross-tab alertPrefs disable must sync empty schedule to SW");
+        assert(swMessages.some(m => m && ((m.type === "SYNC_DIRECT" && m.count === 0 && m.force === true) || (m.type === "SYNC_PRAYER_SCHEDULE" && Array.isArray(m.schedule?.stations) && m.schedule.stations.length === 0))), "Fix 1: cross-tab alertPrefs disable must sync empty schedule to SW");
 
         ls.setItem(ALERT_PREFS_KEY, JSON.stringify({ enabled: true, preAlertMinutes: 10 }));
         handleCrossTabStorageEvent({ key: ALERT_PREFS_KEY, storageArea: ls });

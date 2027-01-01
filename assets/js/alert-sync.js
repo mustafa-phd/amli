@@ -931,8 +931,8 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
       }
     }
   );
-  if (!skipWebPush && prefs.enabled !== false && typeof window !== "undefined" && ("PushManager" in window)) {
-    syncWebPushSubscription({ force: false }).catch(() => {});
+  if (!skipWebPush && typeof window !== "undefined" && ("PushManager" in window)) {
+    (prefs.enabled === false ? unsubscribeWebPush() : syncWebPushSubscription({ force: false })).catch(() => {});
   }
   return payload;
 }
