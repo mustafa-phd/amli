@@ -3094,22 +3094,23 @@ async function validateAlertsSchedule() {
         applyCityState({ lat: 31.996, lng: 44.314 }, "النجف", "العراق", BAGHDAD_TZ);
         coreHooks.invalidateWorshipCache();
         coreHooks.renderWorshipTimes();
-        assert(getFgCalls() === 0, `Browser renderWorshipTimes must defer foreground alert cycle off the synchronous render path (calls=${getFgCalls()})`);
-        assert(getModes().length === 1, `Immediate render must mount only the first section before deferred batches (modes=${JSON.stringify(getModes())})`);
-        assert(!sectionsEl.children.some(c => c.dataset?.sectionHead === "ended"), "Immediate render must withhold ended header until its first card batch");
+        assert(getFgCalls() === 0 && getModes().length === 0, `Browser renderWorshipTimes must yield section mount and foreground alert cycle off the hero-clock task (calls=${getFgCalls()}, modes=${JSON.stringify(getModes())})`);
         timers.flushAll();
+        assert(getModes().length === 1 && getFgCalls() === 0, `First browser macrotask must mount only the first section before deferred batches with alert cycle still deferred (modes=${JSON.stringify(getModes())}, calls=${getFgCalls()})`);
+        assert(!sectionsEl.children.some(c => c.dataset?.sectionHead === "ended"), "First section mount must withhold ended header until its first card batch");
+        for (let i = 0; i < 20 && timers.flushAll() > 0; i++) {}
         assert(getFgCalls() === 1 && getModes().length >= 2, `Draining deferred timers must execute deferred foreground alert cycle once and mount secondary sections (calls=${getFgCalls()}, modes=${JSON.stringify(getModes())})`);
 
         resetFgCalls();
         applyCityState({ lat: 33.315, lng: 44.366 }, "بغداد", "العراق", BAGHDAD_TZ);
         coreHooks.invalidateWorshipCache();
         coreHooks.renderWorshipTimes();
-        assert(getFgCalls() === 0 && getModes().length === 1, `Warm city switch must defer foreground alert cycle and mount only primary section synchronously (calls=${getFgCalls()}, modes=${JSON.stringify(getModes())})`);
+        assert(getFgCalls() === 0, `Warm city switch must defer section mount and foreground alert cycle (calls=${getFgCalls()})`);
 
         applyCityState({ lat: 51.5074, lng: -0.1278 }, "لندن", "المملكة المتحدة", "Europe/London");
         coreHooks.invalidateWorshipCache();
         coreHooks.renderWorshipTimes();
-        timers.flushAll();
+        for (let i = 0; i < 20 && timers.flushAll() > 0; i++) {}
         assert(getFgCalls() === 1, `Rapid back-to-back city switches must cancel stale deferred alert timer and run only final alert cycle (calls=${getFgCalls()})`);
         assertNoDupCards("Rapid city switches");
       }

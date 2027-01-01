@@ -1010,13 +1010,15 @@ function renderWorshipTimes() {
     if (state.renderedTabs.tracker) renderTrackerChecklist(now);
   };
   const schedulePostRenderSecondary = () => {
+    const postGen = deferredSectionRenderGen;
     deferredSecondaryPassTimerId = setTimeout(() => {
       deferredSecondaryPassTimerId = null;
+      if (postGen !== deferredSectionRenderGen || worshipBootState.sectionsBarrierActive || !hasResolvedLocation()) return;
       runPostRenderSecondary();
     }, 0);
   };
   if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-  if (!worshipBootState.firstCardPaintDone && canDeferSecondaryRender()) {
+  if (canDeferSecondaryRender()) {
     const renderGen = deferredSectionRenderGen;
     const stationsSnapshot = state.stations;
     deferredSectionTimerId = setTimeout(() => {
@@ -1028,10 +1030,6 @@ function renderWorshipTimes() {
     return;
   }
   renderWorshipSections(now, state.stations, { deferSecondary: true });
-  if (canDeferSecondaryRender()) {
-    schedulePostRenderSecondary();
-    return;
-  }
   runPostRenderSecondary();
 }
 

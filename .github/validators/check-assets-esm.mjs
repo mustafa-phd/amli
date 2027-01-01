@@ -21,14 +21,15 @@ import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
-import { normAr, normArSearch, getCanonicalShelf, getItemTemporalLabel, getItemSearchFields, precomputeSearchFields, addHijriDays, resolveCivilHijriDate, getHijriDateKey, loadWorshipHistory, flushPendingTasbihPersistence, resetWorshipHistory } from "../../assets/js/core-app.js";
+import { normAr, normArSearch, getCanonicalShelf, getItemTemporalLabel, getItemSearchFields, precomputeSearchFields, addHijriDays, resolveCivilHijriDate, getHijriDateKey, loadWorshipHistory, flushPendingTasbihPersistence, resetWorshipHistory, loadCatalogInBackground as coreLoadCatalogInBackground } from "../../assets/js/core-app.js";
 import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer, getSearchQuerySpec, matchesItemSearchQuery, titleMatchTierExpanded } from "../../assets/js/search-helpers.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
 import { renderTasbihUI, tapTasbih, undoTasbih, resetTasbih, selectTasbihPreset, closeTasbihModal } from "../../assets/js/tasbih-modal.js";
 import { openLocationModal, openCalcSettingsModal, ensureCitiesLoaded } from "../../assets/js/location-hub.js";
-import { loadCatalogInBackground } from "../../assets/js/catalog-store.js";
+import { loadCatalogInBackground, loadCatalogIndex } from "../../assets/js/catalog-store.js";
+import { scheduleCooperativeIdleTasks } from "../../assets/js/shell-dom.js";
 
 function createRecordingInstallSandbox(swSrc, options = {}) {
   const { origin = "https://amli.mustafa-phd.workers.dev", clients = [] } = Array.isArray(options) ? { clients: options } : options;
@@ -4475,6 +4476,79 @@ async function validatePerfBudgets() {
         const reval = await revalidateCachedDetails();
         const storedAfter = JSON.parse(ls.getItem("mafatih_manifest_hashes_v1") || "{}");
         assert(reval.staleBuckets.length === 1 && reval.staleBuckets[0] === 0 && !("details/chunk_1.json" in storedAfter) && !("details/chunk_2.json" in storedAfter), `revalidateCachedDetails must detect stale chunk 0 without seeding uncached chunks (stale=${JSON.stringify(reval.staleBuckets)}, stored=${JSON.stringify(storedAfter)})`);
+
+        // Case 4: prefetched response handoff consumes prefetchedResponsePromise with 0 duplicate fetches, bypasses on conditional headers / forceRefresh, and preserves error fallback
+        resetCase();
+        const prefetchedIdx = Promise.resolve({ ok: true, status: 200, headers: { get: k => (k === "etag" ? '"et-pre"' : null) }, json: async () => [{ id: 301, title: "prefetched-home" }] });
+        const prefetchedSched = Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ rules: { "1-1": [301] }, buckets: { hijri: { "1-1": [301] } }, hijri_months: { version: 1, years: {} } }) });
+        const preRes = await loadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true }, { indexPromise: prefetchedIdx, schedulePromise: prefetchedSched });
+        assert(fetchedUrls.length === 0 && preRes[0]?.id === 301 && state.calendarSchedule?.["1-1"]?.[0] === 301, `loadCatalogInBackground must consume prefetched promises with 0 extra fetches (urls=${fetchedUrls.join(",")}, id=${preRes[0]?.id})`);
+
+        // Conditional header & forceRefresh must bypass prefetchedResponsePromise
+        fetchedUrls = [];
+        const unusedPrefetch = Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 999, title: "stale-prefetch" }] });
+        const condRes = await loadCatalogIndex({ withMeta: true, homeIndex: true, etag: '"et-1"', prefetchedResponsePromise: unusedPrefetch });
+        const forceRes = await loadCatalogIndex({ withMeta: true, homeIndex: true, forceRefresh: true, prefetchedResponsePromise: unusedPrefetch });
+        assert(fetchedUrls.length === 2 && condRes.data?.[0]?.id === 201 && forceRes.data?.[0]?.id === 201, `Conditional headers and forceRefresh must bypass prefetchedResponsePromise (urls=${fetchedUrls.length})`);
+
+        // Rejected prefetched response must trigger state.dataError and toast fallback
+        resetCase();
+        let toastCount = 0;
+        const origToast = coreHooks.toast;
+        coreHooks.toast = () => { toastCount++; };
+        try {
+          const failedPrefetch = Promise.reject(new Error("offline-prefetch"));
+          failedPrefetch.catch(() => {});
+          const errRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: true }, { indexPromise: failedPrefetch, schedulePromise: null });
+          assert(Array.isArray(errRes) && errRes.length === 0 && Boolean(state.dataError) && state.dataLoaded === false && toastCount === 1, `Rejected prefetched response must set state.dataError and trigger toast fallback (toasts=${toastCount})`);
+        } finally {
+          coreHooks.toast = origToast;
+        }
+
+        // Case 5: core-app.js loadCatalogInBackground starts JSON fetches synchronously in parallel with catalog-store dynamic import and deduplicates concurrent calls
+        resetCase();
+        const p1 = coreLoadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true });
+        const syncUrlsAfterFirst = fetchedUrls.slice();
+        const p2 = coreLoadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true });
+        const [r1, r2] = await Promise.all([p1, p2]);
+        assert(
+          syncUrlsAfterFirst.includes("./data/mafatih_home_index.json") && syncUrlsAfterFirst.includes("./data/calendar_schedule.json") && fetchedUrls.length === 2 && r1[0]?.id === 201 && r2[0]?.id === 201,
+          `core-app.js loadCatalogInBackground must prefetch JSONs synchronously and deduplicate concurrent calls with 0 duplicate fetches (syncUrls=${syncUrlsAfterFirst.join(",")}, totalUrls=${fetchedUrls.join(",")})`
+        );
+      }
+    );
+  }
+
+  // 2c. Runtime check: scheduleCooperativeIdleTasks yields across separate idle/macrotask turns when timeRemaining is low
+  {
+    const ricQueue = [];
+    const timerQueue = [];
+    await withMockEnv(
+      {
+        globalKeys: ["requestIdleCallback", "cancelIdleCallback", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"],
+        globals: {
+          requestIdleCallback: (cb, opts) => { ricQueue.push({ cb, opts }); return ricQueue.length; },
+          cancelIdleCallback: () => {},
+          requestAnimationFrame: cb => { cb(); return 1; },
+          cancelAnimationFrame: () => {},
+          setTimeout: cb => { timerQueue.push(cb); return timerQueue.length; },
+          clearTimeout: () => {}
+        }
+      },
+      () => {
+        const ran = [];
+        const cancel = scheduleCooperativeIdleTasks([() => ran.push(1), () => ran.push(2), () => ran.push(3)], { timeoutMs: 1500, minRemainingMs: 8 });
+        assert(ricQueue.length === 1 && ran.length === 0, "scheduleCooperativeIdleTasks must schedule first idle turn");
+        ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 2 });
+        assert(ran.join(",") === "1" && timerQueue.length === 1, `Low timeRemaining must yield after 1 task (ran=${ran.join(",")}, timers=${timerQueue.length})`);
+        timerQueue.shift()();
+        assert(ricQueue.length === 1, "Yielded turn must schedule next idle turn");
+        ricQueue.shift().cb({ didTimeout: true, timeRemaining: () => 50 });
+        assert(ran.join(",") === "1,2" && timerQueue.length === 1, "didTimeout must yield after 1 task");
+        cancel();
+        while (timerQueue.length) timerQueue.shift()();
+        while (ricQueue.length) ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
+        assert(ran.join(",") === "1,2", "Cancelling cooperative idle queue must prevent remaining tasks from running");
       }
     );
   }
@@ -4806,21 +4880,24 @@ async function validatePerfBudgets() {
     }
   }
 
-  // 7. Runtime & source check: renderWorshipTimes splits hero clock from cold section mount with cancellation safety, keeps warm/sync renders direct, and tracks/cancels deferred section timers
+  // 7. Runtime & source check: renderWorshipTimes splits hero clock from section mount on every browser render with cancellation safety, keeps non-browser renders direct, and tracks/cancels deferred section timers
   {
     assert(!timesJs.includes("scheduleColdPaintSlice") && !timesJs.includes("coldPaintPending"), "times.js must not wrap active LCP card paint in scheduleColdPaintSlice");
     const renderTimesMatch = timesJs.match(/function renderWorshipTimes\(\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(renderTimesMatch), "times.js must define renderWorshipTimes()");
     if (renderTimesMatch) {
       const body = renderTimesMatch[0];
-      assert(body.includes("if (!worshipBootState.firstCardPaintDone && canDeferSecondaryRender()) {"), "renderWorshipTimes must split cold browser section mount via !worshipBootState.firstCardPaintDone && canDeferSecondaryRender()");
-      assert(body.includes("deferredSectionTimerId = setTimeout(") && body.includes("renderGen !== deferredSectionRenderGen"), "renderWorshipTimes cold section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen");
-      assert(/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);/.test(body), "renderWorshipTimes must invoke renderWorshipSections(now, state.stations) directly on warm and non-browser renders");
-      assert(body.includes("if (canDeferSecondaryRender()) {") && !body.includes("!wasFirstPaint && canDeferSecondaryRender()"), "renderWorshipTimes must defer runPostRenderSecondary on both cold and warm browser renders via canDeferSecondaryRender()");
+      assert(body.includes("if (canDeferSecondaryRender()) {"), "renderWorshipTimes must split browser section mount via canDeferSecondaryRender() on every browser render");
+      assert(body.includes("deferredSectionTimerId = setTimeout(") && body.includes("renderGen !== deferredSectionRenderGen"), "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen");
+      assert(body.includes("postGen !== deferredSectionRenderGen"), "renderWorshipTimes post-render secondary pass must be guarded by deferredSectionRenderGen");
+      assert(/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);/.test(body), "renderWorshipTimes must invoke renderWorshipSections(now, state.stations) directly on non-browser renders");
       assert(body.includes("cancelDeferredSectionMount();"), "renderWorshipTimes must cancel any pending deferred section timer before re-rendering");
       assert(body.includes("deferHiddenSorts: canDeferSecondaryRender()"), "renderWorshipTimes must pass deferHiddenSorts: canDeferSecondaryRender() to buildWorshipStations");
     }
-    assert(readText("assets/js/pages/times-sections.js").includes("const DEFERRED_CARD_BATCH_SIZE = 4;") && /function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/.test(timesJs), "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount");
+    const timesSectionsSrc = readText("assets/js/pages/times-sections.js");
+    assert(timesSectionsSrc.includes("const DEFERRED_CARD_BATCH_SIZE = 4;") && /function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/.test(timesJs), "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount");
+    assert(timesSectionsSrc.includes("const deferSecondary = Boolean(allowDeferSecondary && !worshipBootState.sectionsBarrierActive && canDeferSecondaryRender());"), "times-sections.js must apply deferSecondary on catalog hydration updates as well as cold swaps");
+    assert(timesSectionsSrc.includes("renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()"), "times-sections.js must guard deferred section batches and pendingSecondaryWork with deferredSectionRenderGen");
   }
 
   return validatorResult(
@@ -4843,9 +4920,9 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
-  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"], ['foot.innerHTML = ""; foot.hidden = true;', "core-app.js must clear and hide #dlgFoot in resetSharedModalState"], ["footerHtml", "core-app.js openSharedModal must accept optional footerHtml for #dlgFoot"]], mustExclude: ["ensureTasbihCss", "prewarmStylesheet"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/, [/const runPostBootDeferred\s*=\s*\(\)\s*=>\s*\{[^}]*ensureOverlaysCss\(\)/, "core-app.js runPostBootDeferred() must not eagerly call ensureOverlaysCss()"], [/"adhan-audio":\s*\{[^}]*overlay:\s*1/, 'LAZY_REGISTRY["adhan-audio"] must not set overlay: 1 so /settings cold boot avoids overlays.min.css'], [/_bindLazy\("adhan-audio",\s*"[^"]*\bisAdhanClipCached\b/, "core-app.js must export isAdhanClipCached directly from state.js instead of _bindLazy"]], mustMatch: [[/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("\.\/sw\.js",\s*\{\s*updateViaCache:\s*"none"\s*\}\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/, "core-app.js must gate navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }) on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup"], [/function reloadForSwVersion\([\s\S]*?amli_sw_rv[\s\S]*?window\.location\.reload\(\)/, "core-app.js must guard SW_ACTIVATED reload with version check and sessionStorage loop prevention"], [/function bindSwUpdateLifecycle\(reg\)[\s\S]*?SKIP_WAITING[\s\S]*?visibilitychange[\s\S]*?reg\.update\(\)/, "core-app.js must nudge waiting workers with SKIP_WAITING and trigger throttled reg.update() on visibilitychange"], /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
+  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function prefetchCatalogJsons(", "function schedulePostPaintIdleTasks(", "scheduleCooperativeIdleTasks", "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"], ['foot.innerHTML = ""; foot.hidden = true;', "core-app.js must clear and hide #dlgFoot in resetSharedModalState"], ["footerHtml", "core-app.js openSharedModal must accept optional footerHtml for #dlgFoot"]], mustExclude: ["ensureTasbihCss", "prewarmStylesheet"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/, [/const runPostBootDeferred\s*=\s*\(\)\s*=>\s*\{[^}]*ensureOverlaysCss\(\)/, "core-app.js runPostBootDeferred() must not eagerly call ensureOverlaysCss()"], [/"adhan-audio":\s*\{[^}]*overlay:\s*1/, 'LAZY_REGISTRY["adhan-audio"] must not set overlay: 1 so /settings cold boot avoids overlays.min.css'], [/_bindLazy\("adhan-audio",\s*"[^"]*\bisAdhanClipCached\b/, "core-app.js must export isAdhanClipCached directly from state.js instead of _bindLazy"]], mustMatch: [[/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("\.\/sw\.js",\s*\{\s*updateViaCache:\s*"none"\s*\}\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/, "core-app.js must gate navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }) on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup"], [/function reloadForSwVersion\([\s\S]*?amli_sw_rv[\s\S]*?window\.location\.reload\(\)/, "core-app.js must guard SW_ACTIVATED reload with version check and sessionStorage loop prevention"], [/function bindSwUpdateLifecycle\(reg\)[\s\S]*?SKIP_WAITING[\s\S]*?visibilitychange[\s\S]*?reg\.update\(\)/, "core-app.js must nudge waiting workers with SKIP_WAITING and trigger throttled reg.update() on visibilitychange"], /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)[\s\S]*?prefetchCatalogJsons\(catalogNeeds\)[\s\S]*?_loadLazy\("catalog-store"\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
   { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
-  { file: "assets/js/catalog-store.js", mustInclude: ["manifestHashesHydratedFromStorage"], mustExclude: ['import("./catalog-sync.js")', "yieldToIdleSlice", "function revalidateCachedBundle", "function writeCatalogToIdb", "function scheduleColdCatalogPersist", "function hydrateColdManifestHashesAsync", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
+  { file: "assets/js/catalog-store.js", mustInclude: ["manifestHashesHydratedFromStorage", "options.prefetchedResponsePromise"], mustExclude: ['import("./catalog-sync.js")', "yieldToIdleSlice", "function revalidateCachedBundle", "function writeCatalogToIdb", "function scheduleColdCatalogPersist", "function hydrateColdManifestHashesAsync", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/, /function loadCatalogInBackground\(catalogNeeds,\s*prefetched = null\)/] },
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedDetails", "async function inspectCachedBuckets", "async function probeDetailCachePathnames"], mustExclude: ["yieldToIdleSlice", "async function writeCatalogToIdb", "async function readCatalogFromIdb", "async function revalidateCachedBundle"], mustMatch: [/async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
   { file: "assets/js/worship-core.js", mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/, /function buildCoreWorshipStations/] },
   { file: "assets/js/worship-engine.js", mustExclude: ["day-rule-matcher", "dayRuleMatcherLoader", "ensureDayRuleMatcherLoaded"], mustMatch: [/from\s*"\.\/worship-core\.js"/] },

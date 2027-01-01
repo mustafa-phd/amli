@@ -961,7 +961,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
       container.childElementCount === 0
     )
   );
-  const deferSecondary = Boolean(allowDeferSecondary && isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
+  const deferSecondary = Boolean(allowDeferSecondary && !worshipBootState.sectionsBarrierActive && canDeferSecondaryRender());
 
   let activeSortIds = null;
   if (deferSecondary || canDeferSecondaryRender() || worshipCache.groupedMafatihPresorted === false) {
@@ -1014,6 +1014,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
   }
 
   cancelDeferredSectionMount();
+  const renderGenAtSchedule = _ctx.getDeferredSectionRenderGen();
   if (!deferSecondary) renderDailySummary(coreStations, now);
 
   const existingWraps = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".w-card-wrap[data-station-id]", "stationId");
@@ -1165,7 +1166,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
     let entryIdx = 0;
     const flushNextDeferredBatch = () => {
       _ctx.setDeferredSectionTimerId(null);
-      if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
+      if (renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen() || worshipRenderState.sectionsSignature !== sigAtSchedule) return;
       const current = queuedEntries[entryIdx];
       if (!current) return;
       const { entry, units } = current;
@@ -1207,6 +1208,7 @@ function renderWorshipSections(now, stations, { deferSecondary: allowDeferSecond
   worshipRenderState.sectionsSignature = nextSignature;
   worshipBootState.pendingSecondaryWork = deferSecondary
     ? () => {
+      if (renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen() || worshipRenderState.sectionsSignature !== nextSignature) return;
       const deferredAnytime = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
       renderDailySummary(coreStations, now);
       renderDailyUntimedSidebar(deferredAnytime);
