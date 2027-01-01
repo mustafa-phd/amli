@@ -1,7 +1,7 @@
 // Page entry module: My Library & Custom Collections (library.html).
 import { $, el, setTextIfChanged, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits } from "../state.js";
 import { $$, setAttrIfChanged, toggleClassIfChanged, setFieldError, clearFieldError, syncPaginatedDeedFooter, syncPaginatedLoadMore, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, readSavedDeedMetaCache, getDeedType, getCollectionErrorMessage, bindSearchInputWithClear } from "../ui-helpers.js";
-import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce, getNowMs, reconcileChildOrder, renderProgressBadgeHtml, getItemAccordionCount } from "../shell-dom.js";
+import { focusElementSafely, appendNodesInFrames, escapeHtml, debounce, reconcileChildOrder, renderProgressBadgeHtml, getItemAccordionCount } from "../shell-dom.js";
 import {
   bootPage,
   toast,
@@ -32,7 +32,8 @@ import {
   formatDeedMetaSubtitle,
   isDiscoverableEntry,
   isExpandedQuerySpec,
-  getSearchQuerySpec
+  getSearchQuerySpec,
+  runTimeSlicedItemLoop
 } from "../search-helpers.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
 
@@ -149,40 +150,31 @@ function getLibrarySearchFields(it) {
   if (!it || typeof it !== "object") return { hay: "", specificHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
-  const sf = computeItemSearchFields(it);
-  const precomputed = typeof sf?._sGlobal === "string" ? sf._sGlobal : "";
-  const precomputedSpecific = typeof sf?._sSpecificGlobal === "string" ? sf._sSpecificGlobal : "";
+  const sf = computeItemSearchFields(it); // excludes "بدون تاريخ أو وقت محدد" and guarantees normalized strings
+  const precomputed = sf._sGlobal;
+  const precomputedSpecific = sf._sSpecificGlobal;
   const rawSubtitle = typeof it.subtitle === "string" ? it.subtitle.trim() : "";
   const subtitleNorm = rawSubtitle ? normArSearch(rawSubtitle) : "";
-  let hay, specificHay;
-  if (precomputed) {
-    const rawCategory = typeof it.category === "string" ? it.category.trim() : "";
-    let extraCatNorm = "";
-    if (rawCategory && rawCategory !== getCanonicalShelf(it)) {
-      extraCatNorm = libraryCategoryNormCache.get(rawCategory);
-      if (extraCatNorm === undefined) {
-        extraCatNorm = normArSearch(rawCategory);
-        libraryCategoryNormCache.set(rawCategory, extraCatNorm);
-      }
+  const rawCategory = typeof it.category === "string" ? it.category.trim() : "";
+  let extraCatNorm = "";
+  if (rawCategory && rawCategory !== getCanonicalShelf(it)) {
+    extraCatNorm = libraryCategoryNormCache.get(rawCategory);
+    if (extraCatNorm === undefined) {
+      extraCatNorm = normArSearch(rawCategory);
+      libraryCategoryNormCache.set(rawCategory, extraCatNorm);
     }
-    hay = precomputed;
-    if (subtitleNorm) hay = `${hay} ${subtitleNorm}`;
-    if (extraCatNorm) hay = `${hay} ${extraCatNorm}`;
-    const baseSpecific = precomputedSpecific || precomputed;
-    specificHay = subtitleNorm ? `${baseSpecific} ${subtitleNorm}` : baseSpecific;
-  } else {
-    const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
-    const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
-    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.type || "", it.category || "", getCanonicalShelf(it) || "", rawTemporal, tagsText];
-    hay = normArSearch(baseParts.join(" "));
-    specificHay = hay;
   }
+  let hay = precomputed;
+  if (subtitleNorm) hay = hay ? `${hay} ${subtitleNorm}` : subtitleNorm;
+  if (extraCatNorm) hay = hay ? `${hay} ${extraCatNorm}` : extraCatNorm;
+  const baseSpecific = precomputedSpecific || precomputed;
+  const specificHay = subtitleNorm ? (baseSpecific ? `${baseSpecific} ${subtitleNorm}` : subtitleNorm) : baseSpecific;
   const entry = {
     hay,
     specificHay,
-    _sType: typeof sf?._sType === "string" ? sf._sType : "",
-    _sShelf: typeof sf?._sShelf === "string" ? sf._sShelf : "",
-    titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "")
+    _sType: sf._sType,
+    _sShelf: sf._sShelf,
+    titleNorm: sf._sTitle
   };
   librarySearchFieldCache.set(it, entry);
   return entry;
@@ -596,31 +588,18 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
   }
 
   const matched = [];
-  let idx = 0;
-  const stepFilter = () => {
-    if (activePickerState !== pickerStateRef || pickerStateRef.queryToken !== token) return;
-    const startMs = getNowMs();
-    while (idx < items.length) {
-      const batchEnd = Math.min(items.length, idx + PICKER_COLD_FILTER_BATCH);
-      for (; idx < batchEnd; idx++) {
-        const it = items[idx];
-        if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
-      }
-      if ((getNowMs() - startMs) >= PICKER_COLD_FILTER_SLICE_MS) break;
+  runTimeSlicedItemLoop(items, {
+    batchSize: PICKER_COLD_FILTER_BATCH,
+    sliceMs: PICKER_COLD_FILTER_SLICE_MS,
+    isActive: () => activePickerState === pickerStateRef && pickerStateRef.queryToken === token,
+    onCancel: cancelFn => { pickerStateRef.cancelFilterBatch = cancelFn; },
+    onItem: it => {
+      if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
+    },
+    onComplete: () => {
+      mountFilteredResults(sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm));
     }
-    if (idx < items.length) {
-      const tid = setTimeout(() => {
-        pickerStateRef.cancelFilterBatch = null;
-        stepFilter();
-      }, 0);
-      pickerStateRef.cancelFilterBatch = () => clearTimeout(tid);
-      return;
-    }
-    pickerStateRef.cancelFilterBatch = null;
-    const sorted = sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
-    mountFilteredResults(sorted);
-  };
-  stepFilter();
+  });
 }
 
 function refreshOpenDeedPicker() {
@@ -1471,66 +1450,51 @@ function renderLibraryTab(options = {}) {
     const groupState = new Map();
     let renderedCount = 0;
 
-    if (canPatchGrid && existingGroupByType.size > 0) {
-      let left = initialBudget;
-      const desiredGroupEls = [];
-      for (let g = 0; g < sortedGroups.length && left > 0; g++) {
-        const [typeName, groupItems] = sortedGroups[g];
-        const take = Math.min(left, groupItems.length);
-        left -= take;
-        renderedCount += take;
-        const desiredCards = [];
-        for (let k = 0; k < take; k++) desiredCards.push(buildCardForItem(groupItems[k]));
-        const reusedEl = existingGroupByType.get(typeName);
-        let entry;
-        if (reusedEl) {
-          updateLibrarySectionGroupCount(reusedEl, typeName, groupItems.length);
-          reconcileChildOrder(reusedEl._groupGrid, desiredCards);
-          entry = { groupEl: reusedEl, groupGrid: reusedEl._groupGrid, rendered: take };
-        } else {
-          entry = createLibrarySectionGroup(typeName, groupItems.length);
-          const cardsFrag = document.createDocumentFragment();
-          for (let k = 0; k < desiredCards.length; k++) cardsFrag.appendChild(desiredCards[k]);
-          entry.groupGrid.appendChild(cardsFrag);
-          entry.rendered = take;
-        }
-        groupState.set(typeName, entry);
-        desiredGroupEls.push(entry.groupEl);
-      }
-      reconcileChildOrder(grid, desiredGroupEls);
-    }
-
-    const appendLibrarySlice = (budget, insertBeforeEl = null) => {
+    const renderLibrarySlice = (budget, { insertBeforeEl = null, patchExisting = false } = {}) => {
       let left = budget;
       let firstNewCard = null;
       let addedNewGroup = false;
-      const newGroupsFrag = document.createDocumentFragment();
+      const desiredGroupEls = patchExisting ? [] : null;
+      const newGroupsFrag = patchExisting ? null : document.createDocumentFragment();
       for (let g = 0; g < sortedGroups.length && left > 0; g++) {
         const [typeName, groupItems] = sortedGroups[g];
         let entry = groupState.get(typeName);
         const alreadyRendered = entry ? entry.rendered : 0;
         if (alreadyRendered >= groupItems.length) continue;
         const take = Math.min(left, groupItems.length - alreadyRendered);
-        const slice = groupItems.slice(alreadyRendered, alreadyRendered + take);
-        left -= slice.length;
-        renderedCount += slice.length;
-
-        if (!entry) {
-          entry = createLibrarySectionGroup(typeName, groupItems.length);
-          newGroupsFrag.appendChild(entry.groupEl);
-          addedNewGroup = true;
-          groupState.set(typeName, entry);
-        }
-        const cardsFrag = document.createDocumentFragment();
-        slice.forEach(it => {
-          const card = buildCardForItem(it);
+        left -= take;
+        renderedCount += take;
+        const cards = [];
+        for (let k = 0; k < take; k++) {
+          const card = buildCardForItem(groupItems[alreadyRendered + k]);
           if (!firstNewCard) firstNewCard = card;
-          cardsFrag.appendChild(card);
-        });
-        entry.groupGrid.appendChild(cardsFrag);
-        entry.rendered += slice.length;
+          cards.push(card);
+        }
+        const reusedEl = patchExisting ? existingGroupByType.get(typeName) : null;
+        if (reusedEl) {
+          updateLibrarySectionGroupCount(reusedEl, typeName, groupItems.length);
+          reconcileChildOrder(reusedEl._groupGrid, cards);
+          entry = { groupEl: reusedEl, groupGrid: reusedEl._groupGrid, rendered: take };
+          groupState.set(typeName, entry);
+        } else {
+          if (!entry) {
+            entry = createLibrarySectionGroup(typeName, groupItems.length);
+            if (newGroupsFrag) {
+              newGroupsFrag.appendChild(entry.groupEl);
+              addedNewGroup = true;
+            }
+            groupState.set(typeName, entry);
+          }
+          const cardsFrag = document.createDocumentFragment();
+          for (let k = 0; k < cards.length; k++) cardsFrag.appendChild(cards[k]);
+          entry.groupGrid.appendChild(cardsFrag);
+          entry.rendered += take;
+        }
+        if (desiredGroupEls) desiredGroupEls.push(entry.groupEl);
       }
-      if (addedNewGroup) {
+      if (desiredGroupEls) {
+        reconcileChildOrder(grid, desiredGroupEls);
+      } else if (addedNewGroup) {
         if (insertBeforeEl && insertBeforeEl.parentNode === grid && typeof grid.insertBefore === "function") {
           grid.insertBefore(newGroupsFrag, insertBeforeEl);
         } else {
@@ -1540,7 +1504,7 @@ function renderLibraryTab(options = {}) {
       return firstNewCard;
     };
 
-    if (renderedCount === 0) appendLibrarySlice(initialBudget);
+    renderLibrarySlice(initialBudget, { patchExisting: canPatchGrid && existingGroupByType.size > 0 });
     if (announce) announceLibraryMatchCount(renderedCount, filteredItems.length);
 
     if (renderedCount < filteredItems.length) {
@@ -1551,7 +1515,7 @@ function renderLibraryTab(options = {}) {
           const prevRendered = renderedCount;
           libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
           lastLibraryGridSliceSig = computeLibrarySliceSig(sortedGroups, cacheScopeKey, filteredItems.length, Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
-          const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
+          const firstNewCard = renderLibrarySlice(LIBRARY_GRID_PAGE_SIZE, { insertBeforeEl: moreWrap });
           const addedCount = renderedCount - prevRendered;
           const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
           syncPaginatedLoadMore({

@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
-import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, itemDetailCache, getKnownDetailBuckets } from "./state.js";
+import { $, state, ic, setSvgIcon, isolateLtr, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog, isAbortErr, itemDetailCache, getKnownDetailBuckets, createLazyModuleLoader } from "./state.js";
 import { WUDU_STEPS, escapeHtml } from "./shell-dom.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistProgressUI, bindChecklistStepHandlers, createDismissibleDropdown } from "./ui-helpers.js";
 import {
@@ -437,17 +437,7 @@ function toggleDlgSourcePopover() {
   dlgSourceDropdown.toggle();
 }
 
-let catalogSyncModulePromise = null;
-
-function loadCatalogSyncModule() {
-  if (!catalogSyncModulePromise) {
-    catalogSyncModulePromise = import("./catalog-sync.js").catch(err => {
-      catalogSyncModulePromise = null;
-      throw err;
-    });
-  }
-  return catalogSyncModulePromise;
-}
+const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"));
 
 function isDetailChunkStale(bucket) {
   return Number.isInteger(bucket) &&
@@ -630,7 +620,7 @@ function storeParsedCitationChunk(bucket, parsed) {
 
 async function loadCitationChunk(bucket, options = {}) {
   if (!Number.isInteger(bucket) || bucket < 0) return null;
-  const { fetchCachedDetailChunk } = await loadCatalogSyncModule();
+  const { fetchCachedDetailChunk } = await catalogSyncLoader.load();
   return fetchCachedDetailChunk(bucket, {
     cache: citationChunkCache,
     inflight: citationChunkInflight,
@@ -706,7 +696,7 @@ async function ensureCitationsLoaded(options = {}) {
       });
     let poolRes = { aborted };
     if (buckets.length > 0 && !aborted) {
-      const { runAbortablePool, OFFLINE_CHUNK_CONCURRENCY } = await loadCatalogSyncModule();
+      const { runAbortablePool, OFFLINE_CHUNK_CONCURRENCY } = await catalogSyncLoader.load();
       [, poolRes] = await Promise.all([
         sourcesPromise,
         runAbortablePool(buckets, async b => {

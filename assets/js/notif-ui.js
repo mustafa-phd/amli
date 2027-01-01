@@ -2,7 +2,7 @@
 import { ensureNotifPopover, syncDisclosureTrigger } from "./shell-dom.js";
 import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, normalizeAlertPrefs, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, state, setSvgIcon, announceStatus } from "./state.js";
 import { ADHAN_CLIPS, resolveAdhanClipUrl, getStoredWebPushState, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
-import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
+import { bindClick, bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,
   closeHeaderPopovers,
@@ -27,8 +27,12 @@ import {
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
+const ADHAN_CACHE_SAVED_MSG = "تم حفظ مقطع الأذان للتشغيل دون إنترنت.";
+const ADHAN_CACHE_PENDING_MSG = "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.";
 const LOCKED_OBLIGATORY_ALERT_SET = new Set(LOCKED_OBLIGATORY_ALERT_KEYS);
 const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
+const getAlertPrefs = () => normalizeAlertPrefs(state.alertPrefs);
+const lockObligatoryAlertInput = input => { input.checked = true; input.disabled = true; };
 function saveAlertPrefs(prefs) {
   const normalized = normalizeAlertPrefs({
     ...(isPlainRecord(prefs) ? prefs : {}),
@@ -41,7 +45,6 @@ function saveAlertPrefs(prefs) {
 const hasNotificationApi = () => typeof window !== "undefined" && ("Notification" in window);
 const hasPushManager = () => typeof window !== "undefined" && ("PushManager" in window);
 const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
-const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
 
 const PUSH_ERROR_REASONS = new Set([
@@ -120,7 +123,7 @@ function triggerWebPushSync({ force = false } = {}) {
 
 function retryWebPushSyncOnOnline() {
   if (!hasPushManager()) return null;
-  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
+  const alertsEnabled = getAlertPrefs().enabled !== false;
   const isEnabledActive = alertsEnabled && hasNotificationApi() && getNotifPermission(true) === "granted";
   if (!isEnabledActive || hasCurrentStoredWebPush()) return null;
   settingsPushAutoSynced = true;
@@ -156,15 +159,14 @@ function ensureAdhanOptgroup(selectEl) {
 }
 
 function syncAlertPrefsUI() {
-  const prefs = normalizeAlertPrefs(state.alertPrefs);
+  const prefs = getAlertPrefs();
   const container = $("#settingsAlertsCard");
   if (container && typeof container.querySelectorAll === "function") {
     container.querySelectorAll("input[data-alert-key]").forEach(input => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
       if (LOCKED_OBLIGATORY_ALERT_SET.has(key)) {
-        input.checked = true;
-        input.disabled = true;
+        lockObligatoryAlertInput(input);
       } else if (key in prefs) {
         input.checked = Boolean(prefs[key]);
         input.disabled = false;
@@ -184,7 +186,7 @@ function syncAlertPrefsUI() {
       updateAlertCacheStatusUI(
         results.every(Boolean)
           ? "مقاطع الأذان المختارة محفوظة للتشغيل دون إنترنت."
-          : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
+          : ADHAN_CACHE_PENDING_MSG,
         true
       );
     }).catch(() => {});
@@ -238,7 +240,7 @@ function syncNotifBtn({ skipAutoPushSync = false } = {}) {
   if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
   syncAlertPrefsUI();
 
-  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
+  const alertsEnabled = getAlertPrefs().enabled !== false;
   const notifApiAvailable = hasNotificationApi();
   const notifPerm = notifApiAvailable ? getNotifPermission(true) : "";
   const isPermissionDenied = notifApiAvailable && notifPerm === "denied";
@@ -383,7 +385,7 @@ function activateGrantedNotifications({ announce = false } = {}) {
   cancelDeferredAlertPrefSync();
   syncNotifBtn({ skipAutoPushSync: true });
   syncStationAlertsNow({ checkNow: true, forceWebPush: true });
-  syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
+  syncAdhanCacheForSelectedMode(getAlertPrefs().soundMode);
   toast("تم تفعيل الإشعارات.", "success");
   if (announce) announceStatus("تم تفعيل الإشعارات");
 }
@@ -391,7 +393,7 @@ function activateGrantedNotifications({ announce = false } = {}) {
 function handleNotifDisableClick(e) {
   e?.stopPropagation?.();
   cancelDeferredAlertPrefSync();
-  const prev = normalizeAlertPrefs(state.alertPrefs);
+  const prev = getAlertPrefs();
   if (prev.enabled === false) {
     closeHeaderPopovers();
     syncNotifBtn();
@@ -413,7 +415,7 @@ function handleNotifDisableClick(e) {
 async function handleNotifEnableClick(e) {
   e?.stopPropagation?.();
   unlockAlertAudio();
-  const prevPrefs = normalizeAlertPrefs(state.alertPrefs);
+  const prevPrefs = getAlertPrefs();
   const wasDisabled = prevPrefs.enabled === false;
   if (wasDisabled) {
     state.alertPrefs = saveAlertPrefs({ ...prevPrefs, enabled: true });
@@ -422,7 +424,7 @@ async function handleNotifEnableClick(e) {
   if (!hasNotificationApi()) {
     if (wasDisabled) {
       syncStationAlertsNow({ syncBackground: false });
-      syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
+      syncAdhanCacheForSelectedMode(getAlertPrefs().soundMode);
       toast("تم تفعيل الإشعارات.", "success");
     } else {
       toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
@@ -462,7 +464,7 @@ function syncAdhanCacheForSelectedMode(mode) {
   if (isAdhanClipMode(mode)) {
     updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
     cacheAdhanClip(mode).then(ok => {
-      if (normalizeAlertPrefs(state.alertPrefs).soundMode !== mode) return;
+      if (getAlertPrefs().soundMode !== mode) return;
       applyAdhanCacheSettledUI(ok);
     }).catch(() => {
       updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
@@ -480,11 +482,10 @@ function bindAlertToggleContainer(container) {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
       if (LOCKED_OBLIGATORY_ALERT_SET.has(key)) {
-        input.checked = true;
-        input.disabled = true;
+        lockObligatoryAlertInput(input);
         return;
       }
-      const prev = normalizeAlertPrefs(state.alertPrefs);
+      const prev = getAlertPrefs();
       const nextMuted = { ...(prev.userMutedAlerts || {}) };
       if (AUTO_SYNC_ALERT_SET.has(key)) {
         if (input.checked) delete nextMuted[key];
@@ -506,7 +507,7 @@ const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
 if (alertPreOffsetSelectEl) {
   alertPreOffsetSelectEl.onchange = () => {
     const mins = Number(alertPreOffsetSelectEl.value);
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
+    state.alertPrefs = saveAlertPrefs({ ...getAlertPrefs(), preAlertMinutes: mins });
     armGestureAudioUnlock();
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
@@ -520,7 +521,7 @@ if (alertSoundSelectEl) {
     unlockAlertAudio();
     stopAdhanPlayback();
     const nextMode = alertSoundSelectEl.value;
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
+    state.alertPrefs = saveAlertPrefs({ ...getAlertPrefs(), soundMode: nextMode });
     armGestureAudioUnlock();
     syncAdhanCacheForSelectedMode(nextMode);
   };
@@ -547,7 +548,7 @@ bindClick("#alertTestNotifBtn", async e => {
     toast("يرجى السماح بالإشعارات لتجربة إشعار النظام.", "info");
     return;
   }
-  const mode = resolveStationSoundMode("fajr", normalizeAlertPrefs(state.alertPrefs));
+  const mode = resolveStationSoundMode("fajr", getAlertPrefs());
   showPrayerNotification("إشعار تجريبي — إعمالي", {
     body: "تعمل تنبيهات أوقات الصلاة بنجاح على هذا الجهاز.",
     icon: "./assets/icons/icon-192.png",
@@ -568,7 +569,7 @@ bindClick("#alertTestNotifBtn", async e => {
 });
 
 function requireActiveSoundMode() {
-  const { soundMode } = normalizeAlertPrefs(state.alertPrefs);
+  const { soundMode } = getAlertPrefs();
   if (soundMode === "off") {
     toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
     return null;
@@ -590,7 +591,7 @@ const recentSwAdhanCacheResults = new Map();
 
 function applyAdhanCacheSettledUI(ok) {
   updateAlertCacheStatusUI(
-    ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
+    ok ? ADHAN_CACHE_SAVED_MSG : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
     true
   );
 }
@@ -599,7 +600,7 @@ function handleAdhanAudioCached(msg) {
   if (!msg || typeof msg.url !== "string" || !msg.url) return false;
   const ok = Boolean(msg.ok);
   recentSwAdhanCacheResults.set(msg.url, ok);
-  const soundMode = normalizeAlertPrefs(state.alertPrefs).soundMode;
+  const soundMode = getAlertPrefs().soundMode;
   if (!isAdhanClipMode(soundMode)) return false;
   const expectedUrl = resolveAdhanClipUrl(soundMode);
   const matchesPending = Boolean(pendingPreviewCacheUrl && msg.url === pendingPreviewCacheUrl);
@@ -621,7 +622,7 @@ bindClick("#alertSoundPreviewBtn", async e => {
     updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
     const res = await playAdhanClip(soundMode, { fromUserGesture: true });
     pendingPreviewCacheUrl = "";
-    if (normalizeAlertPrefs(state.alertPrefs).soundMode !== soundMode) return;
+    if (getAlertPrefs().soundMode !== soundMode) return;
     const targetUrl = (typeof res?.clipUrl === "string" && res.clipUrl) || clipUrl;
     if (res?.cached) {
       applyAdhanCacheSettledUI(true);
@@ -640,9 +641,9 @@ bindClick("#alertSoundPreviewBtn", async e => {
       updateAlertCacheStatusUI("اضغط على زر التشغيل في شريط الأذان لتشغيل المقطع.", true);
     } else if (res?.reason === "cancelled") {
       const stillCached = await isAdhanClipCached(soundMode).catch(() => false);
-      if (normalizeAlertPrefs(state.alertPrefs).soundMode === soundMode) {
+      if (getAlertPrefs().soundMode === soundMode) {
         updateAlertCacheStatusUI(
-          stillCached ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
+          stillCached ? ADHAN_CACHE_SAVED_MSG : ADHAN_CACHE_PENDING_MSG,
           true
         );
       }

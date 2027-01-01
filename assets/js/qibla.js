@@ -1,6 +1,6 @@
 // Lazy ES module: qibla
 import AstroEngine from "./astro-engine.js";
-import { $, coreHooks, lazyHooks, state, isValidCoords, ic, announceStatus, isIosDevice, isIosSafariBrowser, clearTimer } from "./state.js";
+import { $, coreHooks, lazyHooks, state, isValidCoords, ic, announceStatus, isIosDevice, isIosSafariBrowser, cancelRaf, clearTimer } from "./state.js";
 
 /* World Magnetic Model WMM2025 (NOAA/NCEI + BGS), epoch 2025.0, valid 2025–2030. */
 const WMM_EPOCH = 2025.0;
@@ -262,10 +262,7 @@ function getQiblaCalibrationWarning(event) {
 
 function stopQiblaCompass() {
   qiblaRuntime.active = false;
-  if (qiblaRuntime.rafId !== null) {
-    cancelAnimationFrame(qiblaRuntime.rafId);
-    qiblaRuntime.rafId = null;
-  }
+  qiblaRuntime.rafId = cancelRaf(qiblaRuntime.rafId);
   qiblaRuntime.sensorTimeoutId = clearTimer(qiblaRuntime.sensorTimeoutId);
   if (qiblaRuntime.onAbsolute) {
     window.removeEventListener("deviceorientationabsolute", qiblaRuntime.onAbsolute);

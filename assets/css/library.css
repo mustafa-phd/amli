@@ -24,6 +24,12 @@
 .lib-type-group-head{padding-bottom:6px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 .lib-type-group-title{font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .lib-type-group-count{min-width:26px;min-height:22px;padding:2px 8px;font:700 0.6875rem/1.273 var(--f)}
+.lib-card-body{min-width:0;width:100%}
+.lib-card-actions{display:flex;align-items:center;gap:4px;flex:none;padding-block:10px;padding-inline:4px 10px;align-self:flex-start}
+.card-remove-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border-radius:var(--r);background:var(--c-sc);color:var(--c-on-surface-variant);--sl:var(--c-error);transition:border-radius var(--spring-fast)}
+.card-remove-btn:active{border-radius:var(--pr)}
+@media (hover:hover){.card-remove-btn:hover{background:var(--c-error-container);color:var(--c-on-error-container)}}
+@media (max-width:639px){.lib-card-actions{padding-block:8px;padding-inline:0 8px}}
 .lib-grouped-grid .two-col-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 .lib-grouped-grid .lib-card-wrap{align-items:center;width:100%;content-visibility:auto;contain-intrinsic-size:auto 108px}
 .lib-grouped-grid .lib-card{padding-block:10px;padding-inline:14px 6px}
@@ -35,7 +41,7 @@
 .fav-empty p{max-width:36ch}
 .fav-empty-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:4px;width:100%}
 #libraryCollectionGrid{--sk-h:320px}
-html[data-contrast="high"] .lib-col-manage:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.lib-col-manage,.card-remove-btn):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 @media (forced-colors:active){
-  .lib-col-manage{border:1px solid ButtonBorder}
+  .lib-col-manage,.card-remove-btn{border:1px solid ButtonBorder}
 }

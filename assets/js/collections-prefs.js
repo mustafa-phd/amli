@@ -3,6 +3,7 @@ import { $, setTextIfChanged, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_K
 import { $$, setAttrIfChanged, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus, syncSavedDeedMetaCache, normalizePositiveIntIds, normalizeCollectionsList, getItemReadingTextLengthLight } from "./ui-helpers.js";
 import { clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight, saveReaderPrefsToStorage } from "./shell-dom.js";
 import {
+  syncThemeColorMeta,
   syncReaderSaveButton,
   resolveCanonicalItem
 } from "./core-app.js";
@@ -54,13 +55,7 @@ function syncTypographyControlsUI() {
   if (typeof document !== "undefined" && document.documentElement) {
     if (isAmlPage && sepia) document.documentElement.setAttribute("data-reader-surface", "sepia");
     else document.documentElement.removeAttribute("data-reader-surface");
-    if (isAmlPage) {
-      const themeMeta = $("#themeMeta");
-      if (themeMeta) {
-        const dark = document.documentElement.getAttribute("data-theme") === "dark";
-        themeMeta.content = dark ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
-      }
-    }
+    if (isAmlPage) syncThemeColorMeta(document.documentElement.getAttribute("data-theme"), sepia, { dark: "#211B14", light: "#F6EFE0" });
   }
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");

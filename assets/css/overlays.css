@@ -321,6 +321,9 @@
 .source-pop-body>.source-pop-path:first-child{padding-top:0;border-top:0}
 .source-pop-path span{font-weight:700;color:var(--c-on-surface)}
 .source-pop-empty{font:500 0.7813rem/1.6 var(--f);color:var(--c-on-surface-variant);text-align:center;padding:8px 0}
+.tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:var(--hc-border-w,1px) dashed var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 65%,transparent))}
+.tasbih-launch-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:var(--r);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-secondary-container);transition:border-radius var(--spring-fast)}
+.tasbih-launch-btn:active{border-radius:var(--pr)}
 
 .loc-item-end{display:inline-flex;align-items:center;gap:6px;flex:none}
 .loc-remote-meta{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
@@ -429,13 +432,13 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
 .lib-picker-actions{margin-inline:-12px;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:var(--c-sc-high);border-top:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 
 /* Zero-Shift High-Contrast Boundaries (Modals, Menus & Popovers) */
-html[data-contrast="high"] :where(.hijri-dlg-preview,.hijri-custom-box,.loc-manual,.loc-current,.loc-alert,.loc-ip-status,.loc-item,.loc-input,.loc-offline-notice,.loc-remote-loading,.calc-preview-loc-btn,.calc-section,.calc-select,.calc-input,.calc-offset-card,.calc-step-btn,.calc-preview-card,.calc-preview-item,.qibla-compass-wrap,.qibla-metric-card,.qibla-notice,.tasbih-dropdown-trigger,.tasbih-stage-pill,.tasbih-complete-banner,.tasbih-preset-note,.tasbih-preset-note-link,.tasbih-custom-name-input,.tasbih-custom-target-input,.tasbih-stage-row,.tasbih-stage-label-input,.tasbih-stage-target-input,.backup-mode-opt,.backup-dlg-tabs,.backup-sec,.backup-input,.backup-textarea,.backup-preview-box,.backup-preview-stat,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-filter-note,.imsakiyah-table-wrap,.times-date-step-btn,.lib-picker-item):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.hijri-dlg-preview,.hijri-custom-box,.loc-manual,.loc-current,.loc-alert,.loc-ip-status,.loc-item,.loc-input,.loc-offline-notice,.loc-remote-loading,.calc-preview-loc-btn,.calc-section,.calc-select,.calc-input,.calc-offset-card,.calc-step-btn,.calc-preview-card,.calc-preview-item,.qibla-compass-wrap,.qibla-metric-card,.qibla-notice,.tasbih-dropdown-trigger,.tasbih-stage-pill,.tasbih-complete-banner,.tasbih-preset-note,.tasbih-preset-note-link,.tasbih-custom-name-input,.tasbih-custom-target-input,.tasbih-stage-row,.tasbih-stage-label-input,.tasbih-stage-target-input,.backup-mode-opt,.backup-dlg-tabs,.backup-sec,.backup-input,.backup-textarea,.backup-preview-box,.backup-preview-stat,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-filter-note,.imsakiyah-table-wrap,.times-date-step-btn,.lib-picker-item,.tasbih-launch-btn):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .dialog:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] :where(.menu,.source-popover,.tasbih-dropdown-menu):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
 html[data-contrast="high"] :where(.loc-empty,.lib-picker-empty):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 html[data-contrast="high"] :where(.dlg-head,.imsakiyah-table thead th){box-shadow:inset 0 -1px 0 var(--hc-border-c)}
 @media (forced-colors:active){
-  .lib-picker-item{border:1px solid ButtonBorder}
+  .lib-picker-item,.tasbih-launch-btn{border:1px solid ButtonBorder}
   .backup-file-input:focus-visible+.backup-file-label{outline:var(--focus-ring-width) solid Highlight;box-shadow:none}
   .tasbih-dropdown-item[aria-current="true"]{background:var(--fc-active-bg);color:var(--fc-active-fg);border:1px solid var(--fc-active-border);forced-color-adjust:none}
   .tasbih-dropdown-item[aria-current="true"] .tasbih-dropdown-check{color:var(--fc-active-fg)}

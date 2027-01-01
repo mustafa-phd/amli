@@ -276,6 +276,23 @@ export function isDailyScheduledItem(it) {
   return rec === "daily";
 }
 
+export function normalizeCatalogNeeds(catalogNeeds) {
+  const pageId = typeof coreHooks.getCurrentPageId === "function" ? coreHooks.getCurrentPageId() : "times";
+  const defaultHomeIndex = pageId === "times";
+  if (catalogNeeds === false) {
+    return { index: false, schedule: false, buckets: false, homeIndex: defaultHomeIndex };
+  }
+  if (!catalogNeeds || typeof catalogNeeds !== "object") {
+    return { index: true, schedule: true, buckets: true, homeIndex: defaultHomeIndex };
+  }
+  return {
+    index: catalogNeeds.index !== false,
+    schedule: Boolean(catalogNeeds.schedule),
+    buckets: Boolean(catalogNeeds.buckets),
+    homeIndex: typeof catalogNeeds.homeIndex === "boolean" ? catalogNeeds.homeIndex : defaultHomeIndex
+  };
+}
+
 export const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function notifyBackupDataChanged() {

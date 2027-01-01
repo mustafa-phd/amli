@@ -1478,6 +1478,37 @@ function createFacetOrderCache(collectOrder, sortCounts = null) {
   };
 }
 
+function runTimeSlicedItemLoop(items, {
+  batchSize = 8,
+  sliceMs = 12,
+  onItem,
+  onComplete,
+  isActive = null,
+  onCancel = null
+} = {}) {
+  let idx = 0;
+  const step = () => {
+    if (typeof isActive === "function" && !isActive()) return;
+    const startMs = getNowMs();
+    while (idx < items.length) {
+      const batchEnd = Math.min(items.length, idx + batchSize);
+      for (; idx < batchEnd; idx++) onItem(items[idx], idx);
+      if ((getNowMs() - startMs) >= sliceMs) break;
+    }
+    if (idx < items.length) {
+      const tid = setTimeout(() => {
+        onCancel?.(null);
+        step();
+      }, 0);
+      onCancel?.(() => clearTimeout(tid));
+      return;
+    }
+    onCancel?.(null);
+    onComplete?.();
+  };
+  step();
+}
+
 Object.assign(coreHooks, {
   getCanonicalShelf,
   isPublishablePractice,
@@ -1505,6 +1536,7 @@ export {
   precomputeSearchFields,
   createChunkedIdlePrecomputer,
   createFacetOrderCache,
+  runTimeSlicedItemLoop,
   matchesAllTokens,
   SEARCH_QUERY_SYNONYMS,
   isExpandedQuerySpec,
