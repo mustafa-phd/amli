@@ -11,9 +11,9 @@ import {
   INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, createRelativeResolver, extractRelativeStaticImports, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, mockResponse, normalizeAssetRelPath, parseJsBindingPattern, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, tokenizeJs, validatorResult, walkFiles,
+  HTML_PAGES, VERSIONED_HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, createRelativeResolver, extractRelativeStaticImports, withPatched, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, loadAssetsIgnore, mockResponse, normalizeAssetRelPath, parseJsBindingPattern, parseMockHtmlFragment, parseSwCacheInfo, parseSwManifest, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, tokenizeJs, validatorResult, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
-  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS
+  createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, BAGHDAD_COORDS, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 import { lookupDayBucketIds, cloneDefaultCalcSettings, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext } from "../../assets/js/tz-calc.js";
 import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
@@ -1097,14 +1097,6 @@ const REQUIRED_PATHS = [
 ];
 const EXPECTED_SW_VERSIONED_ASSETS = ["./assets/icons/sprite.svg", "./assets/css/base.min.css", "./assets/css/times.min.css", "./assets/js/pages/times.min.js"];
 const PRELOAD_HEADER_ROUTES = ["/", "/index.html", "/aml", "/aml.html", "/calendar", "/calendar.html", "/library", "/library.html", "/tracker", "/tracker.html", "/settings", "/settings.html"];
-const VERSIONED_HTML_PAGES = [
-  { file: "index.html", pageCss: "./assets/css/times.min.css", pageJs: "./assets/js/pages/times.min.js", extraCss: [] },
-  { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
-  { file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: [] },
-  { file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: [] },
-  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: [] },
-  { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: [] }
-];
 const NO_CACHE = "public, max-age=0, must-revalidate";
 const NO_STORE = "no-cache, no-store, must-revalidate";
 const REQUIRED_CACHE_CONTROL_RULES = [
@@ -1180,14 +1172,17 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   const stateJs = readText("assets/js/state.js");
   const stateDetailVer = parseDetailCacheVersion(stateJs);
   assert(stateDetailVer !== null && stateDetailVer === detailCacheVer, `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
-  assert(swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'");
 
   const swManifest = parseSwManifest(swSrc);
   assert(Boolean(swManifest.sharedShell), "sw.js missing SHARED_SHELL_ASSETS_LIST array");
   assert(Boolean(swManifest.routeAssets), "sw.js missing ROUTE_ASSETS manifest");
   assert(Boolean(swManifest.overlayWarmup), "sw.js missing OVERLAY_WARMUP_ASSETS array");
   assert(Boolean(swManifest.precacheHashes), "sw.js missing PRECACHE_HASHES manifest");
-  assert(!swSrc.includes("CORE_ASSETS.slice("), "sw.js must not use fragile CORE_ASSETS.slice(...) indexing");
+  runSourceChecks(assert, { "sw.js": swSrc }, [{
+    file: "sw.js",
+    mustInclude: [["const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'", "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"]],
+    mustExclude: [["CORE_ASSETS.slice(", "sw.js must not use fragile CORE_ASSETS.slice(...) indexing"]]
+  }]);
 
   const precacheHashes = swManifest.precacheHashes || {};
   for (const [k, v] of Object.entries(precacheHashes)) {
@@ -1213,6 +1208,7 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   const routeAssetsMap = swManifest.routeAssets || new Map();
 
   let htmlTagCount = 0;
+  const htmlSourceRules = [];
   for (const { file, pageCss, pageJs, extraCss } of VERSIONED_HTML_PAGES) {
     const htmlSrc = readText(file);
     htmlTagCount += scanVersionedQueryTags(htmlSrc, precacheHashes, (refPath, token, expected) => {
@@ -1225,9 +1221,14 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
       `${pageCss}${expectedQueryFor(pageCss)}`,
       `${pageJs}${expectedQueryFor(pageJs)}`
     ];
-    for (const asset of expectedPageAssets) {
-      assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
-    }
+    htmlSourceRules.push({
+      file,
+      mustInclude: expectedPageAssets.map(asset => [asset, `${file} missing expected versioned asset ${asset}`]),
+      mustNotMatch: [
+        [/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i, `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`],
+        [/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i, `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`]
+      ]
+    });
     const routeKey = `./${file}`;
     const routeSet = routeAssetsMap.get(routeKey);
     assert(Boolean(routeSet), `sw.js ROUTE_ASSETS missing route key ${routeKey}`);
@@ -1237,8 +1238,8 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
         assert(sharedShellSet.has(assetRef) || routeSet.has(assetRef), `${file} asset "${assetRef}" must be covered by sw.js SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS['${routeKey}']`);
       }
     }
-    assert(!/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) && !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc), `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`);
   }
+  runSourceChecks(assert, htmlSourceRules);
   htmlTagCount += scanVersionedQueryTags(readText("404.html"), precacheHashes, (refPath, token, expected) => {
     errors.push(`404.html references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
@@ -1252,19 +1253,27 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     assert(Boolean(expected) && HEX8_RE.test(token) && token === expected, `_headers Link header "${refPath}" has ?v=${token}, expected ?v=${expected || "<missing-hash>"}`);
   }
 
-  const expectedCoreCssConstants = [
-    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQueryFor("./assets/css/overlays.min.css")}`],
-    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQueryFor("./assets/css/deed-shared.min.css")}`]
-  ];
-  for (const [constName, expectedHref] of expectedCoreCssConstants) {
-    assert(coreJs.includes(`const ${constName} = "${expectedHref}"`) || coreJs.includes(`const ${constName} = '${expectedHref}'`), `assets/js/core-app.js ${constName} must equal "${expectedHref}"`);
-  }
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const constRe = (name, val) => new RegExp(`const\\s+${name}\\s*=\\s*["']${escRe(val)}["']`);
+  const expectedOverlaysHref = `./assets/css/overlays.min.css${expectedQueryFor("./assets/css/overlays.min.css")}`;
+  const expectedDeedSharedHref = `./assets/css/deed-shared.min.css${expectedQueryFor("./assets/css/deed-shared.min.css")}`;
+  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQueryFor("./assets/icons/sprite.svg")}`;
+  runSourceChecks(assert, { "assets/js/core-app.js": coreJs, "assets/js/state.js": stateJs }, [
+    {
+      file: "assets/js/core-app.js",
+      mustMatch: [
+        [constRe("OVERLAYS_CSS_HREF", expectedOverlaysHref), `assets/js/core-app.js OVERLAYS_CSS_HREF must equal "${expectedOverlaysHref}"`],
+        [constRe("DEED_SHARED_CSS_HREF", expectedDeedSharedHref), `assets/js/core-app.js DEED_SHARED_CSS_HREF must equal "${expectedDeedSharedHref}"`]
+      ]
+    },
+    {
+      file: "assets/js/state.js",
+      mustMatch: [[constRe("SVG_SPRITE_HREF", expectedSpriteHref), `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`]]
+    }
+  ]);
   const coreTagCount = scanVersionedQueryTags(coreJs, precacheHashes, (refPath, token, expected) => {
     errors.push(`assets/js/core-app.js references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
-
-  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQueryFor("./assets/icons/sprite.svg")}`;
-  assert(stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) || stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`), `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`);
   const stateTagCount = scanVersionedQueryTags(stateJs, precacheHashes, (refPath, token, expected) => {
     errors.push(`assets/js/state.js references "${refPath}" (?v=${token}), expected ?v=${expected || "<missing-hash>"}`);
   });
@@ -1385,12 +1394,14 @@ function checkSecurityHeaders({ errors, assert, check }, appJsFiles) {
       assert(hasIncludeSubDomains, '_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
     }
 
-    const xfo = globalHeaders.get("x-frame-options");
-    assert(xfo && xfo.includes("DENY"), '_headers "/*" rule must set "X-Frame-Options: DENY"');
-    const xcto = globalHeaders.get("x-content-type-options");
-    assert(xcto && xcto.includes("nosniff"), '_headers "/*" rule must set "X-Content-Type-Options: nosniff"');
-    const rp = globalHeaders.get("referrer-policy");
-    assert(rp && rp.includes("strict-origin-when-cross-origin"), '_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
+    for (const [hdrKey, hdrLabel, expectedVal] of [
+      ["x-frame-options", "X-Frame-Options", "DENY"],
+      ["x-content-type-options", "X-Content-Type-Options", "nosniff"],
+      ["referrer-policy", "Referrer-Policy", "strict-origin-when-cross-origin"]
+    ]) {
+      const vals = globalHeaders.get(hdrKey);
+      assert(vals && vals.includes(expectedVal), `_headers "/*" rule must set "${hdrLabel}: ${expectedVal}"`);
+    }
     const pp = globalHeaders.get("permissions-policy");
     if (check(pp && pp.length > 0, '_headers "/*" rule is missing Permissions-Policy')) {
       const tokens = new Set(pp[0].split(",").map(s => s.trim()).filter(Boolean));
@@ -1704,6 +1715,29 @@ export async function validateSwCacheSafety() {
     const res = await sandbox.dispatchFetch(url, { ...options, wait: true });
     return { res, body: await res.clone().text() };
   };
+  const readCacheBody = async (cache, key) => {
+    const hit = await cache.match(key);
+    return hit ? hit.clone().text() : "";
+  };
+  const sendWarmMsg = async sb => {
+    const replies = [];
+    await sb.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
+    return replies;
+  };
+  const runTrackedConcurrency = (label, fn) => {
+    let inFlight = 0;
+    let peak = 0;
+    return {
+      track: async (delayMs = 1) => {
+        inFlight++;
+        if (inFlight > peak) peak = inFlight;
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+        inFlight--;
+      },
+      getPeak: () => peak,
+      assertBounded: (extraOk = true) => assert(extraOk && peak > 3 && peak <= 10, `${label} must run above concurrency 3 up to 10 (peak=${peak})`)
+    };
+  };
 
   // 0. Static deployment safety: sw.js must never reference .assetsignore-excluded files
   //    (such as data/timing_windows.json), and must keep data/mafatih_index.json out of CORE_ASSETS.
@@ -2001,21 +2035,18 @@ export async function validateSwCacheSafety() {
     const beforeWarmCount = warmFetchCalls.length;
     const keysBefore = warmSandbox.store.stats.keys;
     const matchBefore = warmSandbox.store.stats.match;
-    const replies = [];
-    await warmSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
+    const replies = await sendWarmMsg(warmSandbox);
     assert(warmSandbox.store.stats.keys - keysBefore === 1, `WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() call (got ${warmSandbox.store.stats.keys - keysBefore})`);
     assert(warmSandbox.store.stats.match - matchBefore === 0, `WARM_SECONDARY_ROUTES must perform 0 cache.match() calls (got ${warmSandbox.store.stats.match - matchBefore})`);
     assert(replies.length === 1 && replies[0]?.ok === true && replies[0]?.cacheName === cacheName, `WARM_SECONDARY_ROUTES must reply { ok: true, cacheName: '${cacheName}' } on completion (got ${JSON.stringify(replies)})`);
     const warmedByUrl = new Map(warmFetchCalls.slice(beforeWarmCount).map(c => [c.url, c.cache]));
     assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
-    for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
-      assert(warmedByUrl.get(route) === "default", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'default' } (got ${warmedByUrl.get(route)})`);
-    }
-    for (const asset of [...secondaryVersionedAssets, ...overlayWarmupVersioned]) {
-      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary/overlay asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
-    }
-    for (const asset of [...secondaryUnversionedJs, ...overlayWarmupUnversionedJs]) {
-      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch unversioned secondary/overlay JS ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
+    for (const [list, label] of [
+      [["./calendar", "./library", "./tracker", "./settings", "./aml"], "missing route"],
+      [[...secondaryVersionedAssets, ...overlayWarmupVersioned], "versioned secondary/overlay asset"],
+      [[...secondaryUnversionedJs, ...overlayWarmupUnversionedJs], "unversioned secondary/overlay JS"]
+    ]) {
+      for (const item of list) assert(warmedByUrl.get(item) === "default", `WARM_SECONDARY_ROUTES must fetch ${label} ${item} with { cache: 'default' } (got ${warmedByUrl.get(item)})`);
     }
     const warmCache = await warmSandbox.store.caches.open(cacheName);
     for (const key of [...HTML_PAGES.map(p => `./${p}`), ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]) {
@@ -2025,8 +2056,7 @@ export async function validateSwCacheSafety() {
     const afterFirstWarmCount = warmFetchCalls.length;
     const keysBeforeRepeat = warmSandbox.store.stats.keys;
     const matchBeforeRepeat = warmSandbox.store.stats.match;
-    const repeatReplies = [];
-    await warmSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { repeatReplies.push(m); } }]);
+    const repeatReplies = await sendWarmMsg(warmSandbox);
     assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when completed (got ${warmFetchCalls.length - afterFirstWarmCount})`);
     assert(warmSandbox.store.stats.keys === keysBeforeRepeat && warmSandbox.store.stats.match === matchBeforeRepeat, `Second WARM_SECONDARY_ROUTES must perform 0 cache.keys()/match() calls after completion`);
     assert(repeatReplies.length === 1 && repeatReplies[0]?.ok === true, "Repeat WARM_SECONDARY_ROUTES must still reply { ok: true }");
@@ -2041,11 +2071,7 @@ export async function validateSwCacheSafety() {
         return mkRes(`ok:${urlStr}`, "text/plain; charset=utf-8");
       }
     });
-    const concReplies = [];
-    await Promise.all([
-      concSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }]),
-      concSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }])
-    ]);
+    const concReplies = (await Promise.all([sendWarmMsg(concSandbox), sendWarmMsg(concSandbox)])).flat();
     assert(concSandbox.store.stats.keys === 1, `Concurrent WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() scan (got ${concSandbox.store.stats.keys})`);
     assert(new Set(concFetches).size === concFetches.length, `Concurrent WARM_SECONDARY_ROUTES must issue 0 duplicate fetches (total=${concFetches.length}, unique=${new Set(concFetches).size})`);
     assert(concReplies.length === 2 && concReplies.every(r => r?.ok === true), "Both concurrent WARM_SECONDARY_ROUTES callers must receive { ok: true }");
@@ -2064,12 +2090,10 @@ export async function validateSwCacheSafety() {
         return mkRes(`ok:${urlStr}`, "text/plain; charset=utf-8");
       }
     });
-    const partialReplies = [];
-    await retrySandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { partialReplies.push(m); } }]);
+    const partialReplies = await sendWarmMsg(retrySandbox);
     assert(partialReplies.length === 1 && partialReplies[0]?.ok === false, "Partial WARM_SECONDARY_ROUTES failure must reply { ok: false }");
     const retryBefore = retryFetches.length;
-    const retryReplies = [];
-    await retrySandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { retryReplies.push(m); } }]);
+    const retryReplies = await sendWarmMsg(retrySandbox);
     const retried = retryFetches.slice(retryBefore);
     assert(retried.length === 1 && retried[0] === "./assets/js/qibla.min.js" && retryReplies[0]?.ok === true, `Retry after partial failure must fetch only missing ./assets/js/qibla.min.js and reply { ok: true } (got ${JSON.stringify(retried)})`);
   }
@@ -2144,8 +2168,7 @@ export async function validateSwCacheSafety() {
       await assertSwFetch(url, spec);
       if (spec.cacheCheck) {
         const [cacheKey, expectedCached, cacheMsg] = spec.cacheCheck;
-        const cached = await activeCache.match(cacheKey);
-        const cachedBody = cached ? await cached.clone().text() : "";
+        const cachedBody = await readCacheBody(activeCache, cacheKey);
         assert(cachedBody === expectedCached, `${cacheMsg} (cache has ${cachedBody})`);
       }
     }
@@ -2158,8 +2181,7 @@ export async function validateSwCacheSafety() {
       const preloadMismatchCache = await preloadMismatchSw.seedCache(cacheName, [["./tracker.html", htmlRes("<html>cached-same-ver</html>")]]);
       const mismatchedPreloadHtml = `<!doctype html><script src="./assets/js/pages/times.min.js?v=${futureTimesHash}"></script>`;
       const { body: mismatchPreloadBody } = await fetchText(preloadMismatchSw, navHtmlUrl, { mode: "navigate", preloadResponse: Promise.resolve(htmlRes(mismatchedPreloadHtml)) });
-      const afterMismatchCached = await preloadMismatchCache.match("./tracker.html");
-      const afterMismatchBody = afterMismatchCached ? await afterMismatchCached.clone().text() : "";
+      const afterMismatchBody = await readCacheBody(preloadMismatchCache, "./tracker.html");
       assert(
         preloadNetHits === 0 && mismatchPreloadBody === mismatchedPreloadHtml && afterMismatchBody === "<html>cached-same-ver</html>" && preloadUpdateCalls === 1,
         `sw.js must serve mismatched e.preloadResponse without extra fetch, preserve existing cache, and trigger registration.update() (netHits=${preloadNetHits}, updateCalls=${preloadUpdateCalls}, cache=${afterMismatchBody})`
@@ -2284,8 +2306,7 @@ export async function validateSwCacheSafety() {
       sameVerStream.finish(sameVerHtml);
       const sameVerBody = await sameVerRes.text();
       await sameVerEvent.waitUntilPromise;
-      const cachedSameVer = await navStreamCache.match("./calendar.html");
-      const cachedSameVerBody = cachedSameVer ? await cachedSameVer.clone().text() : "";
+      const cachedSameVerBody = await readCacheBody(navStreamCache, "./calendar.html");
       assert(sameVerBody === sameVerHtml && cachedSameVerBody === sameVerHtml && updateCalls === 0, `sw.js must deliver streamed same-version HTML and cache it in e.waitUntil() without calling registration.update() (bodyMatch=${sameVerBody === sameVerHtml}, cacheMatch=${cachedSameVerBody === sameVerHtml}, updateCalls=${updateCalls})`);
 
       // Version-mismatch cache miss (/library): first asset matches while second asset mismatches; waitUntil triggers update() and skips caching
@@ -2371,8 +2392,7 @@ export async function validateSwCacheSafety() {
         const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
         audioFetchHandler = async () => mp3Res("mp3-najaf");
         const { res: missAudioRes, body: missAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
-        const cachedAudioHit = await audioCache.match(najafUrl);
-        const cachedAudioBody = cachedAudioHit ? await cachedAudioHit.clone().text() : "";
+        const cachedAudioBody = await readCacheBody(audioCache, najafUrl);
         assert(missAudioRes.status === 200 && missAudioBody === "mp3-najaf" && audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf", `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v3 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`);
 
         const { res: warmAudioRes, body: warmAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
@@ -2728,31 +2748,22 @@ export async function validateSwCacheSafety() {
         );
 
         // Manifest-driven ensureCitationsLoaded({ all: true }) covering all 143 chunks at concurrency 10
-        const manifestFiles = {};
-        for (let i = 0; i < 143; i++) manifestFiles[`details/chunk_${i}.json`] = `h${i}`;
+        const manifestFiles = Object.fromEntries(Array.from({ length: 143 }, (_, i) => [`details/chunk_${i}.json`, `h${i}`]));
         const chunkBucketsFetched = new Set();
-        let inFlightAll = 0;
-        let peakInFlightAll = 0;
+        const allConc = runTrackedConcurrency("ensureCitationsLoaded({ all: true })");
         await withOfflinePackEnv(
           {
             data: [],
             sourcesById: new Map(),
             fetch: async url => {
               const s = String(url);
-              if (s.includes("catalog_manifest.json")) {
-                return jsonResponse({ version: 1, files: manifestFiles });
-              }
-              if (s.includes("sources_catalog.json")) {
-                return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
-              }
+              if (s.includes("catalog_manifest.json")) return jsonResponse({ version: 1, files: manifestFiles });
+              if (s.includes("sources_catalog.json")) return jsonResponse([{ source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد" }]);
               const m = /details\/chunk_(\d+)\.json/.exec(s);
               if (m) {
                 const b = Number(m[1]);
                 chunkBucketsFetched.add(b);
-                inFlightAll++;
-                if (inFlightAll > peakInFlightAll) peakInFlightAll = inFlightAll;
-                await new Promise(resolve => setTimeout(resolve, 1));
-                inFlightAll--;
+                await allConc.track(1);
                 return jsonResponse({ [String(b * 5)]: { verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] } });
               }
               return jsonResponse({});
@@ -2760,26 +2771,15 @@ export async function validateSwCacheSafety() {
             coreHooks: { isManifestFileStale: () => false }
           },
           async () => {
-            state.dataLoaded = false;
-            state.catalogManifest = null;
-            state.sourcesCatalog = [];
-            state.citationsById = null;
-            state.citationsLoaded = false;
+            Object.assign(state, { dataLoaded: false, catalogManifest: null, sourcesCatalog: [], citationsById: null, citationsLoaded: false });
             const allRes = await ensureProvCitations({ all: true, refresh: false });
-            assert(
-              allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143,
-              `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`
-            );
-            assert(
-              peakInFlightAll > 3 && peakInFlightAll <= 10,
-              `ensureCitationsLoaded({ all: true }) must run above concurrency 3 up to 10 (peak=${peakInFlightAll})`
-            );
+            assert(allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143, `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`);
+            allConc.assertBounded();
           }
         );
 
         // downloadOfflineLibraryPack concurrency = 10
-        let inFlightPack = 0;
-        let peakInFlightPack = 0;
+        const packConc = runTrackedConcurrency("downloadOfflineLibraryPack");
         const packBuckets = Array.from({ length: 16 }, (_, i) => i);
         await withOfflinePackEnv(
           {
@@ -2787,21 +2787,13 @@ export async function validateSwCacheSafety() {
             sourcesById: sampleSources,
             fetch: async url => {
               const s = String(url);
-              if (s.includes("details/chunk_")) {
-                inFlightPack++;
-                if (inFlightPack > peakInFlightPack) peakInFlightPack = inFlightPack;
-                await new Promise(resolve => setTimeout(resolve, 2));
-                inFlightPack--;
-              }
+              if (s.includes("details/chunk_")) await packConc.track(2);
               return jsonResponse(samplePayloadFor(s));
             }
           },
           async () => {
             const packRes = await downloadOfflineLibraryPack({ buckets: packBuckets });
-            assert(
-              packRes.complete === true && peakInFlightPack > 3 && peakInFlightPack <= 10,
-              `downloadOfflineLibraryPack must run above concurrency 3 up to 10 (complete=${packRes.complete}, peak=${peakInFlightPack})`
-            );
+            packConc.assertBounded(packRes.complete === true);
           }
         );
       });
@@ -3798,8 +3790,7 @@ async function validateLocationHubPerf() {
           state.citiesLoaded = false;
           state.citiesPromise = null;
           state.onlineGeocodingEnabled = true;
-          state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
-          state.coords = { lat: 32.0259, lng: 44.3462 };
+          applyCityState(CITY_PRESETS.najaf, { source: "catalog" });
           const fallbackCitiesFixture = readJson("data/cities.json");
           let fallbackFetchCount = 0;
           let lastRemoteSignal = null;
@@ -4057,8 +4048,7 @@ async function validateLocationHubPerf() {
           assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.", `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
 
           // Live refresh when location resolves while modal stays open
-          state.coords = { lat: 32.0259, lng: 44.3462 };
-          state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
+          applyCityState(CITY_PRESETS.najaf, { source: "catalog" });
           state.locationStatus = "ready";
           coreHooks.syncLocationUI();
           assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"), "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows");
@@ -4677,52 +4667,35 @@ async function validatePerfBudgets() {
       };
     };
 
-    for (const mode of ["error", "abort", "missing-methods"]) {
+    const runIdbFallbackEnv = async (mode, fn) => {
       const mock = makeReadonlyIdb(mode);
       await withMockEnv(
-        {
-          globalKeys: ["indexedDB", "localStorage"],
-          cleanup: () => mock.closeLastDb()
-        },
+        { globalKeys: ["indexedDB", "localStorage"], cleanup: () => mock.closeLastDb() },
         async ({ setGlobal }) => {
           const ls = createMockStorage();
           ls.setItem("mafatih_detail_idb_warm_v1", "1");
           setGlobal("localStorage", ls);
           setGlobal("indexedDB", mock.indexedDB);
-
-          const detail = await coreHooks.readDetailFromIdb(58);
-          assert(detail === null, `readDetailFromIdb (${mode}) must fall back to null (got ${JSON.stringify(detail)})`);
-
-          const keys1 = await readCachedDetailKeysFromIdb();
-          const keys2 = await readCachedDetailKeysFromIdb();
-          assert(
-            Array.isArray(keys1) && keys1.length === 0 && Array.isArray(keys2) && keys2.length === 0 && keys1 !== keys2,
-            `readCachedDetailKeysFromIdb (${mode}) must return a fresh [] per call without caching failures`
-          );
+          await fn();
         }
       );
+    };
+    for (const mode of ["error", "abort", "missing-methods"]) {
+      await runIdbFallbackEnv(mode, async () => {
+        const detail = await coreHooks.readDetailFromIdb(58);
+        assert(detail === null, `readDetailFromIdb (${mode}) must fall back to null (got ${JSON.stringify(detail)})`);
+        const keys1 = await readCachedDetailKeysFromIdb();
+        const keys2 = await readCachedDetailKeysFromIdb();
+        assert(Array.isArray(keys1) && keys1.length === 0 && Array.isArray(keys2) && keys2.length === 0 && keys1 !== keys2, `readCachedDetailKeysFromIdb (${mode}) must return a fresh [] per call without caching failures`);
+      });
     }
 
     // Verify cachedIdbDetailKeys was not poisoned by the earlier failures and populates cleanly on success
-    const okMock = makeReadonlyIdb("ok-keys");
-    await withMockEnv(
-      {
-        globalKeys: ["indexedDB", "localStorage"],
-        cleanup: () => okMock.closeLastDb()
-      },
-      async ({ setGlobal }) => {
-        const ls = createMockStorage();
-        ls.setItem("mafatih_detail_idb_warm_v1", "1");
-        setGlobal("localStorage", ls);
-        setGlobal("indexedDB", okMock.indexedDB);
-        const keys = await readCachedDetailKeysFromIdb();
-        assert(
-          Array.isArray(keys) && keys.length === 2 && keys[0] === "11" && keys[1] === "22",
-          `readCachedDetailKeysFromIdb must recover and return ["11","22"] after prior fallback modes (got ${JSON.stringify(keys)})`
-        );
-        await coreHooks.deleteDetailKeysFromIdb(["11"]);
-      }
-    );
+    await runIdbFallbackEnv("ok-keys", async () => {
+      const keys = await readCachedDetailKeysFromIdb();
+      assert(Array.isArray(keys) && keys.length === 2 && keys[0] === "11" && keys[1] === "22", `readCachedDetailKeysFromIdb must recover and return ["11","22"] after prior fallback modes (got ${JSON.stringify(keys)})`);
+      await coreHooks.deleteDetailKeysFromIdb(["11"]);
+    });
   }
 
   // 4. Asset budgets, modulepreload graph parity, and merged WOFF2 unicode-range coverage
@@ -4882,22 +4855,40 @@ async function validatePerfBudgets() {
 
   // 7. Runtime & source check: renderWorshipTimes splits hero clock from section mount on every browser render with cancellation safety, keeps non-browser renders direct, and tracks/cancels deferred section timers
   {
-    assert(!timesJs.includes("scheduleColdPaintSlice") && !timesJs.includes("coldPaintPending"), "times.js must not wrap active LCP card paint in scheduleColdPaintSlice");
     const renderTimesMatch = timesJs.match(/function renderWorshipTimes\(\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(renderTimesMatch), "times.js must define renderWorshipTimes()");
-    if (renderTimesMatch) {
-      const body = renderTimesMatch[0];
-      assert(body.includes("if (canDeferSecondaryRender()) {"), "renderWorshipTimes must split browser section mount via canDeferSecondaryRender() on every browser render");
-      assert(body.includes("deferredSectionTimerId = setTimeout(") && body.includes("renderGen !== deferredSectionRenderGen"), "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen");
-      assert(body.includes("postGen !== deferredSectionRenderGen"), "renderWorshipTimes post-render secondary pass must be guarded by deferredSectionRenderGen");
-      assert(/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);/.test(body), "renderWorshipTimes must invoke renderWorshipSections(now, state.stations) directly on non-browser renders");
-      assert(body.includes("cancelDeferredSectionMount();"), "renderWorshipTimes must cancel any pending deferred section timer before re-rendering");
-      assert(body.includes("deferHiddenSorts: canDeferSecondaryRender()"), "renderWorshipTimes must pass deferHiddenSorts: canDeferSecondaryRender() to buildWorshipStations");
-    }
+    const renderTimesBody = renderTimesMatch ? renderTimesMatch[0] : "";
     const timesSectionsSrc = readText("assets/js/pages/times-sections.js");
-    assert(timesSectionsSrc.includes("const DEFERRED_CARD_BATCH_SIZE = 4;") && /function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/.test(timesJs), "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount");
-    assert(timesSectionsSrc.includes("const deferSecondary = Boolean(allowDeferSecondary && !worshipBootState.sectionsBarrierActive && canDeferSecondaryRender());"), "times-sections.js must apply deferSecondary on catalog hydration updates as well as cold swaps");
-    assert(timesSectionsSrc.includes("renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()"), "times-sections.js must guard deferred section batches and pendingSecondaryWork with deferredSectionRenderGen");
+    runSourceChecks(assert, { timesJs, renderTimesBody, timesSectionsSrc }, [
+      {
+        file: "timesJs",
+        mustExclude: [
+          ["scheduleColdPaintSlice", "times.js must not wrap active LCP card paint in scheduleColdPaintSlice"],
+          ["coldPaintPending", "times.js must not wrap active LCP card paint in scheduleColdPaintSlice"]
+        ],
+        mustMatch: [[/function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/, "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"]]
+      },
+      ...(renderTimesMatch ? [{
+        file: "renderTimesBody",
+        mustInclude: [
+          ["if (canDeferSecondaryRender()) {", "renderWorshipTimes must split browser section mount via canDeferSecondaryRender() on every browser render"],
+          ["deferredSectionTimerId = setTimeout(", "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen"],
+          ["renderGen !== deferredSectionRenderGen", "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen"],
+          ["postGen !== deferredSectionRenderGen", "renderWorshipTimes post-render secondary pass must be guarded by deferredSectionRenderGen"],
+          ["cancelDeferredSectionMount();", "renderWorshipTimes must cancel any pending deferred section timer before re-rendering"],
+          ["deferHiddenSorts: canDeferSecondaryRender()", "renderWorshipTimes must pass deferHiddenSorts: canDeferSecondaryRender() to buildWorshipStations"]
+        ],
+        mustMatch: [[/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);/, "renderWorshipTimes must invoke renderWorshipSections(now, state.stations) directly on non-browser renders"]]
+      }] : []),
+      {
+        file: "timesSectionsSrc",
+        mustInclude: [
+          ["const DEFERRED_CARD_BATCH_SIZE = 4;", "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"],
+          ["const deferSecondary = Boolean(allowDeferSecondary && !worshipBootState.sectionsBarrierActive && canDeferSecondaryRender());", "times-sections.js must apply deferSecondary on catalog hydration updates as well as cold swaps"],
+          ["renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()", "times-sections.js must guard deferred section batches and pendingSecondaryWork with deferredSectionRenderGen"]
+        ]
+      }
+    ]);
   }
 
   return validatorResult(

@@ -3,7 +3,7 @@
  */
 import { registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks, validatorResult,
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 
 const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
@@ -116,32 +116,19 @@ function withTestEnv({
   frames: useFrames = false,
   timers: useTimers = false,
   globals = {},
-  stateKeys,
-  state: stateOpt,
-  coreHooks: extraCoreHooks,
-  lazyHooks: extraLazyHooks,
   cleanup,
   dismissOnCleanup = false,
   ...rest
 } = {}, fn) {
   const dom = existingDoc ? { doc: existingDoc } : (docOpts ? createMockDocument(docOpts) : null);
-  const ls = existingStorage === false ? null : (existingStorage !== undefined ? existingStorage : null);
-  const frames = useFrames ? createFakeFrameScheduler() : null;
-  const timers = useTimers ? createFakeTimerScheduler() : null;
   return withMockEnv(
     {
       ...rest,
-      ...(stateKeys ? { stateKeys } : {}),
-      ...(stateOpt ? { state: stateOpt } : {}),
-      globals: {
-        ...(dom ? { document: dom.doc } : {}),
-        ...(ls ? { localStorage: ls } : {}),
-        ...(frames ? { requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame } : {}),
-        ...(timers ? { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout } : {}),
-        ...globals
-      },
-      ...(extraCoreHooks ? { coreHooks: extraCoreHooks } : {}),
-      ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {}),
+      ...(dom ? { dom } : {}),
+      ...(existingStorage && existingStorage !== false ? { storage: existingStorage } : {}),
+      ...(useFrames ? { frames: true } : {}),
+      ...(useTimers ? { timers: true } : {}),
+      globals,
       ...((cleanup || dismissOnCleanup) ? {
         cleanup() {
           cleanup?.();
@@ -149,7 +136,7 @@ function withTestEnv({
         }
       } : {})
     },
-    env => fn({ ...env, ...(dom || {}), ls, frames, timers })
+    env => fn({ ...env, ...(dom || {}), ls: env.storage || null })
   );
 }
 
@@ -171,8 +158,7 @@ export async function validateTracker() {
     const ls = ls1;
     const doc = trackerDoc;
 
-    state.coords = { lat: 31.8356, lng: 47.1449 };
-    state.location = { lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", cityAr: "العمارة", source: "default" };
+    applyCityState(CITY_PRESETS.amara, { source: "default" });
     state.hijriOffset = 0;
 
     const fixedNow = new Date();
@@ -450,10 +436,33 @@ export async function validateTracker() {
     ]);
 
     // Runtime check: London 2026-03-21 pre-Fajr -> post-Fajr shifts Maghrib & Isha in #trackerObligatoryGrid
-    withMockEnv({ stateKeys: ["showIshaOpt"] }, () => {
-      state.coords = { lat: 51.5074, lng: -0.1278 };
-      state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
-      state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+    withTestEnv({ stateKeys: ["showIshaOpt"] }, () => {
+      const getPrayerBtnHtml = id => byId.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === id)?.innerHTML || "";
+      const assertFajrBoundaryScenario = ({
+        city, prevDate, currDate, preFajrNow, postFajrNow, label,
+        checkPreFresh = false, freshnessFn = isTrackerPrayerTimesFresh,
+        freshPreMsg, freshPostMsg, preMagMsg, preIshaMsg, postMagMsg, postIshaMsg, diffMsg
+      }) => {
+        applyCityState(city, { source: "manual", withCityTimeZone: true, calcSettings: "default" });
+        const dayPrev = PrayerTiming.computePrayerTimes(state.coords, new Date(prevDate), state.calcSettings, { timeZone: city.tz });
+        const dayCurr = PrayerTiming.computePrayerTimes(state.coords, new Date(currDate), state.calcSettings, { timeZone: city.tz });
+        const prevMag = fmtTime(dayPrev.pt.maghrib);
+        const currMag = fmtTime(dayCurr.pt.maghrib);
+        const prevIsha = fmtTime(dayPrev.pt.isha);
+        const currIsha = fmtTime(dayCurr.pt.isha);
+        if (diffMsg) assert(prevMag !== currMag && (label !== "London" || prevIsha !== currIsha), diffMsg(prevMag, currMag, prevIsha, currIsha));
+
+        renderTrackerChecklist(preFajrNow);
+        assert(getPrayerBtnHtml("maghrib").includes(currMag), preMagMsg(currMag));
+        assert(getPrayerBtnHtml("isha").includes(currIsha), preIshaMsg(currIsha));
+        if (checkPreFresh) assert(freshnessFn(preFajrNow) === true, freshPreMsg);
+        assert(freshnessFn(postFajrNow) === false, freshPostMsg);
+
+        renderTrackerChecklist(postFajrNow);
+        assert(getPrayerBtnHtml("maghrib").includes(currMag), postMagMsg(currMag));
+        assert(getPrayerBtnHtml("isha").includes(currIsha), postIshaMsg(currIsha));
+      };
+
       state.showIshaOpt = true;
       state.stations = [];
       state.trackerSelectedDateKey = null;
@@ -461,23 +470,21 @@ export async function validateTracker() {
 
       const preFajrNow = new Date("2026-03-21T03:30:00Z");
       const postFajrNow = new Date("2026-03-21T05:30:00Z");
-      const londonDayPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: "Europe/London" });
-      const londonDayCurr = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: "Europe/London" });
-      const prevMaghribFmt = fmtTime(londonDayPrev.pt.maghrib);
-      const currMaghribFmt = fmtTime(londonDayCurr.pt.maghrib);
-      const prevIshaFmt = fmtTime(londonDayPrev.pt.isha);
-      const currIshaFmt = fmtTime(londonDayCurr.pt.isha);
-      assert(prevMaghribFmt !== currMaghribFmt && prevIshaFmt !== currIshaFmt, `London 2026-03-21 test requires Maghrib (${prevMaghribFmt} -> ${currMaghribFmt}) and Isha (${prevIshaFmt} -> ${currIshaFmt}) to differ across Fajr`);
-
-      renderTrackerChecklist(preFajrNow);
-      const getPrayerBtnHtml = id => byId.get("trackerObligatoryGrid").children.find(b => b.dataset.stationId === id)?.innerHTML || "";
-      assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Pre-Fajr #trackerObligatoryGrid must show current civil day Maghrib (${currMaghribFmt})`);
-      assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Pre-Fajr #trackerObligatoryGrid must show current civil day Isha (${currIshaFmt})`);
-      assert(isWorshipCacheValid(postFajrNow) === false, "isWorshipCacheValid must return false after crossing Fajr");
-
-      renderTrackerChecklist(postFajrNow);
-      assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Post-Fajr #trackerObligatoryGrid must update Maghrib to ${currMaghribFmt}`);
-      assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Post-Fajr #trackerObligatoryGrid must update Isha to ${currIshaFmt}`);
+      assertFajrBoundaryScenario({
+        city: CITY_PRESETS.london,
+        prevDate: "2026-03-20T12:00:00Z",
+        currDate: "2026-03-21T12:00:00Z",
+        preFajrNow,
+        postFajrNow,
+        label: "London",
+        freshnessFn: isWorshipCacheValid,
+        diffMsg: (pm, cm, pi, ci) => `London 2026-03-21 test requires Maghrib (${pm} -> ${cm}) and Isha (${pi} -> ${ci}) to differ across Fajr`,
+        preMagMsg: cm => `Pre-Fajr #trackerObligatoryGrid must show current civil day Maghrib (${cm})`,
+        preIshaMsg: ci => `Pre-Fajr #trackerObligatoryGrid must show current civil day Isha (${ci})`,
+        freshPostMsg: "isWorshipCacheValid must return false after crossing Fajr",
+        postMagMsg: cm => `Post-Fajr #trackerObligatoryGrid must update Maghrib to ${cm}`,
+        postIshaMsg: ci => `Post-Fajr #trackerObligatoryGrid must update Isha to ${ci}`
+      });
 
       // Past-day selection must remain intact when viewing a past day
       const londonYesterdayKey = addHijriDateKeyDays(getHijriDateKey(computeAutoHijriDate(postFajrNow)), -1);
@@ -486,7 +493,7 @@ export async function validateTracker() {
       assert(byId.get("trackerObligatoryGrid").children.every(b => !b.innerHTML.includes("tracker-prayer-time")), "Past-day view must continue hiding live clock times");
 
       // 9. Standalone tracker.html fallback (without worship-engine.js hooks): DST spring-forward pre-Fajr, ordinary pre-Fajr, post-Fajr freshness invalidation, and isBeforePrevSunset
-      withMockEnv(
+      withTestEnv(
         {
           stateKeys: ["cityTimeZone"],
           coreHooks: {
@@ -495,61 +502,52 @@ export async function validateTracker() {
           }
         },
         () => {
-        state.trackerSelectedDateKey = null;
-        state.stations = [];
+          state.trackerSelectedDateKey = null;
+          state.stations = [];
+          state.showIshaOpt = true;
 
-        // 9a. Los Angeles DST spring-forward pre-Fajr (2026-03-08 03:30 PDT = 10:30Z -> post-Fajr 14:30Z)
-        state.coords = { lat: 34.0522, lng: -118.2437 };
-        state.location = { lat: 34.0522, lng: -118.2437, cityAr: "لوس أنجلوس", countryAr: "الولايات المتحدة", tz: "America/Los_Angeles", source: "manual" };
-        state.cityTimeZone = "America/Los_Angeles";
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-        state.showIshaOpt = true;
+          // 9a. Los Angeles DST spring-forward pre-Fajr (2026-03-08 03:30 PDT = 10:30Z -> post-Fajr 14:30Z)
+          assertFajrBoundaryScenario({
+            city: CITY_PRESETS.losAngeles,
+            prevDate: "2026-03-07T20:00:00Z",
+            currDate: "2026-03-08T20:00:00Z",
+            preFajrNow: new Date("2026-03-08T10:30:00Z"),
+            postFajrNow: new Date("2026-03-08T14:30:00Z"),
+            label: "LA",
+            checkPreFresh: true,
+            diffMsg: (pm, cm) => `LA DST spring-forward requires prev (${pm}) and curr (${cm}) Maghrib to differ`,
+            preMagMsg: cm => `Standalone LA DST pre-Fajr must show current civil day PDT Maghrib (${cm})`,
+            preIshaMsg: ci => `Standalone LA DST pre-Fajr must show current civil day PDT Isha (${ci})`,
+            freshPreMsg: "Standalone isTrackerPrayerTimesFresh must return true before Fajr",
+            freshPostMsg: "Standalone isTrackerPrayerTimesFresh must return false after crossing Fajr on DST morning",
+            postMagMsg: cm => `Standalone LA DST post-Fajr must update Maghrib to PDT (${cm})`,
+            postIshaMsg: ci => `Standalone LA DST post-Fajr must update Isha to PDT (${ci})`
+          });
 
-        const laPreFajr = new Date("2026-03-08T10:30:00Z");
-        const laPostFajr = new Date("2026-03-08T14:30:00Z");
-        const laPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-07T20:00:00Z"), state.calcSettings, { timeZone: "America/Los_Angeles" });
-        const laCurr = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-08T20:00:00Z"), state.calcSettings, { timeZone: "America/Los_Angeles" });
-        const laPrevMag = fmtTime(laPrev.pt.maghrib);
-        const laCurrMag = fmtTime(laCurr.pt.maghrib);
-        const laPrevIsha = fmtTime(laPrev.pt.isha);
-        const laCurrIsha = fmtTime(laCurr.pt.isha);
-        assert(laPrevMag !== laCurrMag, `LA DST spring-forward requires prev (${laPrevMag}) and curr (${laCurrMag}) Maghrib to differ`);
+          // 9b. London ordinary pre-Fajr -> post-Fajr standalone invalidation
+          assertFajrBoundaryScenario({
+            city: CITY_PRESETS.london,
+            prevDate: "2026-03-20T12:00:00Z",
+            currDate: "2026-03-21T12:00:00Z",
+            preFajrNow,
+            postFajrNow,
+            label: "LondonStandalone",
+            preMagMsg: cm => `Standalone London pre-Fajr must show current civil day Maghrib (${cm})`,
+            preIshaMsg: ci => `Standalone London pre-Fajr must show current civil day Isha (${ci})`,
+            freshPostMsg: "Standalone London isTrackerPrayerTimesFresh must return false after crossing Fajr",
+            postMagMsg: cm => `Standalone London post-Fajr must update Maghrib to ${cm}`,
+            postIshaMsg: ci => `Standalone London post-Fajr must update Isha to ${ci}`
+          });
 
-        renderTrackerChecklist(laPreFajr);
-        assert(getPrayerBtnHtml("maghrib").includes(laCurrMag), `Standalone LA DST pre-Fajr must show current civil day PDT Maghrib (${laCurrMag})`);
-        assert(getPrayerBtnHtml("isha").includes(laCurrIsha), `Standalone LA DST pre-Fajr must show current civil day PDT Isha (${laCurrIsha})`);
-        assert(isTrackerPrayerTimesFresh(laPreFajr) === true, "Standalone isTrackerPrayerTimesFresh must return true before Fajr");
-        assert(isTrackerPrayerTimesFresh(laPostFajr) === false, "Standalone isTrackerPrayerTimesFresh must return false after crossing Fajr on DST morning");
-
-        renderTrackerChecklist(laPostFajr);
-        assert(getPrayerBtnHtml("maghrib").includes(laCurrMag), `Standalone LA DST post-Fajr must update Maghrib to PDT (${laCurrMag})`);
-        assert(getPrayerBtnHtml("isha").includes(laCurrIsha), `Standalone LA DST post-Fajr must update Isha to PDT (${laCurrIsha})`);
-
-        // 9b. London ordinary pre-Fajr -> post-Fajr standalone invalidation
-        state.coords = { lat: 51.5074, lng: -0.1278 };
-        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
-        state.cityTimeZone = "Europe/London";
-
-        renderTrackerChecklist(preFajrNow);
-        assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Standalone London pre-Fajr must show current civil day Maghrib (${currMaghribFmt})`);
-        assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Standalone London pre-Fajr must show current civil day Isha (${currIshaFmt})`);
-        assert(isTrackerPrayerTimesFresh(postFajrNow) === false, "Standalone London isTrackerPrayerTimesFresh must return false after crossing Fajr");
-
-        renderTrackerChecklist(postFajrNow);
-        assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Standalone London post-Fajr must update Maghrib to ${currMaghribFmt}`);
-        assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Standalone London post-Fajr must update Isha to ${currIshaFmt}`);
-
-        // 9c. Reykjavik June solstice isBeforePrevSunset fallback (both eveningPt and dayPt from previous day)
-        state.coords = { lat: 64.1466, lng: -21.9426 };
-        state.location = { lat: 64.1466, lng: -21.9426, cityAr: "ريكيافيك", countryAr: "آيسلندا", tz: "Atlantic/Reykjavik", source: "manual" };
-        state.cityTimeZone = "Atlantic/Reykjavik";
-        const reykPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-06-21T12:00:00Z"), state.calcSettings, { timeZone: "Atlantic/Reykjavik" });
-        const reykBeforePrevSunset = new Date(reykPrev.pt.sunset.getTime() - 60000);
-        const reykAfterPrevSunset = new Date(reykPrev.pt.sunset.getTime() + 60000);
-        renderTrackerChecklist(reykBeforePrevSunset);
-        assert(getPrayerBtnHtml("subh").includes(fmtTime(reykPrev.pt.fajr)), "Standalone isBeforePrevSunset must resolve Subh from previous day schedule");
-        assert(getPrayerBtnHtml("maghrib").includes(fmtTime(reykPrev.pt.maghrib)), "Standalone isBeforePrevSunset must resolve Maghrib from previous day schedule");
-        assert(isTrackerPrayerTimesFresh(reykAfterPrevSunset) === false, "Standalone isTrackerPrayerTimesFresh must invalidate after crossing prevSunset");
+          // 9c. Reykjavik June solstice isBeforePrevSunset fallback (both eveningPt and dayPt from previous day)
+          applyCityState(CITY_PRESETS.reykjavik, { source: "manual", withCityTimeZone: true });
+          const reykPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-06-21T12:00:00Z"), state.calcSettings, { timeZone: CITY_PRESETS.reykjavik.tz });
+          const reykBeforePrevSunset = new Date(reykPrev.pt.sunset.getTime() - 60000);
+          const reykAfterPrevSunset = new Date(reykPrev.pt.sunset.getTime() + 60000);
+          renderTrackerChecklist(reykBeforePrevSunset);
+          assert(getPrayerBtnHtml("subh").includes(fmtTime(reykPrev.pt.fajr)), "Standalone isBeforePrevSunset must resolve Subh from previous day schedule");
+          assert(getPrayerBtnHtml("maghrib").includes(fmtTime(reykPrev.pt.maghrib)), "Standalone isBeforePrevSunset must resolve Maghrib from previous day schedule");
+          assert(isTrackerPrayerTimesFresh(reykAfterPrevSunset) === false, "Standalone isTrackerPrayerTimesFresh must invalidate after crossing prevSunset");
         }
       );
     });
@@ -842,7 +840,7 @@ export async function validateTracker() {
       return { stations, dhikrCount: 0, tasbihSessions: 0, fasting: "fasted" };
     };
     const excStorage = createMockStorage();
-    withMockEnv(
+    withTestEnv(
       {
         preset: "worshipHistory",
         storage: excStorage,
@@ -903,7 +901,7 @@ export async function validateTracker() {
         };
         state.trackerSelectedDateKey = null;
         const { byId: excById, doc: excDoc } = createMockDocument({ presets: ["tracker"] });
-        withMockEnv({ dom: { doc: excDoc } }, () => {
+        withTestEnv({ doc: excDoc }, () => {
           setExcusedPauseActive(true, now);
           renderTrackerChecklist(now);
           assert(excById.get("trackerExcusedBanner").hidden === false, "Enabling excused pause must show #trackerExcusedBanner");
@@ -939,9 +937,7 @@ export async function validateTracker() {
         assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "recordWorshipDhikr(0) cleanup must preserve excused flag");
 
         // Scenario K5: Pending ON/OFF excused overrides vs concurrent WORSHIP_HISTORY_KEY rehydration / remote supersede / clear
-        state.coords = { ...BAGHDAD_COORDS };
-        state.cityTimeZone = BAGHDAD_TZ;
-        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        applyCityState(CITY_PRESETS.baghdad, { withCityTimeZone: true, calcSettings: "default" });
         state.hijriOffset = 0;
         const daytimeNow = new Date("2026-12-17T09:00:00Z");
         const k5DayKey = coreHooks.getIslamicDayKey(daytimeNow);
@@ -1008,10 +1004,10 @@ export async function validateTracker() {
           state.hijri = null;
           let assignedUrl = "";
           const { doc: timesDoc } = createMockDocument({ page: "times" });
-          withMockEnv(
+          withTestEnv(
             {
+              doc: timesDoc,
               globals: {
-                document: timesDoc,
                 window: {
                   location: {
                     pathname: "/index.html",
@@ -1031,10 +1027,10 @@ export async function validateTracker() {
           );
 
           const { doc: amlDoc } = createMockDocument({ page: "aml" });
-          withMockEnv(
+          withTestEnv(
             {
+              doc: amlDoc,
               globals: {
-                document: amlDoc,
                 window: {
                   location: { pathname: "/aml", search: "?id=51&from=times&dayKey=1447-08-15" },
                   addEventListener() {},
@@ -1080,10 +1076,10 @@ export async function validateTracker() {
             dhikrTotal: 0,
             tasbihSessions: 0
           });
-          withMockEnv(
+          withTestEnv(
             {
               presets: ["tracker"],
-              dom: { doc: lmDoc },
+              doc: lmDoc,
               storage: lmStorage,
               state: {
                 calcSettings: { ...DEFAULT_CALC_SETTINGS },
@@ -1095,15 +1091,14 @@ export async function validateTracker() {
               cleanup: () => coreHooks.invalidateWorshipCache?.()
             },
             () => {
+              const madridCoords = { lat: CITY_PRESETS.madrid.lat, lng: CITY_PRESETS.madrid.lng };
               const lateMidnightCases = [
-                { label: "Madrid summer", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", beforeNow: new Date("2026-06-20T22:15:00Z") },
+                { label: "Madrid summer", coords: madridCoords, tz: CITY_PRESETS.madrid.tz, beforeNow: new Date("2026-06-20T22:15:00Z") },
                 { label: "Casablanca summer", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", beforeNow: new Date("2026-06-20T23:15:00Z") },
                 { label: "Urumqi winter", coords: { lat: 43.8256, lng: 87.6168 }, tz: "Asia/Shanghai", beforeNow: new Date("2026-12-20T17:00:00Z") }
               ];
               for (const tc of lateMidnightCases) {
-                state.coords = { ...tc.coords };
-                state.location = { name: tc.label, tz: tc.tz };
-                coreHooks.invalidateWorshipCache?.();
+                applyCityState(tc.coords, tc.label, "", tc.tz, { clearWorshipCache: true });
 
                 const civilCtx = resolveCivilDayScheduleContext(tc.beforeNow);
                 assert(civilCtx.isOngoingEveningBeforeLegalMidnight === true && civilCtx.legalMidnight instanceof Date && civilCtx.legalMidnight.getTime() > tc.beforeNow.getTime() && civilCtx.activeCarriedObligatoryIds.includes("maghrib") && civilCtx.activeCarriedObligatoryIds.includes("isha"), `${tc.label}: resolveCivilDayScheduleContext must flag ongoing evening before legal midnight`);
@@ -1127,14 +1122,12 @@ export async function validateTracker() {
 
               // Pre-00:00 getNextFajrBoundary must include tonight's post-midnight legal midnight (Madrid, Casablanca) and exclude pre-midnight legal midnight (Baghdad)
               const preMidnightCases = [
-                { label: "Madrid pre-00:00 summer", coords: { lat: 40.4168, lng: -3.7038 }, tz: "Europe/Madrid", now: new Date("2026-06-20T21:30:00Z"), expectLegalMidnight: true },
+                { label: "Madrid pre-00:00 summer", coords: madridCoords, tz: CITY_PRESETS.madrid.tz, now: new Date("2026-06-20T21:30:00Z"), expectLegalMidnight: true },
                 { label: "Casablanca pre-00:00 summer", coords: { lat: 33.5731, lng: -7.5898 }, tz: "Africa/Casablanca", now: new Date("2026-06-20T22:30:00Z"), expectLegalMidnight: true },
                 { label: "Baghdad pre-00:00 winter", coords: BAGHDAD_COORDS, tz: BAGHDAD_TZ, now: new Date("2026-12-20T18:30:00Z"), expectLegalMidnight: false }
               ];
               for (const tc of preMidnightCases) {
-                state.coords = { ...tc.coords };
-                state.location = { name: tc.label, tz: tc.tz };
-                coreHooks.invalidateWorshipCache?.();
+                applyCityState(tc.coords, tc.label, "", tc.tz, { clearWorshipCache: true });
                 const bounds = getSunsetBoundaries(tc.now, state.coords, state.calcSettings, tc.tz);
                 const { nextMidnight } = TzDate.getCivilMidnightBoundaries(tc.now, tc.tz);
                 const nextBoundary = getNextFajrBoundary(tc.now);
@@ -1146,8 +1139,7 @@ export async function validateTracker() {
               }
 
               // Standalone tracker parity when worship-engine coreHooks.resolveCivilDayScheduleContext is absent
-              state.coords = { lat: 40.4168, lng: -3.7038 };
-              state.location = { name: "Madrid", tz: "Europe/Madrid" };
+              applyCityState(CITY_PRESETS.madrid);
               const parityNow = new Date("2026-06-20T22:15:00Z");
               const parityTodayHijri = resolveCivilHijriDate(parityNow);
               const parityYesterdayKey = getHijriDateKey(addHijriDays(parityTodayHijri, -1));
@@ -1190,9 +1182,7 @@ export async function validateTracker() {
               );
 
               // Reconciling offset >= 2 missed days before legal midnight must not mark yesterdayKey in reconciledDates or lastReconciledDate
-              state.coords = { lat: 40.4168, lng: -3.7038 };
-              state.location = { name: "Madrid", tz: "Europe/Madrid" };
-              coreHooks.invalidateWorshipCache?.();
+              applyCityState(CITY_PRESETS.madrid, { clearWorshipCache: true });
               const madridSummerNow = new Date("2026-06-20T22:15:00Z");
               const madridCtx = resolveCivilDayScheduleContext(madridSummerNow);
               const madridToday = resolveCivilHijriDate(madridSummerNow);
@@ -1215,11 +1205,9 @@ export async function validateTracker() {
 
               // Madrid DST spring-forward (2026-03-29 00:15 CET): checklist must render today's civil Maghrib (~08:55 PM), not carried-over yesterday (~07:54 PM)
               const madridDstNow = new Date("2026-03-28T23:15:00Z");
-              state.coords = { lat: 40.4168, lng: -3.7038 };
-              state.location = { name: "Madrid", tz: "Europe/Madrid" };
+              applyCityState(CITY_PRESETS.madrid, { clearWorshipCache: true });
               state.trackerSelectedDateKey = null;
               state.stations = [];
-              coreHooks.invalidateWorshipCache?.();
               const dstCivilCtx = resolveCivilDayScheduleContext(madridDstNow);
               assert(dstCivilCtx.isOngoingEveningBeforeLegalMidnight === true, "Madrid DST 00:15 CET must be in ongoing evening before legal midnight");
               renderTrackerChecklist(madridDstNow);
@@ -1251,7 +1239,7 @@ export async function validateBackupUnified() {
   const ls = createMockStorage();
   const ss = createMockStorage();
 
-  await withMockEnv(
+  await withTestEnv(
     {
       storage: ls,
       globals: { sessionStorage: ss }
@@ -1421,15 +1409,9 @@ export async function validateBackupUnified() {
       const preRestoreHistoryRaw = ls.getItem(WORSHIP_HISTORY_KEY);
       const preRestoreTasbihRaw = ls.getItem(TASBIH_STATE_KEY);
 
-      const timerScheduler = createFakeTimerScheduler();
-      const pendingTimers = timerScheduler.timers;
-
-      withMockEnv(
+      withTestEnv(
         {
-          globals: {
-            setTimeout: timerScheduler.setTimeout,
-            clearTimeout: timerScheduler.clearTimeout
-          },
+          timers: true,
           coreHooks: {
             scheduleNextSunsetRollover: () => {}
           },
@@ -1437,7 +1419,8 @@ export async function validateBackupUnified() {
             scheduleLinkedBackupAutoSync: () => {}
           }
         },
-        () => {
+        ({ timers: timerScheduler }) => {
+          const pendingTimers = timerScheduler.timers;
           restoreValidated(minimalBackup, "replace");
 
           // Queue debounced post-restore mutations across all worship-history queues and tasbih state
@@ -1484,7 +1467,7 @@ export async function validateBackupUnified() {
           ls.setItem(TASBIH_STATE_KEY, preRestoreTasbihRaw);
           loadWorshipHistory();
           loadTasbihState();
-          withMockEnv(
+          withTestEnv(
             { coreHooks: { flushPendingTasbihPersistence: undefined } },
             () => {
               restoreValidated(minimalBackup, "replace");
@@ -1664,10 +1647,10 @@ export async function validateBackupUnified() {
       const summaryEl = locById.get("settingsLocationSummary");
       locDocEl.dataset.locResolving = "1";
       summaryEl.setAttribute("data-sk", "");
-      withMockEnv(
+      withTestEnv(
         {
           preset: "location",
-          dom: { doc: locDoc },
+          doc: locDoc,
           stateKeys: ["locationStatus"]
         },
         () => {
@@ -1691,7 +1674,7 @@ export async function validateBackupUnified() {
     let sunsetRolloverCalls = 0;
     let monthlyRenderCalls = 0;
     const origDayMatchClear = coreHooks.dayMatchCache.clear.bind(coreHooks.dayMatchCache);
-    withMockEnv(
+    withTestEnv(
       {
         stateKeys: ["activeTab", "activeModal", "trackerSelectedDateKey", "dirtyTabs"],
         coreHooks: {
@@ -2343,7 +2326,7 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
   const { coldLocIp, coldLocHub } = await importColdLocationModules(scenario);
   const ls = createMockStorage();
 
-  await withMockEnv(
+  await withTestEnv(
     {
       storage: ls,
       globals: {
@@ -3103,7 +3086,7 @@ async function runCrossTabSyncChecks(assert) {
     const rolloverScheduledDelays = [];
     let mockTimerSeq = 1000;
     const setActivePageConfigForTest = cfg => withTestEnv({ globals: { document: undefined } }, () => bootPage(cfg));
-    withMockEnv(
+    withTestEnv(
       {
         globals: {
           setTimeout: (fn, delay) => {
@@ -3187,7 +3170,7 @@ async function runCrossTabSyncChecks(assert) {
     // 13. Cross-tab worshipToggles refreshes active tracker, marks inactive tracker dirty, invalidates worship cache, and performs 0 write-backs
     {
       let trackerRenderCalls = 0;
-      withMockEnv(
+      withTestEnv(
         {
           state: ["activeTab", "renderedTabs", "dirtyTabs", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
           lazyHooks: { renderTrackerTab: () => { trackerRenderCalls += 1; } }
@@ -3348,7 +3331,7 @@ async function runAsyncTzSyncChecks(assert) {
     { name: "Laayoune", lat: 27.1536, lng: -13.2033, cityAr: "العيون", countryAr: "المغرب", expectedTz: "Africa/Casablanca" }
   ];
 
-  await withMockEnv(
+  await withTestEnv(
     {
       stateKeys: [
         "location",
@@ -3688,8 +3671,7 @@ async function runAsyncTzSyncChecks(assert) {
             coreHooks: { syncTasbihFabVisibility: () => {}, scheduleNextSunsetRollover: () => {} }
           },
           async ({ getIpFetchCalls }) => {
-            state.location = { cityAr: "بغداد", countryAr: "العراق", lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, tz: "Asia/Baghdad", source: "ip" };
-            state.coords = { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng };
+            applyCityState(CITY_PRESETS.baghdad, { source: "ip" });
             state.locationStatus = "ready";
             state.onlineGeocodingEnabled = true;
             state.dataLoaded = true;
@@ -3709,8 +3691,7 @@ async function runAsyncTzSyncChecks(assert) {
             assert(warmGpsCalls === 0, `warm IP (${warmCase.label}): must not call geolocation before post-paint idle work (got ${warmGpsCalls})`);
 
             if (warmCase.switchManualBeforeIdle) {
-              state.location = { cityAr: "كربلاء", countryAr: "العراق", lat: 32.616, lng: 44.024, tz: "Asia/Baghdad", source: "manual" };
-              state.coords = { lat: 32.616, lng: 44.024 };
+              applyCityState({ lat: 32.616, lng: 44.024 }, "كربلاء", "العراق", "Asia/Baghdad", { source: "manual" });
             }
 
             idle.flush();
@@ -3754,7 +3735,7 @@ async function runAsyncTzSyncChecks(assert) {
     assert(typeof scheduleNextSunsetRollover === "function", "scheduleNextSunsetRollover must be exported from core-app.js");
 
     // 6c. Regression: browser syncLocationTimezoneEffects defers rollover & non-times Hijri work, and scopes tracker refresh to location
-    withMockEnv(
+    withTestEnv(
       { state: ["activeTab", "renderedTabs", "dirtyTabs", "activeModal", "hijriOffset"] },
       () => {
         const loadHijriCalls = [];
@@ -3881,7 +3862,7 @@ async function runAsyncTzSyncChecks(assert) {
     );
 
     // 6d. R81A: Post-boot same-tab (syncLocationTimezoneEffects) and cross-tab (syncCrossTabRollover) location updates load astro-engine even when alerts are disabled
-    await withMockEnv(
+    await withTestEnv(
       {
         state: ["activeTab", "coords", "location", "locationStatus", "alertPrefs", "hijri", "viewHijri", "selectedDay", "hijriOffset", "stations", "stationsDayKey"],
         coreHooks: { getSunsetBoundaries: undefined, getNextSunsetBoundary: undefined },
@@ -3890,10 +3871,9 @@ async function runAsyncTzSyncChecks(assert) {
         }
       },
       async () => {
-        const madridLoc = { cityAr: "مدريد", countryAr: "إسبانيا", lat: 40.4168, lng: -3.7038, tz: "Europe/Madrid", source: "catalog" };
+        const madridLoc = { ...CITY_PRESETS.madrid, source: "catalog" };
         state.activeTab = "calendar";
-        state.coords = { lat: 40.4168, lng: -3.7038 };
-        state.location = madridLoc;
+        applyCityState(CITY_PRESETS.madrid, { source: "catalog" });
         state.locationStatus = "ready";
         state.alertPrefs = { enabled: false, soundMode: "off" };
         state.hijriOffset = 0;

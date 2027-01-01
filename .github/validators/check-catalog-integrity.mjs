@@ -26,7 +26,9 @@ import {
   sha256Prefix32,
   walkFiles,
   createAssert,
+  ARABIC_LETTER_RE,
   normalizeArabicCore,
+  normalizeArabicText,
   runSourceChecks,
   stripArabicDiacritics,
   validatorResult,
@@ -406,14 +408,6 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["136-303", "Standalone salawat on Imam al-Mahdi (303) excerpted from Dua al-Iftitah (136)"],
   ["277-291", "Distinct Mafatih ziyarahs sharing the canonical dual-Imam salutation formula: Kadhimayn (277) vs Askariyyayn (291)"]
 ]);
-
-function normalizeArabicText(text) {
-  if (typeof text !== "string" || !text) return "";
-  return normalizeArabicCore(text)
-    .replace(/[^\u0621-\u064A0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function buildFeatureRecord(item) {
   const norm = normalizeArabicText(item.arabic_text);
@@ -834,7 +828,7 @@ function hasDirectProphetOrImamFadilaAttribution(fadila) {
 }
 
 export function validateCitations(datasets) {
-  const { errors, assert, check } = createAssert();
+  const { errors, assert, check, jsonEq } = createAssert();
   const { full, sources, citations } = datasets ?? loadCoreDatasets();
 
   if (!check(!(!Array.isArray(sources) || sources.length === 0), "data/sources_catalog.json must be a non-empty array")) return { name: "citations", ok: false, errors, summary: "invalid sources_catalog.json" };
@@ -1157,7 +1151,7 @@ export function validateCitations(datasets) {
         ...("verification_status" in rec ? { verification_status: rec.verification_status } : {}),
         citations: rec.citations
       };
-      assert(JSON.stringify(actualCompact) === JSON.stringify(expectedCompact), `ID ${idStr}: embedded citation record in data/details/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
+      jsonEq(actualCompact, expectedCompact, `ID ${idStr}: embedded citation record in data/details/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
     }
   }
 
@@ -1730,8 +1724,6 @@ export function validateRitualGuides(datasets) {
 }
 
 // --- Arabic Orthography & Copy Hygiene ---
-
-const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
 // Disallowed Persian / Urdu Unicode letters in Arabic devotional datasets and HTML UI:
 // پ چ ژ گ ک ی ۀ ہ ھ ۂ ے
@@ -2598,7 +2590,7 @@ const ALLOWED_PRAYER_TRIGGER_TYPES = new Set(["صلاة", "تعقيبات", "ص�
 const SURAH_KISA_TITLE_RE = /^(?:سورة|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
 
 export function validateShelfConsistency(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, jsonEq } = createAssert();
   const { full, index } = datasets ?? loadCoreDatasets();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
@@ -2710,7 +2702,7 @@ export function validateShelfConsistency(datasets) {
     assert(Boolean(idx), `ID ${it.id}: missing from mafatih_index.json`);
     if (idx) {
       assert(idx.category === it.category, `ID ${it.id}: category mismatch in mafatih_index.json`);
-      assert(JSON.stringify(idx.tags) === JSON.stringify(it.tags), `ID ${it.id}: tags mismatch in mafatih_index.json`);
+      jsonEq(idx.tags, it.tags, `ID ${it.id}: tags mismatch in mafatih_index.json`);
     }
   }
 
@@ -3013,41 +3005,36 @@ export function validateShelfConsistency(datasets) {
     const item364 = allFullById.get(364);
     assert(Boolean(item364) && item364.type === "صلاة" && item364.category === "الأدعية المأثورة", `ID 364: must have type="صلاة" and category="الأدعية المأثورة", got type=${JSON.stringify(item364?.type)} category=${JSON.stringify(item364?.category)}`);
     assert(getCanonicalShelf({ ...item364, category: "" }) === "الأدعية المأثورة", `ID 364 fallback getCanonicalShelf must resolve to "الأدعية المأثورة"`);
+    const getAllViews = id => [allFullById.get(id), indexById.get(id), homeById.get(id)];
     for (const dailyPrayerId of [439, 440, 442, 443]) {
-      const fullIt = allFullById.get(dailyPrayerId);
-      const idxIt = indexById.get(dailyPrayerId);
-      const homeIt = homeById.get(dailyPrayerId);
+      const [fullIt, idxIt, homeIt] = getAllViews(dailyPrayerId);
       assert(fullIt?.category === "الصلوات اليومية" && idxIt?.category === "الصلوات اليومية", `ID ${dailyPrayerId}: must be in shelf "الصلوات اليومية"`);
       assert(getCanonicalShelf({ ...fullIt, category: "" }) === "الصلوات اليومية", `ID ${dailyPrayerId}: fallback getCanonicalShelf must resolve to "الصلوات اليومية"`);
-      assert(!String(fullIt?.about || "").includes("صلاة مستحبة") && !String(idxIt?.about || "").includes("صلاة مستحبة") && !String(homeIt?.about || "").includes("صلاة مستحبة"), `ID ${dailyPrayerId}: obligatory prayer must not carry "صلاة مستحبة" in about`);
-      assert(WorshipSchedule.isTaqibatDeed(fullIt) === false && WorshipSchedule.isTaqibatDeed(homeIt) === false, `ID ${dailyPrayerId}: daily prayer guide must not classify as taqibat`);
+      assert([fullIt, idxIt, homeIt].every(v => !String(v?.about || "").includes("صلاة مستحبة")), `ID ${dailyPrayerId}: obligatory prayer must not carry "صلاة مستحبة" in about`);
+      assert(!WorshipSchedule.isTaqibatDeed(fullIt) && !WorshipSchedule.isTaqibatDeed(homeIt), `ID ${dailyPrayerId}: daily prayer guide must not classify as taqibat`);
       assert(getFadilaHeading(fullIt) === "فضيلة هذه الصلاة", `ID ${dailyPrayerId}: daily prayer must show "فضيلة هذه الصلاة"`);
     }
     const item422 = allFullById.get(422);
-    const item667 = allFullById.get(667);
-    assert(WorshipSchedule.isTaqibatDeed(item422) === true && WorshipSchedule.isTaqibatDeed(item667) === true, "IDs #422 and #667 must classify as taqibat via isTaqibatDeed");
+    assert(WorshipSchedule.isTaqibatDeed(item422) && WorshipSchedule.isTaqibatDeed(allFullById.get(667)), "IDs #422 and #667 must classify as taqibat via isTaqibatDeed");
     const home422 = homeById.get(422);
-    assert(Boolean(home422) && WorshipSchedule.isTaqibatDeed(home422) === true, "Home-index #422 must classify as taqibat via isTaqibatDeed");
+    assert(Boolean(home422) && WorshipSchedule.isTaqibatDeed(home422), "Home-index #422 must classify as taqibat via isTaqibatDeed");
     const coreDhuhr = [{ id: "dhuhr", isCore: true, isObligatory: true }];
     const grouped422 = new Map([["dhuhr", [{ id: "m-422", name: item422.title, kind: item422.type, rawItem: item422 }]]]);
-    const hidden422 = WorshipSchedule.filterWorshipSchedule(coreDhuhr, grouped422, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, taqibat: false, adhkar: true });
-    assert(!(hidden422.groupedMafatih.get("dhuhr") || []).some(d => d.id === "m-422"), "filterWorshipSchedule must hide #422 when taqibat=false");
-    const shown422 = WorshipSchedule.filterWorshipSchedule(coreDhuhr, grouped422, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, taqibat: true, adhkar: false });
-    assert((shown422.groupedMafatih.get("dhuhr") || []).some(d => d.id === "m-422"), "filterWorshipSchedule must show #422 when taqibat=true and adhkar=false");
+    const has422 = filters => (WorshipSchedule.filterWorshipSchedule(coreDhuhr, grouped422, [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, ...filters }).groupedMafatih.get("dhuhr") || []).some(d => d.id === "m-422");
+    assert(!has422({ taqibat: false, adhkar: true }), "filterWorshipSchedule must hide #422 when taqibat=false");
+    assert(has422({ taqibat: true, adhkar: false }), "filterWorshipSchedule must show #422 when taqibat=true and adhkar=false");
     for (const rakahIt of discoverable.filter(it => it.type === "صلوات ركعتية")) {
-      assert(WorshipSchedule.isTaqibatDeed(rakahIt) === false, `ID ${rakahIt.id} (صلوات ركعتية): isTaqibatDeed must remain false`);
+      assert(!WorshipSchedule.isTaqibatDeed(rakahIt), `ID ${rakahIt.id} (صلوات ركعتية): isTaqibatDeed must remain false`);
     }
-    const expectedSalatHeadings = [
+    for (const [ids, expectedHeading] of [
       [[439, 440, 442, 443], "فضيلة هذه الصلاة"],
       [[364, 408, 571, 572, 577, 578, 638], "فضيلة هذا الدعاء"],
       [[406, 407, 409, 411, 412, 425, 435], "فضيلة هذه الآداب"],
       [[422, 667], "فضيلة هذا التعقيب"],
       [[445], "فضيلة هذا العمل"]
-    ];
-    for (const [ids, expectedHeading] of expectedSalatHeadings) {
+    ]) {
       for (const id of ids) {
-        const it = allFullById.get(id);
-        const actual = getFadilaHeading(it);
+        const actual = getFadilaHeading(allFullById.get(id));
         assert(actual === expectedHeading, `ID ${id} (type=صلاة): getFadilaHeading expected ${JSON.stringify(expectedHeading)}, got ${JSON.stringify(actual)}`);
       }
     }
@@ -3090,55 +3077,39 @@ export function validateShelfConsistency(datasets) {
     { file: "assets/js/pages/times.js", mustExclude: [["EDUCATIONAL_PROSTRATION_CARDS", "times.js must not hardcode EDUCATIONAL_PROSTRATION_CARDS"]] }
   ]);
 
-  // Verify topical & high-intent recall + precision via computeItemSearchFields + matchesItemSearchQuery on mafatih_index.json
+  // Verify topical & high-intent recall + precision via memoized computeItemSearchFields + matchesItemSearchQuery on mafatih_index.json
   const discIndex = index.filter(isDiscoverableEntry);
+  const discSearchFields = new Map(discIndex.map(it => [it, computeItemSearchFields(it)]));
+  const getSearchFields = it => discSearchFields.get(it) ?? computeItemSearchFields(it);
+  const runSearch = (q, sorted = false) => {
+    const querySpec = buildExpandedQueryGroups(q);
+    const matched = discIndex.filter(it => {
+      const sf = getSearchFields(it);
+      return sf && matchesItemSearchQuery(sf, querySpec);
+    });
+    const list = sorted ? sortSearchMatches(matched, querySpec, it => getSearchFields(it)._sTitle) : matched;
+    return list.map(it => it.id);
+  };
+  const runSearchIds = q => runSearch(q, false);
+  const runSortedSearchIds = q => runSearch(q, true);
+
   const queryCounts = {};
   for (const q of AUDIT_TOPICAL_QUERIES) {
-    const querySpec = buildExpandedQueryGroups(q);
-    let hits = 0;
-    for (const it of discIndex) {
-      const sf = computeItemSearchFields(it);
-      if (sf && matchesItemSearchQuery(sf, querySpec)) hits++;
-    }
+    const hits = runSearchIds(q).length;
     queryCounts[q] = hits;
     const minFloor = q === "الحسد" ? 3 : 4;
     assert(hits >= minFloor, `Topical query ${JSON.stringify(q)} returned too few hits (${hits} < ${minFloor})`);
   }
   const highIntentHits = {};
   for (const [q, minHits] of HIGH_INTENT_QUERIES) {
-    const querySpec = buildExpandedQueryGroups(q);
-    const matchedIds = [];
-    for (const it of discIndex) {
-      const sf = computeItemSearchFields(it);
-      if (sf && matchesItemSearchQuery(sf, querySpec)) matchedIds.push(it.id);
-    }
+    const matchedIds = runSearchIds(q);
     highIntentHits[q] = matchedIds;
     assert(matchedIds.length >= minHits, `High-intent query ${JSON.stringify(q)} returned too few hits (${matchedIds.length} < ${minHits})`);
   }
   const sorceryQueryOverlap = highIntentHits["إبطال السحر"].filter(id => highIntentHits["وقت السحر"].includes(id));
   assert(sorceryQueryOverlap.length === 0, `Queries "إبطال السحر" and "وقت السحر" must return disjoint result sets, found overlap: ${JSON.stringify(sorceryQueryOverlap)}`);
 
-  // Search precision regression guards (debt, Suhur, sleep/insomnia, and calendar/library parity)
-  const runSearchIds = (q) => {
-    const querySpec = buildExpandedQueryGroups(q);
-    const ids = [];
-    for (const it of discIndex) {
-      const sf = computeItemSearchFields(it);
-      if (sf && matchesItemSearchQuery(sf, querySpec)) ids.push(it.id);
-    }
-    return ids;
-  };
-
   const expectedDebtIds = [431, 481, 581, 582, 661];
-  const runSortedSearchIds = (q) => {
-    const querySpec = buildExpandedQueryGroups(q);
-    const matched = [];
-    for (const it of discIndex) {
-      const sf = computeItemSearchFields(it);
-      if (sf && matchesItemSearchQuery(sf, querySpec)) matched.push(it);
-    }
-    return sortSearchMatches(matched, querySpec, it => computeItemSearchFields(it)._sTitle).map(it => it.id);
-  };
 
   // Declarative search precision, recall, bleed-exclusion, and ranking table
   const searchRules = [
@@ -3442,7 +3413,7 @@ export function validateShelfConsistency(datasets) {
       }
 
       const tafaulIds = runSortedSearchIds("تفاؤل");
-      assert(JSON.stringify(tafaulIds) === JSON.stringify([685]), `Round 83: "تفاؤل" must return only #685 without Istikhara bleed, got ${JSON.stringify(tafaulIds)}`);
+      jsonEq(tafaulIds, [685], `Round 83: "تفاؤل" must return only #685 without Istikhara bleed`);
 
       const ahkamIds = runSortedSearchIds("أحكام");
       const leakedLearn = ahkamIds.filter(id => {
@@ -3514,7 +3485,7 @@ export function validateShelfConsistency(datasets) {
     for (const q of queries) {
       const ids = rule.sorted ? runSortedSearchIds(q) : runSearchIds(q);
       if (rule.exactIds !== undefined) {
-        assert(JSON.stringify(ids) === JSON.stringify(rule.exactIds), `Query ${JSON.stringify(q)} expected exact IDs ${JSON.stringify(rule.exactIds)}, got ${JSON.stringify(ids)}`);
+        jsonEq(ids, rule.exactIds, `Query ${JSON.stringify(q)} expected exact IDs`);
       }
       if (rule.exactCount !== undefined) {
         assert(ids.length === rule.exactCount, `Query ${JSON.stringify(q)} expected ${rule.exactCount} hits, got ${ids.length} (${JSON.stringify(ids)})`);
@@ -3592,7 +3563,7 @@ export function validateShelfConsistency(datasets) {
     if (opts.exactCount !== undefined) assert(bIds.length === opts.exactCount, `Query ${JSON.stringify(b)} expected ${opts.exactCount} hits, got ${bIds.length}`);
     if (opts.minCount !== undefined) assert(bIds.length >= opts.minCount, `Query ${JSON.stringify(b)} returned too few hits (${bIds.length} < ${opts.minCount})`);
     for (const reqId of opts.mustInclude || []) assert(bIds.includes(reqId), `Query ${JSON.stringify(b)} must include #${reqId}`);
-    assert(JSON.stringify(aIds) === JSON.stringify(bIds), `Query parity mismatch: ${JSON.stringify(a)} (${aIds.length}) vs ${JSON.stringify(b)} (${bIds.length})`);
+    jsonEq(aIds, bIds, `Query parity mismatch: ${JSON.stringify(a)} (${aIds.length}) vs ${JSON.stringify(b)} (${bIds.length})`);
   }
 
   // Root-initial ال & proclitic word-boundary guards
@@ -3644,7 +3615,7 @@ export function validateShelfConsistency(datasets) {
   ];
   for (const [rankQuery, targetId] of titleRankChecks) {
     const targetItem = indexById.get(targetId);
-    const sf = targetItem ? computeItemSearchFields(targetItem) : null;
+    const sf = targetItem ? getSearchFields(targetItem) : null;
     const rank = sf ? titleMatchRankExpanded(sf._sTitle, buildExpandedQueryGroups(rankQuery)) : -1;
     assert(rank === 2, `Title ranking for query ${JSON.stringify(rankQuery)} on #${targetId} (${targetItem?.title}) expected rank 2, got ${rank}`);
   }
@@ -3653,7 +3624,7 @@ export function validateShelfConsistency(datasets) {
   for (const it of discIndex) {
     const sortedIds = runSortedSearchIds(it.title);
     assert(sortedIds.length > 0 && sortedIds[0] === it.id, `Exact-title self-search for #${it.id} (${it.title}) must rank #${it.id} first, got ${JSON.stringify(sortedIds.slice(0, 3))}`);
-    const tier = titleMatchTierExpanded(computeItemSearchFields(it)._sTitle, buildExpandedQueryGroups(it.title));
+    const tier = titleMatchTierExpanded(getSearchFields(it)._sTitle, buildExpandedQueryGroups(it.title));
     assert(tier === 4, `Exact-title tier for #${it.id} must be 4, got ${tier}`);
   }
 
@@ -3674,7 +3645,7 @@ export function validateShelfConsistency(datasets) {
   for (const q of parityQueries) {
     const calIds = runSortedSearchIds(q);
     const libIds = filterLibraryItems(discIndex, q).map(it => it.id);
-    assert(JSON.stringify(calIds) === JSON.stringify(libIds), `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`);
+    jsonEq(calIds, libIds, `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}`);
   }
 
   // Cold-cache saved-deed metadata temporal parity (all discoverable entries, 416 "مطلق", recurrence + temporal fallback)
