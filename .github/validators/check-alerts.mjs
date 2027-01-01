@@ -4,8 +4,8 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import {
-  runCli, readText, readJson, repoPath, createAssert, runSourceChecks, withPatched,
-  withMockEnv, withWorshipEnv, createMockDocument, createMockEventTarget, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
+  runCli, readText, readJson, createAssert, runSourceChecks, withPatched,
+  withMockEnv, withWorshipEnv, createMockDocument, createMockEventTarget, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, mockResponse, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 import { buildTimedDeedsManifest, buildStandaloneTimedDeedRules } from "./build-catalog.mjs";
 import TzDate from "../../assets/js/tz-calc.js";
@@ -64,10 +64,12 @@ import {
   hasActiveAlertAudio,
   shouldEagerLoadAlertSync,
   clearDeferredAlertTriggers,
+  scheduleDeferredAlertSync,
+  getDeferredAlertBoundaryMs,
+  getAdhanLifecycleState,
+  isAdhanSessionActive,
   armGestureAudioUnlock,
-  scheduleNextSunsetRollover,
   scheduleDeferredAlertPrefSync,
-  flushDeferredAlertPrefSync,
   cancelDeferredAlertPrefSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
@@ -81,6 +83,8 @@ import {
   handlePlayAdhanTrigger,
   handleRemoteAdhanPlaying,
   playAdhanClip as playAdhanClipDirect,
+  playAlertChime as playAlertChimeDirect,
+  stopAdhanPlayback as stopAdhanPlaybackDirect,
   cacheAdhanClip,
   isAdhanClipCached,
   pruneUnusedAdhanCache
@@ -172,6 +176,7 @@ import {
   runForegroundAlertCycleFromState,
   scheduleNextStationAlert,
   saveFiredAlerts,
+  syncAlertScheduleFromState,
   syncWebPushSubscription,
   unsubscribeWebPush,
   urlBase64ToUint8Array
@@ -180,6 +185,18 @@ import {
 const AstroEngine = PrayerTiming;
 const workerHandler = workerEntryModule.default;
 const SW_SOURCE = readText("sw.js");
+const ALL_ALERTS_OFF = Object.freeze({
+  enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false,
+  maghrib: false, isha: false, iftar: false, nightPrayer: false, nawafil: false,
+  extraStations: false, hijriOccasions: false, preAlertMinutes: 0
+});
+const evalPab = (now, prefs, opts = {}) => coreHooks._pab(now, prefs, opts.src ? opts : {
+  coords: BAGHDAD_COORDS,
+  calcSettings: DEFAULT_CALC_SETTINGS,
+  timeZone: BAGHDAD_TZ,
+  ...opts
+});
+const statusRes = (status, body = "", headers) => mockResponse(body, { status, ...(headers ? { headers } : {}) });
 
 function createWaitUntilCtx(extra = {}, onWaitUntil = null) {
   const promises = [];
@@ -288,7 +305,7 @@ function createMockAudioClass(options = {}) {
 }
 
 function createMockAudioContextClass(options = {}) {
-  const { initialState, keepSuspended = false, asyncResume = false, onResume, onCreateOscillator, onOscillatorStart, onFrequencySet } = options;
+  const { initialState, keepSuspended = false, asyncResume = false, hangResume = false, onResume, onCreateOscillator, onOscillatorStart, onFrequencySet } = options;
   return class MockAudioContext {
     constructor() {
       if (initialState !== undefined) this.state = initialState;
@@ -297,6 +314,7 @@ function createMockAudioContextClass(options = {}) {
     }
     resume() {
       if (typeof onResume === "function") onResume(this);
+      if (hangResume) return new Promise(() => {});
       if (asyncResume) {
         return Promise.resolve().then(() => {
           if (!keepSuspended && this.state === "suspended") this.state = "running";
@@ -642,7 +660,7 @@ const ALERT_SOURCE_CHECKS = [
 ];
 
 async function validateAlertsAudio() {
-  const { errors, assert, finish } = createAssert("alerts-audio");
+  const { errors, assert, eq, jsonEq, match, hasAll, lacksAll, finish } = createAssert("alerts-audio");
   const {
     scheduleDeferredAlertSync,
     clearDeferredAlertTriggers
@@ -892,7 +910,7 @@ async function validateAlertsAudio() {
               // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m) & nextTransitionMs fallback
               const { doc: occDoc } = prepBoot({
                 stations: [],
-                prefs: mkPrefs({ enabled: true, soundMode: "soft", fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, iftar: false, shuruq: false, extraStations: false, hijriOccasions: true, stationSoundModes: {} })
+                prefs: mkPrefs({ ...ALL_ALERTS_OFF, soundMode: "soft", hijriOccasions: true, stationSoundModes: {} })
               });
               for (const [label, setup, minM, maxM] of [
                 ["hijriOccasions sunrise + 30m", () => { worshipCache.baseTimes = { pt: { sunrise: new Date(fakeNowMs + 20 * 60 * 1000), maghrib: new Date(fakeNowMs + 5 * 60 * 60 * 1000) } }; }, 49, 51],
@@ -984,28 +1002,28 @@ async function validateAlertsAudio() {
             assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded on both primary and secondary pages");
 
             let fgFromStateCalls = 0;
-            const prevPageCfg = coreHooks.getActivePageConfig?.() || null;
-            await withPatched(state, { activeTab: "calendar", coords: { lat: 32.0, lng: 44.33 }, location: { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "catalog" }, locationStatus: "ready" }, async () => {
-              await withPatched(coreHooks, {
+            await withMockEnv({
+              state: { activeTab: "calendar", coords: { lat: 32.0, lng: 44.33 }, location: { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "catalog" }, locationStatus: "ready" },
+              coreHooks: {
                 runForegroundAlertCycleFromState: () => { fgFromStateCalls += 1; return []; },
                 triggerBackgroundAlertSync: () => null,
                 loadHijriDate: () => {},
                 invalidateWorshipCache: () => {}
-              }, async () => {
-                loadedDoc.readyState = "loading";
-                bootPage({ pageId: "calendar", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
-                activeTimers.clear();
-                fgFromStateCalls = 0;
-                coreHooks.syncLocationTimezoneEffects();
-                const interactionListeners = loadedDoc.listenerCount("pointerdown") + loadedDoc.listenerCount("keydown") + loadedDoc.listenerCount("click");
-                assert(fgFromStateCalls === 1 && activeTimers.size === 0 && interactionListeners === 0, `Post-load secondary syncPageLiveState must delegate directly to runForegroundAlertCycleFromState with 0 passive timers/listeners (calls=${fgFromStateCalls}, timers=${activeTimers.size}, listeners=${interactionListeners})`);
-                bootPage(prevPageCfg);
-              });
+              },
+              cleanup: ((prev) => () => bootPage(prev))(coreHooks.getActivePageConfig?.() || null)
+            }, async () => {
+              loadedDoc.readyState = "loading";
+              bootPage({ pageId: "calendar", catalogNeeds: { index: false, schedule: false, buckets: false }, onRender() {} });
+              activeTimers.clear();
+              fgFromStateCalls = 0;
+              coreHooks.syncLocationTimezoneEffects();
+              const interactionListeners = loadedDoc.listenerCount("pointerdown") + loadedDoc.listenerCount("keydown") + loadedDoc.listenerCount("click");
+              assert(fgFromStateCalls === 1 && activeTimers.size === 0 && interactionListeners === 0, `Post-load secondary syncPageLiveState must delegate directly to runForegroundAlertCycleFromState with 0 passive timers/listeners (calls=${fgFromStateCalls}, timers=${activeTimers.size}, listeners=${interactionListeners})`);
             });
 
             // Pre-load getEffectiveAlertPrefs must enforce LOCKED_OBLIGATORY_ALERT_KEYS and valid soundMode even before alert-rules.js registers coreHooks.normalizeAlertPrefs
             await withPatched(coreHooks, { normalizeAlertPrefs: undefined }, async () => {
-              const lockedRes = getEffectiveAlertPrefs({ enabled: true, fajr: false, dhuhr: false, maghrib: false, soundMode: "invalid_mode", preAlertMinutes: 99 });
+              const lockedRes = getEffectiveAlertPrefs({ ...ALL_ALERTS_OFF, soundMode: "invalid_mode", preAlertMinutes: 99 });
               for (const k of LOCKED_OBLIGATORY_ALERT_KEYS) {
                 assert(lockedRes[k] === true, `Pre-load getEffectiveAlertPrefs must enforce LOCKED_OBLIGATORY_ALERT_KEYS (${k}=true, got ${lockedRes[k]})`);
               }
@@ -1744,19 +1762,19 @@ async function validateAlertsAudio() {
         assert(permGetterReads === readsBeforeForce + 1, "syncScheduleToServiceWorker(..., force=true) must refresh Notification.permission");
 
         // 9c. Backward clock jump & state ref mutation invalidate foregroundCycleGuard
-        const prevPrefs = state.alertPrefs;
-        state.alertPrefs = { ...prevPrefs, preAlertMinutes: 5 };
-        const afterPrefChange = runForegroundAlertCycle(new Date(baseMs + 16000), coreStations, { syncSw: false });
-        assert(afterPrefChange !== firstStations, "Mutating state.alertPrefs ref must invalidate foregroundCycleGuard");
+        withPatched(state, { alertPrefs: { ...state.alertPrefs, preAlertMinutes: 5 } }, () => {
+          const afterPrefChange = runForegroundAlertCycle(new Date(baseMs + 16000), coreStations, { syncSw: false });
+          assert(afterPrefChange !== firstStations, "Mutating state.alertPrefs ref must invalidate foregroundCycleGuard");
 
-        const backTick = runForegroundAlertCycle(new Date(baseMs + 12000), coreStations, { syncSw: false });
-        assert(Array.isArray(backTick), "Backward time jump must invalidate foregroundCycleGuard and recompute cleanly");
+          const backTick = runForegroundAlertCycle(new Date(baseMs + 12000), coreStations, { syncSw: false });
+          assert(Array.isArray(backTick), "Backward time jump must invalidate foregroundCycleGuard and recompute cleanly");
 
-        // Crossing station boundary invalidates guard and fires alert
-        state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, soundMode: "off" };
-        const atDhuhr = new Date(baseMs + 2 * 60 * 60 * 1000 + 1000);
-        runForegroundAlertCycle(atDhuhr, coreStations, { syncSw: false });
-        assert(Object.keys(state.firedToday).some(k => k.endsWith("-dhuhr")), "Crossing station boundary must bypass foregroundCycleGuard and fire station alert");
+          // Crossing station boundary invalidates guard and fires alert
+          state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, soundMode: "off" };
+          const atDhuhr = new Date(baseMs + 2 * 60 * 60 * 1000 + 1000);
+          runForegroundAlertCycle(atDhuhr, coreStations, { syncSw: false });
+          assert(Object.keys(state.firedToday).some(k => k.endsWith("-dhuhr")), "Crossing station boundary must bypass foregroundCycleGuard and fire station alert");
+        });
       }
     );
   }
@@ -1818,7 +1836,7 @@ function createSettingsAlertMockDom() {
 }
 
 async function validateAlertsSchedule() {
-  const { errors, assert, jsonEq, finish } = createAssert("alerts-schedule");
+  const { errors, assert, eq, jsonEq, match, hasAll, lacksAll, finish } = createAssert("alerts-schedule");
 
   await withMockEnv(
     {
@@ -1977,16 +1995,13 @@ async function validateAlertsSchedule() {
     assert(!pruned["2026-06-19-subh"] && pruned["2026-06-20-isha"] === true && pruned["2026-06-21-dhuhr"] === true && pruned["2026-06-22-subh"] === true && !pruned["2026-06-23-subh"], "sw.js pruneFiredMap must preserve only the 3-day civil-date window around 2026-06-21");
 
     // 5. Lazy alert-sync.js background sync from empty state.stations, disable fast-path, and sw.js firedCacheQueue
-    const { syncAlertScheduleFromState } = await import(repoPath("assets/js/alert-sync.js"));
-    const { triggerBackgroundAlertSync } = await import(repoPath("assets/js/core-app.js"));
     state.stations = [];
     const lazyPayload = syncAlertScheduleFromState({ now: baghdadEvening, force: true });
     assert(lazyPayload && Array.isArray(lazyPayload.stations) && lazyPayload.stations.length > 0, "alert-sync.js syncAlertScheduleFromState must build stations when state.stations is empty");
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: false });
-    const prevSyncHook = coreHooks.syncScheduleToServiceWorker;
-    coreHooks.syncScheduleToServiceWorker = undefined;
-    const disabledPayload = await triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
-    coreHooks.syncScheduleToServiceWorker = prevSyncHook;
+    const disabledPayload = await withPatched(coreHooks, { syncScheduleToServiceWorker: undefined }, () =>
+      triggerBackgroundAlertSync({ now: baghdadEvening, force: true })
+    );
     assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
 
     // 6. Pre-sunset SW payload includes tomorrow's Imsak & Fajr, stale state.stations refreshes, and core-app.js re-syncs on sunset rollover
@@ -2041,29 +2056,25 @@ async function validateAlertsSchedule() {
     const tromsoCoords = { lat: 69.6492, lng: 18.9553 };
     const tromsoTz = "Europe/Oslo";
     setCity(tromsoCoords, "ترومسو", "النرويج", tromsoTz);
-    const ALL_ALERTS_OFF = { enabled: true, fajr: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, midnight: false, extraStations: false, preAlertMinutes: 0, soundMode: "chime" };
+    const tromsoOffPrefs = { ...ALL_ALERTS_OFF, midnight: false, soundMode: "chime" };
 
     // 9a. MuslimWorldLeague imsak-pre-15 on 2026-03-20 and 2026-03-21
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -78 } };
     state.firedToday = {};
     ls.clear();
-    const prevHijriOffsetForImsak = state.hijriOffset;
-    const prevHijriForImsak = state.hijri;
-    state.hijriOffset = 12;
-    state.hijri = { year: 1447, month: 10, day: 13 };
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...ALL_ALERTS_OFF, imsak: true, preAlertMinutes: 15 });
-    const imsakPre1 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
-    const imsakPre2 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
-    assert(TzDate.getCivilDateKey(imsakPre1, tromsoTz) === "2026-03-20" && TzDate.getCivilDateKey(imsakPre2, tromsoTz) === "2026-03-20", "Tromso MWL test requires both Day 1 & Day 2 imsak-pre-15 on civil date 2026-03-20");
-    await verifyTwoWindowDistinctAlerts({ label: "Tromso MWL", t1: new Date(imsakPre1.getTime() + 1000), t2: new Date(imsakPre2.getTime() + 1000), tag1: "2026-03-20-imsak-pre-15", tag2: "2026-03-21-imsak-pre-15" });
-    state.hijriOffset = prevHijriOffsetForImsak;
-    state.hijri = prevHijriForImsak;
+    await withPatched(state, { hijriOffset: 12, hijri: { year: 1447, month: 10, day: 13 } }, async () => {
+      state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...tromsoOffPrefs, imsak: true, preAlertMinutes: 15 });
+      const imsakPre1 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
+      const imsakPre2 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
+      assert(TzDate.getCivilDateKey(imsakPre1, tromsoTz) === "2026-03-20" && TzDate.getCivilDateKey(imsakPre2, tromsoTz) === "2026-03-20", "Tromso MWL test requires both Day 1 & Day 2 imsak-pre-15 on civil date 2026-03-20");
+      await verifyTwoWindowDistinctAlerts({ label: "Tromso MWL", t1: new Date(imsakPre1.getTime() + 1000), t2: new Date(imsakPre2.getTime() + 1000), tag1: "2026-03-20-imsak-pre-15", tag2: "2026-03-21-imsak-pre-15" });
+    });
 
     // 9b. Tehran subh on 2026-03-20 and 2026-03-21
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -108 } };
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...ALL_ALERTS_OFF, fajr: true });
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...tromsoOffPrefs, fajr: true });
     const tehDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
     const tehDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
     assert(TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-20" && TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-20", "Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-20");
@@ -3787,7 +3798,7 @@ function createPushApiFetch({
       if (unsubscribeRes) return typeof unsubscribeRes === "function" ? unsubscribeRes(body, { url: u, opts }) : unsubscribeRes;
       return jsonResponse({ ok: true });
     }
-    return new Response("Not Found", { status: 404 });
+    return statusRes(404, "Not Found");
   };
 }
 
@@ -4089,7 +4100,7 @@ export async function validateWebPush() {
         return resolveOpt(onOAuth, () => jsonResponse({ access_token: tok, expires_in: 3600 }), u, opts, oauthCalls);
       }
       if (failFirstBearerAuth && oauthTokenPrefix && opts?.headers?.authorization === `Bearer ${oauthTokenPrefix}-1`) {
-        return Promise.resolve(new Response("Unauthorized", { status: 401 }));
+        return Promise.resolve(statusRes(401, "Unauthorized"));
       }
       if (u.includes("messages:send")) {
         return resolveOpt(onFcmSend, () => jsonResponse({ name: "ok" }), opts?.body ? JSON.parse(opts.body) : null, u, opts);
@@ -4107,7 +4118,7 @@ export async function validateWebPush() {
         removedTopics.push(parsed.to);
         return resolveOpt(onBatchRemove, () => jsonResponse({ results: [{}] }), parsed, u, opts);
       }
-      return Promise.resolve(new Response("Not Found", { status: 404 }));
+      return Promise.resolve(statusRes(404, "Not Found"));
     };
     mockFcmFetch.getOAuthCalls = () => oauthCalls;
     mockFcmFetch.getRequestCount = () => requestCount;
@@ -4903,7 +4914,7 @@ export async function validateWebPush() {
       nowSec: burstMinSec, resetTokenCache: true,
       rows: [makeBaghdadRow({ station_id: "dhuhr", tag: "expired-only-1", fire_at_utc: burstMinSec - 175 })],
       nowFn: () => (burstMinSec + 20) * 1000, sleepFn: async () => {},
-      fetchImpl: async () => { expiredFetches++; return new Response("{}"); }
+      fetchImpl: async () => { expiredFetches++; return statusRes(200, "{}"); }
     });
     assert(expRes.expired === 1 && expRes.sent === 0 && expiredFetches === 0, `Expired-only batch must issue 0 fetches (got ${JSON.stringify(expRes)}, fetches=${expiredFetches})`);
 
@@ -5025,14 +5036,8 @@ export async function validateWebPush() {
           }
         });
         const futureTags = sentAtSecs.filter(e => e.tag === "wave-mix-4" || e.tag === "wave-mix-5");
-        assert(
-          mixRes.sent === 5 &&
-          maxInFlight === 3 &&
-          JSON.stringify(mixRes.waitsMs) === JSON.stringify([10000, 15000]) &&
-          futureTags[0]?.sec === mixedMinSec + 10 &&
-          futureTags[1]?.sec === mixedMinSec + 25,
-          `Mixed overdue + future dispatch must coalesce overdue wave and preserve future sleeps (res=${JSON.stringify(mixRes)}, maxInFlight=${maxInFlight}, future=${JSON.stringify(futureTags)})`
-        );
+        assert(mixRes.sent === 5 && maxInFlight === 3 && futureTags[0]?.sec === mixedMinSec + 10 && futureTags[1]?.sec === mixedMinSec + 25, `Mixed overdue + future dispatch must coalesce overdue wave and preserve future sleeps (res=${JSON.stringify(mixRes)}, maxInFlight=${maxInFlight}, future=${JSON.stringify(futureTags)})`);
+        jsonEq(mixRes.waitsMs, [10000, 15000], "Mixed overdue + future dispatch waitsMs");
       }
 
       // (iii) Stale-row expiry during cold OAuth2 acquisition in a mixed wave must not dispatch future groups early
@@ -5047,33 +5052,12 @@ export async function validateWebPush() {
         const sentTags = [];
         const staleFetch = createMockFcmFetch({
           strictThis: false,
-          onOAuth: async () => {
-            staleNowMs += 2000; // advances past -180s for wave-stale-lead
-            return jsonResponse({ access_token: "ya29.wave-stale", expires_in: 3600 });
-          },
-          onFcmSend: parsed => {
-            sentTags.push({ tag: parsed.message.data.tag, sec: Math.floor(staleNowMs / 1000) });
-            return jsonResponse({ name: "ok" });
-          }
+          onOAuth: async () => { staleNowMs += 2000; return jsonResponse({ access_token: "ya29.wave-stale", expires_in: 3600 }); },
+          onFcmSend: parsed => { sentTags.push({ tag: parsed.message.data.tag, sec: Math.floor(staleNowMs / 1000) }); return jsonResponse({ name: "ok" }); }
         });
-        const { res: staleRes } = await runCronDispatch({
-          nowSec: staleMinSec,
-          resetTokenCache: true,
-          rows: staleRows,
-          nowFn: () => staleNowMs,
-          sleepFn: async ms => { staleNowMs += ms; },
-          fetchImpl: staleFetch
-        });
-        assert(
-          staleRes.expired === 1 &&
-          staleRes.sent === 2 &&
-          JSON.stringify(staleRes.waitsMs) === JSON.stringify([10000]) &&
-          sentTags.length === 2 &&
-          sentTags[0].tag === "wave-stale-due" &&
-          sentTags[1].tag === "wave-stale-future" &&
-          sentTags[1].sec === staleMinSec + 12,
-          `Stale leading group expiring during OAuth2 must expire cleanly without skipping future wait (res=${JSON.stringify(staleRes)}, sent=${JSON.stringify(sentTags)})`
-        );
+        const { res: staleRes } = await runCronDispatch({ nowSec: staleMinSec, resetTokenCache: true, rows: staleRows, nowFn: () => staleNowMs, sleepFn: async ms => { staleNowMs += ms; }, fetchImpl: staleFetch });
+        assert(staleRes.expired === 1 && staleRes.sent === 2 && sentTags.length === 2 && sentTags[0].tag === "wave-stale-due" && sentTags[1].tag === "wave-stale-future" && sentTags[1].sec === staleMinSec + 12, `Stale leading group expiring during OAuth2 must expire cleanly without skipping future wait (res=${JSON.stringify(staleRes)}, sent=${JSON.stringify(sentTags)})`);
+        jsonEq(staleRes.waitsMs, [10000], "Stale leading group waitsMs");
       }
 
       // (iv) One-shot 401 refresh across a coalesced multi-second wave within maxSubrequests
@@ -5088,31 +5072,13 @@ export async function validateWebPush() {
         const authFetch = createMockFcmFetch({
           strictThis: false,
           onRequest: () => { totalFetches++; },
-          onOAuth: () => {
-            oauthCalls++;
-            return jsonResponse({ access_token: oauthCalls === 1 ? "ya29.stale-wave" : "ya29.fresh-wave", expires_in: 3600 });
-          },
-          onFcmSend: (_parsed, _url, init) => {
-            const authHeader = String(init?.headers?.Authorization || init?.headers?.authorization || "");
-            if (authHeader.includes("ya29.stale-wave")) {
-              return new Response(JSON.stringify({ error: { code: 401, message: "UNAUTHENTICATED" } }), { status: 401 });
-            }
-            return jsonResponse({ name: "ok" });
-          }
+          onOAuth: () => jsonResponse({ access_token: ++oauthCalls === 1 ? "ya29.stale-wave" : "ya29.fresh-wave", expires_in: 3600 }),
+          onFcmSend: (_p, _u, init) => String(init?.headers?.Authorization || init?.headers?.authorization || "").includes("ya29.stale-wave")
+            ? jsonResponse({ error: { code: 401, message: "UNAUTHENTICATED" } }, 401)
+            : jsonResponse({ name: "ok" })
         });
-        const { res: authRes } = await runCronDispatch({
-          nowSec: authMinSec,
-          resetTokenCache: true,
-          maxSubrequests: 8,
-          rows: authRows,
-          nowFn: () => authMinSec * 1000,
-          sleepFn: async () => {},
-          fetchImpl: authFetch
-        });
-        assert(
-          authRes.sent === 3 && authRes.failed === 0 && authRes.retried === 0 && oauthCalls === 2 && totalFetches === 8,
-          `Coalesced wave 401 must perform one-shot OAuth2 refresh and retry all 3 items within maxSubrequests=8 (res=${JSON.stringify(authRes)}, oauth=${oauthCalls}, fetches=${totalFetches})`
-        );
+        const { res: authRes } = await runCronDispatch({ nowSec: authMinSec, resetTokenCache: true, maxSubrequests: 8, rows: authRows, nowFn: () => authMinSec * 1000, sleepFn: async () => {}, fetchImpl: authFetch });
+        assert(authRes.sent === 3 && authRes.failed === 0 && authRes.retried === 0 && oauthCalls === 2 && totalFetches === 8, `Coalesced wave 401 must perform one-shot OAuth2 refresh and retry all 3 items within maxSubrequests=8 (res=${JSON.stringify(authRes)}, oauth=${oauthCalls}, fetches=${totalFetches})`);
       }
 
       // (v) No-op sleepFn does not loop infinitely or coalesce strictly future groups
@@ -5124,23 +5090,11 @@ export async function validateWebPush() {
         ];
         let inFlight = 0, maxInFlight = 0;
         const { res: noopRes } = await runCronDispatch({
-          nowSec: noopMinSec,
-          accessToken: "ya29.wave-noop",
-          rows: noopRows,
-          nowFn: () => noopMinSec * 1000,
-          sleepFn: async () => {},
-          onSend: async () => {
-            inFlight++;
-            if (inFlight > maxInFlight) maxInFlight = inFlight;
-            await sleepReal(10);
-            inFlight--;
-            return jsonResponse({ name: "ok" });
-          }
+          nowSec: noopMinSec, accessToken: "ya29.wave-noop", rows: noopRows, nowFn: () => noopMinSec * 1000, sleepFn: async () => {},
+          onSend: async () => { if (++inFlight > maxInFlight) maxInFlight = inFlight; await sleepReal(10); inFlight--; return jsonResponse({ name: "ok" }); }
         });
-        assert(
-          noopRes.sent === 2 && maxInFlight === 1 && JSON.stringify(noopRes.waitsMs) === JSON.stringify([10000, 25000]),
-          `No-op sleepFn must dispatch leading future group individually without coalescing subsequent future groups (res=${JSON.stringify(noopRes)}, maxInFlight=${maxInFlight})`
-        );
+        assert(noopRes.sent === 2 && maxInFlight === 1, `No-op sleepFn must dispatch leading future group individually without coalescing subsequent future groups (res=${JSON.stringify(noopRes)}, maxInFlight=${maxInFlight})`);
+        jsonEq(noopRes.waitsMs, [10000, 25000], "No-op sleepFn waitsMs");
       }
     }
   }
@@ -5225,10 +5179,14 @@ export async function validateWebPush() {
 
         // (i) Row-limit rollback & (ii) Byte-limit rollback
         const trimmedByRows = trimRowsToCivilDayBudget(makeTrackedGrid(5, 60), 1);
-        assert(trimmedByRows.trimmed === true && trimmedByRows.committedDays === 3 && trimmedByRows.rows.length === 180 && trimmedByRows.scheduleThroughUtc === "2027-01-03" && trimmedByRows.jsonChunks.length === 1 && JSON.stringify(trimmedByRows.jsonChunks) === JSON.stringify(chunkJsonArrayRows(trimmedByRows.rows, serializeTestScheduleRow)), `trimRowsToCivilDayBudget row-limit rollback must stop at day 3 with byte-identical jsonChunks (days=${trimmedByRows.committedDays}, rows=${trimmedByRows.rows.length}, chunks=${trimmedByRows.jsonChunks.length})`);
+        match(trimmedByRows, { trimmed: true, committedDays: 3, scheduleThroughUtc: "2027-01-03" }, "trimRowsToCivilDayBudget row-limit rollback");
+        assert(trimmedByRows.rows.length === 180 && trimmedByRows.jsonChunks.length === 1, `trimRowsToCivilDayBudget row-limit rollback counts (rows=${trimmedByRows.rows.length}, chunks=${trimmedByRows.jsonChunks.length})`);
+        jsonEq(trimmedByRows.jsonChunks, chunkJsonArrayRows(trimmedByRows.rows, serializeTestScheduleRow), "trimRowsToCivilDayBudget row-limit jsonChunks");
 
         const trimmedByBytes = trimRowsToCivilDayBudget(makeTrackedGrid(4, 10, { name: "أ".repeat(1000) }), 1);
-        assert(trimmedByBytes.trimmed === true && trimmedByBytes.committedDays === 3 && trimmedByBytes.rows.length === 30 && trimmedByBytes.scheduleThroughUtc === "2027-01-03" && trimmedByBytes.jsonChunks.length === 1 && Buffer.byteLength(trimmedByBytes.jsonChunks[0], "utf8") <= D1_BULK_INSERT_MAX_BYTES && JSON.stringify(trimmedByBytes.jsonChunks) === JSON.stringify(chunkJsonArrayRows(trimmedByBytes.rows, serializeTestScheduleRow)), `trimRowsToCivilDayBudget byte-limit rollback must respect 64KB cap and match chunkJsonArrayRows (days=${trimmedByBytes.committedDays}, rows=${trimmedByBytes.rows.length}, bytes=${Buffer.byteLength(trimmedByBytes.jsonChunks[0] || "", "utf8")})`);
+        match(trimmedByBytes, { trimmed: true, committedDays: 3, scheduleThroughUtc: "2027-01-03" }, "trimRowsToCivilDayBudget byte-limit rollback");
+        assert(trimmedByBytes.rows.length === 30 && trimmedByBytes.jsonChunks.length === 1 && Buffer.byteLength(trimmedByBytes.jsonChunks[0], "utf8") <= D1_BULK_INSERT_MAX_BYTES, `trimRowsToCivilDayBudget byte-limit rollback must respect 64KB cap (rows=${trimmedByBytes.rows.length})`);
+        jsonEq(trimmedByBytes.jsonChunks, chunkJsonArrayRows(trimmedByBytes.rows, serializeTestScheduleRow), "trimRowsToCivilDayBudget byte-limit jsonChunks");
 
         // (iii) Single-pass verification in buildBudgetedBucketScheduleStatements (both trimmed & untrimmed)
         const singlePassTrimRows = makeTrackedGrid(5, 60);
@@ -5258,8 +5216,9 @@ export async function validateWebPush() {
         // (vi) Out-of-order day keys in trimRowsToCivilDayBudget trigger Map fallback and remain byte-identical with <=1 read/row
         const oooRows = [[0, 0, 40], [1, 0, 40], [0, 40, 60], [2, 0, 40], [1, 40, 60], [3, 0, 60]].flatMap(([d, s, e]) => Array.from({ length: e - s }, (_, i) => makeTrackedRow(d, s + i)));
         const oooTrim = trimRowsToCivilDayBudget(oooRows, 1);
-        const oooRefChunks = chunkJsonArrayRows(oooTrim.rows, serializeTestScheduleRow);
-        assert(oooTrim.trimmed === true && oooTrim.committedDays === 3 && oooTrim.rows.length === 160 && oooTrim.scheduleThroughUtc === "2027-01-03" && Math.max(...oooRows.map(r => r._reads)) <= 2 && JSON.stringify(oooTrim.jsonChunks) === JSON.stringify(oooRefChunks), `Out-of-order trimRowsToCivilDayBudget must regroup via Map and match chunkJsonArrayRows (days=${oooTrim.committedDays}, rows=${oooTrim.rows.length}, through=${oooTrim.scheduleThroughUtc})`);
+        match(oooTrim, { trimmed: true, committedDays: 3, scheduleThroughUtc: "2027-01-03" }, "Out-of-order trimRowsToCivilDayBudget");
+        assert(oooTrim.rows.length === 160 && Math.max(...oooRows.map(r => r._reads)) <= 2, `Out-of-order trimRowsToCivilDayBudget row/read bounds (rows=${oooTrim.rows.length})`);
+        jsonEq(oooTrim.jsonChunks, chunkJsonArrayRows(oooTrim.rows, serializeTestScheduleRow), "Out-of-order trimRowsToCivilDayBudget jsonChunks");
 
         // (vi-b) Multi-chunk 64 KB fallback splitting & budgeted rollback from materialized tuples with <= 1 read per row
         for (const [limit, expTrimmed, expDays, expRows, minChunks] of [[Infinity, false, 3, 90, 3], [2, true, 2, 60, 2]]) {
@@ -5267,7 +5226,8 @@ export async function validateWebPush() {
           const trim = trimRowsToCivilDayBudget(rows, limit);
           const maxReads = Math.max(...rows.map(r => r._reads));
           const allWithinCap = trim.jsonChunks.every(c => Buffer.byteLength(c, "utf8") <= D1_BULK_INSERT_MAX_BYTES);
-          assert(trim.trimmed === expTrimmed && trim.committedDays === expDays && trim.rows.length === expRows && (limit === Infinity ? trim.jsonChunks.length >= minChunks : trim.jsonChunks.length === minChunks) && allWithinCap && maxReads <= 1 && JSON.stringify(trim.jsonChunks) === JSON.stringify(chunkJsonArrayRows(trim.rows, serializeTestScheduleRow)), `Multi-chunk 64KB splitting (limit=${limit}) failed (days=${trim.committedDays}, chunks=${trim.jsonChunks.length}, maxReads=${maxReads}, withinCap=${allWithinCap})`);
+          assert(trim.trimmed === expTrimmed && trim.committedDays === expDays && trim.rows.length === expRows && (limit === Infinity ? trim.jsonChunks.length >= minChunks : trim.jsonChunks.length === minChunks) && allWithinCap && maxReads <= 1, `Multi-chunk 64KB splitting (limit=${limit}) failed (days=${trim.committedDays}, chunks=${trim.jsonChunks.length}, maxReads=${maxReads}, withinCap=${allWithinCap})`);
+          jsonEq(trim.jsonChunks, chunkJsonArrayRows(trim.rows, serializeTestScheduleRow), `Multi-chunk 64KB splitting (limit=${limit}) jsonChunks`);
         }
 
         // (vii) TIMED_DEEDS_CATALOG carries frozen _alertTarget & precomputeBucketSchedules skips formatLocalTimeArabic for discarded past stations
@@ -5365,7 +5325,7 @@ export async function validateWebPush() {
         if (u === "/api/push/subscribe" && onSubscribeResponse) onSubscribeResponse(resp, await resp.clone().json(), passFetches);
         return resp;
       }
-      return new Response("Not Found", { status: 404 });
+      return statusRes(404, "Not Found");
     };
   };
 
@@ -5451,7 +5411,7 @@ export async function validateWebPush() {
         });
 
         // Failed FCM registration must return 502 and execute 0 D1 writes
-        await runWorkerScenario({ resetCache: false, fcm: { accessToken: "ya29.fail", onFis: () => new Response("upstream error", { status: 500 }) } }, async ({ db: failDb, postSubscribe: failSub, makeSub: failMakeSub }) => {
+        await runWorkerScenario({ resetCache: false, fcm: { accessToken: "ya29.fail", onFis: () => statusRes(500, "upstream error") } }, async ({ db: failDb, postSubscribe: failSub, makeSub: failMakeSub }) => {
           const failRes = await failSub({ coords: { lat: 33.32, lng: 44.37 }, calcSettings: undefined, subscription: failMakeSub("fail-check", { keys: { p256dh: "k1", auth: "a1" } }) }, mockCtx);
           assert(failRes.status === 502 && failDb.stats.batchCalls === 0 && failDb.buckets.size === 0 && failDb.schedules.size === 0, `Failed FCM registration must return 502 and execute 0 D1 writes (status=${failRes.status}, batches=${failDb.stats.batchCalls}, buckets=${failDb.buckets.size})`);
         });
@@ -5894,7 +5854,7 @@ export async function validateWebPush() {
     resetPushClientSessionCache();
     const cfg404 = await fetchPushConfig({
       force: true,
-      fetchImpl: async () => new Response("Not Found", { status: 404 })
+      fetchImpl: async () => statusRes(404, "Not Found")
     });
     assert(cfg404.configured === false && cfg404.vapidPublicKey === null, "push-client fetchPushConfig must gracefully degrade on 404");
 
@@ -5981,7 +5941,7 @@ export async function validateWebPush() {
       {
         worshipState: true,
         reg: rotReg,
-        fetch: async () => new Response("Unexpected global fetch", { status: 500 })
+        fetch: async () => statusRes(500, "Unexpected global fetch")
       },
       async () => {
         resetPushClientSessionCache();
@@ -6002,7 +5962,7 @@ export async function validateWebPush() {
         let repeatFetchCount = 0;
         const cachedRes = await syncWebPushSubscription({
           force: false,
-          fetchImpl: async () => { repeatFetchCount++; return new Response("Should not fetch", { status: 500 }); }
+          fetchImpl: async () => { repeatFetchCount++; return statusRes(500, "Should not fetch"); }
         });
         assert(cachedRes.ok === true && cachedRes.cached === true && repeatFetchCount === 0, `Matching stored signature must return cached:true with 0 fetch calls (got fetches=${repeatFetchCount}, res=${JSON.stringify(cachedRes)})`);
 
@@ -6373,7 +6333,7 @@ export async function validateWebPush() {
         ],
         nowFn: () => (retryMinSec + 5) * 1000,
         sleepFn: async () => {},
-        fetchImpl: async () => new Response("OAuth down", { status: 503 })
+        fetchImpl: async () => statusRes(503, "OAuth down")
       });
       const tokFailStatuses = getSchedules(retryDb).map(r => r.status);
       assert(tokFailRes.retried === 2 && tokFailStatuses.every(s => s === "pending"), `OAuth2 accessTokenPromise rejection must release all remaining claimed rows back to pending (res=${JSON.stringify(tokFailRes)}, statuses=${JSON.stringify(tokFailStatuses)})`);
@@ -6398,10 +6358,10 @@ export async function validateWebPush() {
         onSend: (parsed, _u, opts) => {
           const tag = parsed.message.data.tag;
           if (tag === "retry-401") {
-            return opts.headers.authorization === "Bearer ya29.tok-1" ? new Response("Unauthorized", { status: 401 }) : jsonResponse({ name: "ok" });
+            return opts.headers.authorization === "Bearer ya29.tok-1" ? statusRes(401, "Unauthorized") : jsonResponse({ name: "ok" });
           }
-          if (tag === "retry-429") return new Response("Rate limited", { status: 429 });
-          if (tag === "retry-503") return new Response("Unavailable", { status: 503 });
+          if (tag === "retry-429") return statusRes(429, "Rate limited");
+          if (tag === "retry-503") return statusRes(503, "Unavailable");
           return jsonResponse({ name: "ok" });
         }
       });
@@ -6601,7 +6561,7 @@ export async function validateWebPush() {
       {
         worshipState: true,
         reg: mockReg,
-        fetch: async () => new Response("Unexpected global fetch", { status: 500 })
+        fetch: async () => statusRes(500, "Unexpected global fetch")
       },
       async () => {
         resetPushClientSessionCache();
@@ -6960,29 +6920,12 @@ export async function validateWebPush() {
             buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
             const [setDel, setUpd] = setCap.captured;
             checkQueryPlan(sqliteDb, {
-              label: "Set-based empty delete (migrations)",
-              sql: setDel.sql,
-              params: setDel.params,
-              customCheck: (details, phase) => {
-                assert(
-                  details.some(d => d.includes("idx_push_buckets_empty_scheduled")) &&
-                  details.some(d => d.includes("idx_push_schedules_bucket_station")) &&
-                  details.every(d => d !== "SCAN push_buckets" && !d.includes("idx_push_schedules_due")),
-                  `Set-based empty delete (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`
-                );
-              }
+              label: "Set-based empty delete (migrations)", sql: setDel.sql, params: setDel.params,
+              customCheck: (details, phase) => assert(details.some(d => d.includes("idx_push_buckets_empty_scheduled")) && details.some(d => d.includes("idx_push_schedules_bucket_station")) && details.every(d => d !== "SCAN push_buckets" && !d.includes("idx_push_schedules_due")), `Set-based empty delete (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`)
             });
             checkQueryPlan(sqliteDb, {
-              label: "Set-based empty update (migrations)",
-              sql: setUpd.sql,
-              params: setUpd.params,
-              customCheck: (details, phase) => {
-                assert(
-                  details.some(d => d.includes("idx_push_buckets_empty_scheduled")) &&
-                  details.every(d => d !== "SCAN push_buckets"),
-                  `Set-based empty update (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`
-                );
-              }
+              label: "Set-based empty update (migrations)", sql: setUpd.sql, params: setUpd.params,
+              customCheck: (details, phase) => assert(details.some(d => d.includes("idx_push_buckets_empty_scheduled")) && details.every(d => d !== "SCAN push_buckets"), `Set-based empty update (migrations) EXPLAIN QUERY PLAN (${phase} ANALYZE) mismatch: ${JSON.stringify(details)}`)
             });
 
             const [delRes, updRes] = await setPruneDb.batch(buildPruneEmptyBucketsStatements(setPruneDb, nowSec));
@@ -7239,14 +7182,7 @@ export async function validateWebPush() {
               alertPrefs: wavePrefs
             });
             const waveJson = await waveRes.json();
-            assert(
-              waveRes.status === 200 &&
-              waveJson.ok === true &&
-              expectedWaveTopics.length >= 6 &&
-              maxConcurrentAdds === expectedWaveTopics.length &&
-              addBatches === 1,
-              `Fresh /api/push/subscribe must dispatch all ${expectedWaveTopics.length} iid/v1:batchAdd calls in 1 parallel wave without probing (status=${waveRes.status}, maxConcurrent=${maxConcurrentAdds}, waves=${addBatches})`
-            );
+            assert(waveRes.status === 200 && waveJson.ok === true && expectedWaveTopics.length >= 6 && maxConcurrentAdds === expectedWaveTopics.length && addBatches === 1, `Fresh /api/push/subscribe must dispatch all ${expectedWaveTopics.length} iid/v1:batchAdd calls in 1 parallel wave without probing (status=${waveRes.status}, maxConcurrent=${maxConcurrentAdds}, waves=${addBatches})`);
           }
         );
       }
@@ -7281,9 +7217,7 @@ export async function validateWebPush() {
         sleepFn: async () => {},
         onRequest: () => { fetches401++; },
         onOAuth: () => jsonResponse({ access_token: `ya29.full401-${++oauth401Count}`, expires_in: 3600 }),
-        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.full401-1"
-          ? new Response("Unauthorized", { status: 401 })
-          : jsonResponse({ name: "ok" })
+        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.full401-1" ? statusRes(401, "Unauthorized") : jsonResponse({ name: "ok" })
       });
       assert(res401.queried === 21 && res401.sent === 21 && res401.failed === 0 && oauth401Count === 2 && fetches401 === 44 && fetches401 <= MAX_SUBREQUESTS_PER_INVOCATION, `Full 21-row 401 refresh+retry must deliver all 21 rows in <= 44 fetches (res=${JSON.stringify(res401)}, oauth=${oauth401Count}, fetches=${fetches401})`);
 
@@ -7301,9 +7235,7 @@ export async function validateWebPush() {
         sleepFn: async () => {},
         onRequest: () => { tightFetches++; },
         onOAuth: () => jsonResponse({ access_token: `ya29.tight-${++tightOauth}`, expires_in: 3600 }),
-        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.tight-1"
-          ? new Response("Unauthorized", { status: 401 })
-          : jsonResponse({ name: "ok" })
+        onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.tight-1" ? statusRes(401, "Unauthorized") : jsonResponse({ name: "ok" })
       });
       const tightPending = getSchedules(tight401Db).filter(r => r.status === "pending").length;
       assert(tightFetches === 8 && tightRes.sent === 2 && tightRes.retried === 2 && tightRes.failed === 0 && tightPending === 2, `Budget-exhausted 401 retries must return un-retried rows to pending (fetches=${tightFetches}, res=${JSON.stringify(tightRes)}, pending=${tightPending})`);
@@ -7327,54 +7259,23 @@ export async function validateWebPush() {
           { staleToken: tok1 }
         );
         const tok2 = await getFcmAccessToken(saParsed, { fetchImpl: b1Fetch, nowMs: 1_700_000_002_000 });
-        assert(
-          tok1 === "ya29.b1-1" && skippedRefresh === null && tok2 === "ya29.b1-2" && b1OauthCalls === 2,
-          `refreshFcmAccessTokenIfBudgeted must evict staleToken even when budget.remaining() === 1 (tok1=${tok1}, skipped=${skippedRefresh}, tok2=${tok2}, calls=${b1OauthCalls})`
-        );
+        assert(tok1 === "ya29.b1-1" && skippedRefresh === null && tok2 === "ya29.b1-2" && b1OauthCalls === 2, `refreshFcmAccessTokenIfBudgeted must evict staleToken even when budget.remaining() === 1 (tok1=${tok1}, skipped=${skippedRefresh}, tok2=${tok2}, calls=${b1OauthCalls})`);
 
         // (b) OAuth2 HTTP 503 during Cron 401 refresh evicts revoked token so Run 2 incurs 0 wasted 401 subrequests
         const evictMinSec = tightMinSec + 3600;
-        let evictOauthCalls = 0;
-        let run2Wasted401s = 0;
+        let evictOauthCalls = 0, run2Wasted401s = 0;
         const evictRows = makeBurstRows(3, "evict503", { station_id: "subh", formatted_time: "05:15 ص", fire_at_utc: evictMinSec + 5 });
         const { db: evictDb, res: run1Res } = await runCronDispatch({
-          nowSec: evictMinSec,
-          resetTokenCache: true,
-          rows: evictRows,
-          nowFn: () => (evictMinSec + 5) * 1000,
-          sleepFn: async () => {},
-          onOAuth: () => {
-            evictOauthCalls++;
-            if (evictOauthCalls === 1) return jsonResponse({ access_token: "ya29.revoked-503", expires_in: 3600 });
-            if (evictOauthCalls === 2) return new Response("OAuth temporary 503", { status: 503 });
-            return jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 });
-          },
-          onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.revoked-503"
-            ? new Response("Unauthorized", { status: 401 })
-            : jsonResponse({ name: "ok" })
+          nowSec: evictMinSec, resetTokenCache: true, rows: evictRows, nowFn: () => (evictMinSec + 5) * 1000, sleepFn: async () => {},
+          onOAuth: () => (++evictOauthCalls === 1 ? jsonResponse({ access_token: "ya29.revoked-503", expires_in: 3600 }) : evictOauthCalls === 2 ? statusRes(503, "OAuth temporary 503") : jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 })),
+          onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.revoked-503" ? statusRes(401, "Unauthorized") : jsonResponse({ name: "ok" })
         });
         const { res: run2Res } = await runCronDispatch({
-          db: evictDb,
-          nowSec: evictMinSec + 60,
-          resetTokenCache: false,
-          nowFn: () => (evictMinSec + 65) * 1000,
-          sleepFn: async () => {},
-          onOAuth: () => {
-            evictOauthCalls++;
-            return jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 });
-          },
-          onSend: (_p, _u, opts) => {
-            if (opts.headers.authorization === "Bearer ya29.revoked-503") {
-              run2Wasted401s++;
-              return new Response("Unauthorized", { status: 401 });
-            }
-            return jsonResponse({ name: "ok" });
-          }
+          db: evictDb, nowSec: evictMinSec + 60, resetTokenCache: false, nowFn: () => (evictMinSec + 65) * 1000, sleepFn: async () => {},
+          onOAuth: () => { evictOauthCalls++; return jsonResponse({ access_token: "ya29.fresh-503", expires_in: 3600 }); },
+          onSend: (_p, _u, opts) => { if (opts.headers.authorization === "Bearer ya29.revoked-503") { run2Wasted401s++; return statusRes(401, "Unauthorized"); } return jsonResponse({ name: "ok" }); }
         });
-        assert(
-          run1Res.retried === 3 && run2Res.sent === 3 && run2Wasted401s === 0 && evictOauthCalls === 3,
-          `OAuth2 HTTP 503 during Cron 401 refresh must evict revoked token so Run 2 sends with 0 wasted 401s (run1=${JSON.stringify(run1Res)}, run2=${JSON.stringify(run2Res)}, wasted401=${run2Wasted401s}, oauth=${evictOauthCalls})`
-        );
+        assert(run1Res.retried === 3 && run2Res.sent === 3 && run2Wasted401s === 0 && evictOauthCalls === 3, `OAuth2 HTTP 503 during Cron 401 refresh must evict revoked token so Run 2 sends with 0 wasted 401s (run1=${JSON.stringify(run1Res)}, run2=${JSON.stringify(run2Res)}, wasted401=${run2Wasted401s}, oauth=${evictOauthCalls})`);
 
         // (c) Concurrent refresh protection: staleToken mismatch must not clobber a newer cached token
         resetFcmTokenCache();
@@ -7383,29 +7284,17 @@ export async function validateWebPush() {
         const newerTok = await getFcmAccessToken(saParsed, { fetchImpl: concFetch, nowMs: 1_700_000_010_000 });
         const mismatchEvicted = invalidateFcmAccessToken("ya29.lagging-old");
         const stillNewer = await getFcmAccessToken(saParsed, { fetchImpl: concFetch, nowMs: 1_700_000_011_000 });
-        assert(
-          newerTok === "ya29.conc-1" && mismatchEvicted === false && stillNewer === "ya29.conc-1" && concCalls === 1,
-          `invalidateFcmAccessToken must not evict a newer cached token when staleToken differs (evicted=${mismatchEvicted}, stillNewer=${stillNewer}, calls=${concCalls})`
-        );
+        assert(newerTok === "ya29.conc-1" && mismatchEvicted === false && stillNewer === "ya29.conc-1" && concCalls === 1, `invalidateFcmAccessToken must not evict a newer cached token when staleToken differs (evicted=${mismatchEvicted}, stillNewer=${stillNewer}, calls=${concCalls})`);
 
         // (d) rs256KeyCache retention: invalidateFcmAccessToken clears token without forcing crypto.subtle.importKey re-import
         resetFcmTokenCache();
-        let importKeyCalls = 0;
-        const countingCrypto = {
-          subtle: {
-            importKey: (...args) => { importKeyCalls++; return globalThis.crypto.subtle.importKey(...args); },
-            sign: (...args) => globalThis.crypto.subtle.sign(...args)
-          }
-        };
-        let keyOauthCalls = 0;
+        let importKeyCalls = 0, keyOauthCalls = 0;
+        const countingCrypto = { subtle: { importKey: (...args) => { importKeyCalls++; return globalThis.crypto.subtle.importKey(...args); }, sign: (...args) => globalThis.crypto.subtle.sign(...args) } };
         const keyFetch = async () => jsonResponse({ access_token: `ya29.key-${++keyOauthCalls}`, expires_in: 3600 });
         const kt1 = await getFcmAccessToken(saParsed, { fetchImpl: keyFetch, cryptoImpl: countingCrypto, nowMs: 1_700_000_020_000 });
         const evictedKt1 = invalidateFcmAccessToken(kt1);
         const kt2 = await getFcmAccessToken(saParsed, { fetchImpl: keyFetch, cryptoImpl: countingCrypto, nowMs: 1_700_000_021_000 });
-        assert(
-          evictedKt1 === true && kt1 === "ya29.key-1" && kt2 === "ya29.key-2" && importKeyCalls === 1,
-          `invalidateFcmAccessToken must preserve rs256KeyCache across token refreshes (evicted=${evictedKt1}, kt1=${kt1}, kt2=${kt2}, importKeyCalls=${importKeyCalls})`
-        );
+        assert(evictedKt1 === true && kt1 === "ya29.key-1" && kt2 === "ya29.key-2" && importKeyCalls === 1, `invalidateFcmAccessToken must preserve rs256KeyCache across token refreshes (evicted=${evictedKt1}, kt1=${kt1}, kt2=${kt2}, importKeyCalls=${importKeyCalls})`);
       }
     }
 
@@ -7473,13 +7362,7 @@ export async function validateWebPush() {
 
       // (iv) Bounded daily cleanup caps: multi-run stale-subscriber counts, partial empty-bucket draining, and cleanup failure isolation
       {
-        assert(
-          CLEANUP_MAX_EXPIRED_ROWS_PER_RUN === 1000 &&
-          CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN === 500 &&
-          CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN === 2 &&
-          CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN === 1000,
-          `Cleanup cap constants mismatch (${CLEANUP_MAX_EXPIRED_ROWS_PER_RUN}/${CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN}/${CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN}/${CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN})`
-        );
+        jsonEq([CLEANUP_MAX_EXPIRED_ROWS_PER_RUN, CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN, CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN, CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN], [1000, 500, 2, 1000], "Cleanup cap constants mismatch");
 
         // Multi-run bounded stale-subscriber drain (> 500 stale subscribers across 2 buckets)
         const staleDrainNow = new Date("2027-01-01T02:15:00Z");
@@ -7499,108 +7382,59 @@ export async function validateWebPush() {
         assert(afterRun1Subs === 25 && afterRun1CountSum === 25, `Run 1 must delete exactly 500 stale subscribers and decrement matching counts (subs=${afterRun1Subs}, countSum=${afterRun1CountSum})`);
 
         await replenishAndCleanupSchedules({ DB: staleDrainDb }, { now: new Date("2027-01-02T02:15:00Z"), maxBucketDays: 0 });
-        const aAfter = staleDrainDb.buckets.get("b_stale_a");
-        const bAfter = staleDrainDb.buckets.get("b_stale_b");
-        assert(
-          staleDrainDb.bucketSubscribers.length === 1 &&
-          aAfter?.subscriber_count === 1 &&
-          bAfter?.subscriber_count === 0,
-          `Run 2 must drain remaining 24 stale subscribers accurately (rows=${staleDrainDb.bucketSubscribers.length}, a=${aAfter?.subscriber_count}, b=${bAfter?.subscriber_count})`
-        );
+        const aAfter = staleDrainDb.buckets.get("b_stale_a"), bAfter = staleDrainDb.buckets.get("b_stale_b");
+        assert(staleDrainDb.bucketSubscribers.length === 1 && aAfter?.subscriber_count === 1 && bAfter?.subscriber_count === 0, `Run 2 must drain remaining 24 stale subscribers accurately (rows=${staleDrainDb.bucketSubscribers.length}, a=${aAfter?.subscriber_count}, b=${bAfter?.subscriber_count})`);
 
         // Partial empty-bucket draining deletes tail-first and invalidates schedule_through_utc to '' until all future pending rows drain
         const partialDb = createMockD1();
         partialDb.insertBucket({ bucket_id: "b_partial_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec });
-        for (let i = 0; i < 5; i++) {
-          partialDb.insertSchedule({ bucket_id: "b_partial_empty", topic: "t_pe", tag: `pe_future_${i}`, fire_at_utc: staleDrainSec + 60 + i * 10, status: "pending" });
+        for (let i = 0; i < 5; i++) partialDb.insertSchedule({ bucket_id: "b_partial_empty", topic: "t_pe", tag: `pe_future_${i}`, fire_at_utc: staleDrainSec + 60 + i * 10, status: "pending" });
+        const getRemPe = () => getSchedules(partialDb).filter(r => r.bucket_id === "b_partial_empty" && r.status === "pending").map(r => r.tag).sort();
+        for (const [pass, expDel, expUpd, expThrough, expRem] of [
+          [1, 2, 1, "", ["pe_future_0", "pe_future_1", "pe_future_2"]],
+          [2, 2, 0, "", ["pe_future_0"]],
+          [3, 1, 1, null, []]
+        ]) {
+          const [del, upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
+          assert(del.meta.changes === expDel && upd.meta.changes === expUpd && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === expThrough, `Partial empty-bucket drain pass ${pass} mismatch (del=${del.meta.changes}, upd=${upd.meta.changes}, through=${JSON.stringify(partialDb.buckets.get("b_partial_empty")?.schedule_through_utc)})`);
+          jsonEq(getRemPe(), expRem, `Partial empty-bucket drain pass ${pass} remaining rows`);
         }
-        const [p1Del, p1Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        const remAfterP1 = getSchedules(partialDb).filter(r => r.bucket_id === "b_partial_empty" && r.status === "pending").map(r => r.tag).sort();
-        assert(p1Del.meta.changes === 2 && p1Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "" && JSON.stringify(remAfterP1) === JSON.stringify(["pe_future_0", "pe_future_1", "pe_future_2"]), `Partial empty-bucket drain pass 1 must delete tail rows first and set schedule_through_utc='' while rows remain (del=${p1Del.meta.changes}, upd=${p1Upd.meta.changes}, through=${JSON.stringify(partialDb.buckets.get("b_partial_empty")?.schedule_through_utc)}, rem=${JSON.stringify(remAfterP1)})`);
-        const [p2Del, p2Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        const remAfterP2 = getSchedules(partialDb).filter(r => r.bucket_id === "b_partial_empty" && r.status === "pending").map(r => r.tag).sort();
-        assert(p2Del.meta.changes === 2 && p2Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "" && JSON.stringify(remAfterP2) === JSON.stringify(["pe_future_0"]), `Partial empty-bucket drain pass 2 must skip redundant bucket write while retaining earliest row (del=${p2Del.meta.changes}, upd=${p2Upd.meta.changes}, through=${JSON.stringify(partialDb.buckets.get("b_partial_empty")?.schedule_through_utc)}, rem=${JSON.stringify(remAfterP2)})`);
-        const [p3Del, p3Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        assert(p3Del.meta.changes === 1 && p3Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === null, `Partial empty-bucket drain pass 3 must clear schedule_through_utc to NULL once last future pending row drains (del=${p3Del.meta.changes}, upd=${p3Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
 
         // Round 87 regression: pruning a 1,014-row empty bucket and re-subscribing via handlePushSubscribe leaves zero push blackout
-        {
-          const r87NowSec = Math.floor(Date.now() / 1000);
-          const futureHorizonStr = new Date((r87NowSec + 30 * 86400) * 1000).toISOString().slice(0, 10);
-          const r87Fix = await createWorkerD1Fixture({
-            buckets: [{ bucket_id: baghdadBucketId, subscriber_count: 0, schedule_through_utc: futureHorizonStr, created_at_utc: r87NowSec - 86400, updated_at_utc: r87NowSec - 3600, last_active_utc: r87NowSec - 3600 }]
-          });
+        const r87NowSec = Math.floor(Date.now() / 1000);
+        await runWorkerScenario({
+          resetCache: false,
+          buckets: [{ bucket_id: baghdadBucketId, subscriber_count: 0, schedule_through_utc: new Date((r87NowSec + 30 * 86400) * 1000).toISOString().slice(0, 10), created_at_utc: r87NowSec - 86400, updated_at_utc: r87NowSec - 3600, last_active_utc: r87NowSec - 3600 }]
+        }, async r87Fix => {
           for (let i = 0; i < 1014; i++) {
-            r87Fix.db.insertSchedule({
-              bucket_id: baghdadBucketId,
-              topic: `amli_${baghdadBucketId}_fajr`,
-              station_id: "fajr",
-              tag: `r87_tail_${String(i).padStart(4, "0")}`,
-              fire_at_utc: r87NowSec + 1800 + i * 1800,
-              status: "pending"
-            });
+            r87Fix.db.insertSchedule({ bucket_id: baghdadBucketId, topic: `amli_${baghdadBucketId}_fajr`, station_id: "fajr", tag: `r87_tail_${String(i).padStart(4, "0")}`, fire_at_utc: r87NowSec + 1800 + i * 1800, status: "pending" });
           }
           const [r87Del, r87Upd] = await r87Fix.db.batch(buildPruneEmptyBucketsStatements(r87Fix.db, r87NowSec));
-          assert(
-            r87Del.meta.changes === CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN &&
-            r87Upd.meta.changes === 1 &&
-            r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc === "",
-            `Round 87 1014-row prune must delete 1000 tail rows and invalidate schedule_through_utc to '' (del=${r87Del.meta.changes}, upd=${r87Upd.meta.changes}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`
-          );
+          assert(r87Del.meta.changes === CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN && r87Upd.meta.changes === 1 && r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc === "", `Round 87 1014-row prune must delete 1000 tail rows and invalidate schedule_through_utc to '' (del=${r87Del.meta.changes}, upd=${r87Upd.meta.changes}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`);
           const remainingAfterPrune = getSchedules(r87Fix.db).filter(r => r.bucket_id === baghdadBucketId && r.status === "pending");
           assert(remainingAfterPrune.length === 14 && remainingAfterPrune.every(r => r.fire_at_utc < r87NowSec + 86400), `Round 87 tail-first prune must keep the earliest 14 rows intact (rem=${remainingAfterPrune.length})`);
 
           const r87Wait = r87Fix.createWaitUntil();
           await r87Fix.withFcmFetch({ accessToken: "ya29.r87-tail" }, async () => {
-            const { res, json } = await r87Fix.sub({
-              subscription: r87Fix.makeSub("fcm-r87-resub-1014"),
-              fcmToken: "fcm-r87-resub-1014",
-              prefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true })
-            }, r87Wait);
+            const { res, json } = await r87Fix.sub({ subscription: r87Fix.makeSub("fcm-r87-resub-1014"), fcmToken: "fcm-r87-resub-1014", prefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true }) }, r87Wait);
             assert(res.status === 200 && json?.ok === true, `Round 87 re-subscribe must succeed (status=${res.status}, json=${JSON.stringify(json)})`);
           });
           await r87Wait.flush();
-          const next14Cutoff = r87NowSec + 14 * 86400;
-          const rowsInNext14Days = getSchedules(r87Fix.db).filter(
-            r => r.bucket_id === baghdadBucketId && r.status === "pending" && r.fire_at_utc >= r87NowSec && r.fire_at_utc <= next14Cutoff && !r.tag.startsWith("r87_tail_")
-          ).length;
-          assert(
-            rowsInNext14Days > 0 && (r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "").length === 10,
-            `Round 87 re-subscribe after partial prune must recompute schedules from day 0 with zero blackout (rowsInNext14Days=${rowsInNext14Days}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`
-          );
-        }
+          const rowsInNext14Days = getSchedules(r87Fix.db).filter(r => r.bucket_id === baghdadBucketId && r.status === "pending" && r.fire_at_utc >= r87NowSec && r.fire_at_utc <= r87NowSec + 14 * 86400 && !r.tag.startsWith("r87_tail_")).length;
+          assert(rowsInNext14Days > 0 && (r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "").length === 10, `Round 87 re-subscribe after partial prune must recompute schedules from day 0 with zero blackout (rowsInNext14Days=${rowsInNext14Days}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`);
+        });
 
         // Cleanup batch failure isolation: transient cleanup D1 failure still replenishes active buckets
-        const isoFix = await createWorkerD1Fixture({
+        await runWorkerScenario({
+          resetCache: false,
           buckets: [{ bucket_id: baghdadBucketId, schedule_through_utc: "2027-01-10", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec }]
+        }, async isoFix => {
+          const origBatch = isoFix.db.batch.bind(isoFix.db);
+          let batchAttempt = 0, loggedCleanupErr = false;
+          isoFix.db.batch = async stmts => (++batchAttempt === 1 ? Promise.reject(new Error("D1_ERROR: transient cleanup timeout")) : origBatch(stmts));
+          const isoRes = await withPatched(console, { error: (...args) => { if (String(args[0] || "").includes("Daily D1 cleanup batch failed")) loggedCleanupErr = true; } }, () => isoFix.runReplenish({ now: staleDrainNow, runCleanup: true }));
+          assert(loggedCleanupErr && isoRes?.configured === true && isoRes.prunedRows === 0 && isoRes.prunedBuckets === 0 && isoRes.replenishedBuckets === 1 && (isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "") >= "2027-01-21", `Transient cleanup batch failure must log, fall back to zero pruned counts, and still replenish active buckets (logged=${loggedCleanupErr}, res=${JSON.stringify(isoRes)}, through=${isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc})`);
         });
-        const origBatch = isoFix.db.batch.bind(isoFix.db);
-        let batchAttempt = 0;
-        isoFix.db.batch = async stmts => {
-          batchAttempt++;
-          if (batchAttempt === 1) throw new Error("D1_ERROR: transient cleanup timeout");
-          return origBatch(stmts);
-        };
-        let loggedCleanupErr = false;
-        const origConsoleError = console.error;
-        console.error = (...args) => {
-          if (String(args[0] || "").includes("Daily D1 cleanup batch failed")) loggedCleanupErr = true;
-        };
-        let isoRes = null;
-        try {
-          isoRes = await isoFix.runReplenish({ now: staleDrainNow, runCleanup: true });
-        } finally {
-          console.error = origConsoleError;
-        }
-        assert(
-          loggedCleanupErr &&
-          isoRes?.configured === true &&
-          isoRes.prunedRows === 0 &&
-          isoRes.prunedBuckets === 0 &&
-          isoRes.replenishedBuckets === 1 &&
-          (isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "") >= "2027-01-21",
-          `Transient cleanup batch failure must log, fall back to zero pruned counts, and still replenish active buckets (logged=${loggedCleanupErr}, res=${JSON.stringify(isoRes)}, through=${isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc})`
-        );
       }
     }
 
@@ -7802,7 +7636,7 @@ export async function validateWebPush() {
         getRegistration: async () => mockRegObj
       };
       await withAlertClientEnv(
-        { worshipState: true, serviceWorker: mockSwOverlap, fetch: async () => new Response("Unexpected global fetch", { status: 500 }) },
+        { worshipState: true, serviceWorker: mockSwOverlap, fetch: async () => statusRes(500, "Unexpected global fetch") },
         async () => {
           applyCityState(CITY_PRESETS.baghdad, {
             withCityTimeZone: true, calcSettings: "default", alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true })
@@ -7828,8 +7662,8 @@ export async function validateWebPush() {
 
           // Repeat cached pass 2x: 0 additional SYNC_PUSH_CONTEXT posts
           const syncPostsBefore = postedMsgs.filter(m => m.type === "SYNC_PUSH_CONTEXT").length;
-          await syncWebPushSubscription({ force: false, fetchImpl: async () => new Response("No network expected", { status: 500 }) });
-          await syncWebPushSubscription({ force: false, fetchImpl: async () => new Response("No network expected", { status: 500 }) });
+          await syncWebPushSubscription({ force: false, fetchImpl: async () => statusRes(500, "No network expected") });
+          await syncWebPushSubscription({ force: false, fetchImpl: async () => statusRes(500, "No network expected") });
           const syncPostsAfter = postedMsgs.filter(m => m.type === "SYNC_PUSH_CONTEXT").length;
           assert(syncPostsBefore === 1 && syncPostsAfter === 1, `Cached push passes must deduplicate identical SYNC_PUSH_CONTEXT posts (before=${syncPostsBefore}, after=${syncPostsAfter})`);
         }
@@ -7956,9 +7790,9 @@ export async function validateWebPush() {
       onOAuth: () => {
         authRefreshCalls++;
         if (authRefreshCalls === 1) return jsonResponse({ access_token: "ya29.expired-1", expires_in: 3600 });
-        return new Response("invalid_grant", { status: 400 });
+        return statusRes(400, "invalid_grant");
       },
-      onSend: () => new Response("Unauthorized", { status: 401 })
+      onSend: () => statusRes(401, "Unauthorized")
     });
     const r55AuthStatuses = new Map(getSchedules(r55AuthDb).map(r => [r.tag, r.status]));
     assert(authRefreshCalls === 2 && r55AuthRes.retried === 2 && r55AuthRes.failed === 0 && r55AuthStatuses.get("r55-401-grp1") === "pending" && r55AuthStatuses.get("r55-401-grp2") === "pending", `Forced 401 refresh error and subsequent unrefreshed 401 must return fresh rows to pending (calls=${authRefreshCalls}, res=${JSON.stringify(r55AuthRes)}, map=${JSON.stringify(Object.fromEntries(r55AuthStatuses))})`);
@@ -7984,7 +7818,7 @@ export async function validateWebPush() {
       onRequest: () => { shortFetches++; },
       onOAuth: () => jsonResponse({ access_token: `ya29.short-${++shortOauth}`, expires_in: 3600 }),
       onSend: (_p, _u, opts) => opts.headers.authorization === "Bearer ya29.short-1"
-        ? new Response("Unauthorized", { status: 401 })
+        ? statusRes(401, "Unauthorized")
         : jsonResponse({ name: "ok" })
     });
     const shortStatuses = new Map(getSchedules(shortDb).map(r => [r.tag, r.status]));
@@ -8096,7 +7930,7 @@ export async function validateWebPush() {
         assert(emptyObjTopics instanceof Set && emptyObjTopics.size === 0, "fetchFcmTokenTopics must return empty Set when rel.topics is an explicit empty object {}");
         let err404 = null;
         try {
-          await fetchFcmTokenTopics("tok-404", "ya29.u", async () => new Response("Not Found", { status: 404 }));
+          await fetchFcmTokenTopics("tok-404", "ya29.u", async () => statusRes(404, "Not Found"));
         } catch (e) { err404 = e; }
         assert(err404 && err404.status === 404 && err404.isInvalidToken === true, "fetchFcmTokenTopics must mark HTTP 404 as isInvalidToken");
 
@@ -8122,40 +7956,24 @@ export async function validateWebPush() {
 
         // (ii) HTTP 404 on iid/info triggers re-registration when subscription is provided, or HTTP 410 without subscription
         const { res: info404NoSubRes, json: info404NoSubJson } = await postIidSub(
-          { accessToken: "ya29.info404", onIidInfo: () => new Response("Not Found", { status: 404 }) },
+          { accessToken: "ya29.info404", onIidInfo: () => statusRes(404, "Not Found") },
           { fcmToken: "fcm-tok-info-404-nosub", alertPrefs: { enabled: true, fajr: true } }
         );
         assert(info404NoSubRes.status === 410 && info404NoSubJson.ok === false && info404NoSubJson.tokenInvalid === true, `HTTP 404 on iid/info without subscription must return 410 tokenInvalid:true (status=${info404NoSubRes.status}, body=${JSON.stringify(info404NoSubJson)})`);
 
         let reRegTriggered = 0;
         const { res: info404SubRes, json: info404SubJson } = await postIidSub(
-          {
-            accessToken: "ya29.info404",
-            fcmToken: "fcm-tok-info-404-reborn",
-            onFis: () => { reRegTriggered++; return jsonResponse({ authToken: { token: "fis-404" } }); },
-            onIidInfo: () => new Response("Not Found", { status: 404 })
-          },
-          {
-            fcmToken: "fcm-tok-info-404-dead",
-            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/reborn-404", keys: { p256dh: "p256", auth: "auth" } },
-            alertPrefs: { enabled: true, fajr: true }
-          },
+          { accessToken: "ya29.info404", fcmToken: "fcm-tok-info-404-reborn", onFis: () => { reRegTriggered++; return jsonResponse({ authToken: { token: "fis-404" } }); }, onIidInfo: () => statusRes(404, "Not Found") },
+          { fcmToken: "fcm-tok-info-404-dead", subscription: makeMockPushSub("https://fcm.googleapis.com/fcm/send/reborn-404", { keys: { p256dh: "p256", auth: "auth" } }).toJSON(), alertPrefs: { enabled: true, fajr: true } },
           { resetCache: false }
         );
         assert(info404SubRes.status === 200 && info404SubJson.ok === true && reRegTriggered === 1 && info404SubJson.fcmToken === "fcm-tok-info-404-reborn", `HTTP 404 on iid/info with subscription must auto-re-register new fcmToken (status=${info404SubRes.status}, reReg=${reRegTriggered}, tok=${info404SubJson.fcmToken})`);
 
         // (iii) HTTP 500 on iid/info falls back to resolveStaleDisabledTopics and 2-pass continuation
-        const fbRemovedAll = [];
-        const fbPasses = [];
+        const fbRemovedAll = [], fbPasses = [];
         const fbWorkerFetch = createWorkerPushBridge(migEnv, {
-          fcmFetch: {
-            accessToken: "ya29.force-fb500",
-            onIidInfo: () => new Response("Internal Server Error", { status: 500 }),
-            onBatchRemove: b => { fbRemovedAll.push(b.to); }
-          },
-          onSubscribeResponse: (resp, j, passFetches) => {
-            fbPasses.push({ status: resp.status, syncComplete: j.syncComplete, fetches: passFetches });
-          }
+          fcmFetch: { accessToken: "ya29.force-fb500", onIidInfo: () => statusRes(500, "Internal Server Error"), onBatchRemove: b => { fbRemovedAll.push(b.to); } },
+          onSubscribeResponse: (resp, j, passFetches) => { fbPasses.push({ status: resp.status, syncComplete: j.syncComplete, fetches: passFetches }); }
         });
         const fbRes = await syncWebPushSubscription({ force: true, fetchImpl: fbWorkerFetch });
         const expectedFbStale = resolveStaleDisabledTopics(migRes.bucketId, new Set(fbRes.topics || []));
@@ -8309,7 +8127,9 @@ export async function validateWebPush() {
         await withAlertClientEnv({ storage: false, notification: { permission: "granted" }, navigator: { serviceWorker: createMockServiceWorker({ reg: { active: { postMessage(m) { swPostedDisabled.push(m); } } } }) }, state: [] }, async () => {
           const fastSchedule = triggerBackgroundAlertSync({ now: fNow, force: true, skipWebPush: true });
           await flushMicrotasks();
-          assert(fastSchedule?.enabled === false && fastSchedule?.alertPrefs?.enabled === false && JSON.stringify(fastSchedule.alertPrefs) === JSON.stringify(disabledFromAlertSync.alertPrefs) && JSON.stringify(fastSchedule.alertPrefs) === JSON.stringify(canonicalFromHelper.alertPrefs) && swPostedDisabled.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false && m.schedule?.alertPrefs?.enabled === false), `Disabled triggerBackgroundAlertSync must post canonical enabled:false + alertPrefs matching buildSwSchedulePayload (fast=${JSON.stringify(fastSchedule)}, posted=${JSON.stringify(swPostedDisabled)})`);
+          assert(fastSchedule?.enabled === false && fastSchedule?.alertPrefs?.enabled === false && swPostedDisabled.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false && m.schedule?.alertPrefs?.enabled === false), `Disabled triggerBackgroundAlertSync must post canonical enabled:false + alertPrefs (fast=${JSON.stringify(fastSchedule)}, posted=${JSON.stringify(swPostedDisabled)})`);
+          jsonEq(fastSchedule.alertPrefs, disabledFromAlertSync.alertPrefs, "Disabled triggerBackgroundAlertSync alertPrefs must match buildSwSchedulePayload");
+          jsonEq(fastSchedule.alertPrefs, canonicalFromHelper.alertPrefs, "Disabled triggerBackgroundAlertSync alertPrefs must match buildSwAlertScheduleBase");
         });
 
         const muteSw = createSwPushScenario({ clientIds: [{ id: "c-mute", focused: true, visibilityState: "visible" }] });
@@ -8417,7 +8237,7 @@ export async function validateWebPush() {
       const fetchedAudioUrls = [];
       await withAlertClientEnv({
         page: "settings", timers: true, caches: createMockCaches({ stateful: true, origin: "https://amli.local" }).caches, location: { href: "https://amli.local/" },
-        fetch: async url => { fetchedAudioUrls.push(String(url)); return new Response("fake-adhan-mp3", { status: 200, headers: { "content-type": "audio/mpeg" } }); },
+        fetch: async url => { fetchedAudioUrls.push(String(url)); return statusRes(200, "fake-adhan-mp3", { "content-type": "audio/mpeg" }); },
         notification: { permission: initialPerm }, navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14)", serviceWorker: createMockServiceWorker({ reg: { active: { postMessage() {} } }, controller: null }) }
       }, async () => {
         globalThis.Notification.requestPermission = async () => { globalThis.Notification.permission = "granted"; return "granted"; };
@@ -8609,7 +8429,7 @@ export async function validateWebPush() {
           fcm: {
             strictThis: false,
             accessToken: "ya29.split",
-            onBatchRemove: () => (bestEffortFails ? new Response("err", { status: 500 }) : undefined)
+            onBatchRemove: () => (bestEffortFails ? statusRes(500, "err") : undefined)
           }
         },
         async ({ postSubscribe: postSub, makeSub, fcm }) => {
@@ -8752,7 +8572,7 @@ export async function validateWebPush() {
           onSubscribe: parsed => {
             sentPayloads.push(parsed);
             subCallIdx++;
-            if (subCallIdx === 1) return new Response("gone", { status: 410 });
+            if (subCallIdx === 1) return statusRes(410, "gone");
             if (subCallIdx === 2) {
               return jsonResponse({ ok: true, syncComplete: false, fcmToken: "tok-client-new", appliedTopics: ["amli_b-client-1_subh"], pendingAddTopics: ["amli_b-client-1_dhuhr"], pendingRemoveTopics: [] });
             }
@@ -8835,117 +8655,74 @@ export async function validateWebPush() {
   // Regression 7 (Round 62): Align core-app getEffectiveAlertPrefs fallback to adhan_najaf & trigger secondary-page foreground alerts after location resolves
   {
     // 7a. Fallback alignment when coreHooks.normalizeAlertPrefs is absent
-    withMockEnv(
-      { state: ["alertPrefs"], coreHooks: { normalizeAlertPrefs: undefined } },
-      () => {
-        state.alertPrefs = null;
-        const fbNull = getEffectiveAlertPrefs();
-        assert(fbNull.enabled === true && fbNull.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNull) === true, `Null alertPrefs fallback must default soundMode to adhan_najaf (got ${JSON.stringify(fbNull)})`);
-
-        state.alertPrefs = { enabled: true };
-        const fbNoSound = getEffectiveAlertPrefs();
-        assert(fbNoSound.soundMode === "adhan_najaf" && hasActiveAlertAudio(fbNoSound) === true, `AlertPrefs missing soundMode must default to adhan_najaf (got ${JSON.stringify(fbNoSound)})`);
-
-        state.alertPrefs = { enabled: false };
-        const fbDisabled = getEffectiveAlertPrefs();
-        assert(fbDisabled.enabled === false && shouldEagerLoadAlertSync(fbDisabled) === false, `Explicit enabled:false must be preserved (got ${JSON.stringify(fbDisabled)})`);
-
-        state.alertPrefs = { enabled: true, soundMode: "off" };
-        const fbOff = getEffectiveAlertPrefs();
-        assert(fbOff.soundMode === "off" && hasActiveAlertAudio(fbOff) === false, `Explicit soundMode:'off' must be preserved (got ${JSON.stringify(fbOff)})`);
+    withMockEnv({ state: ["alertPrefs"], coreHooks: { normalizeAlertPrefs: undefined } }, () => {
+      for (const [input, checkFn, desc] of [
+        [null, p => p.enabled === true && p.soundMode === "adhan_najaf" && hasActiveAlertAudio(p) === true, "Null alertPrefs fallback must default soundMode to adhan_najaf"],
+        [{ enabled: true }, p => p.soundMode === "adhan_najaf" && hasActiveAlertAudio(p) === true, "AlertPrefs missing soundMode must default to adhan_najaf"],
+        [{ enabled: false }, p => p.enabled === false && shouldEagerLoadAlertSync(p) === false, "Explicit enabled:false must be preserved"],
+        [{ enabled: true, soundMode: "off" }, p => p.soundMode === "off" && hasActiveAlertAudio(p) === false, "Explicit soundMode:'off' must be preserved"]
+      ]) {
+        state.alertPrefs = input;
+        const res = getEffectiveAlertPrefs();
+        assert(checkFn(res), `${desc} (got ${JSON.stringify(res)})`);
       }
-    );
+    });
 
     // 7b. Post-geolocation syncLocationTimezoneEffects triggers secondary-page foreground alerts without duplicating listeners or running on times
     let fgCycleCalls = 0;
-    let bgSyncCalls = 0;
-    await withMockEnv(
-      {
-        state: ["activeTab", "coords", "location", "alertPrefs", "renderedTabs"],
-        coreHooks: {
-          runForegroundAlertCycleFromState: () => { fgCycleCalls++; return []; },
-          triggerBackgroundAlertSync: () => { bgSyncCalls++; return null; },
-          loadHijriDate: () => {},
-          renderWorshipTimes: () => {},
-          invalidateWorshipCache: () => {},
-          syncLocationUI: () => {}
-        }
-      },
-      async () => {
-        await withMockEnv({ storage: true, notification: { permission: "granted" } }, async () => {
-          state.alertPrefs = null;
-          state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
-          for (const secPage of ["aml", "tracker", "calendar", "library", "settings"]) {
-            state.activeTab = secPage;
-            state.coords = BAGHDAD_COORDS;
-            fgCycleCalls = 0;
-            coreHooks.syncLocationTimezoneEffects();
-            assert(fgCycleCalls === 1, `syncLocationTimezoneEffects on secondary page '${secPage}' must invoke foreground alert cycle (calls=${fgCycleCalls})`);
-          }
-
-          // On times page, must NOT invoke syncPageLiveState / runForegroundAlertCycleFromState redundantly
-          state.activeTab = "times";
-          fgCycleCalls = 0;
-          coreHooks.syncLocationTimezoneEffects();
-          assert(fgCycleCalls === 0, `syncLocationTimezoneEffects on 'times' must NOT invoke secondary-page syncPageLiveState (calls=${fgCycleCalls})`);
-        });
-
-        // Verify no duplicate onFirstUserInteraction listeners when syncLocationTimezoneEffects runs multiple times before user activation (quiet clock outside catch-up windows)
-        const secMockDom = createMockDocument({ page: "aml" });
-        await withMockEnv(
-          {
-            storage: true,
-            dom: secMockDom,
-            notification: { permission: "default" },
-            globals: { Date: createFakeDateClass(Date.parse("2026-12-31T10:00:00Z"), { hasInstance: true }) },
-            lazyHooks: { runForegroundAlertCycle: undefined },
-            cleanup: clearDeferredAlertTriggers
-          },
-          async () => {
-            clearDeferredAlertTriggers();
-            state.renderedTabs.tracker = false;
-            state.activeTab = "aml";
-            state.alertPrefs = null;
-            state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
-            state.coords = BAGHDAD_COORDS;
-            fgCycleCalls = 0;
-            coreHooks.syncLocationTimezoneEffects();
-            coreHooks.syncLocationTimezoneEffects();
-            const pointerdownAdds = secMockDom.doc.listenerCount("pointerdown");
-            assert(pointerdownAdds === 1 && fgCycleCalls === 0, `Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`);
-          }
-        );
-
-        // Verify eager Baghdad catch-up window (2026-12-31T14:29:00Z = 17:29 Asia/Baghdad, within 5m of Maghrib) schedules catch-up callback without binding pointerdown
-        const catchupMockDom = createMockDocument({ page: "aml" });
-        await withMockEnv(
-          {
-            storage: true,
-            timers: true,
-            dom: catchupMockDom,
-            notification: { permission: "default" },
-            globals: { Date: createFakeDateClass(Date.parse("2026-12-31T14:29:00Z"), { hasInstance: true }) },
-            lazyHooks: { runForegroundAlertCycle: undefined },
-            cleanup: clearDeferredAlertTriggers
-          },
-          async ({ timers }) => {
-            clearDeferredAlertTriggers();
-            state.renderedTabs.tracker = false;
-            state.activeTab = "aml";
-            state.alertPrefs = null;
-            state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
-            state.coords = BAGHDAD_COORDS;
-            fgCycleCalls = 0;
-            coreHooks.syncLocationTimezoneEffects();
-            const pointerdownAdds = catchupMockDom.doc.listenerCount("pointerdown");
-            assert(pointerdownAdds === 0 && fgCycleCalls === 0, `Baghdad catch-up window must schedule eager catch-up without binding pointerdown before flush (pointerdownAdds=${pointerdownAdds}, fgCalls=${fgCycleCalls})`);
-            timers.flushAll();
-            assert(fgCycleCalls === 1, `Flushing Baghdad catch-up timer must invoke runForegroundAlertCycleFromState once (fgCalls=${fgCycleCalls})`);
-          }
-        );
+    await withMockEnv({
+      state: ["activeTab", "coords", "location", "alertPrefs", "renderedTabs"],
+      coreHooks: {
+        runForegroundAlertCycleFromState: () => { fgCycleCalls++; return []; },
+        triggerBackgroundAlertSync: () => null,
+        loadHijriDate: () => {},
+        renderWorshipTimes: () => {},
+        invalidateWorshipCache: () => {},
+        syncLocationUI: () => {}
       }
-    );
+    }, async () => {
+      const seedSecState = (tab = "aml") => {
+        state.renderedTabs.tracker = false;
+        state.activeTab = tab;
+        state.alertPrefs = null;
+        state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
+        state.coords = BAGHDAD_COORDS;
+        fgCycleCalls = 0;
+      };
+      await withMockEnv({ storage: true, notification: { permission: "granted" } }, () => {
+        for (const [page, expCalls, desc] of [
+          ...["aml", "tracker", "calendar", "library", "settings"].map(p => [p, 1, `syncLocationTimezoneEffects on secondary page '${p}' must invoke foreground alert cycle`]),
+          ["times", 0, "syncLocationTimezoneEffects on 'times' must NOT invoke secondary-page syncPageLiveState"]
+        ]) {
+          seedSecState(page);
+          coreHooks.syncLocationTimezoneEffects();
+          eq(fgCycleCalls, expCalls, desc);
+        }
+      });
 
+      // Quiet clock vs eager Baghdad catch-up window (2026-12-31T14:29:00Z = 17:29 Asia/Baghdad, within 5m of Maghrib)
+      for (const tc of [
+        { iso: "2026-12-31T10:00:00Z", calls: 2, expPd: 1, timers: false, msg: "Repeated syncLocationTimezoneEffects before user interaction must bind onFirstUserInteraction once without eager-loading alert-sync" },
+        { iso: "2026-12-31T14:29:00Z", calls: 1, expPd: 0, timers: true, msg: "Baghdad catch-up window must schedule eager catch-up without binding pointerdown before flush" }
+      ]) {
+        const mockDom = createMockDocument({ page: "aml" });
+        await withMockEnv({
+          storage: true, timers: tc.timers, dom: mockDom, notification: { permission: "default" },
+          globals: { Date: createFakeDateClass(Date.parse(tc.iso), { hasInstance: true }) },
+          lazyHooks: { runForegroundAlertCycle: undefined }, cleanup: clearDeferredAlertTriggers
+        }, ({ timers }) => {
+          clearDeferredAlertTriggers();
+          seedSecState("aml");
+          for (let i = 0; i < tc.calls; i++) coreHooks.syncLocationTimezoneEffects();
+          const pd = mockDom.doc.listenerCount("pointerdown");
+          assert(pd === tc.expPd && fgCycleCalls === 0, `${tc.msg} (pointerdownAdds=${pd}, fgCalls=${fgCycleCalls})`);
+          if (timers) {
+            timers.flushAll();
+            eq(fgCycleCalls, 1, "Flushing Baghdad catch-up timer must invoke runForegroundAlertCycleFromState once");
+          }
+        });
+      }
+    });
   }
 
   // R62 Batch 2 regressions: verified SW audio cache writes, permission-recovery caching, non-SW onclose,
@@ -9406,41 +9183,34 @@ export async function validateWebPush() {
     });
 
     // 3. Passive alert boundary collector: Baghdad Ramadan Imsak (2027-02-09), Shuruq, Nawafil (default + showAsrFadila/showIshaOpt), base.nextFajr, src.nextBase
-    const bagPab = (now, prefs, extra = {}) => coreHooks._pab(now, prefs, {
-      coords: BAGHDAD_COORDS,
-      calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
-      timeZone: BAGHDAD_TZ,
-      ...extra
-    });
     const ramadanDay = new Date("2027-02-09T03:00:00+03:00");
     const bagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, ramadanDay, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
     const expectedImsak = computeImsakStart(bagSched.pt);
-    const imsakPab = bagPab(new Date(bagSched.pt.fajr.getTime() - 20 * 60000), normalizeAlertPrefs({ enabled: true, imsak: true, preAlertMinutes: 0 }));
+    const imsakPab = evalPab(new Date(bagSched.pt.fajr.getTime() - 20 * 60000), normalizeAlertPrefs({ enabled: true, imsak: true, preAlertMinutes: 0 }));
     assert(imsakPab.boundaryMs === expectedImsak.getTime(), `Passive boundary at fajr-20m must wake at Imsak (${expectedImsak.toISOString()}), got ${new Date(imsakPab.boundaryMs).toISOString()}`);
     const expectedShuruq = computeShuruqStart(bagSched.pt);
-    const shuruqPab = bagPab(new Date(bagSched.pt.sunrise.getTime() + 6 * 60000), normalizeAlertPrefs({ enabled: true, shuruq: true, preAlertMinutes: 0 }));
+    const shuruqPab = evalPab(new Date(bagSched.pt.sunrise.getTime() + 6 * 60000), normalizeAlertPrefs({ enabled: true, shuruq: true, preAlertMinutes: 0 }));
     assert(shuruqPab.boundaryMs === expectedShuruq.getTime(), `Passive boundary at sunrise+6m with shuruq:true must wake at computeShuruqStart (${expectedShuruq.toISOString()}), got ${new Date(shuruqPab.boundaryMs).toISOString()}`);
     const nawafilPrefs = normalizeAlertPrefs({ enabled: true, nawafil: true, hijriOccasions: false, extraStations: false, preAlertMinutes: 0 });
     for (const [showAsrFadila, showIshaOpt] of [[false, false], [true, true]]) {
       const expectedN = computeNafilahStartTimes({ dayPt: bagSched.pt, eveningPt: bagSched.pt, eveningSunnah: bagSched.sunnah, showAsrFadila, showIshaOpt });
       for (const key of NAWAFIL_ALERT_STATION_IDS) {
         const targetDt = expectedN[key];
-        const probe = bagPab(new Date(targetDt.getTime() - 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
+        const probe = evalPab(new Date(targetDt.getTime() - 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
         assert(probe.boundaryMs === targetDt.getTime(), `Passive boundary for ${key} (asrFadila=${showAsrFadila}, ishaOpt=${showIshaOpt}) must match computeNafilahStartTimes (${targetDt.toISOString()}, got ${new Date(probe.boundaryMs).toISOString()})`);
-        const catchupProbe = bagPab(new Date(targetDt.getTime() + 2 * 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
+        const catchupProbe = evalPab(new Date(targetDt.getTime() + 2 * 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
         assert(catchupProbe.catchupDue === true, `Passive boundary for ${key} (asrFadila=${showAsrFadila}, ishaOpt=${showIshaOpt}) must set catchupDue=true within ALERT_CATCHUP_MS`);
       }
       const ghufaylaTarget = expectedN.ghufayla;
-      const ghufaylaProbe = bagPab(new Date(ghufaylaTarget.getTime() - 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
+      const ghufaylaProbe = evalPab(new Date(ghufaylaTarget.getTime() - 60000), nawafilPrefs, { showAsrFadila, showIshaOpt });
       assert(ghufaylaProbe.boundaryMs !== ghufaylaTarget.getTime(), `Non-alertable ghufayla must be excluded from passive nawafil boundaries (got ${new Date(ghufaylaProbe.boundaryMs).toISOString()})`);
     }
     // R81A: Explicit iftar (even if maghrib is disabled), combined asr/isha starts, ongoingNight pre-Fajr layl & pre-alert, and standalone deed allowCatchup:false
     {
-      const iftarOnlyPrefs = { enabled: true, fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, shuruq: false, iftar: true, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
-      const iftarEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: iftarOnlyPrefs, includeOccasions: false });
+      const iftarEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: { ...ALL_ALERTS_OFF, iftar: true }, includeOccasions: false });
       assert(iftarEntries.some(e => e.ts === bagSched.pt.maghrib.getTime() && e.includePre === true && e.allowCatchup === true), "collectPassiveAlertTimestamps must push pt.maghrib when iftar is enabled even if maghrib is disabled");
 
-      const asrIshaOnlyPrefs = { enabled: true, fajr: false, dhuhr: false, asr: true, maghrib: false, isha: true, imsak: false, shuruq: false, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
+      const asrIshaOnlyPrefs = { ...ALL_ALERTS_OFF, asr: true, isha: true };
       const combinedEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: asrIshaOnlyPrefs, showAsrFadila: false, showIshaOpt: false, includeOccasions: false });
       assert(combinedEntries.some(e => e.ts === bagSched.pt.dhuhr.getTime()) && combinedEntries.some(e => e.ts === bagSched.pt.maghrib.getTime()) && !combinedEntries.some(e => e.ts === bagSched.pt.asr.getTime()) && !combinedEntries.some(e => e.ts === bagSched.pt.isha.getTime()), "collectPassiveAlertTimestamps must resolve combined asr->dhuhr and isha->maghrib when showAsrFadila/showIshaOpt are false");
       const splitEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: asrIshaOnlyPrefs, showAsrFadila: true, showIshaOpt: true, includeOccasions: false });
@@ -9454,14 +9224,13 @@ export async function validateWebPush() {
       const ongoingLaylMs = madridSched.ongoingNight?.nightPrayer?.getTime();
       assert(Number.isFinite(ongoingLaylMs), "Madrid 2026-06-21 must have valid ongoingNight.nightPrayer");
       const laylPrePrefs = normalizeAlertPrefs({ enabled: true, nightPrayer: true, hijriOccasions: false, extraStations: false, preAlertMinutes: 15 });
-      const laylUpcoming = coreHooks._pab(new Date(ongoingLaylMs - 20 * 60000), laylPrePrefs, { coords: madridCoords, calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS, timeZone: madridTz });
+      const laylUpcoming = evalPab(new Date(ongoingLaylMs - 20 * 60000), laylPrePrefs, { coords: madridCoords, timeZone: madridTz });
       assert(laylUpcoming.boundaryMs === ongoingLaylMs - 15 * 60000, `Secondary coords passive boundary must wake at ongoingNight layl-pre-15 (${new Date(ongoingLaylMs - 15 * 60000).toISOString()}, got ${new Date(laylUpcoming.boundaryMs).toISOString()})`);
-      const laylCatchup = coreHooks._pab(new Date(ongoingLaylMs + 2 * 60000), laylPrePrefs, { coords: madridCoords, calcSettings: PrayerTiming.DEFAULT_TIMING_SETTINGS, timeZone: madridTz });
+      const laylCatchup = evalPab(new Date(ongoingLaylMs + 2 * 60000), laylPrePrefs, { coords: madridCoords, timeZone: madridTz });
       assert(laylCatchup.catchupDue === true, "Secondary coords passive boundary must trigger catchupDue=true for ongoingNight.nightPrayer within ALERT_CATCHUP_MS");
 
       // Standalone timed deeds must set allowCatchup=false to match index.html cold-hydration suppression
-      const deedOnlyPrefs = { enabled: true, fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, shuruq: false, iftar: false, nightPrayer: false, nawafil: false, extraStations: true, hijriOccasions: false, preAlertMinutes: 0 };
-      const deedEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: deedOnlyPrefs, civilDow: 5, includeOccasions: false });
+      const deedEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: { ...ALL_ALERTS_OFF, extraStations: true }, civilDow: 5, includeOccasions: false });
       assert(deedEntries.length > 0 && deedEntries.every(e => e.allowCatchup === false && e.includePre === false), `STANDALONE_TIMED_DEED_RULES entries must have allowCatchup=false and includePre=false (count=${deedEntries.length})`);
     }
     // Overnight base.nextFajr and src.nextBaseTimes must wake at tomorrow's Imsak (nextFajr - 10m)
@@ -9469,8 +9238,8 @@ export async function validateWebPush() {
     const expectedNextImsak = computeImsakStart(nextBagSched.pt);
     const overnightNow = new Date(nextBagSched.pt.fajr.getTime() - 30 * 60000);
     const overnightPrefs = normalizeAlertPrefs({ enabled: true, imsak: true, nightPrayer: false, hijriOccasions: false, preAlertMinutes: 0 });
-    const nextBasePab = coreHooks._pab(overnightNow, overnightPrefs, { src: { coreStations: [], allStations: [], nextBaseTimes: nextBagSched } });
-    const nextFajrPab = bagPab(new Date(bagSched.nextFajr.getTime() - 30 * 60000), overnightPrefs);
+    const nextBasePab = evalPab(overnightNow, overnightPrefs, { src: { coreStations: [], allStations: [], nextBaseTimes: nextBagSched } });
+    const nextFajrPab = evalPab(new Date(bagSched.nextFajr.getTime() - 30 * 60000), overnightPrefs);
     assert(nextBasePab.boundaryMs === expectedNextImsak.getTime() && nextFajrPab.boundaryMs === computeImsakStart({ fajr: bagSched.nextFajr }).getTime(), `Overnight src.nextBaseTimes and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`);
 
     // 3b. Preference-filtered passive alert boundaries: disabled/non-alert stations must never trigger catchupDue under default or unnormalized cold-boot prefs
@@ -9486,7 +9255,7 @@ export async function validateWebPush() {
         }
       };
       for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", { ...coldBootPrefs, extraStations: false, hijriOccasions: false }]]) {
-        const res = coreHooks._pab(probeNow, prefsObj, { src: disabledOrNonAlertSrc, showAsrFadila: true, showIshaOpt: true });
+        const res = evalPab(probeNow, prefsObj, { src: disabledOrNonAlertSrc, showAsrFadila: true, showIshaOpt: true });
         assert(res.catchupDue === false && !Number.isFinite(res.boundaryMs), `Disabled/non-alert src stations must never trigger catchupDue under ${label} prefs (got catchupDue=${res.catchupDue}, boundaryMs=${res.boundaryMs})`);
       }
       // Coords path: sunrise, sunset, asr, isha must not trigger catchupDue under default or cold-boot prefs
@@ -9496,7 +9265,7 @@ export async function validateWebPush() {
         const afterDt = new Date(targetDt.getTime() + 60 * 1000);
         const coldVariant = key === "sunrise" ? coldBootNoExtra : coldBootPrefs;
         for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", coldVariant]]) {
-          const res = bagPab(afterDt, prefsObj);
+          const res = evalPab(afterDt, prefsObj);
           assert(res.catchupDue === false, `Coords passive boundary at ${key}+1m must not trigger catchupDue under ${label} prefs`);
         }
       }
@@ -9507,7 +9276,7 @@ export async function validateWebPush() {
         ["maghrib", { maghrib: new Date(testBaseMs) }],
         ["imsak", { fajr: new Date(testBaseMs + 10 * 60 * 1000) }]
       ]) {
-        const res = coreHooks._pab(probeNow, coldBootPrefs, { src: { baseTimes: { pt } } });
+        const res = evalPab(probeNow, coldBootPrefs, { src: { baseTimes: { pt } } });
         assert(res.catchupDue === true, `Default-enabled station ${sid} must trigger catchupDue under unnormalized cold-boot prefs`);
       }
       // Explicitly enabled optional stations (asr, isha, shuruq, layl, nafila_fajr) must wake on time; nawafil excludes preAlertMinutes
@@ -9519,20 +9288,14 @@ export async function validateWebPush() {
         ["layl", { pt: {}, sunnah: { nightPrayer: new Date(testBaseMs) } }, {}],
         ["nafila_fajr", { pt: { fajr: new Date(testBaseMs) } }, {}]
       ]) {
-        const res = coreHooks._pab(probeNow, optionalPrefs, { src: { baseTimes }, ...extra });
+        const res = evalPab(probeNow, optionalPrefs, { src: { baseTimes }, ...extra });
         assert(res.catchupDue === true, `Explicitly enabled optional station ${sid} must trigger catchupDue`);
       }
       const preProbeNow = new Date(testBaseMs - 11 * 60 * 1000);
-      const nawafilOnlyOptPrefs = { enabled: true, fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, iftar: false, shuruq: false, nightPrayer: false, extraStations: false, hijriOccasions: false, nawafil: true, preAlertMinutes: 10 };
-      const nawafilNoPre = coreHooks._pab(preProbeNow, nawafilOnlyOptPrefs, {
-        src: { baseTimes: { pt: { dhuhr: new Date(testBaseMs) } } }
-      });
-      assert(nawafilNoPre.boundaryMs === testBaseMs, `Enabled nawafil station must pass includePre=false (expected ${testBaseMs}, got ${nawafilNoPre.boundaryMs})`);
-      const asrWithPre = coreHooks._pab(preProbeNow, optionalPrefs, {
-        src: { baseTimes: { pt: { asr: new Date(testBaseMs) } } },
-        showAsrFadila: true
-      });
-      assert(asrWithPre.boundaryMs === testBaseMs - 10 * 60 * 1000, `Enabled asr station must include 10m preAlertMinutes (expected ${testBaseMs - 10 * 60 * 1000}, got ${asrWithPre.boundaryMs})`);
+      const nawafilNoPre = evalPab(preProbeNow, { ...ALL_ALERTS_OFF, nawafil: true, preAlertMinutes: 10 }, { src: { baseTimes: { pt: { dhuhr: new Date(testBaseMs) } } } });
+      eq(nawafilNoPre.boundaryMs, testBaseMs, "Enabled nawafil station must pass includePre=false");
+      const asrWithPre = evalPab(preProbeNow, optionalPrefs, { src: { baseTimes: { pt: { asr: new Date(testBaseMs) } } }, showAsrFadila: true });
+      eq(asrWithPre.boundaryMs, testBaseMs - 10 * 60 * 1000, "Enabled asr station must include 10m preAlertMinutes");
     }
   }
 
@@ -9771,14 +9534,14 @@ export async function validateWebPush() {
             label: "Pass 1 HTTP 200 HTML",
             oldTok: "old-token-000", newTok: "new-token-123", bucketId: "bkt-r74", bucketProof: "prf-r74",
             appliedTopics: ["amli_bkt_subh"], endpoint: "https://fcm.googleapis.com/fcm/send/r74-html",
-            pass2Res: () => new Response("<html>502</html>", { status: 200, headers: { "content-type": "text/html" } }),
+            pass2Res: () => statusRes(200, "<html>502</html>", { "content-type": "text/html" }),
             expectBroadcasts: 1
           },
           {
             label: "Pass 1 non-2xx with empty appliedTopics",
             oldTok: "old-token-500", newTok: "new-token-500", bucketId: "bkt-500",
             appliedTopics: [], endpoint: "https://fcm.googleapis.com/fcm/send/r74-500",
-            pass2Res: () => new Response("error", { status: 500 })
+            pass2Res: () => statusRes(500, "error")
           }
         ]) {
           let pass = 0;
@@ -9804,7 +9567,8 @@ export async function validateWebPush() {
       {
         const workerTimedManifest = readJson("worker/timed-deeds-manifest.json");
         const expectedRules = buildStandaloneTimedDeedRules(workerTimedManifest);
-        assert(Object.isFrozen(STANDALONE_TIMED_DEED_RULES) && JSON.stringify(STANDALONE_TIMED_DEED_RULES) === JSON.stringify(expectedRules), `STANDALONE_TIMED_DEED_RULES in tz-calc.js must match worker/timed-deeds-manifest.json in lockstep (got ${STANDALONE_TIMED_DEED_RULES.length}, expected ${expectedRules.length})`);
+        assert(Object.isFrozen(STANDALONE_TIMED_DEED_RULES), "STANDALONE_TIMED_DEED_RULES must be frozen");
+        jsonEq(STANDALONE_TIMED_DEED_RULES, expectedRules, "STANDALONE_TIMED_DEED_RULES in tz-calc.js must match worker/timed-deeds-manifest.json in lockstep");
 
         withPatched(state, { data: state.data }, () => {
           const fullIndex = readJson("data/mafatih_index.json");
@@ -9820,10 +9584,11 @@ export async function validateWebPush() {
           const indexPayload = buildSwSchedulePayload(friNow, []);
           const emptyDeedIds = emptyPayload.stations.filter(s => s.isDeedAlert).map(s => s.deedId).sort((a, b) => a - b);
           const indexDeedIds = indexPayload.stations.filter(s => s.isDeedAlert).map(s => s.deedId).sort((a, b) => a - b);
-          assert(indexPayload.includesTimedDeeds === true && indexDeedIds.length >= 14 && JSON.stringify(indexDeedIds) === JSON.stringify(emptyDeedIds), `buildSwSchedulePayload with 705-item mafatih_index.json must match empty state.data standalone timed deeds (index=${indexDeedIds.length}, empty=${emptyDeedIds.length})`);
+          assert(indexPayload.includesTimedDeeds === true && indexDeedIds.length >= 14, `buildSwSchedulePayload must include >=14 standalone timed deeds (index=${indexDeedIds.length})`);
+          jsonEq(indexDeedIds, emptyDeedIds, "buildSwSchedulePayload with 705-item mafatih_index.json must match empty state.data standalone timed deeds");
 
           const daySched = PrayerTiming.computeDaySchedule(najafCoords, friNow, PrayerTiming.DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
-          const passiveRes = coreHooks._pab(friNow, state.alertPrefs, { coords: najafCoords, calcSettings: PrayerTiming.DEFAULT_CALC_SETTINGS, timeZone: BAGHDAD_TZ, hijriOffset: 0 });
+          const passiveRes = evalPab(friNow, state.alertPrefs, { coords: najafCoords, hijriOffset: 0 });
           assert(Number.isFinite(passiveRes.boundaryMs) && passiveRes.boundaryMs > friNow.getTime() && passiveRes.boundaryMs < daySched.pt.dhuhr.getTime(), `Passive boundary on Najaf Friday 07:30 must wake for next standalone timed deed before Dhuhr (boundary=${new Date(passiveRes.boundaryMs).toISOString()}, dhuhr=${daySched.pt.dhuhr.toISOString()})`);
 
           const disabledPrefs = normalizeAlertPrefs({ enabled: true, extraStations: false, nawafil: false, nightPrayer: false, hijriOccasions: false });
@@ -10153,13 +9918,12 @@ export async function validateWebPush() {
 
       // R83W2-1b: computePassiveAlertBoundary secondary-page coords returns finite next-day Dhuhr before sunset & high-lat post-midnight prevPt eve
       {
-        const allOffPrefs = { enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: false, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
         const preSunsetNow = new Date("2026-06-15T13:30:00Z"); // 16:30 Asia/Baghdad (after Dhuhr, before Sunset)
-        const nextDhuhrRes = coreHooks._pab(preSunsetNow, normalizeAlertPrefs({ ...allOffPrefs, dhuhr: true }), { coords: BAGHDAD_COORDS, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: BAGHDAD_TZ, hijriOffset: 0 });
+        const nextDhuhrRes = evalPab(preSunsetNow, normalizeAlertPrefs({ ...ALL_ALERTS_OFF, dhuhr: true }), { hijriOffset: 0 });
         assert(Number.isFinite(nextDhuhrRes.boundaryMs) && nextDhuhrRes.boundaryMs > preSunsetNow.getTime(), `R83W2-1b: secondary-page coords before sunset with only dhuhr enabled must return finite next-day boundaryMs (got ${nextDhuhrRes.boundaryMs})`);
 
         const reykNow = new Date("2026-06-21T00:05:00Z"); // Reykjavik June: sunset ~23:55 UTC, maghrib+15m is post-midnight UTC
-        const prevPtRes = coreHooks._pab(reykNow, normalizeAlertPrefs({ ...allOffPrefs, hijriOccasions: true }), { coords: { lat: 64.1466, lng: -21.9426 }, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: "Atlantic/Reykjavik", hijriOffset: 0 });
+        const prevPtRes = evalPab(reykNow, normalizeAlertPrefs({ ...ALL_ALERTS_OFF, hijriOccasions: true }), { coords: CITY_PRESETS.reykjavik, timeZone: "Atlantic/Reykjavik", hijriOffset: 0 });
         assert(Number.isFinite(prevPtRes.boundaryMs) && prevPtRes.boundaryMs > reykNow.getTime() && prevPtRes.boundaryMs - reykNow.getTime() < 2 * 3600 * 1000, `R83W2-1b: high-lat secondary-page coords before post-midnight prevPt eve must return carried-over prevPt timestamp (got delta=${prevPtRes.boundaryMs - reykNow.getTime()})`);
       }
 
@@ -10304,75 +10068,53 @@ export async function validateWebPush() {
 
       // Round 87: Post-midnight previous-day worship carry-over in Paris, Reykjavik, and Anchorage (computePassiveAlertBoundary, buildAlertStations, deed 503 Worker parity)
       {
-        const allOffPrefs = { enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: false, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
-        const postMidnightCities = [
+        const ishaPrePrefs = { ...ALL_ALERTS_OFF, isha: true, preAlertMinutes: 10 };
+        const ishaOnlyPrefs = { ...ALL_ALERTS_OFF, isha: true };
+        const nawafilOnlyPrefs = { ...ALL_ALERTS_OFF, nawafil: true };
+        for (const city of [
           { name: "Paris", coords: { lat: 48.8566, lng: 2.3522 }, tz: "Europe/Paris", refMidnightIso: "2026-06-21T00:00:00+02:00", expectCarriedDeed503: false },
           { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", refMidnightIso: "2026-06-21T00:00:00Z", expectCarriedDeed503: true },
           { name: "Anchorage", coords: { lat: 61.2181, lng: -149.9003 }, tz: "America/Anchorage", refMidnightIso: "2026-06-21T00:00:00-08:00", expectCarriedDeed503: true }
-        ];
-        const ishaPrePrefs = { ...allOffPrefs, isha: true, preAlertMinutes: 10 };
-        const ishaOnlyPrefs = { ...allOffPrefs, isha: true };
-        const nawafilOnlyPrefs = { ...allOffPrefs, nawafil: true };
-        for (const city of postMidnightCities) {
-          const prevDayRef = new Date(Date.parse(city.refMidnightIso) - 12 * 3600 * 1000);
-          const prevSched = PrayerTiming.computeDaySchedule(city.coords, prevDayRef, DEFAULT_CALC_SETTINGS, { timeZone: city.tz });
+        ]) {
+          const midnightMs = Date.parse(city.refMidnightIso);
+          const prevSched = PrayerTiming.computeDaySchedule(city.coords, new Date(midnightMs - 12 * 3600 * 1000), DEFAULT_CALC_SETTINGS, { timeZone: city.tz });
           assert(prevSched?.pt?.isha && prevSched.pt.maghrib, `${city.name} prevDay schedule must have valid maghrib and isha`);
           const prevIshaMs = prevSched.pt.isha.getTime();
           const prevIshaPreMs = prevIshaMs - 10 * 60000;
-          const midnightMs = Date.parse(city.refMidnightIso);
-          // 1. computePassiveAlertBoundary coords branch: previous-day post-midnight Isha / pre-10 catchup & upcoming wakeup
+          const pabOpts = { coords: city.coords, timeZone: city.tz, showIshaOpt: true };
           if (prevIshaPreMs < midnightMs && prevIshaPreMs + ALERT_CATCHUP_MS >= midnightMs) {
-            const catchupProbe = new Date(midnightMs + 60 * 1000);
-            const pabCatchup = coreHooks._pab(catchupProbe, ishaPrePrefs, { coords: city.coords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: city.tz, showIshaOpt: true });
-            assert(pabCatchup.catchupDue === true, `Round 87 (${city.name}): computePassiveAlertBoundary must trigger catchupDue for carried-over isha-pre-10`);
+            eq(evalPab(new Date(midnightMs + 60 * 1000), ishaPrePrefs, pabOpts).catchupDue, true, `Round 87 (${city.name}): computePassiveAlertBoundary must trigger catchupDue for carried-over isha-pre-10`);
           }
           const preIshaProbe = new Date(Math.max(midnightMs + 30 * 1000, prevIshaMs - 4 * 60000));
           assert(preIshaProbe.getTime() < prevIshaMs, `Round 87 (${city.name}): prev.pt.isha must fall after civil midnight`);
-          const pabIsha = coreHooks._pab(preIshaProbe, ishaOnlyPrefs, { coords: city.coords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: city.tz, showIshaOpt: true });
+          const pabIsha = evalPab(preIshaProbe, ishaOnlyPrefs, pabOpts);
           assert(pabIsha.boundaryMs === prevIshaMs, `Round 87 (${city.name}): computePassiveAlertBoundary must wake at carried-over prev.pt.isha (expected ${new Date(prevIshaMs).toISOString()}, got ${new Date(pabIsha.boundaryMs).toISOString()})`);
 
-          // 2. Worker precomputeBucketSchedules parity for carried-over deed 503 vs client buildAlertStations
           const deedProbeNow = new Date(midnightMs + 60 * 1000);
           const workerPre = precomputeBucketSchedules({
-            bucketId: `r87_${city.name.toLowerCase()}`,
-            lat: city.coords.lat,
-            lng: city.coords.lng,
-            timezone: city.tz,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            startDate: deedProbeNow,
-            horizonDays: 2
+            bucketId: `r87_${city.name.toLowerCase()}`, lat: city.coords.lat, lng: city.coords.lng,
+            timezone: city.tz, calcSettings: DEFAULT_CALC_SETTINGS, startDate: deedProbeNow, horizonDays: 2
           });
-          const workerDeed503Rows = workerPre.rows.filter(r =>
-            r.station_id.startsWith("deeds_slot_nawafil_") &&
+          const carriedWorkerRow = workerPre.rows.find(r =>
+            r.station_id.startsWith("deeds_slot_nawafil_") && r.tag.startsWith("2026-06-20-deeds_slot_nawafil_") &&
             JSON.parse(r.station_name).some(d => d.id === 503)
           );
-          const carriedWorkerRow = workerDeed503Rows.find(r => r.tag.startsWith("2026-06-20-deeds_slot_nawafil_"));
-          assert(Boolean(carriedWorkerRow) === city.expectCarriedDeed503, `Round 87 (${city.name}): Worker precomputeBucketSchedules carried-over 2026-06-20 deed 503 presence mismatch (expected=${city.expectCarriedDeed503}, got=${Boolean(carriedWorkerRow)})`);
+          eq(Boolean(carriedWorkerRow), city.expectCarriedDeed503, `Round 87 (${city.name}): Worker precomputeBucketSchedules carried-over 2026-06-20 deed 503 presence mismatch`);
 
           await withAlertClientEnv({ worshipState: true }, async () => {
-            applyCityState(city.coords, city.name, city.name, city.tz, {
-              withCityTimeZone: true,
-              calcSettings: { ...DEFAULT_CALC_SETTINGS },
-              alertPrefs: nawafilOnlyPrefs
-            });
+            applyCityState(city.coords, city.name, city.name, city.tz, { withCityTimeZone: true, calcSettings: { ...DEFAULT_CALC_SETTINGS }, alertPrefs: nawafilOnlyPrefs });
             if (city.expectCarriedDeed503) {
               const carriedTimeMs = carriedWorkerRow.fire_at_utc * 1000;
               const activeProbe = new Date(Math.max(midnightMs + 30 * 1000, carriedTimeMs - 2 * 60000));
               const stationsAtActive = buildWorshipStations(activeProbe);
-              const alertsAtActive = buildAlertStations(activeProbe, stationsAtActive, nawafilOnlyPrefs);
-              const deed503Alerts = alertsAtActive.filter(st => st?.isDeedAlert && st.deedId === 503);
+              const deed503Alerts = buildAlertStations(activeProbe, stationsAtActive, nawafilOnlyPrefs).filter(st => st?.isDeedAlert && st.deedId === 503);
               const carriedClient = deed503Alerts.find(st => Math.abs(st.time.getTime() - carriedTimeMs) < 60000);
               assert(Boolean(carriedClient), `Round 87 (${city.name}): buildAlertStations must carry over previous-night deed 503 matching Worker timestamp ${new Date(carriedTimeMs).toISOString()} (got ${JSON.stringify(deed503Alerts.map(a => ({ id: a.id, slotKey: a.slotKey, time: a.time?.toISOString() })))})`);
               assert(deed503Alerts.length >= 2 && new Set(deed503Alerts.map(a => a.slotKey)).size === deed503Alerts.length, `Round 87 (${city.name}): both carried-over and today deed 503 must survive with distinct slotKeys (count=${deed503Alerts.length})`);
-
-              const expiredProbe = new Date(carriedClient.time.getTime() + ALERT_CATCHUP_MS + 1000);
-              const alertsAfterExpiry = buildAlertStations(expiredProbe, stationsAtActive, nawafilOnlyPrefs);
-              const expiredStillPresent = alertsAfterExpiry.some(st => st?.isDeedAlert && st.deedId === 503 && st.slotKey === carriedClient.slotKey);
+              const expiredStillPresent = buildAlertStations(new Date(carriedClient.time.getTime() + ALERT_CATCHUP_MS + 1000), stationsAtActive, nawafilOnlyPrefs).some(st => st?.isDeedAlert && st.deedId === 503 && st.slotKey === carriedClient.slotKey);
               assert(!expiredStillPresent, `Round 87 (${city.name}): alertStationsCache validUntilMs must evict expired carried-over deed 503 after ALERT_CATCHUP_MS`);
             } else {
-              const stationsAtMidnight = buildWorshipStations(deedProbeNow);
-              const alertsAtMidnight = buildAlertStations(deedProbeNow, stationsAtMidnight, nawafilOnlyPrefs);
-              const deed503Alerts = alertsAtMidnight.filter(st => st?.isDeedAlert && st.deedId === 503);
+              const deed503Alerts = buildAlertStations(deedProbeNow, buildWorshipStations(deedProbeNow), nawafilOnlyPrefs).filter(st => st?.isDeedAlert && st.deedId === 503);
               assert(deed503Alerts.length === 1 && deed503Alerts[0].time.getTime() > deedProbeNow.getTime(), `Round 87 (${city.name}): expired previous-night deed 503 must not be carried over after ALERT_CATCHUP_MS (got ${deed503Alerts.length})`);
             }
           });
@@ -10380,80 +10122,36 @@ export async function validateWebPush() {
       }
       // Round 88: Unified passive boundary & BFCache re-arming, generation-stamped Adhan lifecycle & causal STOP_ADHAN, and cold-boot disabled Web Push unsubscribe
       {
-        const {
-          scheduleDeferredAlertSync,
-          clearDeferredAlertTriggers,
-          getDeferredAlertBoundaryMs,
-          getAdhanLifecycleState,
-          isAdhanSessionActive
-        } = await import(repoPath("assets/js/core-app.js"));
         // 88-1a. Unified passive alert boundary: Friday standalone timed deed & post-midnight prev carry-over parity on index.html vs secondary pages
-        {
-          const friNow = new Date("2027-01-01T05:00:00.000Z"); // Friday 2027-01-01 08:00 Asia/Baghdad
-          const friPrefs = normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 0 });
-          const friBase = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, friNow, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
-          const idxFri = coreHooks._pab(friNow, friPrefs, {
-            src: { coreStations: [], allStations: [], baseTimes: friBase, prevBaseTimes: null, nextBaseTimes: null },
-            coords: BAGHDAD_COORDS,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: BAGHDAD_TZ,
-            hijriOffset: 0
-          });
-          const secFri = coreHooks._pab(friNow, friPrefs, {
-            coords: BAGHDAD_COORDS,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: BAGHDAD_TZ,
-            hijriOffset: 0
-          });
-          assert(
-            idxFri.boundaryMs === secFri.boundaryMs && new Date(idxFri.boundaryMs).toISOString() === "2027-01-01T05:46:08.032Z",
-            `Round 88-1a: Friday 08:00 Baghdad index.html passive boundary must match secondary-page standalone timed deed (idx=${new Date(idxFri.boundaryMs).toISOString()}, sec=${new Date(secFri.boundaryMs).toISOString()})`
-          );
-
-          // Post-midnight 00:05 Asia/Baghdad & high-latitude prev carry-over parity
-          const postMidBaghdad = new Date("2026-12-31T21:05:00.000Z"); // 2027-01-01 00:05 Asia/Baghdad
-          const prevBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, TzDate.shiftCalendarDate(postMidBaghdad, -1, BAGHDAD_TZ), DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
-          const curBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, postMidBaghdad, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
-          const postMidPrefs = normalizeAlertPrefs({ enabled: true, nightPrayer: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 });
-          const idxPostMid = coreHooks._pab(postMidBaghdad, postMidPrefs, {
-            src: { coreStations: [], allStations: [], baseTimes: curBagSched, prevBaseTimes: prevBagSched, nextBaseTimes: null },
-            coords: BAGHDAD_COORDS,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: BAGHDAD_TZ,
-            hijriOffset: 0
-          });
-          const secPostMid = coreHooks._pab(postMidBaghdad, postMidPrefs, {
-            coords: BAGHDAD_COORDS,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: BAGHDAD_TZ,
-            hijriOffset: 0
-          });
-          assert(
-            idxPostMid.boundaryMs === secPostMid.boundaryMs && idxPostMid.catchupDue === secPostMid.catchupDue,
-            `Round 88-1a: 00:05 Baghdad index.html passive boundary must match secondary page (idx=${JSON.stringify(idxPostMid)}, sec=${JSON.stringify(secPostMid)})`
-          );
-          const reykNow = new Date("2026-06-21T00:05:00.000Z");
-          const reykCoords = { lat: 64.1466, lng: -21.9426 };
-          const reykPrev = PrayerTiming.computeDaySchedule(reykCoords, TzDate.shiftCalendarDate(reykNow, -1, "Atlantic/Reykjavik"), DEFAULT_CALC_SETTINGS, { timeZone: "Atlantic/Reykjavik" });
-          const reykCur = PrayerTiming.computeDaySchedule(reykCoords, reykNow, DEFAULT_CALC_SETTINGS, { timeZone: "Atlantic/Reykjavik" });
-          const reykIshaPrefs = { enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: true, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
-          const idxReyk = coreHooks._pab(reykNow, reykIshaPrefs, {
-            src: { coreStations: [], allStations: [], baseTimes: reykCur, prevBaseTimes: reykPrev, nextBaseTimes: null },
-            coords: reykCoords,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: "Atlantic/Reykjavik",
-            showIshaOpt: true
-          });
-          const secReyk = coreHooks._pab(reykNow, reykIshaPrefs, {
-            coords: reykCoords,
-            calcSettings: DEFAULT_CALC_SETTINGS,
-            timeZone: "Atlantic/Reykjavik",
-            showIshaOpt: true
-          });
-          assert(
-            idxReyk.boundaryMs === secReyk.boundaryMs && idxReyk.boundaryMs === reykPrev.pt.isha.getTime(),
-            `Round 88-1a: post-midnight prevBaseTimes carried-over Isha on index.html must match secondary page (idx=${new Date(idxReyk.boundaryMs).toISOString()}, sec=${new Date(secReyk.boundaryMs).toISOString()})`
-          );
+        for (const tc of [
+          {
+            label: "Friday 08:00 Baghdad index.html passive boundary must match secondary-page standalone timed deed",
+            now: new Date("2027-01-01T05:00:00.000Z"), coords: BAGHDAD_COORDS, tz: BAGHDAD_TZ,
+            prefs: normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 0 }),
+            includePrev: false, extra: { hijriOffset: 0 },
+            check: (idx, sec) => idx.boundaryMs === sec.boundaryMs && new Date(idx.boundaryMs).toISOString() === "2027-01-01T05:46:08.032Z"
+          },
+          {
+            label: "00:05 Baghdad index.html passive boundary must match secondary page",
+            now: new Date("2026-12-31T21:05:00.000Z"), coords: BAGHDAD_COORDS, tz: BAGHDAD_TZ,
+            prefs: normalizeAlertPrefs({ enabled: true, nightPrayer: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 }),
+            includePrev: true, extra: { hijriOffset: 0 },
+            check: (idx, sec) => idx.boundaryMs === sec.boundaryMs && idx.catchupDue === sec.catchupDue
+          },
+          {
+            label: "post-midnight prevBaseTimes carried-over Isha on index.html must match secondary page",
+            now: new Date("2026-06-21T00:05:00.000Z"), coords: CITY_PRESETS.reykjavik, tz: "Atlantic/Reykjavik",
+            prefs: { ...ALL_ALERTS_OFF, isha: true },
+            includePrev: true, extra: { showIshaOpt: true },
+            check: (idx, sec, prev) => idx.boundaryMs === sec.boundaryMs && idx.boundaryMs === prev.pt.isha.getTime()
+          }
+        ]) {
+          const cur = PrayerTiming.computeDaySchedule(tc.coords, tc.now, DEFAULT_CALC_SETTINGS, { timeZone: tc.tz });
+          const prev = tc.includePrev ? PrayerTiming.computeDaySchedule(tc.coords, TzDate.shiftCalendarDate(tc.now, -1, tc.tz), DEFAULT_CALC_SETTINGS, { timeZone: tc.tz }) : null;
+          const baseOpts = { coords: tc.coords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: tc.tz, ...tc.extra };
+          const idx = evalPab(tc.now, tc.prefs, { ...baseOpts, src: { coreStations: [], allStations: [], baseTimes: cur, prevBaseTimes: prev, nextBaseTimes: null } });
+          const sec = evalPab(tc.now, tc.prefs, baseOpts);
+          assert(tc.check(idx, sec, prev), `Round 88-1a: ${tc.label} (idx=${JSON.stringify(idx)}, sec=${JSON.stringify(sec)})`);
         }
 
         // 88-1b. BFCache pagehide -> pageshow({ persisted: true }) fast-guard recovery on index.html
@@ -10461,176 +10159,119 @@ export async function validateWebPush() {
           const bfMock = createMockDocument({ page: "times" });
           const bfDoc = bfMock.doc;
           bfDoc.readyState = "complete";
-          const bfTimers = new Map();
-          let bfNextTid = 1;
+          const bfNow = new Date("2027-01-01T05:00:00.000Z");
           await withAlertClientEnv({
-            dom: bfMock,
-            href: "https://amli.local/",
-            windowListeners: true,
-            baghdad: true,
+            dom: bfMock, href: "https://amli.local/", windowListeners: true, baghdad: true, timers: true,
             notification: { permission: "default" },
             navigator: { userActivation: { hasBeenActive: false } },
+            globals: { Date: createFakeDateClass(() => bfNow.getTime(), { hasInstance: true }) },
             state: ["alertPrefs", "coords", "location", "hijri"],
             lazyHooks: ["runForegroundAlertCycle"],
-            coreHooks: ["_pas", "getSunsetBoundaries"]
-          }, async ({ window: bfWin }) => {
-            await withPatched(globalThis, {
-              setTimeout: (fn, delay) => { const id = bfNextTid++; bfTimers.set(id, { fn, delay }); return id; },
-              clearTimeout: id => { bfTimers.delete(id); }
-            }, async () => {
-              const bfNow = new Date("2027-01-01T05:00:00.000Z");
-              const FakeDate = createFakeDateClass(() => bfNow.getTime(), { hasInstance: true });
-              await withPatched(globalThis, { Date: FakeDate }, async () => {
-                state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf", extraStations: true, preAlertMinutes: 0 });
-                lazyHooks.runForegroundAlertCycle = undefined;
-                const bfBase = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, bfNow, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
-                coreHooks._pas = () => ({ coreStations: [], allStations: [], baseTimes: bfBase, prevBaseTimes: null, nextBaseTimes: null, nextTransitionMs: Infinity });
-                bootPage({ pageId: "times", onRender: () => {}, onVisible: () => {} });
-                const expectedDelay = Date.parse("2027-01-01T05:46:08.032Z") - bfNow.getTime();
-                const countBoundaryTimers = () => Array.from(bfTimers.values()).filter(t => Math.abs(t.delay - expectedDelay) < 5).length;
-                const countInteractionListeners = () => bfDoc.listenerCount("pointerdown") + bfDoc.listenerCount("keydown") + bfDoc.listenerCount("click");
-                bfTimers.clear();
-                scheduleDeferredAlertSync();
-                assert(Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: initial cold index.html must arm finite boundary, 1 timer, 3 listeners (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+            coreHooks: ["_pas", "getSunsetBoundaries"],
+            cleanup: clearDeferredAlertTriggers
+          }, ({ window: bfWin, timers: bfTimers }) => {
+            state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf", extraStations: true, preAlertMinutes: 0 });
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const bfBase = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, bfNow, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
+            coreHooks._pas = () => ({ coreStations: [], allStations: [], baseTimes: bfBase, prevBaseTimes: null, nextBaseTimes: null, nextTransitionMs: Infinity });
+            bootPage({ pageId: "times", onRender: () => {}, onVisible: () => {} });
+            const expectedDelay = Date.parse("2027-01-01T05:46:08.032Z") - bfNow.getTime();
+            const countBoundaryTimers = () => Array.from(bfTimers.timers.values()).filter(t => Math.abs(t.delay - expectedDelay) < 5).length;
+            const countInteractionListeners = () => bfDoc.listenerCount("pointerdown") + bfDoc.listenerCount("keydown") + bfDoc.listenerCount("click");
+            bfTimers.clear();
+            scheduleDeferredAlertSync();
+            assert(Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: initial cold index.html must arm finite boundary, 1 timer, 3 listeners (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
 
-                bfWin.dispatch("pagehide", { persisted: true });
-                assert(!Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: pagehide must clear deferred alert triggers (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+            bfWin.dispatch("pagehide", { persisted: true });
+            assert(!Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: pagehide must clear deferred alert triggers (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
 
-                bfWin.dispatch("pageshow", { persisted: true });
-                assert(
-                  Number.isFinite(getDeferredAlertBoundaryMs()) &&
-                  countBoundaryTimers() === 1 &&
-                  bfDoc.listenerCount("pointerdown") === 1 &&
-                  bfDoc.listenerCount("keydown") === 1 &&
-                  bfDoc.listenerCount("click") === 1 &&
-                  typeof lazyHooks.runForegroundAlertCycle !== "function",
-                  `Round 88-1b: persisted pageshow on index.html must re-arm finite _daM, 1 timer, 3 interaction listeners while keeping alert-sync lazy (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`
-                );
+            bfWin.dispatch("pageshow", { persisted: true });
+            assert(
+              Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 1 &&
+              bfDoc.listenerCount("pointerdown") === 1 && bfDoc.listenerCount("keydown") === 1 && bfDoc.listenerCount("click") === 1 &&
+              typeof lazyHooks.runForegroundAlertCycle !== "function",
+              `Round 88-1b: persisted pageshow on index.html must re-arm finite _daM, 1 timer, 3 interaction listeners while keeping alert-sync lazy (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`
+            );
 
-                // Second persisted pageshow must not duplicate timers or listeners
-                bfWin.dispatch("pageshow", { persisted: true });
-                assert(countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: repeated persisted pageshow must not duplicate timers/listeners (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+            bfWin.dispatch("pageshow", { persisted: true });
+            assert(countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: repeated persisted pageshow must not duplicate timers/listeners (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
 
-                // When alert-sync is already loaded, persisted pageshow must not re-arm passive triggers
-                lazyHooks.runForegroundAlertCycle = () => {};
-                bfWin.dispatch("pagehide", { persisted: true });
-                bfWin.dispatch("pageshow", { persisted: true });
-                assert(countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: persisted pageshow must not arm passive triggers when alert-sync is already loaded (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
-                clearDeferredAlertTriggers();
-              });
-            });
+            lazyHooks.runForegroundAlertCycle = () => {};
+            bfWin.dispatch("pagehide", { persisted: true });
+            bfWin.dispatch("pageshow", { persisted: true });
+            assert(countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: persisted pageshow must not arm passive triggers when alert-sync is already loaded (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
           });
         }
 
         // 88-2. Adhan audio generation guard, causal STOP_ADHAN envelope, idle pre-start suppression, and remote takeover idle reset
         {
-          const {
-            playAlertChime: audioPlayChime,
-            playAdhanClip: audioPlayClip,
-            stopAdhanPlayback: audioStop,
-            handleRemoteAdhanPlaying: audioHandleRemote,
-            reconcileClearedAdhanLease: audioReconcile,
-            getAdhanBannerOwner: audioBannerOwner
-          } = await import(repoPath("assets/js/adhan-audio.js"));
-          const { readAdhanLease, writeAdhanLease } = await import(repoPath("assets/js/state.js"));
+          const { doc: raceDoc } = createNotificationMockDocument();
+          const swCtrlMsgs = [];
+          await withAlertClientEnv({
+            dom: raceDoc,
+            audio: {},
+            audioContext: { initialState: "suspended", hangResume: true },
+            navigator: { serviceWorker: createMockServiceWorker({ controller: { postMessage(m) { swCtrlMsgs.push(m); } } }) },
+            state: ["alertPrefs"]
+          }, async () => {
+            state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+            stopAdhanPlaybackDirect({ broadcast: false });
+            swCtrlMsgs.length = 0;
 
-          // 88-2a. Stale playAlertChime 250ms timeout must not overwrite playing Adhan or reopen dismissed banner
-          {
-            const { doc: raceDoc } = createNotificationMockDocument();
-            const hangingCtx = {
-              state: "suspended",
-              currentTime: 0,
-              destination: {},
-              resume() { return new Promise(() => {}); },
-              createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; },
-              createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
-            };
-            class FakeAudio {
-              constructor(src) { this.src = src; this.paused = true; }
-              play() { this.paused = false; return Promise.resolve(); }
-              pause() { this.paused = true; }
+            // Race 1a: suspended chime started, then Adhan clip starts before 250ms timeout
+            const chimeP1 = playAlertChimeDirect("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
+            const clipRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة المغرب", allowNetwork: true });
+            assert(clipRes.played === true && getAdhanLifecycleState() === "playing", `Round 88-2a: playAdhanClip must enter playing state (res=${JSON.stringify(clipRes)}, state=${getAdhanLifecycleState()})`);
+            eq(swCtrlMsgs.filter(m => m?.type === "STOP_ADHAN").length, 0, "Round 88-2b: idle pre-start playAdhanClip must NOT broadcast spurious STOP_ADHAN");
+            await chimeP1;
+            await sleepReal(20);
+            const stopBtn = raceDoc.querySelector("#adhanStopBtn");
+            const bannerEl = raceDoc.querySelector("#adhanBanner");
+            assert(getAdhanLifecycleState() === "playing" && bannerEl && !bannerEl.hidden && stopBtn && !stopBtn.hidden, `Round 88-2a: stale chime timeout after playAdhanClip must keep playing state and #adhanStopBtn visible (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden}, stopHidden=${stopBtn?.hidden})`);
+
+            // Race 1b: suspended chime started, then stopped before 250ms timeout
+            stopAdhanPlaybackDirect({ broadcast: false });
+            const chimeP2 = playAlertChimeDirect("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
+            stopAdhanPlaybackDirect({ broadcast: false });
+            await chimeP2;
+            await sleepReal(20);
+            assert(getAdhanLifecycleState() === "idle" && bannerEl && bannerEl.hidden, `Round 88-2a: stale chime timeout after stopAdhanPlayback must leave banner hidden and state idle (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden})`);
+
+            // Race 2: SW STOP_ADHAN relay preserves causal metadata & notification stop sends wildcard stoppedAt
+            const causalSw = createSwPushScenario({ clientIds: ["tab-a", "tab-b"] });
+            await causalSw.dispatchMessage({ type: "STOP_ADHAN", playbackId: "pb-old", stoppedAt: 123456, tabId: "tab-a" }, { source: { id: "tab-a" } });
+            const relayedToB = causalSw.clientMsgs.get("tab-b").find(m => m?.type === "STOP_ADHAN");
+            match(relayedToB, { playbackId: "pb-old", stoppedAt: 123456, tabId: "tab-a" }, "Round 88-2b: SW STOP_ADHAN relay must preserve causal envelope");
+
+            // Causal validation on live lease
+            const liveLease = { tabId: "remote-tab-1", playbackId: "pb-live-2", label: "الأذان — المغرب", clipId: "adhan_najaf", stationName: "المغرب", startedAt: Date.now() };
+            writeAdhanLease(liveLease);
+            handleRemoteAdhanPlaying({ type: "ADHAN_PLAYING", ...liveLease });
+            assert(getAdhanBannerOwner() === "remote" && !bannerEl.hidden, "Round 88-2b: remote banner must be visible before causal stop checks");
+
+            const stalePidBc = new BroadcastChannel("amli-adhan-bus-v1");
+            for (const [msg, expectCleared, desc] of [
+              [{ type: "STOP_ADHAN", playbackId: "pb-old-1", stoppedAt: liveLease.startedAt + 500, tabId: "remote-tab-1" }, false, "delayed STOP_ADHAN with mismatched playbackId must NOT clear live lease or hide banner"],
+              [{ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt - 100, tabId: "remote-tab-1" }, false, "delayed wildcard STOP_ADHAN with stoppedAt < lease.startedAt must NOT clear live lease or hide banner"],
+              [{ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt + 100, tabId: "" }, true, "valid wildcard notification STOP_ADHAN with stoppedAt >= lease.startedAt must clear lease and hide banner"]
+            ]) {
+              stalePidBc.postMessage(msg);
+              await sleepReal(15);
+              assert(expectCleared ? (readAdhanLease() === null && bannerEl.hidden) : (readAdhanLease()?.playbackId === "pb-live-2" && !bannerEl.hidden), `Round 88-2b: ${desc}`);
             }
-            const swCtrlMsgs = [];
-            await withAlertClientEnv({
-              dom: raceDoc,
-              window: { Audio: FakeAudio, AudioContext: function FakeAC() { return hangingCtx; } },
-              navigator: { serviceWorker: createMockServiceWorker({ controller: { postMessage(m) { swCtrlMsgs.push(m); } } }) },
-              state: ["alertPrefs"]
-            }, async () => {
-              state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
-              audioStop({ broadcast: false });
-              swCtrlMsgs.length = 0;
+            stalePidBc.close?.();
 
-              // Race 1a: suspended chime started, then Adhan clip starts before 250ms timeout
-              const chimeP1 = audioPlayChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
-              const clipRes = await audioPlayClip("adhan_najaf", { fromUserGesture: true, stationName: "صلاة المغرب", allowNetwork: true });
-              assert(clipRes.played === true && getAdhanLifecycleState() === "playing", `Round 88-2a: playAdhanClip must enter playing state (res=${JSON.stringify(clipRes)}, state=${getAdhanLifecycleState()})`);
-              assert(swCtrlMsgs.filter(m => m?.type === "STOP_ADHAN").length === 0, `Round 88-2b: idle pre-start playAdhanClip must NOT broadcast spurious STOP_ADHAN (msgs=${JSON.stringify(swCtrlMsgs)})`);
-              await chimeP1;
-              await sleepReal(20);
-              const stopBtn = raceDoc.querySelector("#adhanStopBtn");
-              const bannerEl = raceDoc.querySelector("#adhanBanner");
-              assert(
-                getAdhanLifecycleState() === "playing" && bannerEl && !bannerEl.hidden && stopBtn && !stopBtn.hidden,
-                `Round 88-2a: stale chime timeout after playAdhanClip must keep playing state and #adhanStopBtn visible (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden}, stopHidden=${stopBtn?.hidden})`
-              );
-
-              // Race 1b: suspended chime started, then stopped before 250ms timeout
-              audioStop({ broadcast: false });
-              const chimeP2 = audioPlayChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
-              audioStop({ broadcast: false });
-              await chimeP2;
-              await sleepReal(20);
-              assert(
-                getAdhanLifecycleState() === "idle" && bannerEl && bannerEl.hidden,
-                `Round 88-2a: stale chime timeout after stopAdhanPlayback must leave banner hidden and state idle (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden})`
-              );
-
-              // Race 2: SW STOP_ADHAN relay preserves causal metadata & notification stop sends wildcard stoppedAt
-              const causalSw = createSwPushScenario({ clientIds: ["tab-a", "tab-b"] });
-              await causalSw.dispatchMessage({ type: "STOP_ADHAN", playbackId: "pb-old", stoppedAt: 123456, tabId: "tab-a" }, { source: { id: "tab-a" } });
-              const relayedToB = causalSw.clientMsgs.get("tab-b").find(m => m?.type === "STOP_ADHAN");
-              assert(
-                relayedToB && relayedToB.playbackId === "pb-old" && relayedToB.stoppedAt === 123456 && relayedToB.tabId === "tab-a",
-                `Round 88-2b: SW STOP_ADHAN relay must preserve causal envelope (got ${JSON.stringify(relayedToB)})`
-              );
-
-              // Causal validation on live lease
-              const liveLease = { tabId: "remote-tab-1", playbackId: "pb-live-2", label: "الأذان — المغرب", clipId: "adhan_najaf", stationName: "المغرب", startedAt: Date.now() };
-              writeAdhanLease(liveLease);
-              audioHandleRemote({ type: "ADHAN_PLAYING", ...liveLease });
-              assert(audioBannerOwner() === "remote" && !bannerEl.hidden, "Round 88-2b: remote banner must be visible before causal stop checks");
-
-              // Simulate incoming SW STOP_ADHAN via BroadcastChannel (same _handleIncomingStopAdhan helper)
-              const stalePidBc = new BroadcastChannel("amli-adhan-bus-v1");
-              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "pb-old-1", stoppedAt: liveLease.startedAt + 500, tabId: "remote-tab-1" });
-              await sleepReal(15);
-              assert(readAdhanLease()?.playbackId === "pb-live-2" && !bannerEl.hidden, "Round 88-2b: delayed STOP_ADHAN with mismatched playbackId must NOT clear live lease or hide banner");
-
-              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt - 100, tabId: "remote-tab-1" });
-              await sleepReal(15);
-              assert(readAdhanLease()?.playbackId === "pb-live-2" && !bannerEl.hidden, "Round 88-2b: delayed wildcard STOP_ADHAN with stoppedAt < lease.startedAt must NOT clear live lease or hide banner");
-
-              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt + 100, tabId: "" });
-              await sleepReal(15);
-              stalePidBc.close?.();
-              assert(readAdhanLease() === null && bannerEl.hidden, `Round 88-2b: valid wildcard notification STOP_ADHAN with stoppedAt >= lease.startedAt must clear lease and hide banner (lease=${JSON.stringify(readAdhanLease())}, hidden=${bannerEl.hidden})`);
-
-              // Race 3: handleRemoteAdhanPlaying resets _adhanState to "idle" so reconcileClearedAdhanLease returns true & isAdhanSessionActive is false
-              await audioPlayClip("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر", allowNetwork: true });
-              assert(getAdhanLifecycleState() === "playing" && isAdhanSessionActive() === true, "Round 88-2c: local clip must be active before remote takeover");
-              const takeoverLease = { tabId: "remote-tab-2", playbackId: "pb-takeover", label: "الأذان — الفجر", clipId: "adhan_najaf", stationName: "الفجر", startedAt: Date.now() + 100 };
-              writeAdhanLease(takeoverLease);
-              audioHandleRemote({ type: "ADHAN_PLAYING", ...takeoverLease });
-              assert(
-                getAdhanLifecycleState() === "idle" && isAdhanSessionActive() === false && audioBannerOwner() === "remote" && !bannerEl.hidden,
-                `Round 88-2c: handleRemoteAdhanPlaying must reset _adhanState to idle while showing remote banner (state=${getAdhanLifecycleState()}, active=${isAdhanSessionActive()}, owner=${audioBannerOwner()})`
-              );
-              writeAdhanLease(null);
-              const reconciled = audioReconcile();
-              assert(reconciled === true && bannerEl.hidden, `Round 88-2c: reconcileClearedAdhanLease must return true and hide remote banner after lease clears (reconciled=${reconciled}, hidden=${bannerEl.hidden})`);
-            });
-          }
+            // Race 3: handleRemoteAdhanPlaying resets _adhanState to "idle" so reconcileClearedAdhanLease returns true & isAdhanSessionActive is false
+            await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر", allowNetwork: true });
+            assert(getAdhanLifecycleState() === "playing" && isAdhanSessionActive() === true, "Round 88-2c: local clip must be active before remote takeover");
+            const takeoverLease = { tabId: "remote-tab-2", playbackId: "pb-takeover", label: "الأذان — الفجر", clipId: "adhan_najaf", stationName: "الفجر", startedAt: Date.now() + 100 };
+            writeAdhanLease(takeoverLease);
+            handleRemoteAdhanPlaying({ type: "ADHAN_PLAYING", ...takeoverLease });
+            assert(getAdhanLifecycleState() === "idle" && isAdhanSessionActive() === false && getAdhanBannerOwner() === "remote" && !bannerEl.hidden, `Round 88-2c: handleRemoteAdhanPlaying must reset _adhanState to idle while showing remote banner (state=${getAdhanLifecycleState()}, active=${isAdhanSessionActive()}, owner=${getAdhanBannerOwner()})`);
+            writeAdhanLease(null);
+            const reconciled = reconcileClearedAdhanLease();
+            assert(reconciled === true && bannerEl.hidden, `Round 88-2c: reconcileClearedAdhanLease must return true and hide remote banner after lease clears (reconciled=${reconciled}, hidden=${bannerEl.hidden})`);
+          });
         }
 
         // 88-3. Cold-boot disabled triggerBackgroundAlertSync unsubscribes Web Push completely & respects skipWebPush:true
@@ -10638,70 +10279,49 @@ export async function validateWebPush() {
           const coldSwMsgs = [];
           const coldUnsubFetch = [];
           let browserUnsubCalls = 0;
-          const prevSyncHook = coreHooks.syncScheduleToServiceWorker;
-          const prevLazySyncHook = lazyHooks.syncScheduleToServiceWorker;
-          const fakeColdSub = {
+          const coldReg = createMockPushReg({
             endpoint: "https://fcm.googleapis.com/fcm/send/cold-disabled",
-            toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "k1", auth: "k2" } }; },
-            async unsubscribe() { browserUnsubCalls++; return true; }
-          };
+            keys: { p256dh: "k1", auth: "k2" },
+            postMessage: m => coldSwMsgs.push(m),
+            onUnsubscribe: () => { browserUnsubCalls++; return true; }
+          });
+          const origGetSub = coldReg.pushManager.getSubscription;
+          coldReg.pushManager.getSubscription = async () => (browserUnsubCalls === 0 ? origGetSub() : null);
           await withAlertClientEnv({
             notification: { permission: "granted" },
             window: { PushManager: function FakePM() {} },
-            navigator: {
-              serviceWorker: createMockServiceWorker({
-                reg: {
-                  active: { postMessage(m) { coldSwMsgs.push(m); } },
-                  pushManager: { async getSubscription() { return browserUnsubCalls === 0 ? fakeColdSub : null; } }
-                }
-              })
-            },
-            fetch: createPushApiFetch({
-              onUnsubscribe: body => {
-                coldUnsubFetch.push(body);
-                return jsonResponse({ ok: true });
-              }
-            }),
-            state: ["alertPrefs"]
+            navigator: { serviceWorker: createMockServiceWorker({ reg: coldReg }) },
+            fetch: createPushApiFetch({ onUnsubscribe: body => { coldUnsubFetch.push(body); return jsonResponse({ ok: true }); } }),
+            state: ["alertPrefs"],
+            coreHooks: ["syncScheduleToServiceWorker"],
+            lazyHooks: ["syncScheduleToServiceWorker"]
           }, async () => {
-            try {
-              seedStoredPushState({ fcmToken: "tok-cold-disabled", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "cold-sig" });
-              state.alertPrefs = normalizeAlertPrefs({ enabled: false, fajr: true, dhuhr: true, maghrib: true });
-              coreHooks.syncScheduleToServiceWorker = undefined;
-              lazyHooks.syncScheduleToServiceWorker = undefined;
-              const coldSchedule = await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:00:00Z"), force: true });
-              await sleepReal(30);
-              assert(
-                coldSchedule?.enabled === false &&
-                Array.isArray(coldSchedule?.stations) &&
-                coldSchedule.stations.length === 0 &&
-                coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
-                coldSwMsgs.some(m => m?.type === "CLEAR_PUSH_CONTEXT") &&
-                browserUnsubCalls === 1 &&
-                getStoredWebPushState() === null &&
-                coldUnsubFetch.length === 1 &&
-                coldUnsubFetch[0]?.fcmToken === "tok-cold-disabled",
-                `Round 88-3: cold-boot disabled triggerBackgroundAlertSync must post SYNC_PRAYER_SCHEDULE + CLEAR_PUSH_CONTEXT, unsubscribe PushSubscription, clear mafatih_web_push_v1, and POST /api/push/unsubscribe (msgs=${JSON.stringify(coldSwMsgs.map(m => m?.type))}, unsub=${browserUnsubCalls}, stored=${JSON.stringify(getStoredWebPushState())}, fetch=${JSON.stringify(coldUnsubFetch)})`
-              );
+            seedStoredPushState({ fcmToken: "tok-cold-disabled", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "cold-sig" });
+            state.alertPrefs = normalizeAlertPrefs({ enabled: false, fajr: true, dhuhr: true, maghrib: true });
+            coreHooks.syncScheduleToServiceWorker = undefined;
+            lazyHooks.syncScheduleToServiceWorker = undefined;
+            const coldSchedule = await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:00:00Z"), force: true });
+            await sleepReal(30);
+            assert(
+              coldSchedule?.enabled === false && Array.isArray(coldSchedule?.stations) && coldSchedule.stations.length === 0 &&
+              coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
+              coldSwMsgs.some(m => m?.type === "CLEAR_PUSH_CONTEXT") &&
+              browserUnsubCalls === 1 && getStoredWebPushState() === null &&
+              coldUnsubFetch.length === 1 && coldUnsubFetch[0]?.fcmToken === "tok-cold-disabled",
+              `Round 88-3: cold-boot disabled triggerBackgroundAlertSync must post SYNC_PRAYER_SCHEDULE + CLEAR_PUSH_CONTEXT, unsubscribe PushSubscription, clear mafatih_web_push_v1, and POST /api/push/unsubscribe (msgs=${JSON.stringify(coldSwMsgs.map(m => m?.type))}, unsub=${browserUnsubCalls}, stored=${JSON.stringify(getStoredWebPushState())}, fetch=${JSON.stringify(coldUnsubFetch)})`
+            );
 
-              // skipWebPush: true must NOT call unsubscribeWebPush
-              seedStoredPushState({ fcmToken: "tok-skip-webpush", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "skip-sig" });
-              browserUnsubCalls = 0;
-              coldUnsubFetch.length = 0;
-              coldSwMsgs.length = 0;
-              await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:05:00Z"), force: true, skipWebPush: true });
-              await sleepReal(30);
-              assert(
-                coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
-                browserUnsubCalls === 0 &&
-                coldUnsubFetch.length === 0 &&
-                getStoredWebPushState()?.fcmToken === "tok-skip-webpush",
-                `Round 88-3: disabled triggerBackgroundAlertSync with skipWebPush:true must skip unsubscribeWebPush (unsub=${browserUnsubCalls}, fetch=${coldUnsubFetch.length})`
-              );
-            } finally {
-              coreHooks.syncScheduleToServiceWorker = prevSyncHook;
-              lazyHooks.syncScheduleToServiceWorker = prevLazySyncHook;
-            }
+            seedStoredPushState({ fcmToken: "tok-skip-webpush", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "skip-sig" });
+            browserUnsubCalls = 0;
+            coldUnsubFetch.length = 0;
+            coldSwMsgs.length = 0;
+            await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:05:00Z"), force: true, skipWebPush: true });
+            await sleepReal(30);
+            assert(
+              coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
+              browserUnsubCalls === 0 && coldUnsubFetch.length === 0 && getStoredWebPushState()?.fcmToken === "tok-skip-webpush",
+              `Round 88-3: disabled triggerBackgroundAlertSync with skipWebPush:true must skip unsubscribeWebPush (unsub=${browserUnsubCalls}, fetch=${coldUnsubFetch.length})`
+            );
           });
         }
       }

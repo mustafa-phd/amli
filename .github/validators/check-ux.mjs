@@ -808,9 +808,8 @@ export async function validateUxCore(datasets) {
           {
             dom: { doc: qDoc },
             frames: true,
+            timers: true,
             globals: {
-              setTimeout: () => 1,
-              clearTimeout: () => {},
               DeviceOrientationEvent: function DeviceOrientationEvent() {},
               window: qWin,
               screen: { orientation: screenOrientation }
@@ -1594,12 +1593,7 @@ export async function validateUxCore(datasets) {
 
       // Exact parity between TASBIH_ELIGIBLE_DEED_IDS in aml.js and Object.keys(DEED_TASBIH_PRESETS) in tasbih-state.js
       const presetDeedIdSet = new Set(Object.keys(DEED_TASBIH_PRESETS).map(Number));
-      assert(
-        TASBIH_ELIGIBLE_DEED_IDS instanceof Set &&
-        TASBIH_ELIGIBLE_DEED_IDS.size === presetDeedIdSet.size &&
-        Array.from(presetDeedIdSet).every(id => TASBIH_ELIGIBLE_DEED_IDS.has(id)),
-        `aml.js TASBIH_ELIGIBLE_DEED_IDS (${TASBIH_ELIGIBLE_DEED_IDS?.size}) must match Object.keys(DEED_TASBIH_PRESETS) (${presetDeedIdSet.size}) exactly`
-      );
+      assert(TASBIH_ELIGIBLE_DEED_IDS instanceof Set && TASBIH_ELIGIBLE_DEED_IDS.size === presetDeedIdSet.size && Array.from(presetDeedIdSet).every(id => TASBIH_ELIGIBLE_DEED_IDS.has(id)), `aml.js TASBIH_ELIGIBLE_DEED_IDS (${TASBIH_ELIGIBLE_DEED_IDS?.size}) must match Object.keys(DEED_TASBIH_PRESETS) (${presetDeedIdSet.size}) exactly`);
       assert(typeof flushPendingReaderArabicChunks === "function", "aml.js must export flushPendingReaderArabicChunks");
       runSourceChecks(assert, [{
         file: "assets/js/pages/aml.js",
@@ -1709,21 +1703,9 @@ export async function validateUxCore(datasets) {
             // 1) Initial chunked render omits trailing blocks until flushPendingReaderArabicChunks() runs
             resetDomHooks();
             renderReaderItemContent(chunkedDeed, null, "1447-09-01");
-            assert(
-              !readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
-              !readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') &&
-              !readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
-              toggleCount === 0,
-              "Chunked deed (>4 segments) must omit after-ziyarah, sajda link, and #readerSourcesAccordion from initial bodyEl.innerHTML"
-            );
+            assert(!readerBody.innerHTML.includes('class="after-ziyarah-box"') && !readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') && !readerBody.innerHTML.includes('id="readerSourcesAccordion"') && toggleCount === 0, "Chunked deed (>4 segments) must omit after-ziyarah, sajda link, and #readerSourcesAccordion from initial bodyEl.innerHTML");
             assert(flushPendingReaderArabicChunks() === true, "flushPendingReaderArabicChunks() must return true while chunk streaming is pending");
-            assert(
-              readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
-              readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') &&
-              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
-              toggleCount === 1,
-              "flushPendingReaderArabicChunks() must mount deferred post-text blocks and bind #readerSourcesAccordion once"
-            );
+            assert(readerBody.innerHTML.includes('class="after-ziyarah-box"') && readerBody.innerHTML.includes('id="readerSajdaDuasBtn"') && readerBody.innerHTML.includes('id="readerSourcesAccordion"') && toggleCount === 1, "flushPendingReaderArabicChunks() must mount deferred post-text blocks and bind #readerSourcesAccordion once");
             assert(flushPendingReaderArabicChunks() === false && (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1, "Subsequent flushPendingReaderArabicChunks() must be a no-op without duplicating #readerSourcesAccordion");
 
             // 2) Async chunk completion mounts deferred tail once
@@ -1731,12 +1713,7 @@ export async function validateUxCore(datasets) {
             renderReaderItemContent(chunkedDeed, null, "1447-09-01");
             assert(!readerBody.innerHTML.includes('id="readerSourcesAccordion"'), "Async chunked deed must defer #readerSourcesAccordion until final batch");
             drainChunkWork();
-            assert(
-              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
-              (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 &&
-              toggleCount === 1,
-              "Completing async Arabic chunks must mount deferred post-text blocks and bind #readerSourcesAccordion once"
-            );
+            assert(readerBody.innerHTML.includes('id="readerSourcesAccordion"') && (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 && toggleCount === 1, "Completing async Arabic chunks must mount deferred post-text blocks and bind #readerSourcesAccordion once");
 
             // 3) refreshReaderTextDisplay() mid-stream mounts deferred tail and updates .after-ziyarah-text
             resetDomHooks();
@@ -1744,14 +1721,7 @@ export async function validateUxCore(datasets) {
             renderReaderItemContent(chunkedDeed, null, "1447-09-01");
             assert(!readerBody.innerHTML.includes('class="after-ziyarah-box"'), "Before mid-stream tashkeel refresh, deferred tail must still be unmounted");
             refreshReaderTextDisplay();
-            assert(
-              readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
-              readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
-              toggleCount === 1 &&
-              afterTextEl.textContent.length > 0 &&
-              !/[\u064B-\u065F]/.test(afterTextEl.textContent),
-              "refreshReaderTextDisplay() mid-stream must mount deferred tail, bind #readerSourcesAccordion, and update .after-ziyarah-text"
-            );
+            assert(readerBody.innerHTML.includes('class="after-ziyarah-box"') && readerBody.innerHTML.includes('id="readerSourcesAccordion"') && toggleCount === 1 && afterTextEl.textContent.length > 0 && !/[\u064B-\u065F]/.test(afterTextEl.textContent), "refreshReaderTextDisplay() mid-stream must mount deferred tail, bind #readerSourcesAccordion, and update .after-ziyarah-text");
             drainChunkWork();
             assert((readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1, "Draining cancelled chunk timers after refreshReaderTextDisplay() must not duplicate #readerSourcesAccordion");
 
@@ -1761,25 +1731,14 @@ export async function validateUxCore(datasets) {
             renderReaderItemContent(chunkedDeed, null, "1447-09-01");
             renderReaderItemContent(secondDeed, null, "1447-09-01");
             drainChunkWork();
-            assert(
-              readerBody.innerHTML.includes("وداع ثانٍ") &&
-              !readerBody.innerHTML.includes("دُعَاءُ الوَدَاعِ بَعْدَ الزِّيَارَةِ") &&
-              (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 &&
-              toggleCount === 1,
-              "Stale render token from fast deed switch must cancel old deferred tail and mount only the active deed tail once"
-            );
+            assert(readerBody.innerHTML.includes("وداع ثانٍ") && !readerBody.innerHTML.includes("دُعَاءُ الوَدَاعِ بَعْدَ الزِّيَارَةِ") && (readerBody.innerHTML.match(/id="readerSourcesAccordion"/g) || []).length === 1 && toggleCount === 1, "Stale render token from fast deed switch must cancel old deferred tail and mount only the active deed tail once");
 
             // 5) closeReader() mid-stream cancels without mounting deferred tail
             resetDomHooks();
             renderReaderItemContent(chunkedDeed, null, "1447-09-01");
             closeReader();
             drainChunkWork();
-            assert(
-              !readerBody.innerHTML.includes('class="after-ziyarah-box"') &&
-              !readerBody.innerHTML.includes('id="readerSourcesAccordion"') &&
-              toggleCount === 0,
-              "closeReader() mid-stream must cancel pending chunks without mounting deferred post-text blocks"
-            );
+            assert(!readerBody.innerHTML.includes('class="after-ziyarah-box"') && !readerBody.innerHTML.includes('id="readerSourcesAccordion"') && toggleCount === 0, "closeReader() mid-stream must cancel pending chunks without mounting deferred post-text blocks");
           }
         );
       }
@@ -4655,16 +4614,10 @@ async function validateHomeDeedSearch(datasets) {
           });
           const initialChildCount = largeDrawerList.children.length;
           const initialRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
-          assert(
-            drawerFragCount === 1 && initialChildCount === drawerInitialBatchSize && initialRowCount > 0 && initialRowCount < largeDrawerDeeds.length && chunkFrames.getPendingCount() > 0 && typeof largeDrawerList._cancelBatch === "function",
-            `populateDrawerList must mount initial ${drawerInitialBatchSize} specs in 1 DocumentFragment and stream remaining rows via rAF (frags=${drawerFragCount}, initialChildren=${initialChildCount}, initialRows=${initialRowCount}, pendingRaf=${chunkFrames.getPendingCount()})`
-          );
+          assert(drawerFragCount === 1 && initialChildCount === drawerInitialBatchSize && initialRowCount > 0 && initialRowCount < largeDrawerDeeds.length && chunkFrames.getPendingCount() > 0 && typeof largeDrawerList._cancelBatch === "function", `populateDrawerList must mount initial ${drawerInitialBatchSize} specs in 1 DocumentFragment and stream remaining rows via rAF (frags=${drawerFragCount}, initialChildren=${initialChildCount}, initialRows=${initialRowCount}, pendingRaf=${chunkFrames.getPendingCount()})`);
           while (chunkFrames.flushNext()) {}
           const mountedRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
-          assert(
-            mountedRowCount === largeDrawerDeeds.length && largeDrawerList._cancelBatch === null,
-            `populateDrawerList must complete all ${largeDrawerDeeds.length} prayer drawer rows after rAF chunks flush (rows=${mountedRowCount}, hasCancel=${Boolean(largeDrawerList._cancelBatch)})`
-          );
+          assert(mountedRowCount === largeDrawerDeeds.length && largeDrawerList._cancelBatch === null, `populateDrawerList must complete all ${largeDrawerDeeds.length} prayer drawer rows after rAF chunks flush (rows=${mountedRowCount}, hasCancel=${Boolean(largeDrawerList._cancelBatch)})`);
           // Warm unchanged reopen hits _renderSig fast path with 0 rAF callbacks
           populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, largeDrawerCtx);
           assert(chunkFrames.getPendingCount() === 0 && !largeDrawerList._cancelBatch, "Re-opening an unchanged prayer drawer must hit _renderSig fast path with 0 rAF callbacks");

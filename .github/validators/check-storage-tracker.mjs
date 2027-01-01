@@ -3,9 +3,10 @@
  */
 import { registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, withPatched, runSourceChecks, validatorResult,
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeIdleScheduler, createFakeTimerScheduler, createFakeDateClass, createMockServiceWorker, flushMicrotasks, jsonResponse, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 
+const fastJsonRes = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
 
 function createEmptyQadaLedger(overrides = {}) {
@@ -43,7 +44,7 @@ import {
   applyQadaDurationCalculation, setQadaDailyPace, switchQadaTab, importQadaLedgerJson
 } from "../../assets/js/pages/tracker.js";
 import { tapTasbih } from "../../assets/js/tasbih-modal.js";
-import { requestGPS } from "../../assets/js/location-hub.js";
+import { requestGPS, openLocationModal } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
 import {
   BACKUP_ALLOWED_KEYS, BACKUP_FILE_MIME, BACKUP_SHARE_HEADER, QADA_BACKUP_SHARE_HEADER,
@@ -1019,10 +1020,7 @@ export async function validateTracker() {
             },
             () => {
               openItemReader({ id: 51, title: "دعاء كميل" }, { from: "times", dayKey: "1447-08-15" });
-              assert(
-                assignedUrl === "/aml?id=51&from=times&dayKey=1447-08-15",
-                `openItemReader must forward valid dayKey to /aml URL (got ${assignedUrl})`
-              );
+              assert(assignedUrl === "/aml?id=51&from=times&dayKey=1447-08-15", `openItemReader must forward valid dayKey to /aml URL (got ${assignedUrl})`);
             }
           );
 
@@ -1048,10 +1046,7 @@ export async function validateTracker() {
               const postSunsetBaghdad = new Date("2026-02-02T19:00:00Z"); // 22:00 Asia/Baghdad
               const civilKeyWithOffset = getCivilWorshipDayKey(postSunsetBaghdad);
               const islamicKeyWithOffset = getIslamicDayKey(postSunsetBaghdad);
-              assert(
-                Boolean(civilKeyWithOffset) && civilKeyWithOffset !== islamicKeyWithOffset,
-                `Post-sunset Baghdad civil key (${civilKeyWithOffset}) must differ from Islamic key (${islamicKeyWithOffset})`
-              );
+              assert(Boolean(civilKeyWithOffset) && civilKeyWithOffset !== islamicKeyWithOffset, `Post-sunset Baghdad civil key (${civilKeyWithOffset}) must differ from Islamic key (${islamicKeyWithOffset})`);
             }
           );
 
@@ -2384,13 +2379,13 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
           if (u.includes("cities.json")) {
             fallbackFetches += 1;
             if (cfg.failFallback) throw new Error("Offline network failure");
-            return cfg.deferred ? fallbackPromise : { ok: true, json: async () => fallbackCitiesFixture };
+            return cfg.deferred ? fallbackPromise : fastJsonRes(fallbackCitiesFixture);
           }
           if (cfg.failNominatim && u.includes("nominatim")) {
             nominatimFetches += 1;
             throw new Error("Nominatim network failure");
           }
-          return { ok: false, status: cfg.failFallback ? 503 : 404, json: async () => ({}) };
+          return fastJsonRes({}, cfg.failFallback ? 503 : 404);
         });
 
         coldLocHub.requestGPS(true, { fromDialog: false });
@@ -2398,7 +2393,7 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
           await flushMicrotasks(4);
           assert(fallbackFetches === 1, `${scenario}: expected 1 fallback cities fetch, got ${fallbackFetches}`);
           assert(state.gpsLoading === true, `${scenario}: state.gpsLoading must remain true while awaiting fallback cities`);
-          resolveFallback({ ok: true, json: async () => fallbackCitiesFixture });
+          resolveFallback(fastJsonRes(fallbackCitiesFixture));
         }
         await flushMicrotasks(cfg.failNominatim ? 16 : 12);
 
@@ -2429,7 +2424,7 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
         const fallbackPromise = new Promise(resolve => { resolveFallback = resolve; });
         setGlobal("fetch", async url => String(url).includes("cities.json")
           ? (fallbackFetches += 1, fallbackPromise)
-          : { ok: false, status: 503, json: async () => ([]) });
+          : fastJsonRes([], 503));
 
         coldLocHub.openLocationModal(null);
         modalRoot.hidden = false;
@@ -2448,7 +2443,7 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
         const duplicateSubmit = manualForm.onsubmit({ preventDefault() {} });
         if (isClosedMidFetch) state.locationDialogOpen = false;
 
-        resolveFallback({ ok: true, json: async () => fallbackCitiesFixture });
+        resolveFallback(fastJsonRes(fallbackCitiesFixture));
         await Promise.all([firstSubmit, duplicateSubmit]);
         await flushMicrotasks(8);
 
@@ -2603,20 +2598,14 @@ async function runCrossTabSyncChecks(assert) {
         ls.map.set(FIRED_ALERTS_KEY, JSON.stringify({ [peerTag]: true }));
         emitStorage(FIRED_ALERTS_KEY);
         frames.flush();
-        assert(
-          state.firedToday[peerTag] === true,
-          `Cross-tab FIRED_ALERTS_KEY storage event must rehydrate state.firedToday (got ${JSON.stringify(state.firedToday)})`
-        );
+        assert(state.firedToday[peerTag] === true, `Cross-tab FIRED_ALERTS_KEY storage event must rehydrate state.firedToday (got ${JSON.stringify(state.firedToday)})`);
         assert(ls.getWriteCount() === 0, `Cross-tab firedAlerts sync must not write back (writes=${ls.getWriteCount()})`);
 
         // timerFilters cross-tab change must trigger alert resync (scheduleNextStationAlert + background sync)
         ls.map.set(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nightPrayer: false, nawafil: false, taqibat: true, adhkar: true }));
         emitStorage(TIMER_FILTERS_STORAGE_KEY);
         frames.flush();
-        assert(
-          alertResyncCalls >= 1,
-          `Cross-tab TIMER_FILTERS_STORAGE_KEY change must trigger alert resync (calls=${alertResyncCalls})`
-        );
+        assert(alertResyncCalls >= 1, `Cross-tab TIMER_FILTERS_STORAGE_KEY change must trigger alert resync (calls=${alertResyncCalls})`);
       });
     }
 
@@ -3394,8 +3383,8 @@ async function runAsyncTzSyncChecks(assert) {
         {
           gpsCoords: c,
           fetchFn: async url => String(url).includes("nominatim")
-            ? { ok: true, json: async () => ({ lat: String(c.lat), lon: String(c.lng), address: { city: c.cityAr, country: c.countryAr } }) }
-            : { ok: false, status: 404, json: async () => ({}) }
+            ? fastJsonRes({ lat: String(c.lat), lon: String(c.lng), address: { city: c.cityAr, country: c.countryAr } })
+            : fastJsonRes({}, 404)
         },
         async m => {
           bootPage({ pageId: "settings" });
@@ -3435,7 +3424,7 @@ async function runAsyncTzSyncChecks(assert) {
           requestGPS(false, false);
           syncEffectsCalls = 0;
           state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "catalog" };
-          resolveFetch({ ok: true, json: async () => ({ lat: "31.0294", lon: "61.4974", address: { city: "زابل", country: "إيران" } }) });
+          resolveFetch(fastJsonRes({ lat: "31.0294", lon: "61.4974", address: { city: "زابل", country: "إيران" } }));
           await flushMicrotasks();
           assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London", "stillSameGps guard must prevent stale Nominatim response from overwriting newer location");
           assert(syncEffectsCalls === 0, `stillSameGps guard must skip syncLocationTimezoneEffects for stale response (got ${syncEffectsCalls})`);
@@ -3449,7 +3438,7 @@ async function runAsyncTzSyncChecks(assert) {
       await withTzSyncEnv(
         {
           gpsCoords: { lat: 32.0, lng: 44.336 },
-          fetchFn: async () => ({ ok: true, json: async () => ({ lat: "32.0", lon: "44.336", address: { city: "النجف", country: "العراق" } }) }),
+          fetchFn: async () => fastJsonRes({ lat: "32.0", lon: "44.336", address: { city: "النجف", country: "العراق" } }),
           extraCoreHooks: { syncLocationTimezoneEffects: () => { syncEffectsCalls += 1; } }
         },
         async () => {
@@ -3473,8 +3462,7 @@ async function runAsyncTzSyncChecks(assert) {
       state.dirtyTabs.calendar = false;
       state.dataLoaded = false;
       state.cities = [{ id: "london", cityAr: "لندن", countryAr: "المملكة المتحدة", lat: 51.5074, lng: -0.1278, tz: "Europe/London" }];
-      state.location = { lat: 51.51, lng: -0.13, cityAr: "", countryAr: "", tz: "", source: "gps" };
-      state.coords = { lat: 51.51, lng: -0.13 };
+      applyCityState({ lat: 51.51, lng: -0.13 }, "", "", "", { source: "gps" });
       state.locationNeedsMigration = true;
 
       assert(coreHooks.migrateLegacyLocationIfNeeded() === true, "migrateLegacyLocationIfNeeded should return true");
@@ -3517,9 +3505,9 @@ async function runAsyncTzSyncChecks(assert) {
               fetch: async url => {
                 if (String(url).includes("geojs.io")) {
                   ipFetchCalls += 1;
-                  return { ok: true, json: async () => baghdadIpPayload };
+                  return jsonResponse(baghdadIpPayload);
                 }
-                return { ok: false, status: 404, json: async () => ({}) };
+                return jsonResponse({}, 404);
               },
               ...globals
             },
@@ -3722,7 +3710,6 @@ async function runAsyncTzSyncChecks(assert) {
           state.coords = null;
           state.locationStatus = "failed";
           state.onlineGeocodingEnabled = true;
-          const { openLocationModal } = await import("../../assets/js/location-hub.js");
           openLocationModal(null);
           await flushMicrotasks(12);
           assert(getIpFetchCalls() >= 1, `openLocationModal with unset location must trigger IP geolocation (got ${getIpFetchCalls()})`);
