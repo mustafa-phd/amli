@@ -2,7 +2,7 @@
 
 import AstroEngine from "./astro-engine.js";
 import { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS, CALC_METHODS } from "./tz-calc.js";
-import { escapeHtml } from "./shell-dom.js";
+import { escapeHtml, setSkeletonState } from "./shell-dom.js";
 import {
   toast,
   formatApproxCoords,
@@ -1543,15 +1543,8 @@ function updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt) {
   PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
     const timeEl = previewTimeEls.get(f.key);
     if (!timeEl) return;
-    if (isResolving) {
-      timeEl.setAttribute("data-sk", "");
-      timeEl.setAttribute("aria-hidden", "true");
-    } else {
-      timeEl.removeAttribute("data-sk");
-      timeEl.removeAttribute("aria-hidden");
-    }
+    setSkeletonState(timeEl, isResolving, pt ? fmtTime(pt[f.key]) : "--:--");
     timeEl.classList.toggle("is-placeholder", isPlaceholder);
-    timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
   });
   if (previewStatusEl) {
     const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
@@ -1777,17 +1770,7 @@ function syncLocationDialogUI(loc, pillText) {
   const curCoords = $("#locCurrentCoords");
   const resolved = hasResolvedLocation(loc, state.coords);
   const resolving = !resolved && state.locationStatus === "resolving";
-  if (curCity) {
-    if (resolving) {
-      curCity.setAttribute("data-sk", "");
-      curCity.setAttribute("aria-hidden", "true");
-      curCity.textContent = "\u00A0";
-    } else {
-      curCity.removeAttribute("data-sk");
-      curCity.removeAttribute("aria-hidden");
-      curCity.textContent = resolved ? (loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText) : "لم يُحدّد الموقع بعد";
-    }
-  }
+  setSkeletonState(curCity, resolving, resolved ? (loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText) : "لم يُحدّد الموقع بعد");
   if (curBadge) {
     curBadge.textContent = resolving ? "جارٍ التحديد..." : getLocationSourceLabel(loc.source);
     curBadge.className = "pop-badge" + (resolved ? " ok" : "");

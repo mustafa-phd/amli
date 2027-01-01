@@ -291,4 +291,5 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
   .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #999!important}
   .hero-clock .ms{color:#000!important}
   .w-card-wrap,.prayer-group{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
+  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }

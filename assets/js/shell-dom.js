@@ -2026,6 +2026,18 @@ function debounce(fn, ms) {
 }
 const HTML_ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = str => String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
+function setSkeletonState(el, loading, text) {
+  if (!el) return;
+  if (loading) {
+    el.setAttribute("data-sk", "");
+    el.setAttribute("aria-hidden", "true");
+    if (text !== undefined) el.textContent = "\u00A0";
+  } else {
+    el.removeAttribute("data-sk");
+    el.removeAttribute("aria-hidden");
+    if (text !== undefined) el.textContent = text;
+  }
+}
 
 const PRAYER_STATION_IDS = new Set(["nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"]);
 function shouldIncludeWuduForItem(it) {
@@ -2158,7 +2170,7 @@ export {
   scheduleCooperativeIdleTasks,
   debounce,
   escapeHtml,
-  shouldIncludeWuduForItem,
+  setSkeletonState,
   shouldIncludeWuduForStation,
   getAccordionItems,
   DEFAULT_GUIDE_WAKING,

@@ -57,7 +57,7 @@ html[data-theme="dark"][data-contrast="high"]{
 --hero-clock-bg:#05220E;--hero-clock-fg:#FFFFFF;--hero-clock-accent:#D8FDE3;--hero-clock-border:#FFFFFF;
 --sepia-fg:#FFFFFF;--sepia-border:#EBE0CE;
 }
-html[data-contrast="high"] :where(.card,.hijri-bar,.typo-step-btn,.typo-seg-btn,.btn.outlined,.btn.btn-danger,.inline-error-box,.chip,.sbar,.lib-card-wrap,.card-remove-btn,.data-status-card,.tasbih-launch-btn,.pop-steps):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.card,.hijri-bar,.typo-step-btn,.typo-seg-btn,.btn.outlined,.btn.btn-danger,.inline-error-box,.chip,.sbar,.lib-card-wrap,.data-status-card,.pop-steps):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] :where(.tasbih-fab,.adhan-banner):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .app-bar{box-shadow:inset 0 -1px 0 0 var(--hc-border-c)}
 html[data-contrast="high"] .bottom-nav{box-shadow:inset 0 1px 0 0 var(--hc-border-c)}
@@ -181,9 +181,6 @@ html[data-booting] .sw .thumb{transition:none!important}
 .prog-badge{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 10px;border-radius:var(--shape-sm);font:600 0.6563rem/1.429 var(--f);white-space:nowrap}
 .prog-badge.done.taqabbal-badge{min-height:26px;padding:3px 12px;border-radius:var(--shape-full);font:700 0.7188rem/1.391 var(--f);box-shadow:var(--e1)}
 .prog-badge.partial{background:var(--c-secondary-container);color:var(--c-on-secondary-container);unicode-bidi:isolate}
-.lib-card-actions{display:flex;align-items:center;gap:4px;flex:none;padding-block:10px;padding-inline:4px 10px;align-self:flex-start}
-.card-remove-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border-radius:var(--r);background:var(--c-sc);color:var(--c-on-surface-variant);--sl:var(--c-error);transition:border-radius var(--spring-fast)}
-.card-remove-btn:active{border-radius:var(--pr)}
 
 .snack{position:fixed;inset:auto;margin:0;border:var(--hc-border-w,1px) solid var(--hc-border-c,transparent);bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 16px;border-radius:var(--shape-xs);background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 0.75rem/1.5 var(--f);width:max-content;max-width:calc(100vw - 24px)}
 html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + var(--adhan-banner-h,76px) + env(safe-area-inset-bottom, 0px))}
@@ -216,7 +213,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .lib-card-wrap:hover{box-shadow:inset 0 0 0 1px var(--c-outline-variant),var(--e1)}
   .btn:not(.outlined):not(.text):not(:disabled):not([aria-disabled="true"]):hover{box-shadow:var(--e1)}
   .tasbih-fab:hover{box-shadow:var(--e4)}
-  .card-remove-btn:hover{background:var(--c-error-container);color:var(--c-on-error-container)}
 }
 
 .tasbih-fab{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom, 0px));inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:var(--shape-lg);background:var(--c-primary);color:var(--c-on-primary);box-shadow:var(--e3);font:700 0.75rem/1.5 var(--f);--sl:var(--c-on-primary);transition:border-radius var(--spring-fast),opacity var(--fx)}
@@ -242,9 +238,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .icon-btn-label{display:inline}
 }
 .tracker-pill{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0 10px;border-radius:var(--shape-sm);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6875rem/1.455 var(--f);white-space:nowrap}
-.tasbih-launch-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:8px;border-top:var(--hc-border-w,1px) dashed var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 65%,transparent))}
-.tasbih-launch-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:var(--r);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-secondary-container);transition:border-radius var(--spring-fast)}
-.tasbih-launch-btn:active{border-radius:var(--pr)}
 
 @media (max-width:639px){
   :root{--app-bar-h:56px}
@@ -253,7 +246,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .hijri-trigger{padding-inline:8px 10px;gap:4px;font-size:0.7188rem;line-height:1.391}
   .bar-actions{gap:0;flex-wrap:nowrap}
   .bar-actions .menu-wrap{position:static}
-  .lib-card-actions{padding-block:8px;padding-inline:0 8px}
 }
 
 @media (max-width:420px){
@@ -293,7 +285,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .two-col-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 }
 
-.lib-card-body{min-width:0;width:100%}
 .nf{min-block-size:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:var(--c-surface);color:var(--c-on-surface);font-family:var(--f)}
 .nf-code{font-size:4.5rem;font-weight:700;line-height:1;color:var(--c-primary);font-variant-numeric:tabular-nums}
 .nf h1{font-size:1.25rem}.nf p{max-inline-size:32ch;color:var(--c-on-surface-variant)}
@@ -319,7 +310,7 @@ html div[data-sk]{display:block}
   :root,html[data-theme="dark"]{--hc-border-w:1px;--hc-border-c:ButtonBorder;--c-control-border:ButtonBorder;--fc-active-bg:Highlight;--fc-active-fg:HighlightText;--fc-active-border:ButtonText;--fc-track-border:CanvasText}
   :focus-visible,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline-color:Highlight;box-shadow:none}
   .sbar input:focus-visible{outline:none;box-shadow:none}
-  .hijri-bar,.sbar,.tasbih-fab,.tasbih-launch-btn,.card,.card-remove-btn,.btn,.btn.tonal{border:1px solid ButtonBorder}
+  .hijri-bar,.sbar,.tasbih-fab,.card,.btn,.btn.tonal{border:1px solid ButtonBorder}
   .lib-card-wrap{border:1px solid var(--fc-track-border)}
   .sw .thumb{background:CanvasText;border:2px solid CanvasText}
   .sw:has(input:checked){background:Highlight;border-color:Highlight}
@@ -344,9 +335,7 @@ html div[data-sk]{display:block}
   html [data-sk]{animation:none;background:var(--sk-hi)}
 }
 
-.dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 16px;border-radius:var(--shape-lg);background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:center;color:var(--reader-muted,var(--c-on-surface-variant))}
 .lib-picker-item-body,.w-drawer-item-body,.tracker-excused-toggle-copy,.search-accordion-text,.settings-row-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.dlg-state-text{font:500 0.75rem/1.667 var(--f)}
 .seg-list{--seg-r:var(--shape-lg)}
 .seg-list--md{--seg-r:var(--shape-md)}
 .seg-list>:first-child,.seg-list>li:first-child>button{border-start-start-radius:var(--seg-r);border-start-end-radius:var(--seg-r)}
@@ -368,5 +357,4 @@ html div[data-sk]{display:block}
   main.wrap{display:block!important;max-width:none!important;padding:0!important;margin:0!important}
   .shell-sidebar{position:static!important;top:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;margin-bottom:12px!important}
   .card,.lib-card-wrap{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
-  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.w-card-wrap,.two-col-grid:is([data-section-mode="upcoming"],[data-section-mode="ended"])>.prayer-group,.settings-card,.offline-pack-card{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }

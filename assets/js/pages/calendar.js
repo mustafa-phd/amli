@@ -1,5 +1,5 @@
 // Page entry module: Global Search (calendar.html).
-import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml, getNowMs } from "../shell-dom.js";
+import { appendNodesInFrames, focusElementSafely, subscribeDesktopViewport, debounce, escapeHtml } from "../shell-dom.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged, isDesktopViewport } from "../state.js";
 import { preserveFocusAcrossRender, hideAndMoveFocus, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick, RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, syncPaginatedDeedFooter, syncPaginatedLoadMore, createDismissibleDropdown, getDeedType, bindSearchInputWithClear } from "../ui-helpers.js";
 import {
@@ -26,7 +26,8 @@ import {
   createFacetOrderCache,
   sortSearchMatches,
   isDiscoverableEntry,
-  getSearchQuerySpec
+  getSearchQuerySpec,
+  runTimeSlicedItemLoop
 } from "../search-helpers.js";
 import "../catalog-store.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
@@ -152,7 +153,9 @@ function applySearchAccordionState(key, isOpen) {
   setSearchDisclosureOpen(key, isOpen, { syncState: true });
 }
 
-function syncSearchAccordionsToViewport(matchesDesktop = (typeof isDesktopViewport === "function" ? isDesktopViewport() : Boolean(window.matchMedia?.("(min-width: 1024px)").matches))) {
+const getDesktopMq = () => window.matchMedia?.("(min-width: 1024px)");
+
+function syncSearchAccordionsToViewport(matchesDesktop = (typeof isDesktopViewport === "function" ? isDesktopViewport() : Boolean(getDesktopMq()?.matches))) {
   if (!searchAccordionState.acts.userToggled) {
     applySearchAccordionState("acts", matchesDesktop);
   }
@@ -195,7 +198,7 @@ function initSearchAccordions() {
     if (typeof subscribeDesktopViewport === "function") {
       searchAccordionLayoutSyncBound = Boolean(subscribeDesktopViewport(onViewportChange));
     } else {
-      const mq = window.matchMedia?.("(min-width: 1024px)");
+      const mq = getDesktopMq();
       if (mq?.addEventListener) {
         searchAccordionLayoutSyncBound = true;
         mq.addEventListener("change", e => onViewportChange(Boolean(e.matches)));
@@ -887,7 +890,7 @@ let gsCachedQNorm = "";
 let gsCachedRenderedCount = 0;
 let gsCancelBatch = null;
 let gsPendingDomTimerId = null;
-let gsPendingEvalTimerId = null;
+let gsCancelEvalBatch = null;
 let gsSearchQueryToken = 0;
 let gsColdHydrationDone = false;
 
@@ -901,9 +904,10 @@ function pauseIdleSearchPrecomputation() {
 }
 
 function cancelPendingGlobalSearchEval() {
-  if (gsPendingEvalTimerId !== null) {
-    clearTimeout(gsPendingEvalTimerId);
-    gsPendingEvalTimerId = null;
+  if (typeof gsCancelEvalBatch === "function") {
+    const cancel = gsCancelEvalBatch;
+    gsCancelEvalBatch = null;
+    cancel();
   }
 }
 
@@ -1178,27 +1182,14 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
     return;
   }
 
-  let idx = 0;
-  const stepEval = () => {
-    if (token !== gsSearchQueryToken) return;
-    const startMs = getNowMs();
-    while (idx < ctx.items.length) {
-      const batchEnd = Math.min(ctx.items.length, idx + GLOBAL_SEARCH_COLD_BATCH_SIZE);
-      for (; idx < batchEnd; idx++) {
-        accumulateGlobalSearchItem(ctx, ctx.items[idx]);
-      }
-      if ((getNowMs() - startMs) >= GLOBAL_SEARCH_COLD_SLICE_MS) break;
-    }
-    if (idx < ctx.items.length) {
-      gsPendingEvalTimerId = setTimeout(() => {
-        gsPendingEvalTimerId = null;
-        stepEval();
-      }, 0);
-      return;
-    }
-    mountEvaluatedResults(finalizeGlobalSearchEval(ctx));
-  };
-  stepEval();
+  runTimeSlicedItemLoop(ctx.items, {
+    batchSize: GLOBAL_SEARCH_COLD_BATCH_SIZE,
+    sliceMs: GLOBAL_SEARCH_COLD_SLICE_MS,
+    isActive: () => token === gsSearchQueryToken,
+    onCancel: cancelFn => { gsCancelEvalBatch = cancelFn; },
+    onItem: it => accumulateGlobalSearchItem(ctx, it),
+    onComplete: () => mountEvaluatedResults(finalizeGlobalSearchEval(ctx))
+  });
 }
 
 const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ announce: true }), 100);

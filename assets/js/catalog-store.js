@@ -1,5 +1,5 @@
 // Route-scoped ES module: lean catalog loader via SW CacheStorage/fetch, state hydration, and manifest hash checks.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader, isDailyScheduledItem } from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, indexSourcesCatalog, createDebouncedStorageWriter, createLazyModuleLoader, isDailyScheduledItem, normalizeCatalogNeeds } from "./state.js";
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
@@ -208,69 +208,49 @@ function getHeader(res, name, fallback = null) {
   return res.headers?.get(name) || fallback || null;
 }
 
+async function requestConditionalJson(url, options = {}) {
+  const fetchOpts = buildConditionalFetchOpts(options);
+  const res = !fetchOpts && options && options.prefetchedResponsePromise
+    ? await options.prefetchedResponsePromise
+    : (fetchOpts ? await fetch(url, fetchOpts) : await fetch(url));
+  if (res.status === 304) {
+    return {
+      notModified: true,
+      data: null,
+      etag: getHeader(res, "etag", options.etag),
+      lastModified: getHeader(res, "last-modified", options.lastModified)
+    };
+  }
+  if (!res.ok) return { res, notModified: false, data: null, etag: null, lastModified: null };
+  return {
+    res,
+    notModified: false,
+    data: await res.json(),
+    etag: getHeader(res, "etag"),
+    lastModified: getHeader(res, "last-modified")
+  };
+}
+
 async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
-  const homeIndex = Boolean(options && options.homeIndex);
-  const indexUrl = homeIndex ? "./data/mafatih_home_index.json" : "./data/mafatih_index.json";
-  const fetchOpts = buildConditionalFetchOpts(options);
-  const staticRes = !fetchOpts && options && options.prefetchedResponsePromise
-    ? await options.prefetchedResponsePromise
-    : await fetch(indexUrl, fetchOpts);
-  if (staticRes.status === 304) {
+  const indexUrl = options && options.homeIndex ? "./data/mafatih_home_index.json" : "./data/mafatih_index.json";
+  const result = await requestConditionalJson(indexUrl, options);
+  if (result.notModified) {
     state.dataMode = "static";
-    return withMeta
-      ? {
-        notModified: true,
-        data: null,
-        etag: getHeader(staticRes, "etag", options.etag),
-        lastModified: getHeader(staticRes, "last-modified", options.lastModified),
-        dataMode: "static"
-      }
-      : null;
+    return withMeta ? { ...result, dataMode: "static" } : null;
   }
-  if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
+  if (!result.res.ok) throw new Error(`HTTP ${result.res.status}`);
   state.dataMode = "static";
-  const data = await staticRes.json();
-  return withMeta
-    ? {
-      notModified: false,
-      data,
-      etag: getHeader(staticRes, "etag"),
-      lastModified: getHeader(staticRes, "last-modified"),
-      dataMode: "static"
-    }
-    : data;
+  return withMeta ? { notModified: false, data: result.data, etag: result.etag, lastModified: result.lastModified, dataMode: "static" } : result.data;
 }
 
 async function fetchConditionalJson(url, options = {}, isValid = null) {
   const withMeta = Boolean(options && options.withMeta);
   try {
-    const fetchOpts = buildConditionalFetchOpts(options);
-    const res = !fetchOpts && options && options.prefetchedResponsePromise
-      ? await options.prefetchedResponsePromise
-      : (fetchOpts ? await fetch(url, fetchOpts) : await fetch(url));
-    if (res.status === 304) {
-      return withMeta
-        ? {
-          notModified: true,
-          data: null,
-          etag: getHeader(res, "etag", options.etag),
-          lastModified: getHeader(res, "last-modified", options.lastModified)
-        }
-        : null;
-    }
-    if (res.ok) {
-      const parsed = await res.json();
-      if (isPlainRecord(parsed) && (!isValid || isValid(parsed))) {
-        return withMeta
-          ? {
-            notModified: false,
-            data: parsed,
-            etag: getHeader(res, "etag"),
-            lastModified: getHeader(res, "last-modified")
-          }
-          : parsed;
-      }
+    const result = await requestConditionalJson(url, options);
+    if (result.notModified) return withMeta ? result : null;
+    if (result.res.ok && isPlainRecord(result.data) && (!isValid || isValid(result.data))) {
+      return withMeta ? { notModified: false, data: result.data, etag: result.etag, lastModified: result.lastModified } : result.data;
     }
   } catch {}
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
@@ -308,57 +288,6 @@ function mergeTimingWindows(items, timingMap) {
   });
 }
 
-function normalizeCatalogNeeds(catalogNeeds) {
-  const pageId = typeof coreHooks.getCurrentPageId === "function" ? coreHooks.getCurrentPageId() : "times";
-  const defaultHomeIndex = pageId === "times";
-  if (catalogNeeds === false) {
-    return { index: false, schedule: false, buckets: false, homeIndex: defaultHomeIndex };
-  }
-  if (!catalogNeeds || typeof catalogNeeds !== "object") {
-    return { index: true, schedule: true, buckets: true, homeIndex: defaultHomeIndex };
-  }
-  return {
-    index: catalogNeeds.index !== false,
-    schedule: Boolean(catalogNeeds.schedule),
-    buckets: Boolean(catalogNeeds.buckets),
-    homeIndex: typeof catalogNeeds.homeIndex === "boolean" ? catalogNeeds.homeIndex : defaultHomeIndex
-  };
-}
-
-function normalizeIndexMeta(indexRes, fallbackMode) {
-  return Array.isArray(indexRes)
-    ? { notModified: false, data: indexRes, etag: null, lastModified: null, dataMode: fallbackMode }
-    : (indexRes && typeof indexRes === "object"
-      ? indexRes
-      : { notModified: false, data: [], etag: null, lastModified: null, dataMode: fallbackMode });
-}
-
-function normalizeScheduleMeta(scheduleRes) {
-  return isPlainRecord(scheduleRes) && ("notModified" in scheduleRes)
-    ? scheduleRes
-    : { notModified: false, data: isPlainRecord(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null };
-}
-
-function createCatalogBundle(fields = {}) {
-  return {
-    notModified: Boolean(fields.notModified),
-    catalogScope: fields.catalogScope || "full",
-    data: Array.isArray(fields.data) ? fields.data : [],
-    calendarSchedule: fields.calendarSchedule ?? null,
-    hijriDayBuckets: fields.hijriDayBuckets ?? null,
-    hijriMonths: fields.hijriMonths ?? null,
-    timingWindows: fields.timingWindows ?? null,
-    sourcesCatalog: Array.isArray(fields.sourcesCatalog) ? fields.sourcesCatalog : [],
-    citationsById: fields.citationsById ?? null,
-    dataMode: fields.dataMode || "static",
-    etag: fields.etag ?? null,
-    lastModified: fields.lastModified ?? null,
-    scheduleEtag: fields.scheduleEtag ?? null,
-    scheduleLastModified: fields.scheduleLastModified ?? null,
-    manifestHashes: fields.manifestHashes ?? null
-  };
-}
-
 function loadCatalogInBackground(catalogNeeds, prefetched = null) {
   const needs = normalizeCatalogNeeds(catalogNeeds);
   if (!needs.index && !needs.schedule && !needs.buckets) {
@@ -386,26 +315,30 @@ function loadCatalogInBackground(catalogNeeds, prefetched = null) {
         ? loadCalendarSchedule({ withMeta: true, prefetchedResponsePromise: prefetched?.schedulePromise || null })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
     ]).then(([indexRes, scheduleRes]) => {
-      const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
-      const scheduleMeta = normalizeScheduleMeta(scheduleRes);
-      const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
-      const extracted = extractCalendarBundle(scheduleMeta.data);
-      const calendarSchedule = extracted.rules;
-      const hijriDayBuckets = extracted.buckets;
-      const hijriMonths = extracted.hijriMonths;
-      return createCatalogBundle({
+      const indexMeta = Array.isArray(indexRes)
+        ? { data: indexRes, etag: null, lastModified: null, dataMode: state.dataMode || "static" }
+        : (indexRes && typeof indexRes === "object" ? indexRes : { data: [], etag: null, lastModified: null, dataMode: state.dataMode || "static" });
+      const scheduleMeta = isPlainRecord(scheduleRes) && ("notModified" in scheduleRes)
+        ? scheduleRes
+        : { data: isPlainRecord(scheduleRes) ? scheduleRes : null, etag: null, lastModified: null };
+      const { rules: calendarSchedule, buckets: hijriDayBuckets, hijriMonths } = extractCalendarBundle(scheduleMeta.data);
+      return {
         notModified: false,
         catalogScope,
-        data,
+        data: Array.isArray(indexMeta.data) ? indexMeta.data : [],
         calendarSchedule,
         hijriDayBuckets,
         hijriMonths,
+        timingWindows: null,
+        sourcesCatalog: [],
+        citationsById: null,
         dataMode: indexMeta.dataMode || state.dataMode || "static",
         etag: indexMeta.etag || null,
         lastModified: indexMeta.lastModified || null,
         scheduleEtag: scheduleMeta.etag || null,
-        scheduleLastModified: scheduleMeta.lastModified || null
-      });
+        scheduleLastModified: scheduleMeta.lastModified || null,
+        manifestHashes: null
+      };
     });
   };
 

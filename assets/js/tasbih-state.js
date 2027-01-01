@@ -1,5 +1,5 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, ISO_DATE_KEY_RE, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, createDebouncedStorageWriter } from "./state.js";
 import { getSharedAudioContext, playAudioToneNotes } from "./shell-dom.js";
 import { createDefaultTasbihState, isSafeObjectKey } from "./ui-helpers.js";
 
@@ -239,8 +239,6 @@ function getTasbihPreset(presetId = state.tasbih.presetId, tasbih = state.tasbih
   return TASBIH_PRESETS.custom;
 }
 
-const TASBIH_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 function computeTasbihTotalCount(preset, stageIndex, count) {
   let priorCount = 0;
   for (let i = 0; i < stageIndex; i++) {
@@ -275,7 +273,7 @@ function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPres
   const completed = Boolean(src.completed && maxStageTarget && stage === preset.stages.length - 1 && count >= maxStageTarget);
   const entryTotalCount = computeTasbihTotalCount(preset, stage, count);
   const rawDateKey = typeof src.todayDateKey === "string" ? src.todayDateKey.trim() : "";
-  const todayDateKey = entryTotalCount > 0 && TASBIH_DATE_KEY_RE.test(rawDateKey) ? rawDateKey : "";
+  const todayDateKey = entryTotalCount > 0 && ISO_DATE_KEY_RE.test(rawDateKey) ? rawDateKey : "";
   const todayCount = todayDateKey && Number.isInteger(src.todayCount) && src.todayCount >= 0
     ? Math.min(src.todayCount, entryTotalCount)
     : 0;

@@ -72,3 +72,6 @@ html[data-contrast="high"] .notif-toggle:has(input:checked:disabled) .sw{backgro
 @media (forced-colors:active){
   .typo-step-btn,.settings-row,.settings-action-row,.notif-toggle{border:1px solid ButtonBorder}
 }
+@media print{
+  .settings-card,.offline-pack-card{content-visibility:visible!important;contain-intrinsic-size:auto!important}
+}

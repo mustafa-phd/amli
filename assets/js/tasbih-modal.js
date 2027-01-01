@@ -1123,7 +1123,7 @@ function renderTasbihCounterFastPath(opts = null) {
     refs.renderedStageIndex !== info.stageIndex ||
     refs.renderedCompleted !== completed
   ) {
-    renderTasbihSurface();
+    renderTasbihUI();
     return;
   }
   syncTasbihCounterDisplay(refs, info, {
@@ -1334,7 +1334,7 @@ function syncTasbihPresetMenu(refs, { forceRebuild = false, preset = null, custo
   }
 }
 
-function renderTasbihSurface({ forceRebuild = false } = {}) {
+function renderTasbihUI({ forceRebuild = false } = {}) {
   const refs = getTasbihSurfaceRefs();
   if (!refs) return;
   const {
@@ -1429,10 +1429,6 @@ function renderTasbihSurface({ forceRebuild = false } = {}) {
   refs.renderedPresetId = preset.id;
   refs.renderedStageIndex = stageIndex;
   refs.renderedCompleted = Boolean(state.tasbih.completed);
-}
-
-function renderTasbihUI(options = {}) {
-  renderTasbihSurface(options);
 }
 
 let tasbihTriggerEl = null;
