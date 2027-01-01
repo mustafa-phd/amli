@@ -31,6 +31,10 @@ import {
   normAr
 } from "./state.js";
 
+const asStr = val => (typeof val === "string" ? val : "");
+const trimStr = val => (typeof val === "string" ? val.trim() : "");
+const normStationId = id => trimStr(id).toLowerCase();
+
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
 const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_CLICK_ADHAN_SET, "imsak", "iftar"]);
@@ -196,7 +200,7 @@ const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!isPlainRecord(raw)) return null;
   return buildWebPushStateRecord(raw, { includeEmptyOptional: true });
 }
 
@@ -219,20 +223,19 @@ function buildWebPushStateRecord({
   vapidPublicKey = "",
   updatedAt = 0
 } = {}, { includeEmptyOptional = false } = {}) {
-  const cleanToken = typeof fcmToken === "string" ? fcmToken : "";
-  const cleanPrevToken = (typeof previousFcmToken === "string" && previousFcmToken && previousFcmToken !== cleanToken)
-    ? previousFcmToken
-    : "";
-  const cleanProof = typeof bucketProof === "string" ? bucketProof : "";
-  const cleanEndpoint = typeof endpoint === "string" ? endpoint : "";
-  const cleanVapid = typeof vapidPublicKey === "string" ? vapidPublicKey : "";
+  const cleanToken = asStr(fcmToken);
+  const rawPrevToken = asStr(previousFcmToken);
+  const cleanPrevToken = rawPrevToken && rawPrevToken !== cleanToken ? rawPrevToken : "";
+  const cleanProof = asStr(bucketProof);
+  const cleanEndpoint = asStr(endpoint);
+  const cleanVapid = asStr(vapidPublicKey);
   return {
     fcmToken: cleanToken,
     ...(includeEmptyOptional || cleanPrevToken ? { previousFcmToken: cleanPrevToken } : {}),
-    bucketId: typeof bucketId === "string" ? bucketId : "",
+    bucketId: asStr(bucketId),
     ...(includeEmptyOptional || cleanProof ? { bucketProof: cleanProof } : {}),
     topics: Array.isArray(topics) ? topics.filter(t => typeof t === "string" && t) : [],
-    sig: typeof sig === "string" ? sig : "",
+    sig: asStr(sig),
     ...(includeEmptyOptional || cleanEndpoint ? { endpoint: cleanEndpoint } : {}),
     ...(includeEmptyOptional || cleanVapid ? { vapidPublicKey: cleanVapid } : {}),
     updatedAt: Number(updatedAt) || 0
@@ -247,10 +250,8 @@ function resolveNextPreviousFcmToken({
   clear = false
 } = {}) {
   if (clear) return "";
-  const cleanPrimary = typeof primary === "string" && primary ? primary : "";
-  const cleanFallback = typeof fallback === "string" && fallback ? fallback : "";
-  const cleanStored = typeof storedToken === "string" && storedToken && storedToken !== currentToken ? storedToken : "";
-  const candidate = cleanPrimary || cleanFallback || cleanStored;
+  const cleanStored = asStr(storedToken);
+  const candidate = asStr(primary) || asStr(fallback) || (cleanStored !== currentToken ? cleanStored : "");
   return candidate && candidate !== currentToken ? candidate : "";
 }
 
@@ -281,8 +282,8 @@ function reconcileRotatedWebPushState(msg, { onAccepted = null, resolveSig = nul
     bucketProof: hasFreshProof ? msg.bucketProof : (stored?.bucketProof || ""),
     topics: rawTopics,
     sig: isIncomplete ? "" : (typeof resolveSig === "function" ? (resolveSig(msg) || "") : ""),
-    endpoint: (typeof msg.endpoint === "string" && msg.endpoint) ? msg.endpoint : (stored?.endpoint || ""),
-    vapidPublicKey: (typeof msg.vapidPublicKey === "string" && msg.vapidPublicKey) ? msg.vapidPublicKey : (stored?.vapidPublicKey || ""),
+    endpoint: asStr(msg.endpoint) || stored?.endpoint || "",
+    vapidPublicKey: asStr(msg.vapidPublicKey) || stored?.vapidPublicKey || "",
     updatedAt: msgUpdatedAt
   });
   writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, nextState);
@@ -322,7 +323,7 @@ function normalizePushHijriOffset(val) {
 const HIJRI_OCCASION_TITLE = "تذكير بمناسبة هجرية — إعمالي";
 
 function formatNotificationTitle(title, fallback = "إعمالي") {
-  const clean = typeof title === "string" ? title.trim() : "";
+  const clean = trimStr(title);
   if (!clean || clean === "إعمالي") return fallback;
   if (clean.endsWith("— إعمالي") || clean.endsWith("- إعمالي")) return clean;
   return `${clean} — إعمالي`;
@@ -369,7 +370,7 @@ const MAJOR_HIJRI_OCCASION_MAP = new Map([
 ].map(([month, day, phase, name]) => [`${month}-${day}`, { month, day, phase, name }]));
 
 function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
-  const key = typeof occasionKey === "string" ? occasionKey.trim() : "";
+  const key = trimStr(occasionKey);
   const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
   if (!key && !phase) return "/?focus=daily-deeds";
   const params = new URLSearchParams();
@@ -428,15 +429,10 @@ function buildHijriOccasionNotificationPayload({
   let occMonth = Number(month) || 0;
   let occDay = Number(day) || 0;
   let occ = null;
-  if ((!occMonth || !occDay) && typeof stationId === "string") {
-    const m = /^hijri_occ_(\d+)_(\d+)$/.exec(stationId);
-    if (m) {
-      occMonth = Number(m[1]);
-      occDay = Number(m[2]);
-    }
-  }
-  if ((!occMonth || !occDay) && typeof occasionKey === "string") {
-    const m = /^(\d+)-(\d+)$/.exec(occasionKey.trim());
+  const trimmedKey = trimStr(occasionKey);
+  if (!occMonth || !occDay) {
+    const m = (typeof stationId === "string" && /^hijri_occ_(\d+)_(\d+)$/.exec(stationId))
+      || /^(\d+)-(\d+)$/.exec(trimmedKey);
     if (m) {
       occMonth = Number(m[1]);
       occDay = Number(m[2]);
@@ -449,14 +445,11 @@ function buildHijriOccasionNotificationPayload({
       occDay = occ.day;
     }
   }
-  const resolvedKey = (typeof occasionKey === "string" && occasionKey.trim())
-    || (occMonth > 0 && occDay > 0 ? `${occMonth}-${occDay}` : "");
+  const resolvedKey = trimmedKey || (occMonth > 0 && occDay > 0 ? `${occMonth}-${occDay}` : "");
   const resolvedPhase = (occasionPhase === "eve" || occasionPhase === "day")
     ? occasionPhase
     : (occ?.phase || "day");
-  const resolvedName = (typeof stationName === "string" && stationName.trim())
-    ? stationName.trim()
-    : (occ?.name || "");
+  const resolvedName = trimStr(stationName) || occ?.name || "";
   const monthName = occMonth >= 1 && occMonth <= 12 ? (HIJRI_MONTHS[occMonth - 1] || "") : "";
   const dateLabel = occDay > 0 && monthName ? `${occDay} ${monthName}` : "";
   const body = dateLabel
@@ -513,23 +506,23 @@ function resolveTimedDeedAlertTarget(itemOrTitle) {
 }
 
 const PUSH_STATIONS = Object.freeze([
-  Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "computed", prop: "shuruq", isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "dhuhr", prefKey: "dhuhr", name: "صلاة الظهر", source: "pt", prop: "dhuhr", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true, supportsPreAlert: true }),
-  Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "imsak", prefKey: "imsak", recTopicStationId: "imsak_rec", name: "الإمساك", source: "fasting", prop: "fajr", offsetMinutes: -10, isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "iftar", prefKey: "iftar", recTopicStationId: "iftar_rec", name: "الإفطار", source: "fasting", prop: "maghrib", offsetMinutes: 0, isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "nafila_fajr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الفجر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_dhuhr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_asr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "nafila_maghrib", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة المغرب", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "watira", prefKey: "nawafil", topicStationId: "nawafil", name: "صلاة الوتيرة", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "deeds", prefKey: "extraStations", name: "الأعمال المستحبة", source: "deeds", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false, supportsPreAlert: false })
-]);
+  { id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true, supportsPreAlert: true },
+  { id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "computed", prop: "shuruq", isAdhan: false, supportsPreAlert: true },
+  { id: "dhuhr", prefKey: "dhuhr", name: "صلاة الظهر", source: "pt", prop: "dhuhr", isAdhan: true, supportsPreAlert: true },
+  { id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true, supportsPreAlert: true },
+  { id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true, supportsPreAlert: true },
+  { id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true, supportsPreAlert: true },
+  { id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false, supportsPreAlert: true },
+  { id: "imsak", prefKey: "imsak", recTopicStationId: "imsak_rec", name: "الإمساك", source: "fasting", prop: "fajr", offsetMinutes: -10, isAdhan: false, supportsPreAlert: true },
+  { id: "iftar", prefKey: "iftar", recTopicStationId: "iftar_rec", name: "الإفطار", source: "fasting", prop: "maghrib", offsetMinutes: 0, isAdhan: false, supportsPreAlert: true },
+  { id: "nafila_fajr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الفجر", source: "nafila", isAdhan: false, supportsPreAlert: false },
+  { id: "nafila_dhuhr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false },
+  { id: "nafila_asr", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false },
+  { id: "nafila_maghrib", prefKey: "nawafil", topicStationId: "nawafil", name: "نافلة المغرب", source: "nafila", isAdhan: false, supportsPreAlert: false },
+  { id: "watira", prefKey: "nawafil", topicStationId: "nawafil", name: "صلاة الوتيرة", source: "nafila", isAdhan: false, supportsPreAlert: false },
+  { id: "deeds", prefKey: "extraStations", name: "الأعمال المستحبة", source: "deeds", isAdhan: false, supportsPreAlert: false },
+  { id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false, supportsPreAlert: false }
+].map(Object.freeze));
 
 function getDeedSlotMinute(ms) {
   return Math.floor(Math.round(ms / 1000) / 60);
@@ -673,7 +666,7 @@ function formatPreAlertBody(preAlertMinutes, stationName, formattedTime) {
 
 function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = false, isDeedAlert = false, fastingType = "", alertKind = "" } = {}) {
   if (alertKind === "adhan" || alertKind === "prayer" || alertKind === "dua") return alertKind;
-  const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+  const rawId = normStationId(stationId);
   if (isHijriOccasion || isDeedAlert || rawId.startsWith("hijri_occ_") || rawId.startsWith("deed_") || rawId.startsWith("deeds_slot_") || DUA_ALERT_STATION_IDS.has(rawId)) return "dua";
   if (isPreAlert) return "prayer";
   if (OBLIGATORY_CLICK_ADHAN_SET.has(rawId)) return "adhan";
@@ -684,7 +677,7 @@ function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = fal
 function buildStationNotificationCopy({ stationId, stationName, formattedTime, isPreAlert = false, preAlertMinutes = 0, fastingType = "", isHijriOccasion = false }) {
   const pre = Boolean(isPreAlert);
   const preMins = Number(preAlertMinutes) || 0;
-  const cleanName = typeof stationName === "string" ? stationName.trim() : "";
+  const cleanName = trimStr(stationName);
   const alertKind = resolveAlertKind(stationId, { isPreAlert: pre, isHijriOccasion, fastingType });
   const title = pre
     ? formatNotificationTitle(cleanName ? `تذكير قبل ${cleanName}` : "تذكير قبل الصلاة")
@@ -701,9 +694,9 @@ function buildStationNotificationCopy({ stationId, stationName, formattedTime, i
 }
 
 function buildTimedDeedNotificationCopy({ deedId = "", deedTitle = "", formattedTime = "" } = {}) {
-  const cleanTitle = typeof deedTitle === "string" ? deedTitle.trim() : "";
-  const cleanId = deedId !== null && deedId !== undefined && String(deedId).trim() ? String(deedId).trim() : "";
-  const cleanTime = typeof formattedTime === "string" ? formattedTime.trim() : "";
+  const cleanTitle = trimStr(deedTitle);
+  const cleanId = deedId !== null && deedId !== undefined ? String(deedId).trim() : "";
+  const cleanTime = trimStr(formattedTime);
   return {
     title: formatNotificationTitle(cleanTitle || "الأعمال المستحبة"),
     body: cleanTitle
@@ -724,7 +717,7 @@ function resolveStationSoundMode(stationId, prefs, opts = {}) {
   if (effective.enabled === false) return "off";
   const kind = resolveAlertKind(stationId, opts);
   if (kind === "adhan") {
-    const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+    const rawId = normStationId(stationId);
     const canonicalId = rawId === "subh" ? "fajr" : rawId;
     if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
       return effective.stationSoundModes[canonicalId] || effective.soundMode;
