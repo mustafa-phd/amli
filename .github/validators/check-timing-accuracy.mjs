@@ -5431,6 +5431,8 @@ async function validateNightDeedsAndDayBoundaries(ds) {
           state.activeTab = "tracker";
           state.hijri = computeAutoHijriDate(preMidnight);
           syncHijriRollover(preMidnight);
+          trackerRenders = 0;
+          timesRenders = 0;
           scheduleNextSunsetRollover(preMidnight);
           assert(
             scheduledDelay !== null && scheduledDelay <= 6 * 60000,
@@ -5444,6 +5446,8 @@ async function validateNightDeedsAndDayBoundaries(ds) {
           state.activeTab = "times";
           state.hijri = computeAutoHijriDate(nextPreMid);
           syncHijriRollover(nextPreMid);
+          trackerRenders = 0;
+          timesRenders = 0;
           const rolledHome = syncHijriRollover(nextPostMid);
           assert(rolledHome === true && timesRenders === 1, `syncHijriRollover at 00:00:05 on Home must roll over and renderWorshipTimes (rolled=${rolledHome}, renders=${timesRenders})`);
         }
@@ -5506,6 +5510,35 @@ async function validateNightDeedsAndDayBoundaries(ds) {
             cst && cst.nightStart && TzDate.getCivilDateKey(cst.nightStart, city.tz) === "2026-06-20",
             `${city.name} pre-legal-midnight carried ${carriedId} must anchor nightStart to 2026-06-20 sunset (got ${cst?.nightStart?.toISOString()})`
           );
+        }
+      }
+
+      // High-latitude post-midnight iftar grace carryover (Oslo, Helsinki, Reykjavik — June 20–21, 2026)
+      const highLatIftarCities = [
+        { name: "Oslo", coords: { lat: 59.9139, lng: 10.7522 }, tz: "Europe/Oslo", beforeIso: "2026-06-20T21:58:00Z", afterIso: "2026-06-20T22:02:00Z" },
+        { name: "Helsinki", coords: { lat: 60.1699, lng: 24.9384 }, tz: "Europe/Helsinki", beforeIso: "2026-06-20T20:58:00Z", afterIso: "2026-06-20T21:02:00Z" },
+        { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", beforeIso: "2026-06-20T23:58:00Z", afterIso: "2026-06-21T00:10:00Z" }
+      ];
+      for (const city of highLatIftarCities) {
+        state.coords = city.coords;
+        state.location = { cityAr: city.name, tz: city.tz, source: "manual" };
+        state.hijriOffset = 0;
+        let preKey = "";
+        for (const [phase, iso, expectedCivil] of [["before civil midnight", city.beforeIso, "2026-06-20"], ["after civil midnight", city.afterIso, "2026-06-21"]]) {
+          const t = new Date(iso);
+          assert(TzDate.getCivilDateKey(t, city.tz) === expectedCivil, `${city.name} ${phase}: expected civil date ${expectedCivil}`);
+          state.hijri = computeAutoHijriDate(t);
+          invalidateWorshipCache();
+          buildWorshipStations(t);
+          const core = worshipCache.coreStations || [];
+          const mag = getStationById(core, "maghrib");
+          const ift = getStationById(core, "iftar");
+          assert(
+            Boolean(mag?.completionDayKey) && Boolean(ift?.completionDayKey) && ift.completionDayKey === mag.completionDayKey,
+            `${city.name} ${phase} (${iso}): iftar.completionDayKey (${ift?.completionDayKey}) must equal maghrib.completionDayKey (${mag?.completionDayKey})`
+          );
+          if (!preKey) preKey = ift.completionDayKey;
+          else assert(ift.completionDayKey === preKey, `${city.name} after civil midnight: iftar.completionDayKey (${ift?.completionDayKey}) must preserve pre-midnight key (${preKey})`);
         }
       }
     }

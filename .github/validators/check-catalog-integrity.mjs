@@ -2931,6 +2931,7 @@ export function validateShelfConsistency(datasets) {
     { ids: [95, 147, 184, 188, 351, 413, 466, 467, 675, 703], mustExclude: ["التعقيبات"], ctx: "non-taqib تسبيحات entries" },
     { ids: [479, 480, 686, 687, 688], mustInclude: ["الاستخارة"], mustExclude: ["التفاؤل"], ctx: "Istikhara-only entries" },
     { ids: [685], mustInclude: ["التفاؤل"], mustExclude: ["الاستخارة"], ctx: "Tafa'ul-only entry" },
+    { ids: [342], mustExclude: ["الهم والغم", "الفرج"], ctx: "funeral entry بلا ركوع distress homograph guard" },
     { ids: [614], mustExclude: ["إبطال السحر"], ctx: "body-only sorcery bleed guard" },
     { ids: [213, 228, 230, 233, 249, 250, 264, 265, 266, 270, 285, 287, 327, 375, 379, 380, 381], mustInclude: ["الزيارة"], ctx: "topical الزيارة outside الزيارات" },
     // Round 56: composite occasion Imam bleed guard (#702) and morning-evening recall (#52, #306, #428, #429, #432, #433)
@@ -3415,6 +3416,53 @@ export function validateShelfConsistency(datasets) {
       const tafaulIds = runSortedSearchIds("تفاؤل");
       jsonEq(tafaulIds, [685], `Round 83: "تفاؤل" must return only #685 without Istikhara bleed`);
 
+      // Round 89: #685 summary prefix, #342 distress homograph, Arabic morphology, exact shelf ranking, and compound-shelf bleed guards
+      const e685About = String(fullById.get(685)?.about || "");
+      assert(e685About.length > 0 && !/استخارة|الاستخارة/.test(e685About), `Round 89: #685 about must not contain Istikhara prefix (got ${JSON.stringify(e685About)})`);
+      for (const istQ of ["استخارة", "الاستخارة"]) {
+        const istIds = runSortedSearchIds(istQ);
+        assert(istIds.length > 0 && !istIds.includes(685), `Round 89: ${JSON.stringify(istQ)} must exclude Tafa'ul-only #685 (got ${JSON.stringify(istIds)})`);
+      }
+      for (const distQ of ["الهم", "الغم", "الفرج"]) {
+        const distIds = runSortedSearchIds(distQ);
+        assert(distIds.length > 0 && !distIds.includes(342), `Round 89: ${JSON.stringify(distQ)} must exclude funeral #342`);
+      }
+
+      const dailyShelfSorted = runSortedSearchIds("الصلوات اليومية");
+      const idx434Daily = dailyShelfSorted.indexOf(434);
+      for (const dailyId of [439, 440, 442, 443]) {
+        const idx = dailyShelfSorted.indexOf(dailyId);
+        assert(idx !== -1 && (idx434Daily === -1 || idx < idx434Daily), `Round 89: "الصلوات اليومية" must rank shelf member #${dailyId} ahead of #434 (got ${JSON.stringify(dailyShelfSorted.slice(0, 8))})`);
+      }
+      const ziyaratShelfSorted = runSortedSearchIds("الزيارات");
+      const idx313Ziyarat = ziyaratShelfSorted.indexOf(313);
+      assert(idx313Ziyarat === -1 || indexById.get(ziyaratShelfSorted[0])?.category === "الزيارات" && idx313Ziyarat > 0, `Round 89: "الزيارات" must rank shelf members ahead of #313 (got #${ziyaratShelfSorted[0]} first, #313 at ${idx313Ziyarat})`);
+
+      for (const [q, reqIds] of [
+        ["تسبيحة الزهراء", [413]],
+        ["تسبيحات", [413]],
+        ["الصلوات الواجبة", [439, 440, 442, 443]],
+        ["صلاة واجبة", [439, 440, 442, 443]]
+      ]) {
+        const ids = runSortedSearchIds(q);
+        for (const reqId of reqIds) {
+          assert(ids.includes(reqId), `Round 89: ${JSON.stringify(q)} must include #${reqId} (got ${JSON.stringify(ids.slice(0, 10))})`);
+        }
+      }
+      for (const morphQ of ["أدب", "حكم", "خاصية", "منسك"]) {
+        assert(runSearchIds(morphQ).length > 0, `Round 89: devotional singular query ${JSON.stringify(morphQ)} must return relevant entries`);
+      }
+      const ayatIds = runSearchIds("آيات");
+      for (const nonAyatId of [662, 664, 665, 667, 668, 670, 671]) {
+        assert(!ayatIds.includes(nonAyatId), `Round 89: "آيات" must exclude non-ayah item #${nonAyatId} from خواص السور والآيات`);
+      }
+      for (const exactShelf of ["خواص السور والآيات", "أعمال ومناسك", "التعقيبات والأذكار"]) {
+        const shelfMembers = discIndex.filter(it => it.category === exactShelf).map(it => it.id);
+        const shelfHits = new Set(runSearchIds(exactShelf));
+        const missing = shelfMembers.filter(id => !shelfHits.has(id));
+        assert(missing.length === 0, `Round 89: exact shelf query ${JSON.stringify(exactShelf)} must return all shelf members (missing ${JSON.stringify(missing)})`);
+      }
+
       const ahkamIds = runSortedSearchIds("أحكام");
       const leakedLearn = ahkamIds.filter(id => {
         const it = indexById.get(id);
@@ -3515,12 +3563,12 @@ export function validateShelfConsistency(datasets) {
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 34 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 33 }],
-    ["تعقيب", "التعقيب", { exactCount: 51 }], ["سجدة", "السجدة", { exactCount: 8 }], ["وفاة", "الوفاة", { exactCount: 2 }],
-    ["أمراض", "مرض", { nonEmpty: true }], ["ميت", "أموات", { nonEmpty: true }], ["تعقيب", "تعقيبات", { exactCount: 51 }],
+    ["تعقيب", "التعقيب", { exactCount: 41 }], ["سجدة", "السجدة", { exactCount: 8 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["أمراض", "مرض", { nonEmpty: true }], ["ميت", "أموات", { nonEmpty: true }], ["تعقيب", "تعقيبات", { exactCount: 41 }],
     ["ركعات", "ركعة", { nonEmpty: true }], ["معصوم", "المعصومين", { nonEmpty: true }], ["أئمة", "الإمام", { nonEmpty: true }],
     ["مرضى", "مريض", { nonEmpty: true }], ["قبر", "قبور", { nonEmpty: true }], ["سجود", "سجدة", { nonEmpty: true }],
     ["ولد", "أولاد", { nonEmpty: true }], ["مسجد", "مساجد", { nonEmpty: true }], ["شيطان", "شياطين", { nonEmpty: true }],
-    ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
+    ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 97 }],
     ["صلاة", "الصلاة", { exactCount: 142 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],

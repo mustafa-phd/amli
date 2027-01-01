@@ -3242,15 +3242,24 @@ function validateHydrationPerf(datasets) {
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
     const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
     const ATOMIC_TYPES = new Set(["أدعية", "تعقيبات", "صلاة", "صلوات ركعتية", "صلوات على المعصومين", "مناجاة"]);
-    const BROAD_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
+    const COMPOUND_SHELVES = new Set([
+      "التعقيبات والأذكار",
+      "أدعية الحوائج والفرج",
+      "أعمال ومناسك",
+      "الأحراز والعوذات",
+      "أدعية الآلام والأسقام",
+      "الاستخارة والتفاؤل",
+      "خواص السور والآيات",
+      "آداب وأدعية الموت"
+    ]);
     const BROAD_TAGS = new Set(["السور والآيات", "الفرج", "قضاء الحوائج"]);
     const rawType = typeof raw.type === "string" ? raw.type.trim() : "";
     const expTypeGlobal = ATOMIC_TYPES.has(rawType) ? rawType : "";
     const expShelf = getCanonicalShelf(raw);
-    const expShelfGlobal = expShelf === "الاستخارة والتفاؤل" ? "" : expShelf;
+    const expShelfGlobal = COMPOUND_SHELVES.has(expShelf) ? "" : expShelf;
     const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${expTypeGlobal} ${expShelfGlobal} ${expTemporal} ${expTags}`);
     const hasBroadTag = Array.isArray(raw.tags) && raw.tags.some(t => BROAD_TAGS.has(t));
-    const isNonBroad = !BROAD_SHELVES.has(expShelf) && !hasBroadTag;
+    const isNonBroad = !hasBroadTag;
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
@@ -3328,7 +3337,7 @@ function validateHydrationPerf(datasets) {
     const broadSpec = getSearchQuerySpec("خواص السور");
     assert(broadSpec && broadSpec.useSpecificGlobal === false && broadSpec.hasProcliticSorcery === false && broadSpec.firstTok === "خواص" && broadSpec.hasLeadingType === false, "getSearchQuerySpec('خواص السور') must precompute useSpecificGlobal=false");
     const singleSpec = getSearchQuerySpec("كميل");
-    assert(singleSpec && singleSpec.useSpecificGlobal === false && singleSpec.firstTok === "" && singleSpec.hasLeadingType === false, "getSearchQuerySpec('كميل') must precompute single-token flags");
+    assert(singleSpec && singleSpec.useSpecificGlobal === true && singleSpec.firstTok === "" && singleSpec.hasLeadingType === false, "getSearchQuerySpec('كميل') must precompute single-token flags");
 
     const sampleItem = hydrated.find(it => /سحر|كميل/.test(it.title || "")) || hydrated[0];
     const sampleSf = getItemSearchFields(sampleItem);
