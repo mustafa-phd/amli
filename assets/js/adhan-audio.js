@@ -363,19 +363,20 @@ function isAdhanPlaying() {
   return Boolean(activeAdhanAudio && !activeAdhanAudio.paused);
 }
 
+function resetAdhanAudioElement(audio) {
+  if (!audio) return;
+  try { audio.pause?.(); } catch {}
+  try { audio.currentTime = 0; } catch {}
+  audio.onended = null;
+  audio.onerror = null;
+}
+
 function clearLocalAdhanPlayback(opts = {}) {
   const banner = $("#adhanBanner");
   const wasActive = Boolean(activeAdhanAudio || (banner && !banner.hidden));
-  try {
-    if (activeAdhanAudio) {
-      activeAdhanAudio.pause?.();
-      try { activeAdhanAudio.currentTime = 0; } catch {}
-      activeAdhanAudio.onended = null;
-      activeAdhanAudio.onerror = null;
-      activeAdhanAudio = null;
-    }
-    revokeBlobUrl(activeAdhanBlobUrl);
-  } catch {}
+  resetAdhanAudioElement(activeAdhanAudio);
+  activeAdhanAudio = null;
+  try { revokeBlobUrl(activeAdhanBlobUrl); } catch {}
   activeAdhanBlobUrl = null;
   activePlaybackId = "";
   if (!(opts && opts.keepBanner === true)) hideAdhanBanner();
@@ -425,12 +426,7 @@ function handleRemoteAdhanPlaying(msg = {}) {
 }
 
 function cleanupFailedAdhanAudio(audio, blobUrl = null) {
-  if (audio) {
-    try { audio.pause?.(); } catch {}
-    try { audio.currentTime = 0; } catch {}
-    audio.onended = null;
-    audio.onerror = null;
-  }
+  resetAdhanAudioElement(audio);
   if (!audio || activeAdhanAudio === audio) {
     activeAdhanAudio = null;
   }
@@ -460,9 +456,6 @@ function isAutoplayBlockedError(err) {
 
 async function playAdhanClip(clipIdOverride, opts = {}) {
   const cancelledResult = () => ({ played: false, cached: false, reason: "cancelled" });
-  const cleanupStaleAudio = (audio, blobUrl) => {
-    cleanupFailedAdhanAudio(audio, blobUrl);
-  };
 
   if (Number.isInteger(opts?.generation) && opts.generation !== lazyHooks._adhanGen) {
     return cancelledResult();
@@ -484,12 +477,12 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   try { stopAdhanPlayback({ silent: true, keepBanner }); } finally { suppressSwReloadFlush = false; }
   const gen = lazyHooks._adhanGen;
   const isStale = () => gen !== lazyHooks._adhanGen;
-  const failClipUnavailable = () => {
+  const finishIdle = (reason, cached = false) => {
     if (!isStale()) {
       hideAdhanBanner();
       setAdhanLifecycle("idle", gen);
     }
-    return { played: false, cached: false, reason: "unavailable" };
+    return { played: false, cached, reason };
   };
   setAdhanLifecycle("loading", gen);
 
@@ -503,20 +496,13 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const allowNetwork = opts.allowNetwork !== false;
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
-    if (allowNetwork) {
-      if (!resolveAdhanClipUrl(clipId)) return failClipUnavailable();
-      const cached = await cacheAdhanClip(clipId).catch(() => false);
-      if (isStale()) return cancelledResult();
-      hideAdhanBanner();
-      setAdhanLifecycle("idle", gen);
-      return { played: false, cached, reason: "no-audio-api" };
-    }
-    const cached = await isAdhanClipCached(clipId);
+    if (allowNetwork && !resolveAdhanClipUrl(clipId)) return finishIdle("unavailable");
+    const cached = allowNetwork
+      ? await cacheAdhanClip(clipId).catch(() => false)
+      : await isAdhanClipCached(clipId);
     if (isStale()) return cancelledResult();
-    if (!cached) return failClipUnavailable();
-    hideAdhanBanner();
-    setAdhanLifecycle("idle", gen);
-    return { played: false, cached: true, reason: "no-audio-api" };
+    if (!allowNetwork && !cached) return finishIdle("unavailable");
+    return finishIdle("no-audio-api", cached);
   }
 
   const startAudio = async (srcUrl, blobUrl) => {
@@ -554,14 +540,14 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       await Promise.resolve(typeof audio.play === "function" ? audio.play() : null);
     } catch (err) {
       if (isStale()) {
-        cleanupStaleAudio(audio, blobUrl);
+        cleanupFailedAdhanAudio(audio, blobUrl);
         return { cancelled: true };
       }
       if (err && typeof err === "object") err._audio = audio;
       throw err;
     }
     if (isStale()) {
-      cleanupStaleAudio(audio, blobUrl);
+      cleanupFailedAdhanAudio(audio, blobUrl);
       return { cancelled: true };
     }
     if (shouldPromoteUnlocked && (!lazyHooks._unlockedAudioEl || !(lazyHooks._unlockedAudioEl instanceof AudioCtor))) {
@@ -587,7 +573,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     } catch (err) {
       const audio = err && err._audio;
       if (isStale()) {
-        cleanupStaleAudio(audio, blobUrl);
+        cleanupFailedAdhanAudio(audio, blobUrl);
         return { ok: false, result: cancelledResult() };
       }
       if (isAutoplayBlockedError(err)) {
@@ -605,7 +591,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
   if (allowNetwork) {
     const resolvedUrl = resolveAdhanClipUrl(clipId);
-    if (!resolvedUrl) return failClipUnavailable();
+    if (!resolvedUrl) return finishIdle("unavailable");
     const attempt = await attemptStartAudio(resolvedUrl, null);
     if (attempt.ok) {
       if (isSwControlledPage()) {
@@ -629,18 +615,16 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     if (isBlob && url) revokeBlobUrl(url);
     return cancelledResult();
   }
-  if (!url) return failClipUnavailable();
+  if (!url) return finishIdle("unavailable");
 
   const attempt = await attemptStartAudio(url, isBlob ? url : null, { cachedOnAutoplay: cached, cleanupOnError: true });
   if (attempt.ok) return { played: true, cached };
   if (attempt.result) return attempt.result;
-  if (!isStale()) hideAdhanBanner();
   const corruptUrl = resolveAdhanClipUrl(clipId);
   if (corruptUrl) {
     openAdhanAudioCache().then(c => c?.delete?.(corruptUrl)).catch(() => {});
   }
-  if (!isStale()) setAdhanLifecycle("idle", gen);
-  return { played: false, cached: false, reason: "decode-error" };
+  return finishIdle("decode-error");
 }
 
 const ADHAN_STATION_LABELS = Object.freeze({
@@ -693,7 +677,6 @@ Object.assign(lazyHooks, {
   playAlertChime,
   stopAdhanPlayback,
   isAdhanPlaying,
-  getAdhanBannerOwner,
   reconcileClearedAdhanLease,
   handleAdhanBannerPlayClick,
   handleRemoteAdhanPlaying

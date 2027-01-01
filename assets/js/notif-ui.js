@@ -353,7 +353,7 @@ function bindNotifPopoverControls() {
   }
 }
 
-function syncStationAlertsNow({ checkNow = false, forceWebPush = false } = {}) {
+function syncStationAlertsNow({ checkNow = false, forceWebPush = false, syncBackground = true } = {}) {
   const now = new Date();
   const coreStations = getFreshCoreStations(now);
   if (coreStations.length) {
@@ -362,8 +362,21 @@ function syncStationAlertsNow({ checkNow = false, forceWebPush = false } = {}) {
   } else {
     coreHooks.runForegroundAlertCycleFromState?.({ now, syncSw: false });
   }
-  triggerBackgroundAlertSync({ now, force: true, skipWebPush: true });
-  triggerWebPushSync({ force: forceWebPush });
+  if (syncBackground) {
+    triggerBackgroundAlertSync({ now, force: true, skipWebPush: true });
+    triggerWebPushSync({ force: forceWebPush });
+  }
+}
+
+function showDeniedNotifRecovery({ msg = BLOCKED_NOTIF_MSG, level = "warn", announce = "", includePopover = true, scroll = true } = {}) {
+  toast(msg, level);
+  if (announce) announceStatus(announce);
+  const stepsEl = $("#settingsNotifRecoverySteps") || (includePopover ? $("#notifRecoverySteps") : null);
+  if (!stepsEl || stepsEl.hidden) return;
+  if (!scroll) { stepsEl.focus?.(); return; }
+  if (typeof stepsEl.setAttribute === "function" && !stepsEl.hasAttribute?.("tabindex")) stepsEl.setAttribute("tabindex", "-1");
+  try { stepsEl.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); } catch {}
+  try { stepsEl.focus?.({ preventScroll: true }); } catch {}
 }
 
 function activateGrantedNotifications({ announce = false } = {}) {
@@ -408,10 +421,7 @@ async function handleNotifEnableClick(e) {
   }
   if (!hasNotificationApi()) {
     if (wasDisabled) {
-      const now = new Date();
-      const coreStations = getFreshCoreStations(now);
-      if (coreStations.length) scheduleNextStationAlert(now, coreStations);
-      else coreHooks.runForegroundAlertCycleFromState?.({ now, syncSw: false });
+      syncStationAlertsNow({ syncBackground: false });
       syncAdhanCacheForSelectedMode(normalizeAlertPrefs(state.alertPrefs).soundMode);
       toast("تم تفعيل الإشعارات.", "success");
     } else {
@@ -427,15 +437,7 @@ async function handleNotifEnableClick(e) {
   }
   if (curPerm === "denied") {
     syncNotifBtn();
-    toast(BLOCKED_NOTIF_MSG, "warn");
-    const stepsEl = $("#settingsNotifRecoverySteps") || $("#notifRecoverySteps");
-    if (stepsEl && !stepsEl.hidden) {
-      if (typeof stepsEl.setAttribute === "function" && !stepsEl.hasAttribute?.("tabindex")) {
-        stepsEl.setAttribute("tabindex", "-1");
-      }
-      try { stepsEl.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); } catch {}
-      try { stepsEl.focus?.({ preventScroll: true }); } catch {}
-    }
+    showDeniedNotifRecovery();
     return;
   }
   const p = await Notification.requestPermission();
@@ -461,10 +463,7 @@ function syncAdhanCacheForSelectedMode(mode) {
     updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
     cacheAdhanClip(mode).then(ok => {
       if (normalizeAlertPrefs(state.alertPrefs).soundMode !== mode) return;
-      updateAlertCacheStatusUI(
-        ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
-        true
-      );
+      applyAdhanCacheSettledUI(ok);
     }).catch(() => {
       updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
     });
@@ -541,10 +540,7 @@ bindClick("#alertTestNotifBtn", async e => {
     syncNotifBtn();
   }
   if (perm === "denied") {
-    toast("الإشعارات محظورة في المتصفح. راجع خطوات التفعيل أدناه.", "error");
-    announceStatus("الإشعارات محظورة في المتصفح");
-    const steps = $("#settingsNotifRecoverySteps");
-    if (steps && !steps.hidden) steps.focus?.();
+    showDeniedNotifRecovery({ msg: "الإشعارات محظورة في المتصفح. راجع خطوات التفعيل أدناه.", level: "error", announce: "الإشعارات محظورة في المتصفح", includePopover: false, scroll: false });
     return;
   }
   if (perm !== "granted") {
@@ -624,33 +620,25 @@ bindClick("#alertSoundPreviewBtn", async e => {
     pendingPreviewCacheUrl = clipUrl;
     updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
     const res = await playAdhanClip(soundMode, { fromUserGesture: true });
-    if (normalizeAlertPrefs(state.alertPrefs).soundMode !== soundMode) {
-      pendingPreviewCacheUrl = "";
-      return;
-    }
+    pendingPreviewCacheUrl = "";
+    if (normalizeAlertPrefs(state.alertPrefs).soundMode !== soundMode) return;
     const targetUrl = (typeof res?.clipUrl === "string" && res.clipUrl) || clipUrl;
     if (res?.cached) {
-      pendingPreviewCacheUrl = "";
       applyAdhanCacheSettledUI(true);
     } else if (res?.played && res?.cachingPending) {
       if (targetUrl && recentSwAdhanCacheResults.has(targetUrl)) {
-        pendingPreviewCacheUrl = "";
         applyAdhanCacheSettledUI(recentSwAdhanCacheResults.get(targetUrl));
       } else {
         pendingPreviewCacheUrl = targetUrl;
       }
     } else if (res?.played) {
-      pendingPreviewCacheUrl = "";
       applyAdhanCacheSettledUI(false);
     } else if (res?.reason === "unavailable") {
-      pendingPreviewCacheUrl = "";
       updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
       toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
     } else if (res?.reason === "autoplay-blocked") {
-      pendingPreviewCacheUrl = "";
       updateAlertCacheStatusUI("اضغط على زر التشغيل في شريط الأذان لتشغيل المقطع.", true);
     } else if (res?.reason === "cancelled") {
-      pendingPreviewCacheUrl = "";
       const stillCached = await isAdhanClipCached(soundMode).catch(() => false);
       if (normalizeAlertPrefs(state.alertPrefs).soundMode === soundMode) {
         updateAlertCacheStatusUI(
@@ -659,7 +647,6 @@ bindClick("#alertSoundPreviewBtn", async e => {
         );
       }
     } else {
-      pendingPreviewCacheUrl = "";
       updateAlertCacheStatusUI("تعذر تشغيل مقطع الأذان حالياً.", true);
     }
     return;

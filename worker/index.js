@@ -80,6 +80,14 @@ function trimStr(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function createBudgetedFcmContext(cfg, { fetchImpl, cryptoImpl }) {
+  const budget = createSubrequestBudget();
+  const budgetedFetch = budget.wrapFetch(fetchImpl);
+  const getBudgetedAccessToken = (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts });
+  const syncTopics = opts => syncTopicsOrError({ fetchImpl: budgetedFetch, budget, getAccessToken: getBudgetedAccessToken, ...opts });
+  return { budget, budgetedFetch, getBudgetedAccessToken, syncTopics };
+}
+
 function getPushConfig(env) {
   const serviceAccount = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
   const vapidPublicKey = trimStr(env?.VAPID_PUBLIC_KEY);
@@ -504,8 +512,7 @@ async function handlePushSubscribe(request, env, {
     skipInitialD1Read = plannedTopicOps > (MAX_SUBREQUESTS_PER_INVOCATION - 1);
   }
 
-  const budget = createSubrequestBudget();
-  const budgetedFetch = budget.wrapFetch(fetchImpl);
+  const { budget, budgetedFetch, getBudgetedAccessToken, syncTopics: runSyncTopics } = createBudgetedFcmContext(cfg, { fetchImpl, cryptoImpl });
   const d1Budget = createD1QueryBudget();
 
   const db = cfg.db;
@@ -535,14 +542,7 @@ async function handlePushSubscribe(request, env, {
     return res.ok ? res : { ok: false, response: errorResponse(`FCM ${label} failed: ${res.error.message}`, 502) };
   };
 
-  const getBudgetedAccessToken = (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts });
-  const syncTopics = opts => syncTopicsOrError({
-    bucketId,
-    fetchImpl: budgetedFetch,
-    budget,
-    getAccessToken: getBudgetedAccessToken,
-    ...opts
-  });
+  const syncTopics = opts => runSyncTopics({ bucketId, ...opts });
 
   let existingRes;
   let finalSyncOutcome = null;
@@ -887,26 +887,19 @@ async function handlePushSubscribe(request, env, {
 
     await executeD1Batches(db, stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
 
-    if (
-      hasWaitUntil &&
-      deferredTailStartOffset !== null &&
-      deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS &&
-      d1Budget.remaining() >= 2
-    ) {
+    const hasDeferredScheduleBudget = () => d1Budget.remaining() >= 2;
+    if (hasWaitUntil && deferredTailStartOffset !== null && deferredTailStartOffset < PRECOMPUTE_HORIZON_DAYS && hasDeferredScheduleBudget()) {
       const tailHorizonDays = Math.min(PRECOMPUTE_HORIZON_DAYS, deferredTailStartOffset + DEFERRED_SUBSCRIBE_TAIL_DAYS);
       ctx.waitUntil(
         Promise.resolve()
           .then(async () => {
-            if (d1Budget.remaining() < 2) return;
+            if (!hasDeferredScheduleBudget()) return;
             const budgeted = await buildWindowScheduleStatements(deferredTailStartOffset, tailHorizonDays, {
               scheduleSchemaVersion: canStampSchemaVersion ? CURRENT_SCHEDULE_SCHEMA_VERSION : null
             });
-            if (!budgeted.stmts.length) return;
-            return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
+            if (budgeted.stmts.length) return executeD1Batches(db, budgeted.stmts, D1_REPLENISH_BATCH_STMTS, { d1Budget });
           })
-          .catch(err => {
-            console.error("[amli-worker] deferred tail schedule persistence failed:", err);
-          })
+          .catch(err => { console.error("[amli-worker] deferred tail schedule persistence failed:", err); })
       );
     }
   } catch (err) {
@@ -945,17 +938,13 @@ async function handlePushUnsubscribe(request, env, {
   const removeTopicsPromise = (fcmToken && topics.length > 0)
     ? (async () => {
         try {
-          const budget = createSubrequestBudget();
-          const budgetedFetch = budget.wrapFetch(fetchImpl);
-          await syncTopicsOrError({
+          const { syncTopics } = createBudgetedFcmContext(cfg, { fetchImpl, cryptoImpl });
+          await syncTopics({
             fcmToken,
             bucketId,
             addTopics: [],
             removeTopics: topics,
             previousTopics: topics,
-            getAccessToken: (opts = {}) => getFcmAccessToken(cfg.serviceAccount, { fetchImpl: budgetedFetch, cryptoImpl, ...opts }),
-            fetchImpl: budgetedFetch,
-            budget,
             canRecoverStaleToken: false
           });
         } catch {

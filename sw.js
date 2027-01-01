@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v196';
+const CACHE_NAME = 'amli-v197';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -179,9 +179,9 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/times.min.css': '01f77d98dc760458',
   './assets/css/tracker.min.css': 'c289b7adca01ea3f',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
-  './assets/js/adhan-audio.min.js': '6ab36ba7cf6c744c',
-  './assets/js/alert-rules.min.js': 'f20b52d7fe8ddede',
-  './assets/js/alert-sync.min.js': '0c22a07f60b00d13',
+  './assets/js/adhan-audio.min.js': 'ef95fb524c7b0857',
+  './assets/js/alert-rules.min.js': '707ede7a4a55ac21',
+  './assets/js/alert-sync.min.js': '52691ba24de62212',
   './assets/js/astro-engine.min.js': '90923fdd48245f98',
   './assets/js/backup.min.js': '30d60464f23beefb',
   './assets/js/catalog-store.min.js': '637256d5e01968b5',
@@ -192,7 +192,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/imsakiyah-modal.min.js': 'e8ce7a1a68c8831a',
   './assets/js/location-hub.min.js': 'aa11d255f5ff131e',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
-  './assets/js/notif-ui.min.js': '0ab51ad424df5540',
+  './assets/js/notif-ui.min.js': 'c55fce231efd6a9a',
   './assets/js/pages/aml.min.js': '2ae448f09fa41981',
   './assets/js/pages/calendar.min.js': '87cc4deb828367c8',
   './assets/js/pages/library.min.js': 'ad2af4aa629ff488',
@@ -227,6 +227,22 @@ const PRECACHE_HASHES = Object.freeze({
   './tracker.html': '67a4fdf0b8804cd1'
 });
 const SELF_ORIGIN = self.location.origin;
+const getBaseHref = () => self.location?.href || 'https://amli.local/';
+function parseSwUrl(rawUrl, base = getBaseHref()) {
+  if (!rawUrl) return null;
+  try { return new URL(rawUrl, base); } catch { return null; }
+}
+function parseSwPathname(rawUrl, base = getBaseHref()) {
+  return parseSwUrl(rawUrl, base)?.pathname || '';
+}
+async function collectCacheKeyUrls(cache) {
+  const entries = [];
+  for (const req of await cache.keys()) {
+    const reqUrl = typeof req === 'string' ? req : req?.url;
+    if (typeof reqUrl === 'string' && reqUrl) entries.push({ req, url: reqUrl });
+  }
+  return entries;
+}
 const ROOT_PATH = new URL('./', self.location.href).pathname;
 function getExpectedAssetVersion(pathname) {
   if (!pathname) return '';
@@ -241,13 +257,8 @@ function hasMismatchedAssetVersionInHtml(html) {
   HTML_VERSIONED_REF_RE.lastIndex = 0;
   let m;
   while ((m = HTML_VERSIONED_REF_RE.exec(html)) !== null) {
-    let parsed;
-    try {
-      parsed = new URL(m[1], self.location.href);
-    } catch {
-      continue;
-    }
-    if (parsed.origin !== SELF_ORIGIN) continue;
+    const parsed = parseSwUrl(m[1], self.location.href);
+    if (!parsed || parsed.origin !== SELF_ORIGIN) continue;
     const expectedVersion = getExpectedAssetVersion(parsed.pathname);
     if (expectedVersion && m[2] !== expectedVersion) return true;
   }
@@ -380,11 +391,9 @@ function selectFreshInstallAssets(clientsList) {
   }
   const activeHtmlPages = new Set();
   for (const client of list) {
-    if (!client?.url) continue;
-    try {
-      const key = HTML_PATH_TO_KEY.get(new URL(client.url).pathname);
-      if (key) activeHtmlPages.add(key);
-    } catch {}
+    const pathname = parseSwPathname(client?.url);
+    const key = pathname && HTML_PATH_TO_KEY.get(pathname);
+    if (key) activeHtmlPages.add(key);
   }
   if (activeHtmlPages.size === 0) {
     activeHtmlPages.add('./index.html');
@@ -443,12 +452,8 @@ function warmSecondaryRoutes() {
       for (const url of OVERLAY_WARMUP_ASSETS) {
         candidates.add(url);
       }
-      const cachedKeys = await cache.keys();
-      const cachedHrefSet = new Set();
-      for (const req of cachedKeys) {
-        if (req && typeof req.url === 'string') cachedHrefSet.add(req.url);
-      }
-      const baseHref = self.location?.href || 'https://amli.local/';
+      const cachedHrefSet = new Set((await collectCacheKeyUrls(cache)).map(entry => entry.url));
+      const baseHref = getBaseHref();
       const missing = [];
       for (const url of candidates) {
         if (!cachedHrefSet.has(new URL(url, baseHref).href)) missing.push(url);
@@ -479,7 +484,7 @@ function warmSecondaryRoutes() {
 
 async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = null } = {}) {
   const immutableCache = await getCache(STATIC_IMMUTABLE_CACHE);
-  const baseHref = self.location?.href || 'https://amli.local/';
+  const baseHref = getBaseHref();
   let prevCache = null;
   let prevHashes = null;
   let prevByPathname = null;
@@ -493,13 +498,9 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           prevHashes = parsed;
           prevByPathname = new Map();
-          const prevKeys = await prevCache.keys();
-          for (const req of prevKeys) {
-            const reqUrl = typeof req === 'string' ? req : req?.url;
-            if (!reqUrl) continue;
-            try {
-              prevByPathname.set(new URL(reqUrl, baseHref).pathname, req);
-            } catch {}
+          for (const { req, url: reqUrl } of await collectCacheKeyUrls(prevCache)) {
+            const p = parseSwPathname(reqUrl, baseHref);
+            if (p) prevByPathname.set(p, req);
           }
         }
       }
@@ -516,12 +517,8 @@ async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = n
     const hashKey = q >= 0 ? url.slice(0, q) : url;
     const newHash = PRECACHE_HASHES[hashKey];
     if (!newHash || prevHashes[hashKey] !== newHash) return false;
-    let pathname;
-    try {
-      pathname = new URL(hashKey, baseHref).pathname;
-    } catch {
-      return false;
-    }
+    const pathname = parseSwPathname(hashKey, baseHref);
+    if (!pathname) return false;
     const prevReq = prevByPathname.get(pathname);
     if (!prevReq) return false;
     const prevRes = await prevCache.match(prevReq);
@@ -1380,17 +1377,21 @@ async function loadPrunedFiredMap(schedule, extraTags = []) {
   return pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
 }
 
-async function showBareVisibleNotification(title, body, visibilityTracker = null) {
+async function tryShowSwNotification(title, options, visibilityTracker = null) {
   if (typeof self.registration?.showNotification !== 'function') return false;
   try {
-    await self.registration.showNotification(title || 'إعمالي', {
-      body: body || 'تحديث تنبيهات الصلاة'
-    });
+    await self.registration.showNotification(title, options);
     if (visibilityTracker) visibilityTracker.shown = true;
     return true;
   } catch {
     return false;
   }
+}
+
+function showBareVisibleNotification(title, body, visibilityTracker = null) {
+  return tryShowSwNotification(title || 'إعمالي', {
+    body: body || 'تحديث تنبيهات الصلاة'
+  }, visibilityTracker);
 }
 
 async function displaySwNotification(title, {
@@ -1428,20 +1429,9 @@ async function displaySwNotification(title, {
       }
     : baseOptions;
   const retryOptions = fallbackOptions || (hasExtended ? baseOptions : null);
-  try {
-    await self.registration.showNotification(title, options);
-    if (visibilityTracker) visibilityTracker.shown = true;
-    return true;
-  } catch {
-    if (retryOptions) {
-      try {
-        await self.registration.showNotification(title, retryOptions);
-        if (visibilityTracker) visibilityTracker.shown = true;
-        return true;
-      } catch {}
-    }
-    return allowBareFallback ? showBareVisibleNotification(title, body, visibilityTracker) : false;
-  }
+  if (await tryShowSwNotification(title, options, visibilityTracker)) return true;
+  if (retryOptions && await tryShowSwNotification(title, retryOptions, visibilityTracker)) return true;
+  return allowBareFallback ? showBareVisibleNotification(title, body, visibilityTracker) : false;
 }
 
 function sanitizeSuppressedClickUrl(rawUrl) {
@@ -2020,8 +2010,7 @@ async function handlePushSubscriptionChange(event) {
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(payload)
   });
-  const originPreviousFcmToken = (typeof ctx.previousFcmToken === 'string' && ctx.previousFcmToken)
-    || (typeof ctx.fcmToken === 'string' ? ctx.fcmToken : '');
+  const originPreviousFcmToken = trimStr(ctx.previousFcmToken) || trimStr(ctx.fcmToken);
   const basePayload = {
     previousBucketId: ctx.bucketId || undefined,
     previousBucketProof: ctx.bucketProof || undefined,
@@ -2037,11 +2026,12 @@ async function handlePushSubscriptionChange(event) {
         readAlertCacheJson(PUSH_CONTEXT_KEY),
         readAlertCacheJson(ALERT_SCHEDULE_KEY)
       ]);
-      const resolvedBucketId = (typeof bucketId === 'string' && bucketId) ? bucketId : (typeof liveCtx?.bucketId === 'string' ? liveCtx.bucketId : '');
-      const resolvedBucketProof = (typeof bucketProof === 'string' && bucketProof) ? bucketProof : (typeof liveCtx?.bucketProof === 'string' ? liveCtx.bucketProof : '');
-      const candidatePrevToken = (typeof previousFcmToken === 'string' && previousFcmToken)
-        || (typeof liveCtx?.previousFcmToken === 'string' && liveCtx.previousFcmToken)
-        || (typeof liveCtx?.fcmToken === 'string' && liveCtx.fcmToken !== fcmToken ? liveCtx.fcmToken : '')
+      const resolvedBucketId = trimStr(bucketId) || trimStr(liveCtx?.bucketId);
+      const resolvedBucketProof = trimStr(bucketProof) || trimStr(liveCtx?.bucketProof);
+      const liveFcmToken = trimStr(liveCtx?.fcmToken);
+      const candidatePrevToken = trimStr(previousFcmToken)
+        || trimStr(liveCtx?.previousFcmToken)
+        || (liveFcmToken && liveFcmToken !== fcmToken ? liveFcmToken : '')
         || (originPreviousFcmToken && originPreviousFcmToken !== fcmToken ? originPreviousFcmToken : '');
       const resolvedPrevToken = (candidatePrevToken && candidatePrevToken !== fcmToken) ? candidatePrevToken : '';
       if (!liveCtx || typeof liveCtx !== 'object' || liveSchedule?.enabled === false || liveCtx.alertPrefs?.enabled === false) {
@@ -2058,9 +2048,9 @@ async function handlePushSubscriptionChange(event) {
       }
       const drifted = buildPushContextDriftSnapshot(ctx) !== buildPushContextDriftSnapshot(liveCtx);
       const effectiveSyncComplete = syncComplete !== false && !drifted;
-      const hasFreshProof = typeof bucketProof === 'string' && Boolean(bucketProof);
+      const hasFreshProof = Boolean(trimStr(bucketProof));
       const keepPrevToken = (effectiveSyncComplete && hasFreshProof) ? '' : resolvedPrevToken;
-      const effectiveSig = effectiveSyncComplete ? (typeof sig === 'string' ? sig : '') : '';
+      const effectiveSig = effectiveSyncComplete ? trimStr(sig) : '';
       const effectiveUpdatedAt = effectiveSyncComplete ? (Number(updatedAt) || Date.now()) : 0;
       const rotatedFields = {
         fcmToken,

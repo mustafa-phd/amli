@@ -22,6 +22,8 @@ import {
   buildTimedDeedNotificationCopy
 } from "../assets/js/alert-rules.js";
 
+const trimStr = val => (typeof val === "string" ? val.trim() : "");
+
 function toSqlStringList(ids) {
   return Array.from(ids, id => `'${id}'`).join(", ");
 }
@@ -250,6 +252,12 @@ function isD1SchemaError(err) {
   return /(?:no such (?:table|column)|has no column named)/i.test(String(err?.message || err || ""));
 }
 
+const runD1SqlStatement = (db, sql, d1Budget) => {
+  if (d1Budget) d1Budget.record(1);
+  return db.prepare(sql).run();
+};
+const prepareBoundSqlChunks = (db, sql, jsonChunks) => jsonChunks.map(payload => db.prepare(sql).bind(payload));
+
 async function execD1SchemaStatements(db, sqlList, d1Budget) {
   const stmts = sqlList.map(sql => db.prepare(sql));
   if (d1Budget) d1Budget.record(stmts.length);
@@ -285,9 +293,8 @@ async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
   }
 
   for (let i = 0; i < alterSqls.length; i++) {
-    if (d1Budget) d1Budget.record(1);
     try {
-      await db.prepare(alterSqls[i]).run();
+      await runD1SqlStatement(db, alterSqls[i], d1Budget);
     } catch (err) {
       if (!/duplicate column name/i.test(String(err?.message || err || ""))) throw err;
     }
@@ -295,8 +302,7 @@ async function runD1SchemaMigration(db, { d1Budget = null } = {}) {
 
   if (deferredPostAlterIndexes) {
     for (let i = 0; i < D1_POST_ALTER_INDEX_SQL.length; i++) {
-      if (d1Budget) d1Budget.record(1);
-      await db.prepare(D1_POST_ALTER_INDEX_SQL[i]).run();
+      await runD1SqlStatement(db, D1_POST_ALTER_INDEX_SQL[i], d1Budget);
     }
   }
 }
@@ -422,13 +428,14 @@ async function hashSubscriberToken(privateKeyPem, fcmToken, cryptoImpl = globalT
 }
 
 async function verifyBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl = globalThis.crypto) {
-  if (typeof proof !== "string" || !proof.trim() || !privateKeyPem || !bucketId || !fcmToken) {
+  const cleanProof = trimStr(proof);
+  if (!cleanProof || !privateKeyPem || !bucketId || !fcmToken) {
     return false;
   }
   try {
     const expected = await signBucketProof(privateKeyPem, bucketId, fcmToken, cryptoImpl);
     const a = utf8Encoder.encode(expected);
-    const b = utf8Encoder.encode(proof.trim());
+    const b = utf8Encoder.encode(cleanProof);
     if (a.length === 0 || a.length !== b.length) return false;
     let diff = 0;
     for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
@@ -479,21 +486,21 @@ function parseServiceAccount(raw) {
       return null;
     }
   }
+  const projectId = trimStr(obj?.project_id);
+  const clientEmail = trimStr(obj?.client_email);
   if (
     !obj ||
     typeof obj !== "object" ||
-    typeof obj.project_id !== "string" ||
-    typeof obj.client_email !== "string" ||
+    !projectId ||
+    !clientEmail ||
     typeof obj.private_key !== "string" ||
-    !obj.project_id.trim() ||
-    !obj.client_email.trim() ||
     !obj.private_key.includes("PRIVATE KEY")
   ) {
     return null;
   }
   return {
-    projectId: obj.project_id.trim(),
-    clientEmail: obj.client_email.trim(),
+    projectId,
+    clientEmail,
     privateKey: obj.private_key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n")
   };
 }
@@ -713,7 +720,7 @@ function buildIidHeaders(accessToken, extraHeaders = null) {
 }
 
 function extractIidError(obj) {
-  return typeof obj?.error === "string" ? obj.error.trim() : "";
+  return trimStr(obj?.error);
 }
 
 async function refreshFcmAccessTokenIfBudgeted(getTokenFn, budget = null, minBudget = 2, { staleToken = null } = {}) {
@@ -1040,7 +1047,7 @@ function normalizeBucketInput({
   const tz = TzDate.normalizeTimeZone(timezone) || "UTC";
   const normalizedCalc = normalizeCalcSettings(calcSettings);
   const calcKey = serializeNormalizedCalcSettingsKey(normalizedCalc);
-  const cleanLabel = typeof cityLabel === "string" ? cityLabel.trim().slice(0, 80) : "";
+  const cleanLabel = trimStr(cityLabel).slice(0, 80);
   const normalizedHijriOffset = normalizePushHijriOffset(hijriOffset);
   return {
     lat,
@@ -1380,10 +1387,6 @@ function toScheduleBulkRowTuple(r) {
   ];
 }
 
-function serializeScheduleBulkRow(r) {
-  return JSON.stringify(toScheduleBulkRowTuple(r));
-}
-
 function estimateTupleUpperBytes(t) {
   return 64 + (
     String(t[0] ?? "").length +
@@ -1666,7 +1669,7 @@ function buildPruneEmptyBucketsStatements(
   nowSec = Math.floor(Date.now() / 1000),
   { bucketId = null, maxRows = CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN } = {}
 ) {
-  const targetBucketId = typeof bucketId === "string" ? bucketId.trim() : "";
+  const targetBucketId = trimStr(bucketId);
   const rowLimit = Number.isFinite(maxRows) ? Math.max(1, Math.trunc(maxRows)) : CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN;
   const pendingFuturePred = "+status = 'pending' AND fire_at_utc >= ?";
   const noSubCorrelatedPred = "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)";
@@ -1699,10 +1702,7 @@ function buildBucketScheduleStatementsFromChunks(
   nowSec = Math.floor(Date.now() / 1000),
   { scheduleSchemaVersion = null } = {}
 ) {
-  const stmts = [];
-  for (let i = 0; i < jsonChunks.length; i++) {
-    stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(jsonChunks[i]));
-  }
+  const stmts = prepareBoundSqlChunks(db, SCHEDULE_BULK_UPSERT_SQL, jsonChunks);
 
   const hasSchemaVersion = Number.isInteger(scheduleSchemaVersion);
   stmts.push(
@@ -1856,7 +1856,7 @@ async function markScheduleOutcomes(db, outcomes, { d1Budget = null } = {}) {
     o.sentAtUtc ?? null,
     o.errorMessage ?? null
   ]));
-  const stmts = jsonChunks.map(payload => db.prepare(OUTCOME_BULK_UPDATE_SQL).bind(payload));
+  const stmts = prepareBoundSqlChunks(db, OUTCOME_BULK_UPDATE_SQL, jsonChunks);
   if (d1Budget) d1Budget.record(stmts.length);
   await db.batch(stmts);
 }
@@ -2000,6 +2000,12 @@ async function dispatchDueSchedules(env, {
     });
 
     let groupIdx = 0;
+    const consumeExpiredGroup = (group, delayMs) => {
+      if (delayMs >= -MAX_STALE_SEC * 1000) return false;
+      pendingOutcomes.push(...buildExpiredOutcomes(group));
+      groupIdx++;
+      return true;
+    };
     while (groupIdx < activeGroups.length) {
       if (budget.remaining() <= 0) {
         const checkMs = nowFn();
@@ -2015,11 +2021,7 @@ async function dispatchDueSchedules(env, {
       const targetMs = group.fireAtUtc * 1000;
       const delayMs = targetMs - nowFn();
 
-      if (delayMs < -MAX_STALE_SEC * 1000) {
-        pendingOutcomes.push(...buildExpiredOutcomes(group));
-        groupIdx++;
-        continue;
-      }
+      if (consumeExpiredGroup(group, delayMs)) continue;
 
       if (delayMs > 0) {
         const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
@@ -2046,11 +2048,7 @@ async function dispatchDueSchedules(env, {
       while (groupIdx < activeGroups.length) {
         const g = activeGroups[groupIdx];
         const gDelayMs = g.fireAtUtc * 1000 - waveNowMs;
-        if (gDelayMs < -MAX_STALE_SEC * 1000) {
-          pendingOutcomes.push(...buildExpiredOutcomes(g));
-          groupIdx++;
-          continue;
-        }
+        if (consumeExpiredGroup(g, gDelayMs)) continue;
         if (gDelayMs > 0) {
           if (groupIdx === waveLeadIdx) {
             waveItems.push(...g.items);
@@ -2317,15 +2315,10 @@ async function replenishAndCleanupSchedules(env, {
       openBytes = 2;
     }
     if (!pendingChunks.length && !pendingBucketUpdates.length) return;
-    const stmts = [];
-    for (let i = 0; i < pendingChunks.length; i++) {
-      stmts.push(db.prepare(SCHEDULE_BULK_UPSERT_SQL).bind(pendingChunks[i]));
-    }
+    const stmts = prepareBoundSqlChunks(db, SCHEDULE_BULK_UPSERT_SQL, pendingChunks);
     if (pendingBucketUpdates.length > 0) {
       const updateChunks = chunkJsonArrayRows(pendingBucketUpdates, item => JSON.stringify(item));
-      for (let i = 0; i < updateChunks.length; i++) {
-        stmts.push(db.prepare(BUCKET_SCHEDULE_BULK_UPDATE_SQL).bind(updateChunks[i]));
-      }
+      stmts.push(...prepareBoundSqlChunks(db, BUCKET_SCHEDULE_BULK_UPDATE_SQL, updateChunks));
     }
     pendingChunks.length = 0;
     pendingBucketUpdates = [];
