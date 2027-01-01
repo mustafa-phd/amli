@@ -2528,6 +2528,91 @@ export async function validateSwCacheSafety() {
           const probeBuf = new Uint8Array(await probeRes.arrayBuffer());
           assert(cachedArrayBufferCalls === 0 && probeRes.status === 206 && probeRes.headers.get("content-range") === "bytes 0-1/2048" && probeRes.headers.get("content-length") === "2" && probeBuf.length === 2 && probeBuf[0] === rangeBytes[0] && probeBuf[1] === rangeBytes[1], `sw.js buildAudioRangeResponse must slice cached audio with Blob.slice() without calling arrayBuffer() (abCalls=${cachedArrayBufferCalls}, status=${probeRes.status}, cr=${probeRes.headers.get("content-range")}, len=${probeBuf.length})`);
         });
+
+        // Bounded active-clip Blob reuse: blob() runs once across sequential & concurrent Range requests, evicts on clip switch, and invalidates after cache deletion
+        {
+          const clipAUrl = `${ORIGIN}/assets/audio/adhan-reuse-a.mp3`;
+          const clipBUrl = `${ORIGIN}/assets/audio/adhan-reuse-b.mp3`;
+          const clipABytes = new Uint8Array(4096);
+          const clipBBytes = new Uint8Array(4096);
+          for (let i = 0; i < 4096; i++) {
+            clipABytes[i] = (i * 3) & 0xff;
+            clipBBytes[i] = (i * 7 + 1) & 0xff;
+          }
+          const reuseStore = createMockCaches({ stateful: true, origin: ORIGIN });
+          const blobCallsByUrl = { [clipAUrl]: 0, [clipBUrl]: 0 };
+          let bodyCancelCalls = 0;
+          const instrumentedReuseCaches = {
+            async open(name) {
+              const inner = await reuseStore.caches.open(name);
+              return {
+                async match(req, opts) {
+                  const hit = await inner.match(req, opts);
+                  const u = typeof req === "string" ? req : req?.url;
+                  if (hit && (u === clipAUrl || u === clipBUrl)) {
+                    const origBlob = hit.blob.bind(hit);
+                    hit.blob = async () => { blobCallsByUrl[u]++; return origBlob(); };
+                    if (hit.body && typeof hit.body.cancel === "function") {
+                      const origCancel = hit.body.cancel.bind(hit.body);
+                      hit.body.cancel = (...args) => { bodyCancelCalls++; return origCancel(...args); };
+                    }
+                  }
+                  return hit;
+                },
+                put: (req, res) => inner.put(req, res),
+                delete: (req, opts) => inner.delete(req, opts),
+                keys: () => inner.keys()
+              };
+            },
+            keys: () => reuseStore.caches.keys(),
+            delete: k => reuseStore.caches.delete(k)
+          };
+          let reuseFetchCalls = 0;
+          const reuseSandbox = createSw({
+            store: { caches: instrumentedReuseCaches },
+            fetchImpl: async () => {
+              reuseFetchCalls++;
+              return mp3Res(clipABytes, 200, { etag: '"clip-a-v1"', "content-length": "4096" });
+            }
+          });
+          const reuseAudioCache = await reuseStore.caches.open("amli-audio-v3");
+          await reuseAudioCache.put(clipAUrl, mp3Res(clipABytes, 200, { etag: '"clip-a-v1"', "content-length": "4096" }));
+          await reuseAudioCache.put(clipBUrl, mp3Res(clipBBytes, 200, { etag: '"clip-b-v1"', "content-length": "4096" }));
+
+          // Sequential + concurrent Range requests for clip A must materialize blob() only once
+          const [c1, c2, c3] = await Promise.all([
+            reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=0-511" }, wait: true }),
+            reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=512-1023" }, wait: true }),
+            reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=1024-1535" }, wait: true })
+          ]);
+          const seqRes = await reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=2048-2559" }, wait: true });
+          const [b1, b2, b3, b4] = await Promise.all([c1, c2, c3, seqRes].map(r => r.arrayBuffer().then(b => new Uint8Array(b))));
+          assert(
+            blobCallsByUrl[clipAUrl] === 1 && bodyCancelCalls >= 3 &&
+            c1.status === 206 && b1.length === 512 && b1[0] === clipABytes[0] &&
+            c2.status === 206 && b2.length === 512 && b2[0] === clipABytes[512] &&
+            c3.status === 206 && b3.length === 512 && b3[0] === clipABytes[1024] &&
+            seqRes.status === 206 && b4.length === 512 && b4[0] === clipABytes[2048],
+            `sw.js must reuse one active-clip Blob across concurrent & sequential Range requests (blobCallsA=${blobCallsByUrl[clipAUrl]}, cancels=${bodyCancelCalls})`
+          );
+
+          // Switching to clip B evicts clip A (capped at 1 clip), so returning to clip A re-materializes once
+          const rB = await reuseSandbox.dispatchFetch(clipBUrl, { headers: { range: "bytes=0-255" }, wait: true });
+          const bB = new Uint8Array(await rB.arrayBuffer());
+          const rA2 = await reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=0-255" }, wait: true });
+          const bA2 = new Uint8Array(await rA2.arrayBuffer());
+          assert(
+            blobCallsByUrl[clipBUrl] === 1 && blobCallsByUrl[clipAUrl] === 2 &&
+            bB.length === 256 && bB[0] === clipBBytes[0] &&
+            bA2.length === 256 && bA2[0] === clipABytes[0],
+            `sw.js active-clip Blob cache must evict prior clip on clip switch (blobCallsA=${blobCallsByUrl[clipAUrl]}, blobCallsB=${blobCallsByUrl[clipBUrl]})`
+          );
+
+          // Deleting clip A from AUDIO_CACHE_NAME invalidates active-clip Blob on cache miss
+          await reuseAudioCache.delete(clipAUrl);
+          const missAfterDel = await reuseSandbox.dispatchFetch(clipAUrl, { headers: { range: "bytes=0-127" }, wait: true });
+          assert(reuseFetchCalls === 1 && missAfterDel.status === 206 && missAfterDel.headers.get("content-range") === "bytes 0-127/4096", `sw.js must refetch & serve fresh 206 after cache deletion invalidates active-clip Blob (fetches=${reuseFetchCalls}, status=${missAfterDel.status})`);
+        }
       }
     }
   }
@@ -4658,10 +4743,13 @@ async function validatePerfBudgets() {
     mustExclude: [
       ["overlays.css", `${html} must not include render-blocking overlays CSS link`],
       ["overlays.min.css", `${html} must not include render-blocking overlays CSS link`],
-      ...(html !== "aml.html" ? [["deed-shared.css", `${html} must not include render-blocking deed-shared CSS link`], ["deed-shared.min.css", `${html} must not include render-blocking deed-shared CSS link`]] : []),
+      ...(html !== "aml.html" ? [["deed-shared.css", `${html} must not include render-blocking deed-shared CSS link`], ["deed-shared.min.css", `${html} must not include render-blocking deed-shared CSS link`]] : [["skeleton-boot.min.js", "aml.html must not load unused skeleton-boot.min.js"], ["skeleton-boot.js", "aml.html must not reference unused skeleton-boot.js"]]),
       ["noto-kufi-arabic-arabic.woff2", `${html} must not reference legacy font files`],
       ["noto-kufi-arabic-latin.woff2", `${html} must not reference legacy font files`]
-    ]
+    ],
+    ...(html !== "aml.html" ? {
+      mustMatch: [[/<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=[0-9a-f]{8}" defer fetchpriority="high"><\/script>/, `${html} must load skeleton-boot.min.js with defer fetchpriority="high"`]]
+    } : {})
   })));
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
@@ -4794,7 +4882,7 @@ async function validatePerfBudgets() {
     }
   }
 
-  // 7. Runtime & source check: renderWorshipTimes splits hero clock from section mount on every browser render with cancellation safety, keeps non-browser renders direct, and tracks/cancels deferred section timers
+  // 7. Runtime & source check: renderWorshipTimes overlaps Wave-2 hydration during resolving, mounts primary LCP cards directly when hero is already painted or from async hydration, keeps secondary passes & non-browser renders safe
   {
     const renderTimesMatch = timesJs.match(/function renderWorshipTimes\(\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(renderTimesMatch), "times.js must define renderWorshipTimes()");
@@ -4807,19 +4895,28 @@ async function validatePerfBudgets() {
           ["scheduleColdPaintSlice", "times.js must not wrap active LCP card paint in scheduleColdPaintSlice"],
           ["coldPaintPending", "times.js must not wrap active LCP card paint in scheduleColdPaintSlice"]
         ],
-        mustMatch: [[/function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/, "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"]]
+        mustMatch: [
+          [/function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/, "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"],
+          [/const waitForBootHydration\s*=\s*\(\)\s*=>\s*\{[\s\S]*?postHeroBootCtx\?\.catalogTask[\s\S]*?postHeroHydrationPromise/, "armWorshipBootBarrier must join started catalogTask and post-hero modules into the unified boot barrier"]
+        ]
       },
       ...(renderTimesMatch ? [{
         file: "renderTimesBody",
         mustInclude: [
-          ["if (canDeferSecondaryRender()) {", "renderWorshipTimes must split browser section mount via canDeferSecondaryRender() on every browser render"],
+          ["const directPrimaryMount = Boolean(arguments[0] && arguments[0].directPrimaryMount);", "renderWorshipTimes must support directPrimaryMount for async hydration callbacks"],
+          ["const heroAlreadyPainted = Boolean(worshipBootState.firstCardPaintDone && worshipRenderState.heroRefs && worshipRenderState.bigKey !== null);", "renderWorshipTimes must detect when hero clock is already painted before mounting primary cards"],
+          ["const deferPrimaryMount = canDeferSecondaryRender() && !directPrimaryMount && !heroAlreadyPainted;", "renderWorshipTimes must mount primary cards directly when hero is already painted or running from async hydration"],
+          ["if (deferPrimaryMount) {", "renderWorshipTimes must only defer primary section mount when hero has not painted yet on synchronous browser render"],
           ["deferredSectionTimerId = setTimeout(", "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen"],
           ["renderGen !== deferredSectionRenderGen", "renderWorshipTimes browser section mount must use tracked deferredSectionTimerId guarded by deferredSectionRenderGen"],
           ["postGen !== deferredSectionRenderGen", "renderWorshipTimes post-render secondary pass must be guarded by deferredSectionRenderGen"],
           ["cancelDeferredSectionMount();", "renderWorshipTimes must cancel any pending deferred section timer before re-rendering"],
           ["deferHiddenSorts: canDeferSecondaryRender()", "renderWorshipTimes must pass deferHiddenSorts: canDeferSecondaryRender() to buildWorshipStations"]
         ],
-        mustMatch: [[/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);/, "renderWorshipTimes must invoke renderWorshipSections(now, state.stations) directly on non-browser renders"]]
+        mustMatch: [
+          [/if \(state\.locationStatus === "resolving"\)\s*\{[\s\S]*?setHeroShimmer\(refs,\s*true\);[\s\S]*?triggerPostHeroHydration\(\);/, "renderWorshipTimes must start Wave-2 triggerPostHeroHydration() while state.locationStatus === 'resolving'"],
+          [/renderWorshipSections\(now,\s*state\.stations(?:,\s*\{\s*deferSecondary:\s*true\s*\})?\);[\s\S]*?if \(canDeferSecondaryRender\(\)\)\s*\{\s*schedulePostRenderSecondary\(\);\s*\}\s*else\s*\{\s*runPostRenderSecondary\(\);\s*\}/, "renderWorshipTimes must mount primary active cards directly while still yielding secondary post-render work in browsers"]
+        ]
       }] : []),
       {
         file: "timesSectionsSrc",
@@ -4847,7 +4944,7 @@ const TIMES_INTERACTION_ONLY_FNS = [
 
 const PERF_SOURCE_CHECKS = [
   { file: "assets/js/tasbih-modal.js", mustInclude: ["function setSingleTextNodeValue("], mustMatch: [[/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"], [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"], [/setSingleTextNodeValue\(refs\.countMain,\s*countStr\)/, "tasbih-modal.js must update refs.countMain via setSingleTextNodeValue"]] },
-  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', 'import("../worship-engine.js")', 'import("./times-sections.js")', "function scheduleDeferredLocationReflow()", "function paintHeroFromCoreStations(", "function triggerPostHeroHydration(", "deferCatalogUntilHero: true"], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"], ["scheduler.yield", "times.js must not use scheduler.yield()"], ["scheduleColdPaintSlice", "times.js must not delay active LCP cards behind scheduleColdPaintSlice"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/, /^\s*import\s+[^\n]*catalog-store\.js/m, /^\s*import\s+[^\n]*worship-engine\.js/m], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /const worshipBootState = \{[\s\S]*?locationGateActive:\s*false,[\s\S]*?sectionsBarrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.locationGateActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.locationGateActive = false;[\s\S]*?worshipBootState\.sectionsBarrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.sectionsBarrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/] },
+  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', 'import("../worship-engine.js")', 'import("./times-sections.js")', "function scheduleDeferredLocationReflow()", "function paintHeroFromCoreStations(", "function triggerPostHeroHydration(", "deferCatalogUntilHero: true"], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"], ["scheduler.yield", "times.js must not use scheduler.yield()"], ["scheduleColdPaintSlice", "times.js must not delay active LCP cards behind scheduleColdPaintSlice"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/, /^\s*import\s+[^\n]*catalog-store\.js/m, /^\s*import\s+[^\n]*worship-engine\.js/m], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /const worshipBootState = \{[\s\S]*?locationGateActive:\s*false,[\s\S]*?sectionsBarrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.locationGateActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /boundedWait\(unifiedBootTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.locationGateActive = false;[\s\S]*?worshipBootState\.sectionsBarrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\{\s*directPrimaryMount:\s*true\s*\}\);/, /onCatalogHydrated\(\)\s*\{\s*if \(worshipBootState\.sectionsBarrierActive\)\s*\{\s*worshipBootState\.pendingPostBarrierRender = true;\s*return;\s*\}/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/] },
   { file: "assets/js/pages/times-sections.js", mustInclude: ["computeStationBoundaryWindow", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", ["function hydrateWorshipCardRefs(wrap)", "times-sections.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times-sections.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times-sections.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times-sections.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times-sections.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustMatch: [/const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /function renderWorshipSections\(now,\s*stations(?:,\s*\{[^}]*\}\s*=\s*\{\})?\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
@@ -4877,7 +4974,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
   { file: "_headers", mustInclude: ["Link: <https://get.geojs.io>; rel=preconnect; crossorigin", "Link: </data/mafatih_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high"], mustExclude: ["Link: </data/mafatih_home_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high", "Link: </data/calendar_schedule.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high"], mustMatch: [[/^\/\n(?:  [^\n]+\n)*  Link: <https:\/\/get\.geojs\.io>; rel=preconnect; crossorigin/m, "_headers / route must emit geojs.io preconnect Link header"], [/^\/index\.html\n(?:  [^\n]+\n)*  Link: <https:\/\/get\.geojs\.io>; rel=preconnect; crossorigin/m, "_headers /index.html route must emit geojs.io preconnect Link header"]], mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
   { file: "index.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'], mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/mafatih_home_index.json">', '<link rel="preload" as="fetch" crossorigin="anonymous" fetchpriority="high" href="./data/calendar_schedule.json">', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"], mustMatch: [[/<link rel="preconnect" href="https:\/\/get\.geojs\.io" crossorigin>\s*<script>/, "index.html must place geojs.io preconnect link directly before the inline boot script"], /<script src="\.\/assets\/js\/skeleton-boot\.min\.js\?v=[0-9a-f]{8}" defer fetchpriority="high"><\/script>/] },
-  { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
+  { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">', "skeleton-boot.min.js", "skeleton-boot.js"] },
   { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
   { file: "sw.js", mustInclude: ["'./data/cities.json'", ...HTML_PAGES.map(p => `'./${p}'`), "navigationPreload?.enable", "e.preloadResponse", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.disable", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }

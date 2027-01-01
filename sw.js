@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v201';
+const CACHE_NAME = 'amli-v202';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -8,6 +8,33 @@ const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v3';
 const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
+const AUDIO_BLOB_CACHE_TTL_MS = 60 * 1000;
+let activeAudioBlobEntry = null;
+function clearActiveAudioBlob(expectedUrl = '', expectedPromise = null) {
+  if (!activeAudioBlobEntry) return;
+  if (expectedUrl && activeAudioBlobEntry.url !== expectedUrl) return;
+  if (expectedPromise && activeAudioBlobEntry.promise !== expectedPromise) return;
+  if (activeAudioBlobEntry.timer !== null) clearTimeout(activeAudioBlobEntry.timer);
+  activeAudioBlobEntry = null;
+}
+function touchActiveAudioBlob(entry) {
+  if (!entry || activeAudioBlobEntry !== entry) return;
+  if (entry.timer !== null) clearTimeout(entry.timer);
+  entry.expiresAt = Date.now() + AUDIO_BLOB_CACHE_TTL_MS;
+  const timer = setTimeout(() => {
+    if (activeAudioBlobEntry === entry) activeAudioBlobEntry = null;
+  }, AUDIO_BLOB_CACHE_TTL_MS);
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  entry.timer = timer;
+}
+function getAudioBlobValidators(headers) {
+  return [
+    headers?.get?.('etag') || '',
+    headers?.get?.('last-modified') || '',
+    headers?.get?.('content-length') || '',
+    headers?.get?.('date') || ''
+  ].join('\0');
+}
 let secondaryWarmPromise = null;
 let secondaryWarmCompleted = false;
 function getCache(name) {
@@ -90,7 +117,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=d410a9ba',
-    './assets/js/pages/times.min.js?v=8682662d',
+    './assets/js/pages/times.min.js?v=d1866a3f',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -168,7 +195,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '03471b7963a71652',
+  './aml.html': '1da6f2d2c5d4e19a',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
   './assets/css/base.min.css': '057e7b3a90f101c3',
   './assets/css/calendar.min.css': '0a8a28b23604d248',
@@ -199,7 +226,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/settings.min.js': '791fd7897aa92a85',
   './assets/js/pages/times-interactions.min.js': 'bab631b3f7a74ed0',
   './assets/js/pages/times-sections.min.js': '47157fcc0d02dc91',
-  './assets/js/pages/times.min.js': '8682662dd6c2328d',
+  './assets/js/pages/times.min.js': 'd1866a3f3d512a59',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': '5f1a5eb967dfef08',
   './assets/js/qibla.min.js': '06f3accb1f8c8b75',
@@ -220,7 +247,7 @@ const PRECACHE_HASHES = Object.freeze({
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'f872687a9f4d1a76',
+  './index.html': '078933b099aee1b2',
   './library.html': 'c20ce53ff4f95129',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': '4dc06490b2541476',
@@ -323,11 +350,48 @@ function parseSingleByteRange(rangeHeader, totalLength) {
   return { kind: 'range', start, end: Math.min(endRaw, totalLength - 1) };
 }
 
-async function buildAudioRangeResponse(res, rangeHeader) {
+async function buildAudioRangeResponse(res, rangeHeader, reqUrl = '') {
   const base = await cleanIfRedirected(res);
   if (!rangeHeader || !base || base.status !== 200) return base;
+  let blobPromise;
+  let baseHeaders = base.headers;
+  let baseStatusText = base.statusText;
+  if (reqUrl) {
+    const validators = getAudioBlobValidators(base.headers);
+    if (
+      activeAudioBlobEntry &&
+      activeAudioBlobEntry.url === reqUrl &&
+      activeAudioBlobEntry.expiresAt > Date.now() &&
+      activeAudioBlobEntry.validators === validators
+    ) {
+      touchActiveAudioBlob(activeAudioBlobEntry);
+      try { base.body?.cancel?.().catch?.(() => {}); } catch {}
+      blobPromise = activeAudioBlobEntry.promise;
+      baseHeaders = activeAudioBlobEntry.headers;
+      baseStatusText = activeAudioBlobEntry.statusText;
+    } else {
+      clearActiveAudioBlob();
+      blobPromise = base.blob();
+      const entry = {
+        url: reqUrl,
+        promise: blobPromise,
+        headers: new Headers(base.headers),
+        statusText: base.statusText,
+        validators,
+        expiresAt: 0,
+        timer: null
+      };
+      activeAudioBlobEntry = entry;
+      touchActiveAudioBlob(entry);
+      blobPromise.catch(() => clearActiveAudioBlob(reqUrl, blobPromise));
+      baseHeaders = entry.headers;
+      baseStatusText = entry.statusText;
+    }
+  } else {
+    blobPromise = base.blob();
+  }
   const makeHeaders = (extra = null) => {
-    const headers = new Headers(base.headers);
+    const headers = new Headers(baseHeaders);
     headers.delete('content-encoding');
     headers.set('accept-ranges', 'bytes');
     if (extra) {
@@ -335,11 +399,11 @@ async function buildAudioRangeResponse(res, rangeHeader) {
     }
     return headers;
   };
-  const blob = await base.blob();
+  const blob = await blobPromise;
   const total = blob.size;
   const parsed = parseSingleByteRange(rangeHeader, total);
   if (!parsed || parsed.kind === 'invalid') {
-    return new Response(blob, { status: 200, statusText: base.statusText, headers: makeHeaders({ 'content-length': String(total) }) });
+    return new Response(blob, { status: 200, statusText: baseStatusText, headers: makeHeaders({ 'content-length': String(total) }) });
   }
   if (parsed.kind === 'unsatisfiable') {
     return new Response(null, {
@@ -623,6 +687,7 @@ async function cleanupLegacyDetailCache() {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
+    clearActiveAudioBlob();
     const keys = await caches.keys();
     await Promise.all(
       keys
@@ -699,12 +764,13 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       const cache = await getCache(AUDIO_CACHE_NAME);
       const cached = await cache.match(reqUrl);
-      if (cached) return buildAudioRangeResponse(cached, rangeHeader);
+      if (cached) return buildAudioRangeResponse(cached, rangeHeader, reqUrl);
+      clearActiveAudioBlob(reqUrl);
 
       while (inflightAudioFetches.has(reqUrl)) {
         await inflightAudioFetches.get(reqUrl).catch(() => {});
         const populated = await cache.match(reqUrl);
-        if (populated) return buildAudioRangeResponse(populated, rangeHeader);
+        if (populated) return buildAudioRangeResponse(populated, rangeHeader, reqUrl);
       }
 
       let finishInflight;
@@ -748,6 +814,7 @@ self.addEventListener('fetch', e => {
               deferredRelease = true;
               scheduleCachePut(cache, reqUrl, clean, releaseInflight, notifyAudioCached);
             } else {
+              clearActiveAudioBlob(reqUrl);
               let cachedOk = false;
               try {
                 await cache.put(reqUrl, clean.clone());
@@ -757,7 +824,7 @@ self.addEventListener('fetch', e => {
               if (typeof e.waitUntil === 'function') e.waitUntil(notifyPromise);
             }
           }
-          return buildAudioRangeResponse(clean, rangeHeader);
+          return buildAudioRangeResponse(clean, rangeHeader, reqUrl);
         }
         return res;
       } catch {
@@ -1150,11 +1217,26 @@ async function broadcastToWindowClients(message, { excludeClientId = '' } = {}) 
   }
 }
 
-async function commitFiredAlertsInSw(fired, tags, dayKey = '', opts = undefined) {
-  await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-  if (Array.isArray(tags) && tags.length) {
-    await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey }, opts);
-  }
+function broadcastFiredAlertsInSw(tags, dayKey = '', opts = undefined) {
+  if (!Array.isArray(tags) || !tags.length) return Promise.resolve();
+  return broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey }, opts);
+}
+
+function rollbackClaimedFiredTagsInSw(failedTags) {
+  if (!Array.isArray(failedTags) || !failedTags.length) return Promise.resolve();
+  return enqueueFiredCacheOp(async () => {
+    const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
+    if (!existing || typeof existing !== 'object') return;
+    const next = { ...existing };
+    let changed = false;
+    for (const tag of failedTags) {
+      if (tag && Object.hasOwn(next, tag)) {
+        delete next[tag];
+        changed = true;
+      }
+    }
+    if (changed) await writeAlertCacheJson(ALERT_FIRED_KEY, next);
+  });
 }
 
 function formatSwPreAlertBody(preAlertMinutes, stationName, formattedTime) {
@@ -1219,49 +1301,51 @@ function buildSwOverflowSummaryPayload(items, tag, { isDeedOnly = false, fromPus
 async function dispatchSwAlertBatch({
   individual,
   overflow,
-  fired,
   getItemTag,
   buildIndividualPayload,
   buildOverflowPayload,
   visibilityTracker = null
 }) {
-  const shownTags = [];
-  let shownCount = 0;
-  for (const item of individual) {
-    const shown = await showSwAlertNotification({ ...buildIndividualPayload(item), visibilityTracker });
-    if (shown) {
-      const itemTag = getItemTag(item);
-      if (itemTag) {
-        fired[itemTag] = true;
-        shownTags.push(itemTag);
-      }
-      shownCount++;
-    }
-  }
+  const tasks = individual.map(item => {
+    const t = getItemTag(item);
+    return { payload: buildIndividualPayload(item), tags: t ? [t] : [] };
+  });
   if (overflow.length > 0) {
-    const summaryShown = await showSwAlertNotification({ ...buildOverflowPayload(overflow), visibilityTracker });
-    if (summaryShown) {
+    const overflowTags = [];
+    for (const item of overflow) {
+      const t = getItemTag(item);
+      if (t && !overflowTags.includes(t)) overflowTags.push(t);
+    }
+    tasks.push({ payload: buildOverflowPayload(overflow), tags: overflowTags });
+  }
+  const results = await Promise.all(
+    tasks.map(task => showSwAlertNotification({ ...task.payload, visibilityTracker }))
+  );
+  const shownTags = [];
+  const failedTags = [];
+  let shownCount = 0;
+  for (let i = 0; i < results.length; i++) {
+    if (results[i]) {
       shownCount++;
-      for (const item of overflow) {
-        const itemTag = getItemTag(item);
-        if (itemTag && !fired[itemTag]) {
-          fired[itemTag] = true;
-          shownTags.push(itemTag);
-        }
-      }
+      for (const t of tasks[i].tags) shownTags.push(t);
+    } else {
+      for (const t of tasks[i].tags) failedTags.push(t);
     }
   }
-  return { shownTags, shownCount };
+  return { shownTags, failedTags, shownCount };
 }
 
 async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgroundSync = false } = {}) {
-  return enqueueFiredCacheOp(async () => {
-    const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
-    if (!schedule || schedule.enabled === false || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
+  const plan = await enqueueFiredCacheOp(async () => {
+    const [schedule, rawFired] = await Promise.all([
+      readAlertCacheJson(ALERT_SCHEDULE_KEY),
+      readAlertCacheJson(ALERT_FIRED_KEY)
+    ]);
+    if (!schedule || schedule.enabled === false || !Array.isArray(schedule.stations) || !schedule.stations.length) return null;
     const catchupMs = Number.isFinite(schedule.catchupMs) && schedule.catchupMs > 0
       ? schedule.catchupMs
       : DEFAULT_ALERT_CATCHUP_MS;
-    const fired = await loadPrunedFiredMap(schedule, schedule.stations.map(st => st?.tag));
+    const fired = await loadPrunedFiredMap(schedule, schedule.stations.map(st => st?.tag), rawFired);
 
     const pauseMuted = isScheduleExcusedPaused(schedule);
     const freshCandidates = [];
@@ -1284,7 +1368,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
       }
     }
 
-    if (!freshCandidates.length && !staleMissed.length) return 0;
+    if (!freshCandidates.length && !staleMissed.length) return null;
 
     const { individual, overflow: collapsed } = splitPassNotifications(freshCandidates, {
       existingOverflow: staleMissed,
@@ -1293,56 +1377,73 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
         (b.timeMs - a.timeMs)
     });
 
-    const { shownTags, shownCount } = await dispatchSwAlertBatch({
-      individual,
-      overflow: collapsed,
-      fired,
-      getItemTag: st => st?.tag || '',
-      buildIndividualPayload: st => {
-        const isPreAlert = Boolean(st.isPreAlert);
-        const isHijriOccasion = Boolean(st.isHijriOccasion);
-        const title = isPreAlert
-          ? (st.title || formatSwNotificationTitle(st.name ? `تذكير قبل ${st.name}` : 'تذكير قبل الصلاة'))
-          : (isHijriOccasion ? (st.title || 'تذكير بمناسبة هجرية — إعمالي') : formatSwNotificationTitle(st.name));
-        const body = isPreAlert
-          ? (st.body || formatSwPreAlertBody(st.preAlertMinutes || schedule.preAlertMinutes, st.name, st.formattedTime))
-          : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
-        const notifData = {};
-        if (isHijriOccasion) {
-          if (st.occasionKey) notifData.occasionKey = st.occasionKey;
-          if (st.occasionPhase) notifData.occasionPhase = st.occasionPhase;
-        }
-        if (st.isDeedAlert) {
-          notifData.isDeedAlert = true;
-          if (st.deedId) notifData.deedId = st.deedId;
-        }
-        return {
-          title,
-          body,
-          tag: st.tag,
-          stationId: st.id,
-          stationName: st.name,
-          isPreAlert,
-          isHijriOccasion,
-          fastingType: typeof st.fastingType === 'string' ? st.fastingType : '',
-          alertKind: typeof st.alertKind === 'string' ? st.alertKind : '',
-          url: (isHijriOccasion || st.isDeedAlert) ? (st.url || '') : '',
-          extraData: notifData
-        };
-      },
-      buildOverflowPayload: items => {
-        const summaryDayKey = schedule.dayKey || formatUtcDateKey(new Date(nowMs));
-        const summaryTag = `${summaryDayKey}-alerts-summary-${Math.floor(nowMs / 60000)}`;
-        const isDeedOnly = items.every(st => Boolean(st?.isDeedAlert));
-        return buildSwOverflowSummaryPayload(items, summaryTag, { isDeedOnly });
+    let claimedAny = false;
+    for (const st of [...individual, ...collapsed]) {
+      if (st?.tag && !fired[st.tag]) {
+        fired[st.tag] = true;
+        claimedAny = true;
       }
-    });
-
-    if (shownTags.length > 0) {
-      await commitFiredAlertsInSw(fired, shownTags, schedule.dayKey || '');
     }
-    return shownCount;
+    if (claimedAny) {
+      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+    }
+    return { schedule, individual, overflow: collapsed, dayKey: schedule.dayKey || '' };
   });
+
+  if (!plan) return 0;
+
+  const { schedule, individual, overflow: collapsed, dayKey } = plan;
+  const { shownTags, failedTags, shownCount } = await dispatchSwAlertBatch({
+    individual,
+    overflow: collapsed,
+    getItemTag: st => st?.tag || '',
+    buildIndividualPayload: st => {
+      const isPreAlert = Boolean(st.isPreAlert);
+      const isHijriOccasion = Boolean(st.isHijriOccasion);
+      const title = isPreAlert
+        ? (st.title || formatSwNotificationTitle(st.name ? `تذكير قبل ${st.name}` : 'تذكير قبل الصلاة'))
+        : (isHijriOccasion ? (st.title || 'تذكير بمناسبة هجرية — إعمالي') : formatSwNotificationTitle(st.name));
+      const body = isPreAlert
+        ? (st.body || formatSwPreAlertBody(st.preAlertMinutes || schedule.preAlertMinutes, st.name, st.formattedTime))
+        : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
+      const notifData = {};
+      if (isHijriOccasion) {
+        if (st.occasionKey) notifData.occasionKey = st.occasionKey;
+        if (st.occasionPhase) notifData.occasionPhase = st.occasionPhase;
+      }
+      if (st.isDeedAlert) {
+        notifData.isDeedAlert = true;
+        if (st.deedId) notifData.deedId = st.deedId;
+      }
+      return {
+        title,
+        body,
+        tag: st.tag,
+        stationId: st.id,
+        stationName: st.name,
+        isPreAlert,
+        isHijriOccasion,
+        fastingType: typeof st.fastingType === 'string' ? st.fastingType : '',
+        alertKind: typeof st.alertKind === 'string' ? st.alertKind : '',
+        url: (isHijriOccasion || st.isDeedAlert) ? (st.url || '') : '',
+        extraData: notifData
+      };
+    },
+    buildOverflowPayload: items => {
+      const summaryDayKey = schedule.dayKey || formatUtcDateKey(new Date(nowMs));
+      const summaryTag = `${summaryDayKey}-alerts-summary-${Math.floor(nowMs / 60000)}`;
+      const isDeedOnly = items.every(st => Boolean(st?.isDeedAlert));
+      return buildSwOverflowSummaryPayload(items, summaryTag, { isDeedOnly });
+    }
+  });
+
+  if (failedTags.length > 0) {
+    await rollbackClaimedFiredTagsInSw(failedTags);
+  }
+  if (shownTags.length > 0) {
+    await broadcastFiredAlertsInSw(shownTags, dayKey);
+  }
+  return shownCount;
 }
 
 function isScheduleExcusedPaused(schedule) {
@@ -1365,7 +1466,7 @@ function isTimeInExcusedWindows(targetMs, excusedWindows) {
   return false;
 }
 
-async function loadPrunedFiredMap(schedule, extraTags = []) {
+async function loadPrunedFiredMap(schedule, extraTags = [], rawFired = undefined) {
   const validKeySet = new Set(expandValidDayKeys(schedule?.dayKey || formatUtcDateKey(new Date())));
   if (Array.isArray(schedule?.validDayKeys)) {
     for (const k of schedule.validDayKeys) {
@@ -1374,7 +1475,8 @@ async function loadPrunedFiredMap(schedule, extraTags = []) {
     }
   }
   addTagDateKeys(validKeySet, extraTags);
-  return pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
+  const source = rawFired !== undefined ? rawFired : await readAlertCacheJson(ALERT_FIRED_KEY);
+  return pruneFiredMap(source, validKeySet);
 }
 
 async function tryShowSwNotification(title, options, visibilityTracker = null) {
@@ -1669,14 +1771,15 @@ self.addEventListener('message', e => {
     }
     if (!incomingTags.length) return;
     const sourceClientId = typeof e?.source?.id === 'string' ? e.source.id : '';
+    const dayKey = typeof data.dayKey === 'string' ? data.dayKey : '';
     waitForWork(e, enqueueFiredCacheOp(async () => {
       const existing = await readAlertCacheJson(ALERT_FIRED_KEY);
-      const validKeys = new Set(expandValidDayKeys(data.validDayKeys || data.dayKey));
+      const validKeys = new Set(expandValidDayKeys(data.validDayKeys || dayKey));
       addTagDateKeys(validKeys, incomingTags);
       const fired = pruneFiredMap(existing, validKeys);
       for (const t of incomingTags) fired[t] = true;
-      await commitFiredAlertsInSw(fired, incomingTags, typeof data.dayKey === 'string' ? data.dayKey : '', { excludeClientId: sourceClientId });
-    }));
+      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+    }).then(() => broadcastFiredAlertsInSw(incomingTags, dayKey, { excludeClientId: sourceClientId })));
   } else if (data.type === 'SKIP_WAITING') {
     if (typeof self.skipWaiting === 'function') self.skipWaiting();
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
@@ -1780,30 +1883,52 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
     ? baseTimeMs + preAlertMinutes * 60000
     : baseTimeMs;
 
-  return enqueueFiredCacheOp(async () => {
-    const coalescePush = ({ extraData = null, ...opts }) => showSilentCoalescedNotification({
-      title: 'إعمالي',
-      stationId: baseStationId,
-      stationName,
-      alertKind: 'prayer',
-      url: '/',
-      ...opts,
-      extraData: { fromPush: true, coalesced: true, ...(extraData || {}) },
-      visibilityTracker
-    }).then(() => false);
+  const coalescePush = ({ extraData = null, ...opts }) => showSilentCoalescedNotification({
+    title: 'إعمالي',
+    stationId: baseStationId,
+    stationName,
+    alertKind: 'prayer',
+    url: '/',
+    ...opts,
+    extraData: { fromPush: true, coalesced: true, ...(extraData || {}) },
+    visibilityTracker
+  }).then(() => false);
 
-    const normalizedBaseId = baseStationId.toLowerCase();
-    const normalizedStationId = stationId.toLowerCase();
-    if (REMOVED_ALERT_STATION_IDS.has(normalizedBaseId) || REMOVED_ALERT_STATION_IDS.has(normalizedStationId)) {
-      return coalescePush({
-        body: 'تحديث تنبيهات الصلاة',
-        tag: `${fallbackDatePrefix}-removed-station-muted`,
-        extraData: { removedStationMuted: true }
-      });
+  const normalizedBaseId = baseStationId.toLowerCase();
+  const normalizedStationId = stationId.toLowerCase();
+  if (REMOVED_ALERT_STATION_IDS.has(normalizedBaseId) || REMOVED_ALERT_STATION_IDS.has(normalizedStationId)) {
+    return coalescePush({
+      body: 'تحديث تنبيهات الصلاة',
+      tag: `${fallbackDatePrefix}-removed-station-muted`,
+      extraData: { removedStationMuted: true }
+    });
+  }
+
+  const formattedTime = trimStr(raw.formattedTime);
+
+  let deedsList = null;
+  if (raw.deeds) {
+    let parsedDeeds = null;
+    if (Array.isArray(raw.deeds)) {
+      parsedDeeds = raw.deeds;
+    } else if (typeof raw.deeds === 'string') {
+      try {
+        const parsed = JSON.parse(raw.deeds);
+        if (Array.isArray(parsed)) parsedDeeds = parsed;
+      } catch {}
     }
+    if (Array.isArray(parsedDeeds)) {
+      const clean = parsedDeeds.filter(d => d && d.id != null && typeof d.t === 'string' && d.t.trim());
+      if (clean.length > 0) deedsList = clean;
+    }
+  }
 
-    const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
-    const pushCtx = await readAlertCacheJson(PUSH_CONTEXT_KEY);
+  const plan = await enqueueFiredCacheOp(async () => {
+    const [schedule, pushCtx, rawFired] = await Promise.all([
+      readAlertCacheJson(ALERT_SCHEDULE_KEY),
+      readAlertCacheJson(PUSH_CONTEXT_KEY),
+      readAlertCacheJson(ALERT_FIRED_KEY)
+    ]);
     const muteReason = resolvePushMuteReason({
       stationId,
       baseStationId,
@@ -1817,33 +1942,14 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
       schedule,
       pushCtx
     });
-    if (muteReason) return coalescePush(muteReason);
-
-    const formattedTime = trimStr(raw.formattedTime);
-
-    let deedsList = null;
-    if (raw.deeds) {
-      let parsedDeeds = null;
-      if (Array.isArray(raw.deeds)) {
-        parsedDeeds = raw.deeds;
-      } else if (typeof raw.deeds === 'string') {
-        try {
-          const parsed = JSON.parse(raw.deeds);
-          if (Array.isArray(parsed)) parsedDeeds = parsed;
-        } catch {}
-      }
-      if (Array.isArray(parsedDeeds)) {
-        const clean = parsedDeeds.filter(d => d && d.id != null && typeof d.t === 'string' && d.t.trim());
-        if (clean.length > 0) deedsList = clean;
-      }
-    }
+    if (muteReason) return { kind: 'coalesce', opts: muteReason };
 
     if (deedsList) {
       const civilDatePrefix = extractTagDatePrefix(tag) || fallbackDatePrefix;
       const slotMatch = /^deeds_slot_(?:(?:layl|nawafil)_)?(.+?)(?:_p\d+)?$/.exec(stationId);
       const slotId = trimStr(raw.slotKey, slotMatch ? slotMatch[1] : (stationId || String(Math.floor(baseTimeMs / 60000))));
       const deedTags = deedsList.map(d => `${civilDatePrefix}-deed-${d.id}-${slotId}`);
-      const fired = await loadPrunedFiredMap(schedule, [tag, ...deedTags]);
+      const fired = await loadPrunedFiredMap(schedule, [tag, ...deedTags], rawFired);
       const unfiredDeeds = [];
       for (let i = 0; i < deedsList.length; i++) {
         const deedTag = deedTags[i];
@@ -1851,24 +1957,16 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
           unfiredDeeds.push({ deed: deedsList[i], deedTitle: deedsList[i].t.trim(), deedTag });
         }
       }
-      const { individual: individualDeeds, overflow: overflowDeeds } = splitPassNotifications(unfiredDeeds);
-      const { shownTags: shownDeedTags, shownCount } = await dispatchSwAlertBatch({
-        individual: individualDeeds,
-        overflow: overflowDeeds,
-        fired,
-        getItemTag: entry => entry.deedTag,
-        buildIndividualPayload: ({ deed, deedTitle, deedTag }) =>
-          buildDeedNotificationPayload(deed, deedTitle, deedTag, formattedTime, { includeFlags: true, fromPush: true }),
-        buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${civilDatePrefix}-deeds-overflow-${slotId}`, { isDeedOnly: true, fromPush: true }),
-        visibilityTracker
-      });
-      if (shownCount > 0) {
-        await commitFiredAlertsInSw(fired, shownDeedTags, civilDatePrefix);
-        return true;
+      if (!unfiredDeeds.length) {
+        const firstDeed = deedsList[0];
+        return { kind: 'coalesce', opts: buildDeedNotificationPayload(firstDeed, firstDeed.t.trim(), deedTags[0] || tag, formattedTime) };
       }
-      const firstDeed = deedsList[0];
-      const firstTitle = firstDeed.t.trim();
-      return coalescePush(buildDeedNotificationPayload(firstDeed, firstTitle, deedTags[0] || tag, formattedTime));
+      const { individual: individualDeeds, overflow: overflowDeeds } = splitPassNotifications(unfiredDeeds);
+      for (const entry of [...individualDeeds, ...overflowDeeds]) {
+        if (entry.deedTag) fired[entry.deedTag] = true;
+      }
+      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+      return { kind: 'deeds', individualDeeds, overflowDeeds, civilDatePrefix, slotId, deedTags };
     }
 
     const title = trimStr(raw.title) || formatSwNotificationTitle(stationName || 'تنبيه الصلاة');
@@ -1876,56 +1974,87 @@ async function handleIncomingPush(pushData, visibilityTracker = null) {
       ? (formattedTime ? `حان الآن وقت ${stationName} (${formattedTime})` : `حان الآن وقت ${stationName}`)
       : 'حان الآن وقت الصلاة');
 
-    const fired = await loadPrunedFiredMap(schedule, [tag]);
+    const fired = await loadPrunedFiredMap(schedule, [tag], rawFired);
     if (fired[tag]) {
-      const { isAdhanStation } = unpackNotificationAlertMeta({ stationId, isPreAlert, isHijriOccasion, fastingType, alertKind });
-      let preserveLiveTag = isAdhanStation;
-      if (!preserveLiveTag && typeof self.registration?.getNotifications === 'function') {
-        try {
-          const active = await self.registration.getNotifications({ tag });
-          preserveLiveTag = Array.isArray(active) && active.some(n => unpackNotificationAlertMeta(n?.data).isAdhanStation);
-        } catch {}
-      }
-      return coalescePush({
-        title,
-        body,
-        tag,
-        preserveLiveTag,
-        stationId,
-        alertKind: alertKind || (isHijriOccasion ? 'dua' : 'prayer'),
-        url: typeof raw.url === 'string' ? raw.url : '/'
-      });
+      return { kind: 'alreadyFired', title, body };
     }
 
-    const extraData = { fromPush: true };
-    if (isHijriOccasion) {
-      const occasionKey = trimStr(raw.occasionKey);
-      const occasionPhase = trimStr(raw.occasionPhase);
-      if (occasionKey) extraData.occasionKey = occasionKey;
-      if (occasionPhase) extraData.occasionPhase = occasionPhase;
+    fired[tag] = true;
+    await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+    return { kind: 'single', title, body, dayKey: schedule?.dayKey || fallbackDatePrefix };
+  });
+
+  if (plan.kind === 'coalesce') return coalescePush(plan.opts);
+
+  if (plan.kind === 'alreadyFired') {
+    const { isAdhanStation } = unpackNotificationAlertMeta({ stationId, isPreAlert, isHijriOccasion, fastingType, alertKind });
+    let preserveLiveTag = isAdhanStation;
+    if (!preserveLiveTag && typeof self.registration?.getNotifications === 'function') {
+      try {
+        const active = await self.registration.getNotifications({ tag });
+        preserveLiveTag = Array.isArray(active) && active.some(n => unpackNotificationAlertMeta(n?.data).isAdhanStation);
+      } catch {}
     }
-    const shown = await showSwAlertNotification({
-      title,
-      body,
+    return coalescePush({
+      title: plan.title,
+      body: plan.body,
       tag,
+      preserveLiveTag,
       stationId,
-      stationName,
-      isPreAlert,
-      isHijriOccasion,
-      fastingType,
-      alertKind,
-      url: typeof raw.url === 'string' ? raw.url : '',
-      extraData,
+      alertKind: alertKind || (isHijriOccasion ? 'dua' : 'prayer'),
+      url: typeof raw.url === 'string' ? raw.url : '/'
+    });
+  }
+
+  if (plan.kind === 'deeds') {
+    const { shownTags: shownDeedTags, failedTags: failedDeedTags, shownCount } = await dispatchSwAlertBatch({
+      individual: plan.individualDeeds,
+      overflow: plan.overflowDeeds,
+      getItemTag: entry => entry.deedTag,
+      buildIndividualPayload: ({ deed, deedTitle, deedTag }) =>
+        buildDeedNotificationPayload(deed, deedTitle, deedTag, formattedTime, { includeFlags: true, fromPush: true }),
+      buildOverflowPayload: items => buildSwOverflowSummaryPayload(items, `${plan.civilDatePrefix}-deeds-overflow-${plan.slotId}`, { isDeedOnly: true, fromPush: true }),
       visibilityTracker
     });
-    if (!shown) {
-      await showBareVisibleNotification(title, body, visibilityTracker);
-      return false;
+    if (failedDeedTags.length > 0) {
+      await rollbackClaimedFiredTagsInSw(failedDeedTags);
     }
-    fired[tag] = true;
-    await commitFiredAlertsInSw(fired, [tag], schedule?.dayKey || fallbackDatePrefix);
-    return true;
+    if (shownCount > 0) {
+      await broadcastFiredAlertsInSw(shownDeedTags, plan.civilDatePrefix);
+      return true;
+    }
+    const firstDeed = deedsList[0];
+    return coalescePush(buildDeedNotificationPayload(firstDeed, firstDeed.t.trim(), plan.deedTags[0] || tag, formattedTime));
+  }
+
+  const extraData = { fromPush: true };
+  if (isHijriOccasion) {
+    const occasionKey = trimStr(raw.occasionKey);
+    const occasionPhase = trimStr(raw.occasionPhase);
+    if (occasionKey) extraData.occasionKey = occasionKey;
+    if (occasionPhase) extraData.occasionPhase = occasionPhase;
+  }
+  const shown = await showSwAlertNotification({
+    title: plan.title,
+    body: plan.body,
+    tag,
+    stationId,
+    stationName,
+    isPreAlert,
+    isHijriOccasion,
+    fastingType,
+    alertKind,
+    url: typeof raw.url === 'string' ? raw.url : '',
+    extraData,
+    visibilityTracker
   });
+  if (!shown) {
+    await rollbackClaimedFiredTagsInSw([tag]);
+    await showBareVisibleNotification(plan.title, plan.body, visibilityTracker);
+    return false;
+  }
+  await broadcastFiredAlertsInSw([tag], plan.dayKey);
+  return true;
 }
 
 function urlBase64ToUint8ArraySw(base64String) {

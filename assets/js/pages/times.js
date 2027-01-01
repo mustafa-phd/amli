@@ -76,6 +76,7 @@ const worshipEngineLoader = createLazyModuleLoader(() => import("../worship-engi
 const timesSectionsLoader = createLazyModuleLoader(() => import("./times-sections.js"));
 let postHeroBootCtx = null;
 let postHeroHydrationStarted = false;
+let postHeroHydrationPromise = null;
 let timesSectionsInitialized = false;
 
 function getLoadedWorshipEngine() {
@@ -118,7 +119,24 @@ function triggerPostHeroHydration() {
       postHeroBootCtx.catalogTask.then(scheduleIncrementalCatalogIndexWarm, () => {});
     }
   }
-  return loadPostHeroModules();
+  const p = loadPostHeroModules();
+  postHeroHydrationPromise = p;
+  return p;
+}
+
+function boundedWait(task, ms) {
+  if (!task || typeof task.then !== "function") return Promise.resolve();
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimer(timerId);
+      resolve();
+    };
+    const timerId = setTimeout(done, ms);
+    task.then(done, done);
+  });
 }
 
 function isWorshipCacheValid(now = new Date()) {
@@ -205,6 +223,7 @@ const worshipBootState = {
   locationGateActive: false,
   sectionsBarrierActive: false,
   pendingPostBarrierRender: false,
+  initialHydrationPending: false,
   heroCoreStations: null,
   heroCoreDayKey: "",
   firstCardPaintDone: false,
@@ -230,6 +249,7 @@ function cancelDeferredSectionMount() {
 }
 function cancelPendingColdBootWork() {
   cancelDeferredSectionMount();
+  worshipBootState.initialHydrationPending = false;
   deferredBaseWarmTimerId = clearTimer(deferredBaseWarmTimerId);
   deferredCatalogWarmTimerId = clearTimer(deferredCatalogWarmTimerId);
 }
@@ -933,6 +953,7 @@ function runWorshipClockTickTail(now, nowMs, syncSections = false) {
 
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
+  const directPrimaryMount = Boolean(arguments[0] && arguments[0].directPrimaryMount);
   if (!hasResolvedLocation()) {
     cancelDeferredSectionMount();
     const refs = ensureHeroClockMounted();
@@ -944,6 +965,7 @@ function renderWorshipTimes() {
       setHeroShimmer(refs, true);
       if (container) renderWorshipBootSkeleton(container);
       if (untimedWrap) untimedWrap.hidden = false;
+      triggerPostHeroHydration();
     } else {
       setHeroShimmer(refs, false);
       if (untimedWrap) untimedWrap.hidden = true;
@@ -984,13 +1006,22 @@ function renderWorshipTimes() {
     if (container && !worshipBootState.firstCardPaintDone) renderWorshipBootSkeleton(container);
     syncLocationUI();
     const renderGen = deferredSectionRenderGen;
-    triggerPostHeroHydration().then(() => {
+    const modulesTask = triggerPostHeroHydration();
+    const catalogWait = (!state.dataLoaded && !worshipBootState.firstCardPaintDone && postHeroBootCtx?.catalogTask)
+      ? boundedWait(postHeroBootCtx.catalogTask, BOOT_IP_BARRIER_MS)
+      : Promise.resolve();
+    worshipBootState.initialHydrationPending = true;
+    Promise.all([modulesTask, catalogWait]).then(() => {
+      worshipBootState.initialHydrationPending = false;
       bindAnytimeShelfLayoutSync();
       if (renderGen !== deferredSectionRenderGen || worshipBootState.sectionsBarrierActive || !hasResolvedLocation()) return;
-      renderWorshipTimes({ skipAlertSync });
-    }).catch(() => {});
+      renderWorshipTimes({ skipAlertSync, directPrimaryMount: true });
+    }).catch(() => {
+      worshipBootState.initialHydrationPending = false;
+    });
     return;
   }
+  const heroAlreadyPainted = Boolean(worshipBootState.firstCardPaintDone && worshipRenderState.heroRefs && worshipRenderState.bigKey !== null);
   state.stationsDayKey = getTimesStationsDayKey(now);
   state.stations = buildWorshipStations(now, { deferHiddenSorts: canDeferSecondaryRender() });
   const coreStations = getCoreStations();
@@ -1016,7 +1047,8 @@ function renderWorshipTimes() {
     }, 0);
   };
   if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-  if (canDeferSecondaryRender()) {
+  const deferPrimaryMount = canDeferSecondaryRender() && !directPrimaryMount && !heroAlreadyPainted;
+  if (deferPrimaryMount) {
     const renderGen = deferredSectionRenderGen;
     const stationsSnapshot = state.stations;
     deferredSectionTimerId = setTimeout(() => {
@@ -1028,7 +1060,11 @@ function renderWorshipTimes() {
     return;
   }
   renderWorshipSections(now, state.stations, { deferSecondary: true });
-  runPostRenderSecondary();
+  if (canDeferSecondaryRender()) {
+    schedulePostRenderSecondary();
+  } else {
+    runPostRenderSecondary();
+  }
 }
 
 function tickWorshipClock() {
@@ -1399,6 +1435,7 @@ Object.assign(coreHooks, {
 function armWorshipBootBarrier(bootCtx) {
   postHeroBootCtx = bootCtx || null;
   postHeroHydrationStarted = false;
+  postHeroHydrationPromise = null;
   const blockingIpGeoTask = !hasResolvedLocation(state.location, state.coords) && bootCtx && bootCtx.ipGeoTask
     ? bootCtx.ipGeoTask
     : null;
@@ -1418,24 +1455,17 @@ function armWorshipBootBarrier(bootCtx) {
   worshipBootState.locationGateActive = useLocationGate;
   worshipBootState.sectionsBarrierActive = useSectionsBarrier;
   worshipBootState.pendingPostBarrierRender = false;
+  worshipBootState.initialHydrationPending = false;
   worshipBootState.heroCoreStations = null;
   worshipBootState.heroCoreDayKey = "";
   if (!useSectionsBarrier) return;
-  const boundedWait = (task, ms) => {
-    if (!task || typeof task.then !== "function") return Promise.resolve();
-    return new Promise(resolve => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        clearTimer(timerId);
-        resolve();
-      };
-      const timerId = setTimeout(done, ms);
-      task.then(done, done);
-    });
+  const waitForBootHydration = () => {
+    const extra = [];
+    if (!state.dataLoaded && postHeroBootCtx?.catalogTask) extra.push(postHeroBootCtx.catalogTask);
+    if (postHeroHydrationPromise) extra.push(postHeroHydrationPromise);
+    return extra.length ? Promise.all(extra) : Promise.resolve();
   };
-  const unifiedBootTask = blockingTasks.length === 1 ? blockingTasks[0] : Promise.all(blockingTasks);
+  const unifiedBootTask = Promise.all(blockingTasks).then(waitForBootHydration, waitForBootHydration);
   if (blockingIpGeoTask && typeof blockingIpGeoTask.then === "function") {
     blockingIpGeoTask.then(scheduleIncrementalBaseTimesWarm, () => {});
   }
@@ -1462,7 +1492,7 @@ function armWorshipBootBarrier(bootCtx) {
     worshipBootState.heroCoreStations = null;
     worshipBootState.heroCoreDayKey = "";
     invalidateWorshipSections();
-    renderWorshipTimes();
+    renderWorshipTimes({ directPrimaryMount: true });
   });
 }
 
@@ -1484,8 +1514,9 @@ bootPage({
       worshipBootState.pendingPostBarrierRender = true;
       return;
     }
+    if (!getLoadedPostHeroModules() || worshipBootState.initialHydrationPending) return;
     invalidateWorshipSections();
-    renderWorshipTimes();
+    renderWorshipTimes({ directPrimaryMount: true });
   },
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();

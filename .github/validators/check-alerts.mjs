@@ -10324,6 +10324,124 @@ export async function validateWebPush() {
             );
           });
         }
+
+        // Round 90: Batched alert cache reads, non-blocking MARK_PRAYER_FIRED during slow showNotification, concurrent duplicate-push dedup, and failed-display rollback
+        {
+          let inFlightMatches = 0;
+          let maxConcurrentMatches = 0;
+          const matchDelayMs = 15;
+          const slowShowGate = createDeferred();
+          let slowShowActive = false;
+          let failNextShow = false;
+          const shownCalls = [];
+          const broadcastMsgs = [];
+
+          const baseCacheStore = createMockCaches({ stateful: true, origin: "https://amli.local" });
+          const instrumentedCaches = {
+            async open(name) {
+              const inner = await baseCacheStore.caches.open(name);
+              return {
+                async match(req, opts) {
+                  inFlightMatches++;
+                  if (inFlightMatches > maxConcurrentMatches) maxConcurrentMatches = inFlightMatches;
+                  await sleepReal(matchDelayMs);
+                  try {
+                    return await inner.match(req, opts);
+                  } finally {
+                    inFlightMatches--;
+                  }
+                },
+                put: (req, res) => inner.put(req, res),
+                delete: (req, opts) => inner.delete(req, opts),
+                keys: () => inner.keys()
+              };
+            },
+            keys: () => baseCacheStore.caches.keys(),
+            delete: k => baseCacheStore.caches.delete(k)
+          };
+
+          const sw90 = loadSwSandbox(SW_SOURCE, {
+            origin: "https://amli.local",
+            store: { caches: instrumentedCaches },
+            clients: [{ id: "tab-r90", url: "https://amli.local/", focused: true, visibilityState: "visible", postMessage: m => broadcastMsgs.push(m) }],
+            onShowNotification: async (title, opts) => {
+              shownCalls.push({ title, opts });
+              if (failNextShow) throw new Error("Simulated showNotification failure");
+              if (slowShowActive) await slowShowGate.promise;
+            },
+            evalSuffix: ";({ checkScheduledAlertsInSw });"
+          });
+          const alertCache90 = await baseCacheStore.caches.open("amli-alerts-v2");
+          const dayKey90 = "2026-12-25";
+          const nowMs90 = Date.parse("2026-12-25T09:05:00Z");
+          await alertCache90.put("./__prayer_schedule__.json", jsonResponse({
+            enabled: true,
+            dayKey: dayKey90,
+            validDayKeys: [dayKey90],
+            alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true }),
+            stations: [
+              { id: "dhuhr", name: "الظهر", timeMs: nowMs90 - 60000, tag: `${dayKey90}-dhuhr`, formattedTime: "12:04" },
+              { id: "asr", name: "العصر", timeMs: nowMs90 - 30000, tag: `${dayKey90}-asr`, formattedTime: "15:00" }
+            ]
+          }));
+          await alertCache90.put("./__push_context__.json", jsonResponse({
+            alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true })
+          }));
+          await alertCache90.put("./__prayer_fired__.json", jsonResponse({}));
+
+          // 1. Batched reads in handleIncomingPush (3 concurrent reads: schedule + pushCtx + fired)
+          maxConcurrentMatches = 0;
+          await sw90.dispatchEvent("push", {
+            data: { json: () => ({ stationId: "maghrib", stationName: "المغرب", tag: `${dayKey90}-maghrib-r90`, fireAtUtc: Math.floor(nowMs90 / 1000) }) }
+          });
+          assert(maxConcurrentMatches >= 3, `Round 90: handleIncomingPush must batch ALERT_SCHEDULE_KEY, PUSH_CONTEXT_KEY, and ALERT_FIRED_KEY reads with Promise.all (maxConcurrent=${maxConcurrentMatches})`);
+
+          // 2. Batched reads in checkScheduledAlertsInSw (2 concurrent reads: schedule + fired)
+          maxConcurrentMatches = 0;
+          const schedShown = await sw90.result.checkScheduledAlertsInSw(nowMs90);
+          assert(schedShown === 2 && maxConcurrentMatches >= 2, `Round 90: checkScheduledAlertsInSw must batch ALERT_SCHEDULE_KEY and ALERT_FIRED_KEY reads with Promise.all (shown=${schedShown}, maxConcurrent=${maxConcurrentMatches})`);
+
+          // 3. Non-blocking MARK_PRAYER_FIRED during slow showNotification + concurrent duplicate-push deduplication
+          shownCalls.length = 0;
+          broadcastMsgs.length = 0;
+          slowShowActive = true;
+          const dupPayload = { stationId: "isha", stationName: "العشاء", tag: `${dayKey90}-isha-r90`, fireAtUtc: Math.floor(nowMs90 / 1000) };
+          const push1Promise = sw90.dispatchEvent("push", { data: { json: () => dupPayload } });
+          const push2Promise = sw90.dispatchEvent("push", { data: { json: () => dupPayload } });
+          await sleepReal(50);
+          // MARK_PRAYER_FIRED must complete while push1's showNotification is still pending
+          await sw90.dispatchMessage({ type: "MARK_PRAYER_FIRED", tags: [`${dayKey90}-mark-concurrent-r90`], dayKey: dayKey90 });
+          const firedMidPush = await readAlertCacheJson({ store: baseCacheStore }, "__prayer_fired__.json", "https://amli.local");
+          assert(firedMidPush?.[`${dayKey90}-mark-concurrent-r90`] === true, `Round 90: slow showNotification must not block MARK_PRAYER_FIRED on firedCacheQueue`);
+          slowShowGate.resolve();
+          await Promise.all([push1Promise, push2Promise]);
+          const liveIshaNotifs = shownCalls.filter(c => c.opts?.tag === `${dayKey90}-isha-r90` && !c.opts?.data?.coalesced);
+          const coalescedIshaNotifs = shownCalls.filter(c => c.opts?.data?.coalesced);
+          assert(liveIshaNotifs.length === 1 && coalescedIshaNotifs.length === 1, `Round 90: concurrent duplicate pushes must emit exactly 1 live notification and 1 coalesced fallback (live=${liveIshaNotifs.length}, coalesced=${coalescedIshaNotifs.length})`);
+
+          // 4. Failed-display rollback clears only failed claimed tag, preserves concurrent MARK_PRAYER_FIRED, and allows retry
+          shownCalls.length = 0;
+          broadcastMsgs.length = 0;
+          slowShowActive = false;
+          failNextShow = true;
+          const failTag = `${dayKey90}-fajr-rollback-r90`;
+          await sw90.dispatchEvent("push", {
+            data: { json: () => ({ stationId: "fajr", stationName: "الفجر", tag: failTag, fireAtUtc: Math.floor(nowMs90 / 1000) }) }
+          });
+          const firedAfterFail = await readAlertCacheJson({ store: baseCacheStore }, "__prayer_fired__.json", "https://amli.local");
+          const failedBroadcasts = broadcastMsgs.filter(m => m?.type === "ALERT_FIRED" && Array.isArray(m.tags) && m.tags.includes(failTag));
+          assert(!firedAfterFail?.[failTag] && firedAfterFail?.[`${dayKey90}-mark-concurrent-r90`] === true && failedBroadcasts.length === 0, `Round 90: failed notification display must roll back only failed claimed tag, preserve concurrent MARK_PRAYER_FIRED, and not broadcast ALERT_FIRED (fired=${JSON.stringify(firedAfterFail)}, broadcasts=${failedBroadcasts.length})`);
+
+          // Retry after failure must succeed
+          failNextShow = false;
+          shownCalls.length = 0;
+          await sw90.dispatchEvent("push", {
+            data: { json: () => ({ stationId: "fajr", stationName: "الفجر", tag: failTag, fireAtUtc: Math.floor(nowMs90 / 1000) }) }
+          });
+          const firedAfterRetry = await readAlertCacheJson({ store: baseCacheStore }, "__prayer_fired__.json", "https://amli.local");
+          const retryLive = shownCalls.filter(c => c.opts?.tag === failTag && !c.opts?.data?.coalesced);
+          assert(firedAfterRetry?.[failTag] === true && retryLive.length === 1, `Round 90: retry after failed-display rollback must display notification and commit tag (fired=${firedAfterRetry?.[failTag]}, live=${retryLive.length})`);
+        }
       }
     }
 
