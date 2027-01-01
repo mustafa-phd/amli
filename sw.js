@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v194';
+const CACHE_NAME = 'amli-v195';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -136,7 +136,7 @@ const ROUTE_ASSETS = {
   './aml.html': [
     './assets/css/deed-shared.min.css?v=a3e08af0',
     './assets/css/aml.min.css?v=1dbb5f94',
-    './assets/js/pages/aml.min.js?v=a519338b',
+    './assets/js/pages/aml.min.js?v=04b23f1f',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
@@ -168,7 +168,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': 'edd196127952d16a',
+  './aml.html': '11fded6048c34ac3',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
   './assets/css/base.min.css': '69b2971ff28ccec3',
   './assets/css/calendar.min.css': '0a8a28b23604d248',
@@ -189,11 +189,11 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/collections-prefs.min.js': '1d60218898087026',
   './assets/js/core-app.min.js': 'cfc2c6dd940d773a',
   './assets/js/cross-tab-sync.min.js': 'a9c5ba41dae49f40',
-  './assets/js/imsakiyah-modal.min.js': 'd7179e7a220d3720',
+  './assets/js/imsakiyah-modal.min.js': '026c085e8adc0876',
   './assets/js/location-hub.min.js': 'aa11d255f5ff131e',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
   './assets/js/notif-ui.min.js': '0ab51ad424df5540',
-  './assets/js/pages/aml.min.js': 'a519338b4f9a7cb2',
+  './assets/js/pages/aml.min.js': '04b23f1fc46d9473',
   './assets/js/pages/calendar.min.js': '139b4bd1e2a3e002',
   './assets/js/pages/library.min.js': '369f4bbdc90f5138',
   './assets/js/pages/settings.min.js': '37afbe0407933ced',
