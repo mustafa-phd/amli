@@ -135,7 +135,7 @@ function stableEq(a, b) {
 }
 
 function validateParity(datasets) {
-  const { errors, assert, check } = createAssert();
+  const { errors, assert, check, jsonEq } = createAssert();
   const { full, index, schedule, buckets } = datasets ?? loadCoreDatasets();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
@@ -254,7 +254,7 @@ function validateParity(datasets) {
       assert(Array.isArray(detail.citations), `ID ${id}: missing compact 'citations' array in ${chunkRel}`);
       assert(("subtemporal" in detail), `ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       for (const field of CHUNK_OPTIONAL_FIELDS) {
-        assert(stableEq(detail[field], item[field]), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
+        jsonEq(detail[field], item[field], `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
       }
     }
 
@@ -352,7 +352,7 @@ function validateParity(datasets) {
       errors.push(`Missing combined detail chunk data/details/chunk_${chunkNum}.json`);
       continue;
     }
-    assert(!(!stableEq(actualChunk, expectedChunk)), `Combined detail chunk data/details/chunk_${chunkNum}.json diverges from buildDetailChunks(full)`);
+    jsonEq(actualChunk, expectedChunk, `Combined detail chunk data/details/chunk_${chunkNum}.json diverges from buildDetailChunks(full)`);
   }
 
   return validatorResult(

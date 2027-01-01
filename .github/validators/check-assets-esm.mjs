@@ -18,10 +18,10 @@ import {
 import { lookupDayBucketIds, cloneDefaultCalcSettings, CARRIED_EVENING_COMPLETION_STATION_IDS, resolveCombinedPrayerStarts, buildCivilDayScheduleContext } from "../../assets/js/tz-calc.js";
 import { state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
 import { NAWAFIL_ALERT_STATION_IDS, NAWAFIL_TIMED_DEED_IDS } from "../../assets/js/alert-rules.js";
-import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
+import { DETAIL_CACHE_NAME, OFFLINE_CHUNK_CONCURRENCY, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, revalidateCachedDetails, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
-import { normAr, normArSearch, getCanonicalShelf, getItemTemporalLabel, getItemSearchFields, precomputeSearchFields, addHijriDays, resolveCivilHijriDate, getHijriDateKey, loadWorshipHistory, flushPendingTasbihPersistence, resetWorshipHistory, loadCatalogInBackground as coreLoadCatalogInBackground } from "../../assets/js/core-app.js";
+import { normAr, normArSearch, getCanonicalShelf, getItemTemporalLabel, getItemSearchFields, precomputeSearchFields, addHijriDays, resolveCivilHijriDate, getHijriDateKey, loadWorshipHistory, flushPendingTasbihPersistence, resetWorshipHistory, loadCatalogInBackground as coreLoadCatalogInBackground, itemDetailCache } from "../../assets/js/core-app.js";
 import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer, getSearchQuerySpec, matchesItemSearchQuery, titleMatchTierExpanded } from "../../assets/js/search-helpers.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
@@ -2464,40 +2464,20 @@ export async function validateSwCacheSafety() {
         ]) {
           const r = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: rangeHeader }, wait: true });
           const buf = new Uint8Array(await r.arrayBuffer());
-          assert(
-            r.status === 206 &&
-            r.headers.get("content-range") === expCR &&
-            r.headers.get("content-length") === String(expLen) &&
-            r.headers.get("accept-ranges") === "bytes" &&
-            (!checkNoEnc || !r.headers.has("content-encoding")) &&
-            buf.length === expLen &&
-            (firstByte === null || (buf[0] === firstByte && buf[expLen - 1] === lastByte)) &&
-            audioFetchCalls === fetchesBeforeWarmRange,
-            `sw.js must synthesize 206 for warm ${rangeHeader} (status=${r.status}, cr=${r.headers.get("content-range")}, len=${buf.length})`
-          );
+          assert(r.status === 206 && r.headers.get("content-range") === expCR && r.headers.get("content-length") === String(expLen) && r.headers.get("accept-ranges") === "bytes" && (!checkNoEnc || !r.headers.has("content-encoding")) && buf.length === expLen && (firstByte === null || (buf[0] === firstByte && buf[expLen - 1] === lastByte)) && audioFetchCalls === fetchesBeforeWarmRange, `sw.js must synthesize 206 for warm ${rangeHeader} (status=${r.status}, cr=${r.headers.get("content-range")}, len=${buf.length})`);
         }
 
         // Unsatisfiable ranges -> 416 Range Not Satisfiable with Content-Range: bytes */2048
         for (const badRange of ["bytes=2048-2100", "bytes=500-100", "bytes=-0"]) {
           const r416 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: badRange }, wait: true });
-          assert(
-            r416.status === 416 &&
-            r416.headers.get("content-range") === "bytes */2048" &&
-            r416.headers.get("accept-ranges") === "bytes",
-            `sw.js must return 416 with Content-Range: bytes */2048 for unsatisfiable range '${badRange}' (status=${r416.status}, cr=${r416.headers.get("content-range")})`
-          );
+          assert(r416.status === 416 && r416.headers.get("content-range") === "bytes */2048" && r416.headers.get("accept-ranges") === "bytes", `sw.js must return 416 with Content-Range: bytes */2048 for unsatisfiable range '${badRange}' (status=${r416.status}, cr=${r416.headers.get("content-range")})`);
         }
 
         // Malformed and multi-range headers -> full 200 OK with Accept-Ranges: bytes
         for (const fallbackRange of ["items=0-10", "bytes=abc", "bytes=-", "bytes=0-10, 20-30"]) {
           const r200 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: fallbackRange }, wait: true });
           const r200Buf = new Uint8Array(await r200.arrayBuffer());
-          assert(
-            r200.status === 200 &&
-            r200.headers.get("accept-ranges") === "bytes" &&
-            r200Buf.length === 2048,
-            `sw.js must return full 200 OK with Accept-Ranges: bytes for malformed/multi-range '${fallbackRange}' (status=${r200.status}, ar=${r200.headers.get("accept-ranges")}, len=${r200Buf.length})`
-          );
+          assert(r200.status === 200 && r200.headers.get("accept-ranges") === "bytes" && r200Buf.length === 2048, `sw.js must return full 200 OK with Accept-Ranges: bytes for malformed/multi-range '${fallbackRange}' (status=${r200.status}, ar=${r200.headers.get("accept-ranges")}, len=${r200Buf.length})`);
         }
 
         // Cache miss on Range-capable origin (returns 206 if Range/If-Range is forwarded, 200 OK when stripped) + concurrent coalesced waiter with distinct Range headers
@@ -2528,46 +2508,26 @@ export async function validateSwCacheSafety() {
         ]);
         const cachedFullMiss = await audioCache.match(missRangeUrl);
         const cachedFullLen = cachedFullMiss ? (await cachedFullMiss.clone().arrayBuffer()).byteLength : 0;
-        assert(
-          !sawRangeOnMiss && !sawIfRangeOnMiss &&
-          audioFetchCalls === fetchesBeforeMissRange + 1 &&
-          missRes1.status === 206 && missRes1.headers.get("content-range") === "bytes 0-1023/2048" && missBuf1.length === 1024 &&
-          missRes2.status === 206 && missRes2.headers.get("content-range") === "bytes 1920-2047/2048" && missBuf2.length === 128 &&
-          cachedFullLen === 2048,
-          `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v3, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
-        );
+        assert(!sawRangeOnMiss && !sawIfRangeOnMiss && audioFetchCalls === fetchesBeforeMissRange + 1 && missRes1.status === 206 && missRes1.headers.get("content-range") === "bytes 0-1023/2048" && missBuf1.length === 1024 && missRes2.status === 206 && missRes2.headers.get("content-range") === "bytes 1920-2047/2048" && missBuf2.length === 128 && cachedFullLen === 2048, `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v3, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`);
 
         // 2-byte bytes=0-1 probe must slice via Blob.slice() without calling arrayBuffer() on cached audio response
         let cachedArrayBufferCalls = 0;
         const probeUrl = `${ORIGIN}/assets/audio/adhan-blob-probe.mp3`;
         const origAudioMatch = audioCache.match.bind(audioCache);
         await audioCache.put(probeUrl, mp3Res(rangeBytes, 200));
-        audioCache.match = async req => {
-          const hit = await origAudioMatch(req);
-          if (hit && (typeof req === "string" ? req : req?.url) === probeUrl) {
-            hit.arrayBuffer = async () => {
-              cachedArrayBufferCalls++;
-              throw new Error("buildAudioRangeResponse must not call arrayBuffer()");
-            };
+        await withPatched(audioCache, {
+          match: async req => {
+            const hit = await origAudioMatch(req);
+            if (hit && (typeof req === "string" ? req : req?.url) === probeUrl) {
+              hit.arrayBuffer = async () => { cachedArrayBufferCalls++; throw new Error("buildAudioRangeResponse must not call arrayBuffer()"); };
+            }
+            return hit;
           }
-          return hit;
-        };
-        try {
+        }, async () => {
           const probeRes = await audioSandbox.dispatchFetch(probeUrl, { headers: { range: "bytes=0-1" }, wait: true });
           const probeBuf = new Uint8Array(await probeRes.arrayBuffer());
-          assert(
-            cachedArrayBufferCalls === 0 &&
-            probeRes.status === 206 &&
-            probeRes.headers.get("content-range") === "bytes 0-1/2048" &&
-            probeRes.headers.get("content-length") === "2" &&
-            probeBuf.length === 2 &&
-            probeBuf[0] === rangeBytes[0] &&
-            probeBuf[1] === rangeBytes[1],
-            `sw.js buildAudioRangeResponse must slice cached audio with Blob.slice() without calling arrayBuffer() (abCalls=${cachedArrayBufferCalls}, status=${probeRes.status}, cr=${probeRes.headers.get("content-range")}, len=${probeBuf.length})`
-          );
-        } finally {
-          audioCache.match = origAudioMatch;
-        }
+          assert(cachedArrayBufferCalls === 0 && probeRes.status === 206 && probeRes.headers.get("content-range") === "bytes 0-1/2048" && probeRes.headers.get("content-length") === "2" && probeBuf.length === 2 && probeBuf[0] === rangeBytes[0] && probeBuf[1] === rangeBytes[1], `sw.js buildAudioRangeResponse must slice cached audio with Blob.slice() without calling arrayBuffer() (abCalls=${cachedArrayBufferCalls}, status=${probeRes.status}, cr=${probeRes.headers.get("content-range")}, len=${probeBuf.length})`);
+        });
       }
     }
   }
@@ -2692,9 +2652,6 @@ export async function validateSwCacheSafety() {
     // 4d. In-memory citation reuse (0 chunk fetches), manifest-driven ensureCitationsLoaded({ all: true }) across all 143 chunks,
     //     and downloadOfflineLibraryPack concurrency = 10 (> 3 in-flight).
     {
-      const { ensureCitationsLoaded: ensureProvCitations } = await import("../../assets/js/provenance-popover.js");
-      const { itemDetailCache } = await import("../../assets/js/core-app.js");
-      const { OFFLINE_CHUNK_CONCURRENCY } = await import("../../assets/js/catalog-sync.js");
       assert(OFFLINE_CHUNK_CONCURRENCY === 10, `OFFLINE_CHUNK_CONCURRENCY must be 10 (got ${OFFLINE_CHUNK_CONCURRENCY})`);
 
       const hadDetail58 = itemDetailCache.has(58);
@@ -2731,19 +2688,10 @@ export async function validateSwCacheSafety() {
             state.sourcesCatalog = [];
             state.citationsById = null;
             state.citationsLoaded = false;
-            const res = await ensureProvCitations({ itemId: 58, refresh: false });
-            assert(
-              res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0,
-              `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`
-            );
-            assert(
-              inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")),
-              `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`
-            );
-            assert(
-              Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1,
-              "In-memory citation reuse must seed state.citationsById['58']"
-            );
+            const res = await ensureCitationsLoaded({ itemId: 58, refresh: false });
+            assert(res.complete === true && res.sourcesLoaded === true && res.failedBuckets.length === 0, `In-memory citation reuse must succeed without chunk fetch (res=${JSON.stringify(res)})`);
+            assert(inMemFetched.some(u => u.includes("sources_catalog.json")) && !inMemFetched.some(u => u.includes("details/chunk_")), `In-memory citation reuse must fetch only sources_catalog.json and zero detail chunks (fetched=${inMemFetched.join(", ")})`);
+            assert(Array.isArray(state.citationsById?.["58"]?.citations) && state.citationsById["58"].citations.length === 1, "In-memory citation reuse must seed state.citationsById['58']");
           }
         );
 
@@ -2772,7 +2720,7 @@ export async function validateSwCacheSafety() {
           },
           async () => {
             Object.assign(state, { dataLoaded: false, catalogManifest: null, sourcesCatalog: [], citationsById: null, citationsLoaded: false });
-            const allRes = await ensureProvCitations({ all: true, refresh: false });
+            const allRes = await ensureCitationsLoaded({ all: true, refresh: false });
             assert(allRes.complete === true && state.citationsLoaded === true && chunkBucketsFetched.size === 143, `ensureCitationsLoaded({ all: true }) must cover all 143 manifest chunks (complete=${allRes.complete}, citationsLoaded=${state.citationsLoaded}, fetched=${chunkBucketsFetched.size})`);
             allConc.assertBounded();
           }
@@ -3784,13 +3732,10 @@ async function validateLocationHubPerf() {
           state.cities = [];
           state.citiesLoaded = false;
           state.citiesPromise = null;
-          setGlobal("fetch", async () => ({
-            ok: true,
-            json: async () => [
-              { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad", aliases: ["Najaf"] },
-              { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", lat: 32.616, lng: 44.0249, tz: "Asia/Baghdad", aliases: ["Karbala"] }
-            ]
-          }));
+          setGlobal("fetch", async () => jsonResponse([
+            { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", lat: 32.0259, lng: 44.3462, tz: "Asia/Baghdad", aliases: ["Najaf"] },
+            { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", lat: 32.616, lng: 44.0249, tz: "Asia/Baghdad", aliases: ["Karbala"] }
+          ]));
           const loadedCities = await ensureCitiesLoaded();
           assert(Array.isArray(loadedCities) && loadedCities.length === 2 && loadedCities[0]._search, "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)");
 
@@ -3804,29 +3749,25 @@ async function validateLocationHubPerf() {
           let fallbackFetchCount = 0;
           let lastRemoteSignal = null;
           let remoteFetchCount = 0;
+          const fastJsonRes = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
           setGlobal("fetch", async (url, init) => {
             const u = String(url);
             if (u.includes("cities.json")) {
               fallbackFetchCount += 1;
-              return { ok: true, json: async () => fallbackCitiesFixture };
+              return fastJsonRes(fallbackCitiesFixture);
             }
             if (u.includes("nominatim.openstreetmap.org/search")) {
               remoteFetchCount += 1;
               lastRemoteSignal = init && init.signal ? init.signal : null;
-              return {
-                ok: true,
-                json: async () => ([
-                  {
-                    place_id: "remote-1",
-                    lat: String(BAGHDAD_COORDS.lat),
-                    lon: String(BAGHDAD_COORDS.lng),
-                    display_name: "بغداد، العراق",
-                    address: { city: "بغداد", country: "العراق" }
-                  }
-                ])
-              };
+              return fastJsonRes([{
+                place_id: "remote-1",
+                lat: String(BAGHDAD_COORDS.lat),
+                lon: String(BAGHDAD_COORDS.lng),
+                display_name: "بغداد، العراق",
+                address: { city: "بغداد", country: "العراق" }
+              }]);
             }
-            return { ok: false };
+            return fastJsonRes(null, 404);
           });
 
           let normCalls = 0;
@@ -4441,11 +4382,11 @@ async function validatePerfBudgets() {
         setGlobal("fetch", async url => {
           const u = String(url);
           fetchedUrls.push(u);
-          if (u.includes("mafatih_home_index.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 201, title: "home-net" }] };
-          if (u.includes("mafatih_index.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 101, title: "full-net" }] };
-          if (u.includes("calendar_schedule.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ rules: { "1-1": [201] }, buckets: { hijri: { "1-1": [201] } }, hijri_months: { version: 1, years: {} } }) };
-          if (u.includes("catalog_manifest.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ files: { "details/chunk_0.json": "h0-new", "details/chunk_1.json": "h1-new", "details/chunk_2.json": "h2-new" } }) };
-          return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
+          if (u.includes("mafatih_home_index.json")) return jsonResponse([{ id: 201, title: "home-net" }]);
+          if (u.includes("mafatih_index.json")) return jsonResponse([{ id: 101, title: "full-net" }]);
+          if (u.includes("calendar_schedule.json")) return jsonResponse({ rules: { "1-1": [201] }, buckets: { hijri: { "1-1": [201] } }, hijri_months: { version: 1, years: {} } });
+          if (u.includes("catalog_manifest.json")) return jsonResponse({ files: { "details/chunk_0.json": "h0-new", "details/chunk_1.json": "h1-new", "details/chunk_2.json": "h2-new" } });
+          return jsonResponse(null, 404);
         });
 
         const resetCase = () => {
@@ -4478,14 +4419,14 @@ async function validatePerfBudgets() {
 
         // Case 4: prefetched response handoff consumes prefetchedResponsePromise with 0 duplicate fetches, bypasses on conditional headers / forceRefresh, and preserves error fallback
         resetCase();
-        const prefetchedIdx = Promise.resolve({ ok: true, status: 200, headers: { get: k => (k === "etag" ? '"et-pre"' : null) }, json: async () => [{ id: 301, title: "prefetched-home" }] });
-        const prefetchedSched = Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ rules: { "1-1": [301] }, buckets: { hijri: { "1-1": [301] } }, hijri_months: { version: 1, years: {} } }) });
+        const prefetchedIdx = Promise.resolve(jsonResponse([{ id: 301, title: "prefetched-home" }], 200, { etag: '"et-pre"' }));
+        const prefetchedSched = Promise.resolve(jsonResponse({ rules: { "1-1": [301] }, buckets: { hijri: { "1-1": [301] } }, hijri_months: { version: 1, years: {} } }));
         const preRes = await loadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true }, { indexPromise: prefetchedIdx, schedulePromise: prefetchedSched });
         assert(fetchedUrls.length === 0 && preRes[0]?.id === 301 && state.calendarSchedule?.["1-1"]?.[0] === 301, `loadCatalogInBackground must consume prefetched promises with 0 extra fetches (urls=${fetchedUrls.join(",")}, id=${preRes[0]?.id})`);
 
         // Conditional header & forceRefresh must bypass prefetchedResponsePromise
         fetchedUrls = [];
-        const unusedPrefetch = Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 999, title: "stale-prefetch" }] });
+        const unusedPrefetch = Promise.resolve(jsonResponse([{ id: 999, title: "stale-prefetch" }]));
         const condRes = await loadCatalogIndex({ withMeta: true, homeIndex: true, etag: '"et-1"', prefetchedResponsePromise: unusedPrefetch });
         const forceRes = await loadCatalogIndex({ withMeta: true, homeIndex: true, forceRefresh: true, prefetchedResponsePromise: unusedPrefetch });
         assert(fetchedUrls.length === 2 && condRes.data?.[0]?.id === 201 && forceRes.data?.[0]?.id === 201, `Conditional headers and forceRefresh must bypass prefetchedResponsePromise (urls=${fetchedUrls.length})`);
@@ -4493,16 +4434,12 @@ async function validatePerfBudgets() {
         // Rejected prefetched response must trigger state.dataError and toast fallback
         resetCase();
         let toastCount = 0;
-        const origToast = coreHooks.toast;
-        coreHooks.toast = () => { toastCount++; };
-        try {
+        await withPatched(coreHooks, { toast: () => { toastCount++; } }, async () => {
           const failedPrefetch = Promise.reject(new Error("offline-prefetch"));
           failedPrefetch.catch(() => {});
           const errRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: true }, { indexPromise: failedPrefetch, schedulePromise: null });
           assert(Array.isArray(errRes) && errRes.length === 0 && Boolean(state.dataError) && state.dataLoaded === false && toastCount === 1, `Rejected prefetched response must set state.dataError and trigger toast fallback (toasts=${toastCount})`);
-        } finally {
-          coreHooks.toast = origToast;
-        }
+        });
 
         // Case 5: core-app.js loadCatalogInBackground starts JSON fetches synchronously in parallel with catalog-store dynamic import and deduplicates concurrent calls
         resetCase();
@@ -4510,10 +4447,7 @@ async function validatePerfBudgets() {
         const syncUrlsAfterFirst = fetchedUrls.slice();
         const p2 = coreLoadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true });
         const [r1, r2] = await Promise.all([p1, p2]);
-        assert(
-          syncUrlsAfterFirst.includes("./data/mafatih_home_index.json") && syncUrlsAfterFirst.includes("./data/calendar_schedule.json") && fetchedUrls.length === 2 && r1[0]?.id === 201 && r2[0]?.id === 201,
-          `core-app.js loadCatalogInBackground must prefetch JSONs synchronously and deduplicate concurrent calls with 0 duplicate fetches (syncUrls=${syncUrlsAfterFirst.join(",")}, totalUrls=${fetchedUrls.join(",")})`
-        );
+        assert(syncUrlsAfterFirst.includes("./data/mafatih_home_index.json") && syncUrlsAfterFirst.includes("./data/calendar_schedule.json") && fetchedUrls.length === 2 && r1[0]?.id === 201 && r2[0]?.id === 201, `core-app.js loadCatalogInBackground must prefetch JSONs synchronously and deduplicate concurrent calls with 0 duplicate fetches (syncUrls=${syncUrlsAfterFirst.join(",")}, totalUrls=${fetchedUrls.join(",")})`);
       }
     );
   }
@@ -4521,31 +4455,29 @@ async function validatePerfBudgets() {
   // 2c. Runtime check: scheduleCooperativeIdleTasks yields across separate idle/macrotask turns when timeRemaining is low
   {
     const ricQueue = [];
-    const timerQueue = [];
     await withMockEnv(
       {
-        globalKeys: ["requestIdleCallback", "cancelIdleCallback", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"],
+        timers: true,
+        globalKeys: ["requestIdleCallback", "cancelIdleCallback", "requestAnimationFrame", "cancelAnimationFrame"],
         globals: {
           requestIdleCallback: (cb, opts) => { ricQueue.push({ cb, opts }); return ricQueue.length; },
           cancelIdleCallback: () => {},
           requestAnimationFrame: cb => { cb(); return 1; },
-          cancelAnimationFrame: () => {},
-          setTimeout: cb => { timerQueue.push(cb); return timerQueue.length; },
-          clearTimeout: () => {}
+          cancelAnimationFrame: () => {}
         }
       },
-      () => {
+      ({ timers }) => {
         const ran = [];
         const cancel = scheduleCooperativeIdleTasks([() => ran.push(1), () => ran.push(2), () => ran.push(3)], { timeoutMs: 1500, minRemainingMs: 8 });
         assert(ricQueue.length === 1 && ran.length === 0, "scheduleCooperativeIdleTasks must schedule first idle turn");
         ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 2 });
-        assert(ran.join(",") === "1" && timerQueue.length === 1, `Low timeRemaining must yield after 1 task (ran=${ran.join(",")}, timers=${timerQueue.length})`);
-        timerQueue.shift()();
+        assert(ran.join(",") === "1" && timers.timers.size === 1, `Low timeRemaining must yield after 1 task (ran=${ran.join(",")}, timers=${timers.timers.size})`);
+        timers.flushAll();
         assert(ricQueue.length === 1, "Yielded turn must schedule next idle turn");
         ricQueue.shift().cb({ didTimeout: true, timeRemaining: () => 50 });
-        assert(ran.join(",") === "1,2" && timerQueue.length === 1, "didTimeout must yield after 1 task");
+        assert(ran.join(",") === "1,2" && timers.timers.size === 1, "didTimeout must yield after 1 task");
         cancel();
-        while (timerQueue.length) timerQueue.shift()();
+        timers.flushAll();
         while (ricQueue.length) ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
         assert(ran.join(",") === "1,2", "Cancelling cooperative idle queue must prevent remaining tasks from running");
       }
@@ -4822,7 +4754,7 @@ async function validatePerfBudgets() {
         navigator: { onLine: true },
         fetch: (url, opts) => {
           fetched.push({ url, opts });
-          return Promise.resolve({ ok: true, json: async () => ({}) });
+          return Promise.resolve(jsonResponse({}));
         },
         bootSrc: themeBootSrc
       });
