@@ -27,7 +27,8 @@ import {
   READER_LINE_HEIGHT_DEFAULT,
   READER_KEEP_AWAKE_DEFAULT,
   READER_AUTO_SCROLL_SPEEDS,
-  READER_AUTO_SCROLL_SPEED_DEFAULT
+  READER_AUTO_SCROLL_SPEED_DEFAULT,
+  itemDetailCache
 } from "./state.js";
 
 function formatFilteredDeedsStatus(count, { query = "", remainingOnly = false, scopeLabel = "" } = {}) {
@@ -2043,6 +2044,32 @@ function getAccordionItems(steps, opts = {}) {
   return mapped;
 }
 
+const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
+const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
+function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
+  const prog = progOverride || coreHooks.getItemProgress?.(dateKey, itemId) || { done: false, steps: [] };
+  if (prog.done) {
+    return `<span class="prog-badge done taqabbal-badge">${ic("check_circle-fill", "s16")}<span>تقبل الله</span></span>`;
+  }
+  if (prog.steps.length > 0) {
+    return `<span class="prog-badge partial">${prog.steps.length}/${totalSteps}</span>`;
+  }
+  return "";
+}
+function getItemAccordionCount(it) {
+  if (!it || it.entry_kind === "structural_note" || it.entry_kind === "reference_note") return 0;
+  const c = itemDetailCache.get(it.id), m = c ? { ...it, ...c } : it, g = m.guide || {};
+  let n = 2;
+  if (typeof m.fadila === "string" && m.fadila.trim()) n++;
+  const wt = typeof g.waking === "string" ? g.waking.trim() : "";
+  if (wt && wt !== DEFAULT_GUIDE_WAKING) n++;
+  const ct = typeof g.closing === "string" ? g.closing.trim() : "";
+  if (ct && ct !== DEFAULT_GUIDE_CLOSING) n++;
+  if (m.after_ziyarah) n++;
+  if (shouldIncludeWuduForItem(it)) n++;
+  return n;
+}
+
 const clampReaderFontSize = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(n))) : READER_FONT_DEFAULT; };
 const computeAppFontSizePx = s => Math.max(12, Math.min(16, Math.round((13 + (clampReaderFontSize(s) - READER_FONT_DEFAULT) * 0.25) * 10) / 10));
 const computeUiFontScale = s => Math.round((computeAppFontSizePx(s) / 13) * 10000) / 10000;
@@ -2134,6 +2161,10 @@ export {
   shouldIncludeWuduForItem,
   shouldIncludeWuduForStation,
   getAccordionItems,
+  DEFAULT_GUIDE_WAKING,
+  DEFAULT_GUIDE_CLOSING,
+  renderProgressBadgeHtml,
+  getItemAccordionCount,
   clampReaderFontSize,
   computeUiFontScale,
   normalizeReaderLineHeight,

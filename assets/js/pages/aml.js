@@ -1,14 +1,13 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import { isValidHijriDateKey } from "../tz-calc.js";
-import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight, escapeHtml } from "../shell-dom.js";
-import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, clearTimer, createLazyModuleLoader, DETAIL_CHUNK_STEP } from "../state.js";
+import { focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, readEntryBorderBoxHeight, escapeHtml, DEFAULT_GUIDE_WAKING, DEFAULT_GUIDE_CLOSING } from "../shell-dom.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, clearTimer, createLazyModuleLoader, DETAIL_CHUNK_STEP, itemDetailCache } from "../state.js";
 import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, setHiddenIfChanged, getDeedType, getCollectionErrorMessage, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistProgressUI, bindChecklistStepHandlers, syncSavedDeedMetaCache, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../ui-helpers.js";
 import {
   bootPage,
   ensureDeedSharedCss,
   getRequestedDeedIdFromUrl,
   resolveDeedByIdForUrl,
-  itemDetailCache,
   toast,
   closeHeaderPopovers,
   getHijriDateKey,
@@ -154,8 +153,6 @@ export function getFadilaHeading(item) {
   return "فضيلة هذا العمل";
 }
 
-const DEFAULT_GUIDE_WAKING = "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.";
-const DEFAULT_GUIDE_CLOSING = "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.";
 const BOILERPLATE_GUIDE_PERFORMANCES = new Set([
   "قراءة النص الوارد بتدبر وخشوع وتأنٍ، مع استحضار المعاني والتوسل إلى الله تعالى بالقبول.",
   "البدء بقراءة إذن الدخول بأدب وخشوع، ثم التوجه نحو القبلة أو القبر الشريف وقراءة نص الزيارة كاملاً، ثم صلاة ركعتين هديةً للمزور، ثم قراءة دعاء ما بعد الزيارة والوداع.",
@@ -1214,14 +1211,18 @@ function showResumeChipIfEligible(merged) {
   chip.hidden = false;
 }
 
+function renderDlgStateHtml({ icon, text, role = "status", hintHtml = "", actionHtml = "" }) {
+  const attrs = role === "alert" ? 'role="alert"' : 'role="status" aria-live="polite"';
+  return `<div class="dlg-state" ${attrs}>${ic(icon, "s20")}<p class="dlg-state-text">${text}</p>${hintHtml}${actionHtml}</div>`;
+}
+
 function renderSourcesErrorHtml() {
-  return `
-    <div class="dlg-state" role="alert">
-      ${ic("cloud_off", "s20")}
-      <p class="dlg-state-text">تعذر تحميل المصادر والتخريج. تحقق من الاتصال ثم أعد المحاولة.</p>
-      <button type="button" class="btn tonal sl" id="readerSourcesRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
-    </div>
-  `;
+  return renderDlgStateHtml({
+    role: "alert",
+    icon: "cloud_off",
+    text: "تعذر تحميل المصادر والتخريج. تحقق من الاتصال ثم أعد المحاولة.",
+    actionHtml: `<button type="button" class="btn tonal sl" id="readerSourcesRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>`
+  });
 }
 
 function renderDeedTasbihLaunchHtml(item, tasbihMod) {
@@ -1342,7 +1343,7 @@ function bindReaderSourcesAccordion(bodyEl, { it, merged, itemId, preserveSource
     const startActive = typeof document !== "undefined" ? document.activeElement : null;
     const startedInProv = fromRetry || Boolean(startActive && provBox.contains?.(startActive));
     provBox.setAttribute("aria-busy", "true");
-    provBox.innerHTML = `<div class="dlg-state" role="status" aria-live="polite">${ic("hourglass_top", "s20")}<p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p></div>`;
+    provBox.innerHTML = renderDlgStateHtml({ icon: "hourglass_top", text: "جارٍ تحميل المصادر والتخريج..." });
     refreshReaderScrollMetrics();
     coreHooks.loadProvenancePopoverModule()
       .then(async mod => {
@@ -1674,14 +1675,8 @@ async function openItemReader(
   const nonActionable = isNonActionable(it);
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, "m-" + it.id);
   const timingHtml = renderTimingSummaryHtml(it, { nonActionable, progress, allowComplete: isOpenedFromTimesPage() });
-  $("#readerBody").innerHTML = `
-    ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
-    ${timingHtml}
-    <div class="dlg-state" role="status" aria-live="polite">
-      ${ic("hourglass_top", "s20")}
-      <p class="dlg-state-text">جارٍ تحميل تفاصيل العمل...</p>
-    </div>
-  `;
+  const preambleHtml = `${desc ? `<p class="dlg-desc">${desc}</p>` : ""}${timingHtml}`;
+  $("#readerBody").innerHTML = preambleHtml + renderDlgStateHtml({ icon: "hourglass_top", text: "جارٍ تحميل تفاصيل العمل..." });
 
   const controller = canAdoptPrefetch ? prefetchedDetailController : new AbortController();
   sharedRefs.modalAbortController = controller;
@@ -1698,16 +1693,13 @@ async function openItemReader(
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
-    $("#readerBody").innerHTML = `
-      ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
-      ${timingHtml}
-      <div class="dlg-state" role="alert">
-        ${ic("cloud_off", "s20")}
-        <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
-        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من صفحة <a href="/settings#offlineLibraryCard">«الإعدادات»</a> لقراءة جميع الأعمال في أي وقت.</p>
-        <button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
-      </div>
-    `;
+    $("#readerBody").innerHTML = preambleHtml + renderDlgStateHtml({
+      role: "alert",
+      icon: "cloud_off",
+      text: "تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.",
+      hintHtml: `<p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من صفحة <a href="/settings#offlineLibraryCard">«الإعدادات»</a> لقراءة جميع الأعمال في أي وقت.</p>`,
+      actionHtml: `<button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>`
+    });
     const retryBtn = $("#readerRetryBtn");
     if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj, dayKey: validDayKey });
   } finally {
@@ -1952,16 +1944,11 @@ function renderMissingDeedState(notFound = false) {
     if (btn) btn.hidden = true;
   }
   if (bodyEl) {
-    bodyEl.innerHTML = `
-      <div class="dlg-state" role="status" aria-live="polite">
-        ${ic("menu_book", "s20")}
-        <p class="dlg-state-text">${notFound ? "تعذر العثور على هذا العمل في فهرس إعمالي." : "لم يُحدَّد رقم عمل لعرضه في هذه الصفحة."}</p>
-        <div class="aml-empty-actions">
-          <a class="btn tonal sl" href="/calendar">تصفح جميع الأعمال</a>
-          <a class="btn outlined sl" href="/">العودة إلى أوقات</a>
-        </div>
-      </div>
-    `;
+    bodyEl.innerHTML = renderDlgStateHtml({
+      icon: "menu_book",
+      text: notFound ? "تعذر العثور على هذا العمل في فهرس إعمالي." : "لم يُحدَّد رقم عمل لعرضه في هذه الصفحة.",
+      actionHtml: `<div class="aml-empty-actions"><a class="btn tonal sl" href="/calendar">تصفح جميع الأعمال</a><a class="btn outlined sl" href="/">العودة إلى أوقات</a></div>`
+    });
   }
 }
 

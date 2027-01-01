@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v195';
+const CACHE_NAME = 'amli-v196';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -90,7 +90,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=01f77d98',
-    './assets/js/pages/times.min.js?v=672d901a',
+    './assets/js/pages/times.min.js?v=0bb8329a',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -101,7 +101,7 @@ const ROUTE_ASSETS = {
   ],
   './calendar.html': [
     './assets/css/calendar.min.css?v=0a8a28b2',
-    './assets/js/pages/calendar.min.js?v=139b4bd1',
+    './assets/js/pages/calendar.min.js?v=87cc4deb',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -110,7 +110,7 @@ const ROUTE_ASSETS = {
   ],
   './library.html': [
     './assets/css/library.min.css?v=36ae5d09',
-    './assets/js/pages/library.min.js?v=369f4bbd',
+    './assets/js/pages/library.min.js?v=ad2af4aa',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -125,7 +125,7 @@ const ROUTE_ASSETS = {
   ],
   './settings.html': [
     './assets/css/settings.min.css?v=ec269b12',
-    './assets/js/pages/settings.min.js?v=37afbe04',
+    './assets/js/pages/settings.min.js?v=791fd789',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -136,7 +136,7 @@ const ROUTE_ASSETS = {
   './aml.html': [
     './assets/css/deed-shared.min.css?v=a3e08af0',
     './assets/css/aml.min.css?v=1dbb5f94',
-    './assets/js/pages/aml.min.js?v=04b23f1f',
+    './assets/js/pages/aml.min.js?v=2ae448f0',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
@@ -168,7 +168,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '11fded6048c34ac3',
+  './aml.html': '87bd3bb737b5ed35',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
   './assets/css/base.min.css': '69b2971ff28ccec3',
   './assets/css/calendar.min.css': '0a8a28b23604d248',
@@ -183,47 +183,47 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/alert-rules.min.js': 'f20b52d7fe8ddede',
   './assets/js/alert-sync.min.js': '0c22a07f60b00d13',
   './assets/js/astro-engine.min.js': '90923fdd48245f98',
-  './assets/js/backup.min.js': '2f45c0054c8040c6',
+  './assets/js/backup.min.js': '30d60464f23beefb',
   './assets/js/catalog-store.min.js': '637256d5e01968b5',
-  './assets/js/catalog-sync.min.js': 'ca374bc8e7332c91',
+  './assets/js/catalog-sync.min.js': '3c5cbd0ec059cfa4',
   './assets/js/collections-prefs.min.js': '1d60218898087026',
-  './assets/js/core-app.min.js': 'cfc2c6dd940d773a',
-  './assets/js/cross-tab-sync.min.js': 'a9c5ba41dae49f40',
-  './assets/js/imsakiyah-modal.min.js': '026c085e8adc0876',
+  './assets/js/core-app.min.js': '3ba06e851c6a855b',
+  './assets/js/cross-tab-sync.min.js': '2c7b6747b1a9127e',
+  './assets/js/imsakiyah-modal.min.js': 'e8ce7a1a68c8831a',
   './assets/js/location-hub.min.js': 'aa11d255f5ff131e',
   './assets/js/location-ip.min.js': '2c9c21ccb382afcd',
   './assets/js/notif-ui.min.js': '0ab51ad424df5540',
-  './assets/js/pages/aml.min.js': '04b23f1fc46d9473',
-  './assets/js/pages/calendar.min.js': '139b4bd1e2a3e002',
-  './assets/js/pages/library.min.js': '369f4bbdc90f5138',
-  './assets/js/pages/settings.min.js': '37afbe0407933ced',
+  './assets/js/pages/aml.min.js': '2ae448f09fa41981',
+  './assets/js/pages/calendar.min.js': '87cc4deb828367c8',
+  './assets/js/pages/library.min.js': 'ad2af4aa629ff488',
+  './assets/js/pages/settings.min.js': '791fd7897aa92a85',
   './assets/js/pages/times-interactions.min.js': 'bab631b3f7a74ed0',
-  './assets/js/pages/times-sections.min.js': '6c1e87baf5b1f84d',
-  './assets/js/pages/times.min.js': '672d901abe63eea9',
+  './assets/js/pages/times-sections.min.js': '47157fcc0d02dc91',
+  './assets/js/pages/times.min.js': '0bb8329a9384b08c',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
-  './assets/js/provenance-popover.min.js': 'd35104242ca5636c',
+  './assets/js/provenance-popover.min.js': 'f9db97a7b776be44',
   './assets/js/qibla.min.js': '4235b068584a2d32',
   './assets/js/search-helpers.min.js': '5597e8c6ba4f05d2',
-  './assets/js/shell-dom.min.js': '336fd439b40eac69',
+  './assets/js/shell-dom.min.js': '1a5ad2bbec705704',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
-  './assets/js/state.min.js': 'e84537a5ba0ac8ae',
+  './assets/js/state.min.js': 'c9913ed58ed4db48',
   './assets/js/tasbih-modal.min.js': '1fcea5a7e418d714',
   './assets/js/tasbih-state.min.js': 'c18d24f22e9b86f8',
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
   './assets/js/tz-calc.min.js': 'b7d98225f2cae9bc',
-  './assets/js/ui-helpers.min.js': '48163f7513bc7eee',
-  './assets/js/worship-core.min.js': 'b4a5316d7e0cc9d6',
-  './assets/js/worship-engine.min.js': '2e9796a737d55e28',
-  './assets/js/worship-history.min.js': '154d2b513c4e8bd2',
-  './calendar.html': '71baf04e9c424944',
+  './assets/js/ui-helpers.min.js': '4b0b0be4bb54ab6c',
+  './assets/js/worship-core.min.js': 'cf86aac3ade9ea9f',
+  './assets/js/worship-engine.min.js': 'fd6cbfa327d58b1c',
+  './assets/js/worship-history.min.js': '32825bb96519bb43',
+  './calendar.html': '2821d768f935187c',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'f25d1330b9e49f80',
-  './library.html': '88b14f534df29ff5',
+  './index.html': 'e9b44b31c455bfb0',
+  './library.html': '80d1b58688df2e5f',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '35f6e7aca917dc27',
+  './settings.html': 'd1afd616da69b611',
   './tracker.html': '67a4fdf0b8804cd1'
 });
 const SELF_ORIGIN = self.location.origin;

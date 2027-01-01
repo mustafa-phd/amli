@@ -1,6 +1,6 @@
 // Lazy ES module: cross-tab-sync
 import { loadAlertPrefs } from "./alert-rules.js";
-import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, normalizeAlertPrefs, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hasResolvedLocation, hydrateSavedLocationState, loadTimerFilters, safeGetStorageItem, cancelRaf, clearTimer } from "./state.js";
+import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, normalizeAlertPrefs, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, syncWorshipTogglesFromStorage, hasResolvedLocation, hydrateSavedLocationState, loadTimerFilters, safeGetStorageItem, cancelRaf, clearTimer } from "./state.js";
 import { isExcusedPauseActiveCached, getFreshCoreStations, runSafe, normalizeQadaLedger } from "./ui-helpers.js";
 import { rehydrateReaderPrefsFromStorage } from "./shell-dom.js";
 import { loadTasbihState } from "./tasbih-state.js";
@@ -200,12 +200,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       break;
     }
     case "worshipToggles": {
-      WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
-        const val = safeGetStorageItem(storageKey) === "1";
-        state[stateKey] = val;
-        const el = $(selector);
-        if (el) el.checked = val;
-      });
+      syncWorshipTogglesFromStorage();
       invalidateWorshipCache();
       flags.needMonthlyTimetable = true;
       markCrossTabViews(ctx, { times: true, tracker: true });

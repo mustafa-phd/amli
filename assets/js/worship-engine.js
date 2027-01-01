@@ -1,7 +1,7 @@
 // Catalog-attached worship schedule matching engine (lazy-loaded post-hero on Home, and by alert-sync / times-interactions).
 import TzDate, { isValidDateObj, computeImsakStart, computeShuruqStart, buildCivilDayScheduleContext, lookupDayBucketIds, resolveBaseAnchorDate, resolvePrayerTriggerStartOffset, isNightPrayerTrigger, matchesWindowHijriDay, resolveTimedDeedPhaseMatch, getFastingDayInfo } from "./tz-calc.js";
 import { coreHooks, lazyHooks, state, isValidCoords, DOW_NAMES, OBLIGATORY_PRAYER_IDS, ALERT_CATCHUP_MS, normalizeUiDigits, isDailyScheduledItem } from "./state.js";
-import { shouldIncludeWuduForStation } from "./shell-dom.js";
+import { shouldIncludeWuduForStation, getItemAccordionCount } from "./shell-dom.js";
 import { computeNightBoundaries } from "./astro-engine.js";
 import {
   getActiveTimeZone,
@@ -13,8 +13,7 @@ import {
   monthLen,
   isPublishablePractice,
   resolveCanonicalItem,
-  getAccordionItems,
-  getItemAccordionCount
+  getAccordionItems
 } from "./core-app.js";
 import WorshipSchedule, {
   addMins,

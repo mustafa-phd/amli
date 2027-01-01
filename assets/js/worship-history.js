@@ -279,8 +279,7 @@ function mergeNormalizedWorshipDayEntries(a, b) {
   return out;
 }
 
-function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shiftDelta = 0 } = {}) {
-  if (!isPlainRecord(rawHistory)) return { history: {}, dirty: Boolean(rawHistory && typeof rawHistory === "object") };
+function collectNormalizedWorshipHistory(sources, { now, prune = false, shiftDelta = 0, trackDirty = false } = {}) {
   let cutoffKey = "";
   if (prune) {
     const todayHijri = resolveCivilHijriDate(now);
@@ -289,50 +288,57 @@ function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shift
     }
   }
   const out = {};
-  const flags = { dirty: false };
+  const flags = trackDirty ? { dirty: false } : null;
   let prevKey = "";
   let needsSort = false;
-  const rawKeys = Object.keys(rawHistory);
-  for (let i = 0; i < rawKeys.length; i++) {
-    const rawKey = rawKeys[i];
-    const targetKey = shiftDelta
-      ? ((isSafeObjectKey(rawKey) && isValidHijriDateKey(rawKey)) ? (addHijriDateKeyDays(rawKey, shiftDelta) || "") : "")
-      : resolveLegacyDateKey(rawKey);
-    if (!targetKey || !isSafeObjectKey(targetKey)) {
-      flags.dirty = true;
-      continue;
-    }
-    if (targetKey !== rawKey) flags.dirty = true;
-    if (prune && cutoffKey && targetKey < cutoffKey) {
-      flags.dirty = true;
-      continue;
-    }
-    const norm = normalizeWorshipDayEntry(rawHistory[rawKey], flags);
-    if (!norm) {
-      flags.dirty = true;
-      continue;
-    }
-    if (Object.hasOwn(out, targetKey)) {
-      flags.dirty = true;
-      out[targetKey] = mergeNormalizedWorshipDayEntries(out[targetKey], norm);
-    } else {
-      if (prevKey && targetKey < prevKey) {
-        flags.dirty = true;
-        needsSort = true;
+  for (let s = 0; s < sources.length; s++) {
+    const src = sources[s];
+    if (!isPlainRecord(src)) continue;
+    const rawKeys = Object.keys(src);
+    for (let i = 0; i < rawKeys.length; i++) {
+      const rawKey = rawKeys[i];
+      const targetKey = shiftDelta
+        ? ((isSafeObjectKey(rawKey) && isValidHijriDateKey(rawKey)) ? (addHijriDateKeyDays(rawKey, shiftDelta) || "") : "")
+        : resolveLegacyDateKey(rawKey);
+      if (!targetKey || !isSafeObjectKey(targetKey)) {
+        if (flags) flags.dirty = true;
+        continue;
       }
-      prevKey = targetKey;
-      out[targetKey] = norm;
+      if (flags && targetKey !== rawKey) flags.dirty = true;
+      if (prune && cutoffKey && targetKey < cutoffKey) {
+        if (flags) flags.dirty = true;
+        continue;
+      }
+      const norm = normalizeWorshipDayEntry(src[rawKey], flags);
+      if (!norm) {
+        if (flags) flags.dirty = true;
+        continue;
+      }
+      if (Object.hasOwn(out, targetKey)) {
+        if (flags) flags.dirty = true;
+        out[targetKey] = mergeNormalizedWorshipDayEntries(out[targetKey], norm);
+      } else {
+        if (prevKey && targetKey < prevKey) {
+          if (flags) flags.dirty = true;
+          needsSort = true;
+        }
+        prevKey = targetKey;
+        out[targetKey] = norm;
+      }
     }
   }
   if (prune && needsSort) {
     const sorted = {};
     const keys = Object.keys(out).sort();
-    for (let i = 0; i < keys.length; i++) {
-      sorted[keys[i]] = out[keys[i]];
-    }
+    for (let i = 0; i < keys.length; i++) sorted[keys[i]] = out[keys[i]];
     return { history: sorted, dirty: true };
   }
-  return { history: out, dirty: flags.dirty };
+  return { history: out, dirty: Boolean(flags?.dirty) };
+}
+
+function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shiftDelta = 0 } = {}) {
+  if (!isPlainRecord(rawHistory)) return { history: {}, dirty: Boolean(rawHistory && typeof rawHistory === "object") };
+  return collectNormalizedWorshipHistory([rawHistory], { now, prune, shiftDelta, trackDirty: true });
 }
 
 function shiftHijriWorshipHistoryKeys(history, delta) {
@@ -352,39 +358,7 @@ function shiftQadaLedgerDates(ledger, delta) {
 }
 
 function mergeAndPruneWorshipHistories(existing, incoming, now = new Date()) {
-  const todayHijri = resolveCivilHijriDate(now);
-  const cutoffKey = todayHijri
-    ? getHijriDateKey(addHijriDays(todayHijri, -(WORSHIP_HISTORY_MAX_DAYS - 1)))
-    : "";
-  const out = {};
-  let prevKey = "";
-  let needsSort = false;
-  const sources = [existing, incoming];
-  for (let s = 0; s < sources.length; s++) {
-    const src = sources[s];
-    if (!isPlainRecord(src)) continue;
-    const rawKeys = Object.keys(src);
-    for (let i = 0; i < rawKeys.length; i++) {
-      const rawKey = rawKeys[i];
-      const targetKey = resolveLegacyDateKey(rawKey);
-      if (!targetKey || !isSafeObjectKey(targetKey)) continue;
-      if (cutoffKey && targetKey < cutoffKey) continue;
-      const norm = normalizeWorshipDayEntry(src[rawKey]);
-      if (!norm) continue;
-      if (Object.hasOwn(out, targetKey)) {
-        out[targetKey] = mergeNormalizedWorshipDayEntries(out[targetKey], norm);
-      } else {
-        if (prevKey && targetKey < prevKey) needsSort = true;
-        prevKey = targetKey;
-        out[targetKey] = norm;
-      }
-    }
-  }
-  if (!needsSort) return out;
-  const sorted = {};
-  const keys = Object.keys(out).sort();
-  for (let i = 0; i < keys.length; i++) sorted[keys[i]] = out[keys[i]];
-  return sorted;
+  return collectNormalizedWorshipHistory([existing, incoming], { now, prune: true }).history;
 }
 
 function pruneWorshipHistory(history, now) {
