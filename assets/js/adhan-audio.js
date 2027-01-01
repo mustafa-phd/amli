@@ -66,7 +66,14 @@ function emitAdhanBusEvent(msg) {
   if (typeof coreHooks.emitAdhanBus === "function") {
     coreHooks.emitAdhanBus(msg);
   } else if (msg?.type === "STOP_ADHAN" && typeof navigator !== "undefined") {
-    try { navigator.serviceWorker?.controller?.postMessage?.({ type: "STOP_ADHAN" }); } catch {}
+    try {
+      navigator.serviceWorker?.controller?.postMessage?.({
+        type: "STOP_ADHAN",
+        playbackId: typeof msg.playbackId === "string" ? msg.playbackId : "",
+        stoppedAt: Number.isFinite(msg.stoppedAt) ? msg.stoppedAt : Date.now(),
+        tabId: coreHooks.adhanTabId || ""
+      });
+    } catch {}
   }
 }
 
@@ -84,10 +91,11 @@ function unlockAlertAudio() {
   return unlockGestureAudio();
 }
 
-function showChimeFallbackBanner(mode, opts = {}) {
+function showChimeFallbackBanner(mode, opts = {}, gen = null) {
+  if (Number.isInteger(gen) && gen !== (lazyHooks._adhanGen || 0)) return;
   const defaultLabel = (mode === "dua" || opts?.alertKind === "dua") ? "تنبيه الدعاء" : "تنبيه وقت الصلاة";
   const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : defaultLabel;
-  setAdhanLifecycle("awaiting_gesture");
+  setAdhanLifecycle("awaiting_gesture", gen);
   showAdhanBanner(`اضغط لتشغيل ${label}`, {
     needsGesture: true,
     owner: "gesture",
@@ -105,6 +113,8 @@ function playAlertChime(modeOverride, opts = {}) {
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const mode = modeOverride || prefs.soundMode;
   if (mode === "off") return false;
+  const gen = Number.isInteger(opts?.generation) ? opts.generation : (lazyHooks._adhanGen || 0);
+  if (gen !== (lazyHooks._adhanGen || 0)) return false;
   try {
     const ctx = getSharedAudioContext();
     if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
@@ -123,19 +133,21 @@ function playAlertChime(modeOverride, opts = {}) {
         return bounded
           .then(() => {
             if (tid !== null) clearTimeout(tid);
+            if (gen !== (lazyHooks._adhanGen || 0)) return false;
             if (ctx.state === "suspended") {
-              showChimeFallbackBanner(mode, opts);
+              showChimeFallbackBanner(mode, opts, gen);
               return false;
             }
             return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
           })
           .catch(() => {
             if (tid !== null) clearTimeout(tid);
-            showChimeFallbackBanner(mode, opts);
+            if (gen !== (lazyHooks._adhanGen || 0)) return false;
+            showChimeFallbackBanner(mode, opts, gen);
             return false;
           });
       }
-      showChimeFallbackBanner(mode, opts);
+      showChimeFallbackBanner(mode, opts, gen);
       return false;
     }
     return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
@@ -246,11 +258,12 @@ function handleAdhanBannerPlayClick(playBtn) {
   if (isAdhanClipMode(soundMode)) {
     playAdhanClip(soundMode, { fromUserGesture: true, stationName: label });
   } else if (soundMode && soundMode !== "off") {
+    const gen = resolvePlaybackGeneration();
     unlockAlertAudio();
     hideAdhanBanner();
-    Promise.resolve(playAlertChime(soundMode, { fromUserGesture: true, stationName: label, alertKind }))
-      .then(played => { if (played) setAdhanLifecycle("idle"); })
-      .catch(() => setAdhanLifecycle("idle"));
+    Promise.resolve(playAlertChime(soundMode, { fromUserGesture: true, stationName: label, alertKind, generation: gen }))
+      .then(played => { if (played) setAdhanLifecycle("idle", gen); })
+      .catch(() => setAdhanLifecycle("idle", gen));
   } else {
     hideAdhanBanner();
     setAdhanLifecycle("idle");
@@ -415,6 +428,7 @@ function handleRemoteAdhanPlaying(msg = {}) {
   if (!lease || (localTabId && lease.tabId === localTabId)) return;
   if (msg?.playbackId && lease.playbackId && lease.playbackId !== msg.playbackId) return;
   lazyHooks._adhanGen = (lazyHooks._adhanGen || 0) + 1;
+  const gen = lazyHooks._adhanGen;
   const banner = $("#adhanBanner");
   clearLocalAdhanPlayback({ silent: true, keepBanner: Boolean(banner && !banner.hidden) });
   showAdhanBanner(msg.label || lease.label || "الأذان", {
@@ -423,6 +437,7 @@ function handleRemoteAdhanPlaying(msg = {}) {
     clipId: msg.clipId || lease.clipId || "",
     stationName: msg.stationName || lease.stationName || ""
   });
+  setAdhanLifecycle("idle", gen);
 }
 
 function cleanupFailedAdhanAudio(audio, blobUrl = null) {
@@ -473,8 +488,9 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
   const existingBanner = $("#adhanBanner");
   const keepBanner = Boolean(existingBanner && !existingBanner.hidden);
+  const shouldBroadcastStop = Boolean(activeAdhanAudio || (adhanBannerOwner === "remote" && keepBanner));
   suppressSwReloadFlush = true;
-  try { stopAdhanPlayback({ silent: true, keepBanner }); } finally { suppressSwReloadFlush = false; }
+  try { stopAdhanPlayback({ silent: true, keepBanner, broadcast: shouldBroadcastStop }); } finally { suppressSwReloadFlush = false; }
   const gen = lazyHooks._adhanGen;
   const isStale = () => gen !== lazyHooks._adhanGen;
   const finishIdle = (reason, cached = false) => {
@@ -664,7 +680,7 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
     return playAdhanClip(resolvedMode, { fromUserGesture, stationId: prayerId, stationName, generation: gen });
   }
   setAdhanLifecycle("loading", gen);
-  const played = Boolean(await playAlertChime(resolvedMode, { fromUserGesture, stationName, alertKind: triggerOpts.alertKind }));
+  const played = Boolean(await playAlertChime(resolvedMode, { fromUserGesture, stationName, alertKind: triggerOpts.alertKind, generation: gen }));
   if (gen !== lazyHooks._adhanGen) return { played: false, reason: "cancelled" };
   if (played || coreHooks.getAdhanLifecycleState?.() !== "awaiting_gesture") {
     setAdhanLifecycle("idle", gen);

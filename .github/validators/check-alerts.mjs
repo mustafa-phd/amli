@@ -766,7 +766,7 @@ async function validateAlertsAudio() {
               prevBaseTimes: null, nextTransitionMs: Infinity, validFromMs: -Infinity, key: null
             });
           };
-          const prepBoot = ({ permState = "default", hasBeenActive = false, useRic = true, stations, prefs, resetCache = true } = {}) => {
+          const prepBoot = ({ permState = "default", hasBeenActive = false, useRic = true, stations, baseTimes, prefs, resetCache = true } = {}) => {
             fakeNowMs = QUIET_BOOT_NOW_MS;
             clearDeferredAlertTriggers();
             if (resetCache) resetWorshipCacheForBoot();
@@ -775,13 +775,16 @@ async function validateAlertsAudio() {
             const doc = createMockDocument().doc;
             setGlobal("document", doc);
             activeTimers.clear();
+            state.coords = null;
             if (stations !== undefined) state.stations = stations;
+            if (baseTimes !== undefined) worshipCache.baseTimes = baseTimes;
             if (prefs !== undefined) state.alertPrefs = prefs;
             setPermForBootGate(permState, useRic ? idleTasks : null, { hasBeenActive });
             return { idleTasks, doc };
           };
           const SOFT_PREFS = mkPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} });
           const futureMaghrib = (msOffset = 2 * 60 * 60 * 1000) => ({ id: "maghrib", name: "صلاة المغرب", time: new Date(fakeNowMs + msOffset), isCore: true });
+          const futureMaghribBase = (msOffset = 2 * 60 * 60 * 1000) => ({ pt: { maghrib: new Date(fakeNowMs + msOffset) } });
           await withPatched(globalThis, { Date: ControlledDate }, async () => {
             resetWorshipCacheForBoot();
             // Negative cases must NOT schedule any idle task, timer, or interaction listener
@@ -802,7 +805,7 @@ async function validateAlertsAudio() {
               { label: "cold denied + adhan_najaf", permState: "denied", useRic: true, eventType: "keydown", prefs: mkPrefs({ enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} }) },
               { label: "cold unsupported + station override", permState: "unsupported", useRic: false, eventType: "click", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } }) }
             ]) {
-              const { idleTasks, doc: coldDoc } = prepBoot({ permState: ic.permState, useRic: ic.useRic, stations: [futureMaghrib()], prefs: ic.prefs });
+              const { idleTasks, doc: coldDoc } = prepBoot({ permState: ic.permState, useRic: ic.useRic, stations: [futureMaghrib()], baseTimes: futureMaghribBase(), prefs: ic.prefs });
               scheduleDeferredAlertSync();
               scheduleDeferredAlertSync();
               assert(idleTasks.length === 0, `scheduleDeferredAlertSync (${ic.label}) must NOT schedule eager idle load when next prayer is distant`);
@@ -844,6 +847,7 @@ async function validateAlertsAudio() {
             {
               const { idleTasks, doc: passiveDoc } = prepBoot({
                 stations: [{ id: "dhuhr", name: "صلاة الظهر", time: new Date(QUIET_BOOT_NOW_MS + 20), isCore: true }, futureMaghrib()],
+                baseTimes: { pt: { dhuhr: new Date(QUIET_BOOT_NOW_MS + 20), maghrib: new Date(QUIET_BOOT_NOW_MS + 2 * 60 * 60 * 1000) } },
                 prefs: SOFT_PREFS
               });
               scheduleDeferredAlertSync();
@@ -866,6 +870,7 @@ async function validateAlertsAudio() {
                   { id: "deed_99", name: "دعاء مستحب", time: new Date(QUIET_BOOT_NOW_MS - 30 * 1000), isCore: false },
                   futureMaghrib()
                 ],
+                baseTimes: { pt: { dhuhr: new Date(QUIET_BOOT_NOW_MS - 60 * 1000), maghrib: new Date(QUIET_BOOT_NOW_MS + 2 * 60 * 60 * 1000) } },
                 prefs: mkPrefs({ enabled: true, soundMode: "soft", extraStations: true, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
@@ -877,6 +882,7 @@ async function validateAlertsAudio() {
             {
               const { idleTasks: preIdle, doc: preDoc } = prepBoot({
                 stations: [futureMaghrib(14 * 60 * 1000)],
+                baseTimes: futureMaghribBase(14 * 60 * 1000),
                 prefs: mkPrefs({ enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
@@ -886,11 +892,11 @@ async function validateAlertsAudio() {
               // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m) & nextTransitionMs fallback
               const { doc: occDoc } = prepBoot({
                 stations: [],
-                prefs: mkPrefs({ enabled: true, soundMode: "soft", hijriOccasions: true, stationSoundModes: {} })
+                prefs: mkPrefs({ enabled: true, soundMode: "soft", fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, iftar: false, shuruq: false, extraStations: false, hijriOccasions: true, stationSoundModes: {} })
               });
               for (const [label, setup, minM, maxM] of [
                 ["hijriOccasions sunrise + 30m", () => { worshipCache.baseTimes = { pt: { sunrise: new Date(fakeNowMs + 20 * 60 * 1000), maghrib: new Date(fakeNowMs + 5 * 60 * 60 * 1000) } }; }, 49, 51],
-                ["hijriOccasions maghrib + 15m", () => { worshipCache.baseTimes = { pt: { fajr: new Date(fakeNowMs + 2 * 60 * 60 * 1000), maghrib: new Date(fakeNowMs + 30 * 60 * 1000) } }; }, 44, 46],
+                ["hijriOccasions maghrib + 15m", () => { worshipCache.baseTimes = { pt: { fajr: new Date(fakeNowMs + 2 * 60 * 60 * 1000), maghrib: new Date(fakeNowMs - 6 * 60 * 1000) } }; }, 8, 10],
                 ["nextTransitionMs fallback", () => { resetWorshipCacheForBoot(); state.stations = [{ id: "subh", name: "صلاة الفجر", time: new Date(fakeNowMs - 3 * 60 * 60 * 1000), isCore: true }]; worshipCache.nextTransitionMs = fakeNowMs + 90 * 60 * 1000; state.alertPrefs = SOFT_PREFS; }, 89, 91]
               ]) {
                 clearDeferredAlertTriggers();
@@ -907,6 +913,7 @@ async function validateAlertsAudio() {
               resetWorshipCacheForBoot();
               activeTimers.clear();
               state.stations = [futureMaghrib(30 * 24 * 60 * 60 * 1000)];
+              worshipCache.baseTimes = futureMaghribBase(30 * 24 * 60 * 60 * 1000);
               scheduleDeferredAlertSync();
               assert(activeTimers.size === 1, "Long delay must arm 1 clamped boundary timer");
               const [clampedTimer] = Array.from(activeTimers.values());
@@ -935,7 +942,7 @@ async function validateAlertsAudio() {
                 ...builtStations.filter(s => s && s.id !== "dhuhr" && s.id !== "maghrib")
               ];
               state.stationsDayKey = `${coreHooks.getCivilWorshipDayKey(nowRef)}|${getIslamicDayKey(nowRef)}`;
-              Object.assign(worshipCache, { validFromMs: fakeNowMs - 60 * 1000, nextTransitionMs: fakeNowMs + 60 * 60 * 1000, coreStations: null, alertSpecials: null, nextBaseTimes: null });
+              Object.assign(worshipCache, { validFromMs: fakeNowMs - 60 * 1000, nextTransitionMs: fakeNowMs + 60 * 60 * 1000, coreStations: null, alertSpecials: null, baseTimes: { ...worshipCache.baseTimes, pt: { ...worshipCache.baseTimes.pt, dhuhr: new Date(fakeNowMs + 20) } }, prevBaseTimes: { pt: {} }, nextBaseTimes: { pt: {} } });
 
               activeTimers.clear();
               scheduleDeferredAlertSync();
@@ -1978,7 +1985,7 @@ async function validateAlertsSchedule() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: false });
     const prevSyncHook = coreHooks.syncScheduleToServiceWorker;
     coreHooks.syncScheduleToServiceWorker = undefined;
-    const disabledPayload = triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
+    const disabledPayload = await triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
     coreHooks.syncScheduleToServiceWorker = prevSyncHook;
     assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
 
@@ -9457,14 +9464,14 @@ export async function validateWebPush() {
       const deedEntries = collectPassiveAlertTimestamps({ pt: bagSched.pt, sunnah: bagSched.sunnah, prefs: deedOnlyPrefs, civilDow: 5, includeOccasions: false });
       assert(deedEntries.length > 0 && deedEntries.every(e => e.allowCatchup === false && e.includePre === false), `STANDALONE_TIMED_DEED_RULES entries must have allowCatchup=false and includePre=false (count=${deedEntries.length})`);
     }
-    // Overnight base.nextFajr and src.nextBase must wake at tomorrow's Imsak (nextFajr - 10m)
+    // Overnight base.nextFajr and src.nextBaseTimes must wake at tomorrow's Imsak (nextFajr - 10m)
     const nextBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, TzDate.shiftCalendarDate(ramadanDay, 1, BAGHDAD_TZ), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
     const expectedNextImsak = computeImsakStart(nextBagSched.pt);
     const overnightNow = new Date(nextBagSched.pt.fajr.getTime() - 30 * 60000);
     const overnightPrefs = normalizeAlertPrefs({ enabled: true, imsak: true, nightPrayer: false, hijriOccasions: false, preAlertMinutes: 0 });
-    const nextBasePab = coreHooks._pab(overnightNow, overnightPrefs, { src: { coreStations: [], allStations: [], alertSpecials: {}, nextBase: nextBagSched } });
+    const nextBasePab = coreHooks._pab(overnightNow, overnightPrefs, { src: { coreStations: [], allStations: [], nextBaseTimes: nextBagSched } });
     const nextFajrPab = bagPab(new Date(bagSched.nextFajr.getTime() - 30 * 60000), overnightPrefs);
-    assert(nextBasePab.boundaryMs === expectedNextImsak.getTime() && nextFajrPab.boundaryMs === computeImsakStart({ fajr: bagSched.nextFajr }).getTime(), `Overnight src.nextBase and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`);
+    assert(nextBasePab.boundaryMs === expectedNextImsak.getTime() && nextFajrPab.boundaryMs === computeImsakStart({ fajr: bagSched.nextFajr }).getTime(), `Overnight src.nextBaseTimes and base.nextFajr must wake at tomorrow's Imsak (nextBase=${new Date(nextBasePab.boundaryMs).toISOString()}, nextFajr=${new Date(nextFajrPab.boundaryMs).toISOString()})`);
 
     // 3b. Preference-filtered passive alert boundaries: disabled/non-alert stations must never trigger catchupDue under default or unnormalized cold-boot prefs
     {
@@ -9473,23 +9480,13 @@ export async function validateWebPush() {
       const testBaseMs = Date.parse("2027-02-09T12:00:00Z");
       const probeNow = new Date(testBaseMs + 60 * 1000); // 1 min after station time (inside 5m catchup window)
       const disabledOrNonAlertSrc = {
-        coreStations: [
-          { id: "asr", time: new Date(testBaseMs) },
-          { id: "isha", time: new Date(testBaseMs) },
-          { id: "shuruq", time: new Date(testBaseMs) },
-          { id: "layl", time: new Date(testBaseMs) },
-          { id: "nafila_fajr", time: new Date(testBaseMs) },
-          { id: "ghufayla", time: new Date(testBaseMs) },
-          { id: "sahar", time: new Date(testBaseMs) },
-          { id: "ghuroob", time: new Date(testBaseMs) },
-          { id: "eve_deeds", time: new Date(testBaseMs) },
-          { id: "morning_deeds", time: new Date(testBaseMs) }
-        ],
-        allStations: [],
-        alertSpecials: { shuruq: { id: "shuruq", time: new Date(testBaseMs) } }
+        baseTimes: {
+          pt: { asr: new Date(testBaseMs), isha: new Date(testBaseMs), sunrise: new Date(testBaseMs), sunset: new Date(testBaseMs) },
+          sunnah: { nightPrayer: new Date(testBaseMs) }
+        }
       };
-      for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", coldBootPrefs]]) {
-        const res = coreHooks._pab(probeNow, prefsObj, { src: disabledOrNonAlertSrc });
+      for (const [label, prefsObj] of [["default", defaultPrefsNoPre], ["cold-boot unnormalized", { ...coldBootPrefs, extraStations: false, hijriOccasions: false }]]) {
+        const res = coreHooks._pab(probeNow, prefsObj, { src: disabledOrNonAlertSrc, showAsrFadila: true, showIshaOpt: true });
         assert(res.catchupDue === false && !Number.isFinite(res.boundaryMs), `Disabled/non-alert src stations must never trigger catchupDue under ${label} prefs (got catchupDue=${res.catchupDue}, boundaryMs=${res.boundaryMs})`);
       }
       // Coords path: sunrise, sunset, asr, isha must not trigger catchupDue under default or cold-boot prefs
@@ -9503,28 +9500,37 @@ export async function validateWebPush() {
           assert(res.catchupDue === false, `Coords passive boundary at ${key}+1m must not trigger catchupDue under ${label} prefs`);
         }
       }
-      // Enabled default stations (subh/dhuhr/maghrib/imsak) must trigger catchupDue under cold-boot unnormalized prefs
-      for (const sid of ["subh", "dhuhr", "maghrib", "imsak"]) {
-        const res = coreHooks._pab(probeNow, coldBootPrefs, {
-          src: { coreStations: [{ id: sid, time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
-        });
+      // Enabled default stations (fajr/dhuhr/maghrib/imsak) must trigger catchupDue under cold-boot unnormalized prefs
+      for (const [sid, pt] of [
+        ["subh", { fajr: new Date(testBaseMs) }],
+        ["dhuhr", { dhuhr: new Date(testBaseMs) }],
+        ["maghrib", { maghrib: new Date(testBaseMs) }],
+        ["imsak", { fajr: new Date(testBaseMs + 10 * 60 * 1000) }]
+      ]) {
+        const res = coreHooks._pab(probeNow, coldBootPrefs, { src: { baseTimes: { pt } } });
         assert(res.catchupDue === true, `Default-enabled station ${sid} must trigger catchupDue under unnormalized cold-boot prefs`);
       }
       // Explicitly enabled optional stations (asr, isha, shuruq, layl, nafila_fajr) must wake on time; nawafil excludes preAlertMinutes
       const optionalPrefs = normalizeAlertPrefs({ enabled: true, asr: true, isha: true, shuruq: true, nightPrayer: true, nawafil: true, preAlertMinutes: 10 });
-      for (const sid of ["asr", "isha", "shuruq", "layl", "nafila_fajr"]) {
-        const res = coreHooks._pab(probeNow, optionalPrefs, {
-          src: { coreStations: [{ id: sid, time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
-        });
+      for (const [sid, baseTimes, extra] of [
+        ["asr", { pt: { asr: new Date(testBaseMs) } }, { showAsrFadila: true }],
+        ["isha", { pt: { isha: new Date(testBaseMs) } }, { showIshaOpt: true }],
+        ["shuruq", { pt: { sunrise: new Date(testBaseMs - 15 * 60 * 1000) } }, {}],
+        ["layl", { pt: {}, sunnah: { nightPrayer: new Date(testBaseMs) } }, {}],
+        ["nafila_fajr", { pt: { fajr: new Date(testBaseMs) } }, {}]
+      ]) {
+        const res = coreHooks._pab(probeNow, optionalPrefs, { src: { baseTimes }, ...extra });
         assert(res.catchupDue === true, `Explicitly enabled optional station ${sid} must trigger catchupDue`);
       }
       const preProbeNow = new Date(testBaseMs - 11 * 60 * 1000);
-      const nawafilNoPre = coreHooks._pab(preProbeNow, optionalPrefs, {
-        src: { coreStations: [{ id: "nafila_fajr", time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+      const nawafilOnlyOptPrefs = { enabled: true, fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, iftar: false, shuruq: false, nightPrayer: false, extraStations: false, hijriOccasions: false, nawafil: true, preAlertMinutes: 10 };
+      const nawafilNoPre = coreHooks._pab(preProbeNow, nawafilOnlyOptPrefs, {
+        src: { baseTimes: { pt: { dhuhr: new Date(testBaseMs) } } }
       });
       assert(nawafilNoPre.boundaryMs === testBaseMs, `Enabled nawafil station must pass includePre=false (expected ${testBaseMs}, got ${nawafilNoPre.boundaryMs})`);
       const asrWithPre = coreHooks._pab(preProbeNow, optionalPrefs, {
-        src: { coreStations: [{ id: "asr", time: new Date(testBaseMs) }], allStations: [], alertSpecials: {} }
+        src: { baseTimes: { pt: { asr: new Date(testBaseMs) } } },
+        showAsrFadila: true
       });
       assert(asrWithPre.boundaryMs === testBaseMs - 10 * 60 * 1000, `Enabled asr station must include 10m preAlertMinutes (expected ${testBaseMs - 10 * 60 * 1000}, got ${asrWithPre.boundaryMs})`);
     }
@@ -10368,6 +10374,333 @@ export async function validateWebPush() {
               const alertsAtMidnight = buildAlertStations(deedProbeNow, stationsAtMidnight, nawafilOnlyPrefs);
               const deed503Alerts = alertsAtMidnight.filter(st => st?.isDeedAlert && st.deedId === 503);
               assert(deed503Alerts.length === 1 && deed503Alerts[0].time.getTime() > deedProbeNow.getTime(), `Round 87 (${city.name}): expired previous-night deed 503 must not be carried over after ALERT_CATCHUP_MS (got ${deed503Alerts.length})`);
+            }
+          });
+        }
+      }
+      // Round 88: Unified passive boundary & BFCache re-arming, generation-stamped Adhan lifecycle & causal STOP_ADHAN, and cold-boot disabled Web Push unsubscribe
+      {
+        const {
+          scheduleDeferredAlertSync,
+          clearDeferredAlertTriggers,
+          getDeferredAlertBoundaryMs,
+          getAdhanLifecycleState,
+          isAdhanSessionActive
+        } = await import(repoPath("assets/js/core-app.js"));
+        // 88-1a. Unified passive alert boundary: Friday standalone timed deed & post-midnight prev carry-over parity on index.html vs secondary pages
+        {
+          const friNow = new Date("2027-01-01T05:00:00.000Z"); // Friday 2027-01-01 08:00 Asia/Baghdad
+          const friPrefs = normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 0 });
+          const friBase = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, friNow, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
+          const idxFri = coreHooks._pab(friNow, friPrefs, {
+            src: { coreStations: [], allStations: [], baseTimes: friBase, prevBaseTimes: null, nextBaseTimes: null },
+            coords: BAGHDAD_COORDS,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: BAGHDAD_TZ,
+            hijriOffset: 0
+          });
+          const secFri = coreHooks._pab(friNow, friPrefs, {
+            coords: BAGHDAD_COORDS,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: BAGHDAD_TZ,
+            hijriOffset: 0
+          });
+          assert(
+            idxFri.boundaryMs === secFri.boundaryMs && new Date(idxFri.boundaryMs).toISOString() === "2027-01-01T05:46:08.032Z",
+            `Round 88-1a: Friday 08:00 Baghdad index.html passive boundary must match secondary-page standalone timed deed (idx=${new Date(idxFri.boundaryMs).toISOString()}, sec=${new Date(secFri.boundaryMs).toISOString()})`
+          );
+
+          // Post-midnight 00:05 Asia/Baghdad & high-latitude prev carry-over parity
+          const postMidBaghdad = new Date("2026-12-31T21:05:00.000Z"); // 2027-01-01 00:05 Asia/Baghdad
+          const prevBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, TzDate.shiftCalendarDate(postMidBaghdad, -1, BAGHDAD_TZ), DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
+          const curBagSched = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, postMidBaghdad, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
+          const postMidPrefs = normalizeAlertPrefs({ enabled: true, nightPrayer: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 });
+          const idxPostMid = coreHooks._pab(postMidBaghdad, postMidPrefs, {
+            src: { coreStations: [], allStations: [], baseTimes: curBagSched, prevBaseTimes: prevBagSched, nextBaseTimes: null },
+            coords: BAGHDAD_COORDS,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: BAGHDAD_TZ,
+            hijriOffset: 0
+          });
+          const secPostMid = coreHooks._pab(postMidBaghdad, postMidPrefs, {
+            coords: BAGHDAD_COORDS,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: BAGHDAD_TZ,
+            hijriOffset: 0
+          });
+          assert(
+            idxPostMid.boundaryMs === secPostMid.boundaryMs && idxPostMid.catchupDue === secPostMid.catchupDue,
+            `Round 88-1a: 00:05 Baghdad index.html passive boundary must match secondary page (idx=${JSON.stringify(idxPostMid)}, sec=${JSON.stringify(secPostMid)})`
+          );
+          const reykNow = new Date("2026-06-21T00:05:00.000Z");
+          const reykCoords = { lat: 64.1466, lng: -21.9426 };
+          const reykPrev = PrayerTiming.computeDaySchedule(reykCoords, TzDate.shiftCalendarDate(reykNow, -1, "Atlantic/Reykjavik"), DEFAULT_CALC_SETTINGS, { timeZone: "Atlantic/Reykjavik" });
+          const reykCur = PrayerTiming.computeDaySchedule(reykCoords, reykNow, DEFAULT_CALC_SETTINGS, { timeZone: "Atlantic/Reykjavik" });
+          const reykIshaPrefs = { enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: true, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
+          const idxReyk = coreHooks._pab(reykNow, reykIshaPrefs, {
+            src: { coreStations: [], allStations: [], baseTimes: reykCur, prevBaseTimes: reykPrev, nextBaseTimes: null },
+            coords: reykCoords,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: "Atlantic/Reykjavik",
+            showIshaOpt: true
+          });
+          const secReyk = coreHooks._pab(reykNow, reykIshaPrefs, {
+            coords: reykCoords,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            timeZone: "Atlantic/Reykjavik",
+            showIshaOpt: true
+          });
+          assert(
+            idxReyk.boundaryMs === secReyk.boundaryMs && idxReyk.boundaryMs === reykPrev.pt.isha.getTime(),
+            `Round 88-1a: post-midnight prevBaseTimes carried-over Isha on index.html must match secondary page (idx=${new Date(idxReyk.boundaryMs).toISOString()}, sec=${new Date(secReyk.boundaryMs).toISOString()})`
+          );
+        }
+
+        // 88-1b. BFCache pagehide -> pageshow({ persisted: true }) fast-guard recovery on index.html
+        {
+          const bfMock = createMockDocument({ page: "times" });
+          const bfDoc = bfMock.doc;
+          bfDoc.readyState = "complete";
+          const bfTimers = new Map();
+          let bfNextTid = 1;
+          await withAlertClientEnv({
+            dom: bfMock,
+            href: "https://amli.local/",
+            windowListeners: true,
+            baghdad: true,
+            notification: { permission: "default" },
+            navigator: { userActivation: { hasBeenActive: false } },
+            state: ["alertPrefs", "coords", "location", "hijri"],
+            lazyHooks: ["runForegroundAlertCycle"],
+            coreHooks: ["_pas", "getSunsetBoundaries"]
+          }, async ({ window: bfWin }) => {
+            await withPatched(globalThis, {
+              setTimeout: (fn, delay) => { const id = bfNextTid++; bfTimers.set(id, { fn, delay }); return id; },
+              clearTimeout: id => { bfTimers.delete(id); }
+            }, async () => {
+              const bfNow = new Date("2027-01-01T05:00:00.000Z");
+              const FakeDate = createFakeDateClass(() => bfNow.getTime(), { hasInstance: true });
+              await withPatched(globalThis, { Date: FakeDate }, async () => {
+                state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf", extraStations: true, preAlertMinutes: 0 });
+                lazyHooks.runForegroundAlertCycle = undefined;
+                const bfBase = PrayerTiming.computeDaySchedule(BAGHDAD_COORDS, bfNow, DEFAULT_CALC_SETTINGS, { timeZone: BAGHDAD_TZ });
+                coreHooks._pas = () => ({ coreStations: [], allStations: [], baseTimes: bfBase, prevBaseTimes: null, nextBaseTimes: null, nextTransitionMs: Infinity });
+                bootPage({ pageId: "times", onRender: () => {}, onVisible: () => {} });
+                const expectedDelay = Date.parse("2027-01-01T05:46:08.032Z") - bfNow.getTime();
+                const countBoundaryTimers = () => Array.from(bfTimers.values()).filter(t => Math.abs(t.delay - expectedDelay) < 5).length;
+                const countInteractionListeners = () => bfDoc.listenerCount("pointerdown") + bfDoc.listenerCount("keydown") + bfDoc.listenerCount("click");
+                bfTimers.clear();
+                scheduleDeferredAlertSync();
+                assert(Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: initial cold index.html must arm finite boundary, 1 timer, 3 listeners (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+
+                bfWin.dispatch("pagehide", { persisted: true });
+                assert(!Number.isFinite(getDeferredAlertBoundaryMs()) && countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: pagehide must clear deferred alert triggers (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+
+                bfWin.dispatch("pageshow", { persisted: true });
+                assert(
+                  Number.isFinite(getDeferredAlertBoundaryMs()) &&
+                  countBoundaryTimers() === 1 &&
+                  bfDoc.listenerCount("pointerdown") === 1 &&
+                  bfDoc.listenerCount("keydown") === 1 &&
+                  bfDoc.listenerCount("click") === 1 &&
+                  typeof lazyHooks.runForegroundAlertCycle !== "function",
+                  `Round 88-1b: persisted pageshow on index.html must re-arm finite _daM, 1 timer, 3 interaction listeners while keeping alert-sync lazy (bm=${getDeferredAlertBoundaryMs()}, timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`
+                );
+
+                // Second persisted pageshow must not duplicate timers or listeners
+                bfWin.dispatch("pageshow", { persisted: true });
+                assert(countBoundaryTimers() === 1 && countInteractionListeners() === 3, `Round 88-1b: repeated persisted pageshow must not duplicate timers/listeners (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+
+                // When alert-sync is already loaded, persisted pageshow must not re-arm passive triggers
+                lazyHooks.runForegroundAlertCycle = () => {};
+                bfWin.dispatch("pagehide", { persisted: true });
+                bfWin.dispatch("pageshow", { persisted: true });
+                assert(countBoundaryTimers() === 0 && countInteractionListeners() === 0, `Round 88-1b: persisted pageshow must not arm passive triggers when alert-sync is already loaded (timers=${countBoundaryTimers()}, listeners=${countInteractionListeners()})`);
+                clearDeferredAlertTriggers();
+              });
+            });
+          });
+        }
+
+        // 88-2. Adhan audio generation guard, causal STOP_ADHAN envelope, idle pre-start suppression, and remote takeover idle reset
+        {
+          const {
+            playAlertChime: audioPlayChime,
+            playAdhanClip: audioPlayClip,
+            stopAdhanPlayback: audioStop,
+            handleRemoteAdhanPlaying: audioHandleRemote,
+            reconcileClearedAdhanLease: audioReconcile,
+            getAdhanBannerOwner: audioBannerOwner
+          } = await import(repoPath("assets/js/adhan-audio.js"));
+          const { readAdhanLease, writeAdhanLease } = await import(repoPath("assets/js/state.js"));
+
+          // 88-2a. Stale playAlertChime 250ms timeout must not overwrite playing Adhan or reopen dismissed banner
+          {
+            const { doc: raceDoc } = createNotificationMockDocument();
+            const hangingCtx = {
+              state: "suspended",
+              currentTime: 0,
+              destination: {},
+              resume() { return new Promise(() => {}); },
+              createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; },
+              createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+            };
+            class FakeAudio {
+              constructor(src) { this.src = src; this.paused = true; }
+              play() { this.paused = false; return Promise.resolve(); }
+              pause() { this.paused = true; }
+            }
+            const swCtrlMsgs = [];
+            await withAlertClientEnv({
+              dom: raceDoc,
+              window: { Audio: FakeAudio, AudioContext: function FakeAC() { return hangingCtx; } },
+              navigator: { serviceWorker: createMockServiceWorker({ controller: { postMessage(m) { swCtrlMsgs.push(m); } } }) },
+              state: ["alertPrefs"]
+            }, async () => {
+              state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+              audioStop({ broadcast: false });
+              swCtrlMsgs.length = 0;
+
+              // Race 1a: suspended chime started, then Adhan clip starts before 250ms timeout
+              const chimeP1 = audioPlayChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
+              const clipRes = await audioPlayClip("adhan_najaf", { fromUserGesture: true, stationName: "صلاة المغرب", allowNetwork: true });
+              assert(clipRes.played === true && getAdhanLifecycleState() === "playing", `Round 88-2a: playAdhanClip must enter playing state (res=${JSON.stringify(clipRes)}, state=${getAdhanLifecycleState()})`);
+              assert(swCtrlMsgs.filter(m => m?.type === "STOP_ADHAN").length === 0, `Round 88-2b: idle pre-start playAdhanClip must NOT broadcast spurious STOP_ADHAN (msgs=${JSON.stringify(swCtrlMsgs)})`);
+              await chimeP1;
+              await sleepReal(20);
+              const stopBtn = raceDoc.querySelector("#adhanStopBtn");
+              const bannerEl = raceDoc.querySelector("#adhanBanner");
+              assert(
+                getAdhanLifecycleState() === "playing" && bannerEl && !bannerEl.hidden && stopBtn && !stopBtn.hidden,
+                `Round 88-2a: stale chime timeout after playAdhanClip must keep playing state and #adhanStopBtn visible (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden}, stopHidden=${stopBtn?.hidden})`
+              );
+
+              // Race 1b: suspended chime started, then stopped before 250ms timeout
+              audioStop({ broadcast: false });
+              const chimeP2 = audioPlayChime("soft", { fromUserGesture: false, stationName: "صلاة العصر" });
+              audioStop({ broadcast: false });
+              await chimeP2;
+              await sleepReal(20);
+              assert(
+                getAdhanLifecycleState() === "idle" && bannerEl && bannerEl.hidden,
+                `Round 88-2a: stale chime timeout after stopAdhanPlayback must leave banner hidden and state idle (state=${getAdhanLifecycleState()}, bannerHidden=${bannerEl?.hidden})`
+              );
+
+              // Race 2: SW STOP_ADHAN relay preserves causal metadata & notification stop sends wildcard stoppedAt
+              const causalSw = createSwPushScenario({ clientIds: ["tab-a", "tab-b"] });
+              await causalSw.dispatchMessage({ type: "STOP_ADHAN", playbackId: "pb-old", stoppedAt: 123456, tabId: "tab-a" }, { source: { id: "tab-a" } });
+              const relayedToB = causalSw.clientMsgs.get("tab-b").find(m => m?.type === "STOP_ADHAN");
+              assert(
+                relayedToB && relayedToB.playbackId === "pb-old" && relayedToB.stoppedAt === 123456 && relayedToB.tabId === "tab-a",
+                `Round 88-2b: SW STOP_ADHAN relay must preserve causal envelope (got ${JSON.stringify(relayedToB)})`
+              );
+
+              // Causal validation on live lease
+              const liveLease = { tabId: "remote-tab-1", playbackId: "pb-live-2", label: "الأذان — المغرب", clipId: "adhan_najaf", stationName: "المغرب", startedAt: Date.now() };
+              writeAdhanLease(liveLease);
+              audioHandleRemote({ type: "ADHAN_PLAYING", ...liveLease });
+              assert(audioBannerOwner() === "remote" && !bannerEl.hidden, "Round 88-2b: remote banner must be visible before causal stop checks");
+
+              // Simulate incoming SW STOP_ADHAN via BroadcastChannel (same _handleIncomingStopAdhan helper)
+              const stalePidBc = new BroadcastChannel("amli-adhan-bus-v1");
+              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "pb-old-1", stoppedAt: liveLease.startedAt + 500, tabId: "remote-tab-1" });
+              await sleepReal(15);
+              assert(readAdhanLease()?.playbackId === "pb-live-2" && !bannerEl.hidden, "Round 88-2b: delayed STOP_ADHAN with mismatched playbackId must NOT clear live lease or hide banner");
+
+              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt - 100, tabId: "remote-tab-1" });
+              await sleepReal(15);
+              assert(readAdhanLease()?.playbackId === "pb-live-2" && !bannerEl.hidden, "Round 88-2b: delayed wildcard STOP_ADHAN with stoppedAt < lease.startedAt must NOT clear live lease or hide banner");
+
+              stalePidBc.postMessage({ type: "STOP_ADHAN", playbackId: "", stoppedAt: liveLease.startedAt + 100, tabId: "" });
+              await sleepReal(15);
+              stalePidBc.close?.();
+              assert(readAdhanLease() === null && bannerEl.hidden, `Round 88-2b: valid wildcard notification STOP_ADHAN with stoppedAt >= lease.startedAt must clear lease and hide banner (lease=${JSON.stringify(readAdhanLease())}, hidden=${bannerEl.hidden})`);
+
+              // Race 3: handleRemoteAdhanPlaying resets _adhanState to "idle" so reconcileClearedAdhanLease returns true & isAdhanSessionActive is false
+              await audioPlayClip("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الفجر", allowNetwork: true });
+              assert(getAdhanLifecycleState() === "playing" && isAdhanSessionActive() === true, "Round 88-2c: local clip must be active before remote takeover");
+              const takeoverLease = { tabId: "remote-tab-2", playbackId: "pb-takeover", label: "الأذان — الفجر", clipId: "adhan_najaf", stationName: "الفجر", startedAt: Date.now() + 100 };
+              writeAdhanLease(takeoverLease);
+              audioHandleRemote({ type: "ADHAN_PLAYING", ...takeoverLease });
+              assert(
+                getAdhanLifecycleState() === "idle" && isAdhanSessionActive() === false && audioBannerOwner() === "remote" && !bannerEl.hidden,
+                `Round 88-2c: handleRemoteAdhanPlaying must reset _adhanState to idle while showing remote banner (state=${getAdhanLifecycleState()}, active=${isAdhanSessionActive()}, owner=${audioBannerOwner()})`
+              );
+              writeAdhanLease(null);
+              const reconciled = audioReconcile();
+              assert(reconciled === true && bannerEl.hidden, `Round 88-2c: reconcileClearedAdhanLease must return true and hide remote banner after lease clears (reconciled=${reconciled}, hidden=${bannerEl.hidden})`);
+            });
+          }
+        }
+
+        // 88-3. Cold-boot disabled triggerBackgroundAlertSync unsubscribes Web Push completely & respects skipWebPush:true
+        {
+          const coldSwMsgs = [];
+          const coldUnsubFetch = [];
+          let browserUnsubCalls = 0;
+          const prevSyncHook = coreHooks.syncScheduleToServiceWorker;
+          const prevLazySyncHook = lazyHooks.syncScheduleToServiceWorker;
+          const fakeColdSub = {
+            endpoint: "https://fcm.googleapis.com/fcm/send/cold-disabled",
+            toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "k1", auth: "k2" } }; },
+            async unsubscribe() { browserUnsubCalls++; return true; }
+          };
+          await withAlertClientEnv({
+            notification: { permission: "granted" },
+            window: { PushManager: function FakePM() {} },
+            navigator: {
+              serviceWorker: createMockServiceWorker({
+                reg: {
+                  active: { postMessage(m) { coldSwMsgs.push(m); } },
+                  pushManager: { async getSubscription() { return browserUnsubCalls === 0 ? fakeColdSub : null; } }
+                }
+              })
+            },
+            fetch: createPushApiFetch({
+              onUnsubscribe: body => {
+                coldUnsubFetch.push(body);
+                return jsonResponse({ ok: true });
+              }
+            }),
+            state: ["alertPrefs"]
+          }, async () => {
+            try {
+              seedStoredPushState({ fcmToken: "tok-cold-disabled", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "cold-sig" });
+              state.alertPrefs = normalizeAlertPrefs({ enabled: false, fajr: true, dhuhr: true, maghrib: true });
+              coreHooks.syncScheduleToServiceWorker = undefined;
+              lazyHooks.syncScheduleToServiceWorker = undefined;
+              const coldSchedule = await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:00:00Z"), force: true });
+              await sleepReal(30);
+              assert(
+                coldSchedule?.enabled === false &&
+                Array.isArray(coldSchedule?.stations) &&
+                coldSchedule.stations.length === 0 &&
+                coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
+                coldSwMsgs.some(m => m?.type === "CLEAR_PUSH_CONTEXT") &&
+                browserUnsubCalls === 1 &&
+                getStoredWebPushState() === null &&
+                coldUnsubFetch.length === 1 &&
+                coldUnsubFetch[0]?.fcmToken === "tok-cold-disabled",
+                `Round 88-3: cold-boot disabled triggerBackgroundAlertSync must post SYNC_PRAYER_SCHEDULE + CLEAR_PUSH_CONTEXT, unsubscribe PushSubscription, clear mafatih_web_push_v1, and POST /api/push/unsubscribe (msgs=${JSON.stringify(coldSwMsgs.map(m => m?.type))}, unsub=${browserUnsubCalls}, stored=${JSON.stringify(getStoredWebPushState())}, fetch=${JSON.stringify(coldUnsubFetch)})`
+              );
+
+              // skipWebPush: true must NOT call unsubscribeWebPush
+              seedStoredPushState({ fcmToken: "tok-skip-webpush", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`], sig: "skip-sig" });
+              browserUnsubCalls = 0;
+              coldUnsubFetch.length = 0;
+              coldSwMsgs.length = 0;
+              await triggerBackgroundAlertSync({ now: new Date("2027-01-01T10:05:00Z"), force: true, skipWebPush: true });
+              await sleepReal(30);
+              assert(
+                coldSwMsgs.some(m => m?.type === "SYNC_PRAYER_SCHEDULE" && m.schedule?.enabled === false) &&
+                browserUnsubCalls === 0 &&
+                coldUnsubFetch.length === 0 &&
+                getStoredWebPushState()?.fcmToken === "tok-skip-webpush",
+                `Round 88-3: disabled triggerBackgroundAlertSync with skipWebPush:true must skip unsubscribeWebPush (unsub=${browserUnsubCalls}, fetch=${coldUnsubFetch.length})`
+              );
+            } finally {
+              coreHooks.syncScheduleToServiceWorker = prevSyncHook;
+              lazyHooks.syncScheduleToServiceWorker = prevLazySyncHook;
             }
           });
         }

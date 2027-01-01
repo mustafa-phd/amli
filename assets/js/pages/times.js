@@ -854,10 +854,9 @@ function refreshWorshipProgressUI() {
 coreHooks._pas = () => ({
   coreStations: getCoreStations(),
   allStations: worshipCache.stations || state.stations || [],
-  alertSpecials: worshipCache.alertSpecials,
-  prevPt: worshipCache.prevBaseTimes?.pt,
-  basePt: worshipCache.baseTimes?.pt,
-  nextBase: worshipCache.nextBaseTimes,
+  baseTimes: worshipCache.baseTimes,
+  prevBaseTimes: worshipCache.prevBaseTimes,
+  nextBaseTimes: worshipCache.nextBaseTimes,
   nextTransitionMs: worshipCache.nextTransitionMs
 });
 

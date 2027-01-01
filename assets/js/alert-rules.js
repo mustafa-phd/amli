@@ -313,7 +313,6 @@ function resolveTopicStationId(st, { baseId = "", fastingType = "", isRecommende
 
 if (!state.alertPrefs) state.alertPrefs = loadAlertPrefs();
 coreHooks.normalizeAlertPrefs = normalizeAlertPrefs;
-coreHooks.buildSwAlertScheduleBase = buildSwAlertScheduleBase;
 
 function normalizePushHijriOffset(val) {
   const n = normalizeHijriOffset(val);

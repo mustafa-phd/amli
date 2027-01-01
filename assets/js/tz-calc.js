@@ -1014,7 +1014,6 @@ function collectPassiveAlertTimestamps({
   showAsrFadila = false,
   showIshaOpt = false,
   includeOccasions = true,
-  occasionsOnly = false,
   dayHijri = null,
   nextNightHijri = null,
   civilDow = null,
@@ -1026,79 +1025,77 @@ function collectPassiveAlertTimestamps({
   const pushDate = (dt, includePre = true, allowCatchup = true) => {
     if (isValidDateObj(dt)) out.push({ ts: dt.getTime(), includePre, allowCatchup });
   };
-  if (!occasionsOnly) {
-    if (pt && typeof pt === "object") {
-      const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+  if (pt && typeof pt === "object") {
+    const { asrStart, ishaStart } = resolveCombinedPrayerStarts({
+      dayPt: pt,
+      eveningPt: pt,
+      showAsrFadila: Boolean(showAsrFadila),
+      showIshaOpt: Boolean(showIshaOpt)
+    });
+    const prayerStarts = {
+      fajr: pt.fajr,
+      dhuhr: pt.dhuhr,
+      asr: asrStart,
+      maghrib: pt.maghrib,
+      isha: ishaStart
+    };
+    for (const prayerKey of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
+      if (isAlertPrefEnabled(prayerKey, prefs)) pushDate(prayerStarts[prayerKey], true, true);
+    }
+    if (isAlertPrefEnabled("iftar", prefs)) pushDate(pt.maghrib, true, true);
+    if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart(pt), true, true);
+    if (isAlertPrefEnabled("shuruq", prefs)) pushDate(computeShuruqStart(pt), true, true);
+    if (isAlertPrefEnabled("nawafil", prefs)) {
+      const nawafil = computeNafilahStartTimes({
         dayPt: pt,
         eveningPt: pt,
+        eveningSunnah: sunnah,
         showAsrFadila: Boolean(showAsrFadila),
-        showIshaOpt: Boolean(showIshaOpt)
+        showIshaOpt: Boolean(showIshaOpt),
+        ishaStart
       });
-      const prayerStarts = {
-        fajr: pt.fajr,
-        dhuhr: pt.dhuhr,
-        asr: asrStart,
-        maghrib: pt.maghrib,
-        isha: ishaStart
+      for (const id of NAWAFIL_ALERT_STATION_IDS) pushDate(nawafil[id], false, true);
+    }
+    if (
+      prefs &&
+      prefs.enabled !== false &&
+      (isAlertPrefEnabled("extraStations", prefs) || isAlertPrefEnabled("nawafil", prefs) || isAlertPrefEnabled("nightPrayer", prefs))
+    ) {
+      const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
+      const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
+      const pushTimedMs = ts => {
+        if (Number.isFinite(ts)) out.push({ ts, includePre: false, allowCatchup: false });
       };
-      for (const prayerKey of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
-        if (isAlertPrefEnabled(prayerKey, prefs)) pushDate(prayerStarts[prayerKey], true, true);
-      }
-      if (isAlertPrefEnabled("iftar", prefs)) pushDate(pt.maghrib, true, true);
-      if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart(pt), true, true);
-      if (isAlertPrefEnabled("shuruq", prefs)) pushDate(computeShuruqStart(pt), true, true);
-      if (isAlertPrefEnabled("nawafil", prefs)) {
-        const nawafil = computeNafilahStartTimes({
-          dayPt: pt,
-          eveningPt: pt,
-          eveningSunnah: sunnah,
-          showAsrFadila: Boolean(showAsrFadila),
-          showIshaOpt: Boolean(showIshaOpt),
-          ishaStart
-        });
-        for (const id of NAWAFIL_ALERT_STATION_IDS) pushDate(nawafil[id], false, true);
-      }
-      if (
-        prefs &&
-        prefs.enabled !== false &&
-        (isAlertPrefEnabled("extraStations", prefs) || isAlertPrefEnabled("nawafil", prefs) || isAlertPrefEnabled("nightPrayer", prefs))
-      ) {
-        const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
-        const [resolvedDayMLen, resolvedNightMLen] = resolveMonthLengths(dayHijri, nextNightHijri, dayMonthLen, nightMonthLen);
-        const pushTimedMs = ts => {
-          if (Number.isFinite(ts)) out.push({ ts, includePre: false, allowCatchup: false });
-        };
-        for (let i = 0; i < STANDALONE_TIMED_DEED_RULES.length; i++) {
-          const rule = STANDALONE_TIMED_DEED_RULES[i];
-          if (!rule || !rule.ew || !isTimedDeedPrefEnabled(rule.prefKey, prefs)) continue;
-          const ew = rule.ew;
-          const mask = resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen);
-          if (mask === 0) continue;
-          visitExecutionWindowFireTimesMs(
-            ew,
-            pt,
-            sunnah,
-            {
-              matchDay: (mask & 1) !== 0,
-              matchNight: (mask & 2) !== 0,
-              civilDow,
-              nightDow: resolvedNightDow,
-              dayHijri,
-              nextNightHijri
-            },
-            pushTimedMs
-          );
-        }
+      for (let i = 0; i < STANDALONE_TIMED_DEED_RULES.length; i++) {
+        const rule = STANDALONE_TIMED_DEED_RULES[i];
+        if (!rule || !rule.ew || !isTimedDeedPrefEnabled(rule.prefKey, prefs)) continue;
+        const ew = rule.ew;
+        const mask = resolveTimedDeedPhaseMask(ew, dayHijri, nextNightHijri, civilDow, resolvedNightDow, resolvedDayMLen, resolvedNightMLen);
+        if (mask === 0) continue;
+        visitExecutionWindowFireTimesMs(
+          ew,
+          pt,
+          sunnah,
+          {
+            matchDay: (mask & 1) !== 0,
+            matchNight: (mask & 2) !== 0,
+            civilDow,
+            nightDow: resolvedNightDow,
+            dayHijri,
+            nextNightHijri
+          },
+          pushTimedMs
+        );
       }
     }
-    if (isAlertPrefEnabled("nightPrayer", prefs)) {
-      pushDate(sunnah?.nightPrayer, true, true);
-      pushDate(ongoingNight?.nightPrayer, true, true);
-    }
-    if (isValidDateObj(nextFajr)) {
-      if (isAlertPrefEnabled("fajr", prefs)) pushDate(nextFajr, true, true);
-      if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart({ fajr: nextFajr }), true, true);
-    }
+  }
+  if (isAlertPrefEnabled("nightPrayer", prefs)) {
+    pushDate(sunnah?.nightPrayer, true, true);
+    pushDate(ongoingNight?.nightPrayer, true, true);
+  }
+  if (isValidDateObj(nextFajr)) {
+    if (isAlertPrefEnabled("fajr", prefs)) pushDate(nextFajr, true, true);
+    if (isAlertPrefEnabled("imsak", prefs)) pushDate(computeImsakStart({ fajr: nextFajr }), true, true);
   }
   if (includeOccasions && pt && typeof pt === "object" && prefs && isAlertPrefEnabled("hijriOccasions", prefs)) {
     const { dayMs, eveMs } = resolveHijriOccasionFireTimesMs(pt);
