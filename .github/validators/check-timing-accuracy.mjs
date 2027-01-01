@@ -3,7 +3,7 @@ import {
   runCli, loadCoreDatasets, readJson, readText, createAssert, withPatched, runSourceChecks, stripArabicDiacritics, DETAIL_CHUNK_STEP,
   VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets, validatorResult,
   createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockServiceWorker,
-  createFakeFrameScheduler, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification
+  createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, ARABIC_LETTER_RE, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
@@ -28,6 +28,12 @@ import { TASBIH_PRESETS, TASBIH_PRESET_ORDER, TASBIH_PRESET_GROUPS, TASBIH_GROUP
 import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
+
+const withCatalogEnv = (datasets, opts, fn) => withFullCatalogWorshipEnv({
+  datasets,
+  calcSettings: { ...DEFAULT_CALC_SETTINGS },
+  ...(opts || {})
+}, fn);
 
 function resolveDatasets(datasets, keys = ["full", "buckets", "schedule"]) {
   const wanted = new Set(keys);
@@ -88,7 +94,6 @@ const ALL_OBLIGATORY_PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 const VALID_TRIGGER_POSITIONS = new Set(["before", "during", "after"]);
 const EMBEDDED_UI_BADGE_LEAK_RE = /\((?:سنوي|يومي|أسبوعي|شهري|غير مقيد)\s*•[^)]+\)/;
 const IN_PRAYER_SUJOOD_RE = /في\s+سجدة\s+(?:الفريضة|الصلوات\s+المفروضة)/;
-const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const NIGHT_WORDING_RE = /(?:وليالي|وليلة|ليالي|ليلة|أسحار|سحر)/;
 const DAY_WORDING_RE = /(?:أيام|يوم|نهار)/;
 
@@ -806,21 +811,18 @@ async function validateDevotionalTimingAccuracy(datasets) {
   {
     const ls = createMockStorage();
     const { doc } = createMockDocument({ page: "times", elements: ["notifBtn", "notifIcon", "snack", "snackMsg"] });
-    const frames = createFakeFrameScheduler();
     const scheduleCalls = [];
     const swMessages = [];
-    await withFullCatalogWorshipEnv(
+    await withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
+        frames: true,
         globals: {
           document: doc,
           localStorage: ls,
           Notification: { permission: "granted" },
-          navigator: { serviceWorker: createMockServiceWorker({ onPostMessage: msg => swMessages.push(msg) }) },
-          requestAnimationFrame: frames.requestAnimationFrame,
-          cancelAnimationFrame: frames.cancelAnimationFrame
+          navigator: { serviceWorker: createMockServiceWorker({ onPostMessage: msg => swMessages.push(msg) }) }
         },
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
         stateOverrides: {
           hijri: { year: 1448, month: 2, day: 6 },
           activeTab: "times"
@@ -832,7 +834,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
           renderWorshipTimes: () => {}
         }
       },
-      async () => {
+      async ({ frames }) => {
         ls.setItem(ALERT_PREFS_KEY, JSON.stringify({ enabled: false }));
         handleCrossTabStorageEvent({ key: ALERT_PREFS_KEY, storageArea: ls });
         frames.flush();
@@ -851,10 +853,9 @@ async function validateDevotionalTimingAccuracy(datasets) {
   }
 
   // 2. invalidateWorshipCache clears state.stations so tracker/alerts never reuse stale stations
-  withFullCatalogWorshipEnv(
+  withCatalogEnv(
+    catalogDs,
     {
-      datasets: catalogDs,
-      calcSettings: { ...DEFAULT_CALC_SETTINGS },
       stateOverrides: {
         hijri: { year: 1448, month: 2, day: 6 }
       }
@@ -872,16 +873,14 @@ async function validateDevotionalTimingAccuracy(datasets) {
   {
     const ls = createMockStorage();
     const { doc } = createMockDocument({ page: "times", elements: ["hijriDateLabel", "hijriOffsetBadge", "hijriOffsetBtn", "snack", "snackMsg"] });
-    const frames = createFakeFrameScheduler();
     let cacheCleared = 0;
     let modalRefreshed = 0;
     withWorshipEnv(
       {
+        frames: true,
         globals: {
           document: doc,
           localStorage: ls,
-          requestAnimationFrame: frames.requestAnimationFrame,
-          cancelAnimationFrame: frames.cancelAnimationFrame,
           setTimeout: () => 0,
           clearTimeout: () => {}
         },
@@ -903,7 +902,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
           clearMonthlyTimetableCache();
         }
       },
-      () => {
+      ({ frames }) => {
         clearMonthlyTimetableCache();
         const refNow = new Date("2026-02-28T09:00:00Z");
         const t0 = computeMonthlyTimetable({ year: 1447, month: 9, coords: BAGHDAD_COORDS, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: BAGHDAD_TZ, todayHijri: { year: 1447, month: 9, day: 10 }, hijriOffset: 0, now: refNow });
@@ -1145,11 +1144,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
     const { buildSwSchedulePayload } = await import("../../assets/js/alert-sync.js");
     const alertPrefs = { enabled: true, extraStations: true, preAlertMinutes: 0 };
     const najafTimes = civil => PrayerTiming.computePrayerTimes(NAJAF_COORDS, civil, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
-    withFullCatalogWorshipEnv(
+    withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
         ...NAJAF_ENV,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
         stateOverrides: { alertPrefs, hijriOffset: 0 },
         stateKeys: ["hijri", "hijriOffset"]
       },
@@ -1216,11 +1214,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
     const swMessages = [];
     const { doc } = createMockDocument({ page: "times", elements: ["snack", "snackMsg", "a11yStatus"] });
     const ls = createMockStorage();
-    await withFullCatalogWorshipEnv(
+    await withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
         globalKeys: ["document", "window", "localStorage", "Notification", "navigator", "setTimeout", "clearTimeout"],
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
         stateOverrides: {
           alertPrefs: { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 0 },
           hijri: { year: 1447, month: 9, day: 11 },
@@ -1265,14 +1262,13 @@ async function validateDevotionalTimingAccuracy(datasets) {
     const swMessages = [];
     const { doc } = createMockDocument({ page: "settings", elements: ["hijriDateLabel", "hijriOffsetBadge", "snack", "snackMsg", "a11yStatus"] });
     const ls = createMockStorage();
-    await withFullCatalogWorshipEnv(
+    await withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
         globalKeys: ["document", "window", "localStorage", "Notification", "navigator"],
         coords: RIYADH_COORDS,
         location: { lat: RIYADH_COORDS.lat, lng: RIYADH_COORDS.lng, cityAr: "الرياض", countryAr: "السعودية", tz: RIYADH_TZ, source: "manual" },
         cityTimeZone: RIYADH_TZ,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
         stateOverrides: {
           activeTab: "settings",
           alertPrefs: { enabled: true, extraStations: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 0 },
@@ -1359,7 +1355,6 @@ async function validateDevotionalTimingAccuracy(datasets) {
       }
       return origDocQs(sel);
     };
-    const frames = createFakeFrameScheduler();
     const sampleItem = {
       id: 9901,
       title: "دعاء تجريبي",
@@ -1370,13 +1365,12 @@ async function validateDevotionalTimingAccuracy(datasets) {
 
     await withWorshipEnv(
       {
+        frames: true,
         globals: {
           document: doc,
           localStorage: ls,
           window: { location: { search: "?id=9901&from=times", pathname: "/aml.html", href: "https://amli.local/aml.html?id=9901&from=times" } },
           location: { search: "?id=9901&from=times", pathname: "/aml.html", href: "https://amli.local/aml.html?id=9901&from=times" },
-          requestAnimationFrame: frames.requestAnimationFrame,
-          cancelAnimationFrame: frames.cancelAnimationFrame,
           setTimeout: () => 0,
           clearTimeout: () => {}
         },
@@ -1411,7 +1405,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
           try { dismissToast(); } catch {}
         }
       },
-      async () => {
+      async ({ frames }) => {
         const expectedCivil0 = getCivilWorshipDayKey();
         await openItemReader(sampleItem, { dateObj: state.hijri });
         assert(state.activeReader?.dateKey === expectedCivil0, `Fix 11: ?from=times without ?dayKey= must resolve civil dayKey ${expectedCivil0} (got ${state.activeReader?.dateKey})`);
@@ -1551,12 +1545,11 @@ async function validateDevotionalTimingAccuracy(datasets) {
     );
 
     // 11g. Active schedule completion day keys & syncProgressViews (carried evening 00:30 before legal midnight + daytime nocturnal 14:00)
-    withFullCatalogWorshipEnv(
+    withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
-        coords: { lat: 40.4168, lng: -3.7038 },
-        tz: "Europe/Madrid"
+        coords: { lat: CITY_PRESETS.madrid.lat, lng: CITY_PRESETS.madrid.lng },
+        tz: CITY_PRESETS.madrid.tz
       },
       () => {
         let refreshCalls = 0;
@@ -1597,10 +1590,9 @@ async function validateDevotionalTimingAccuracy(datasets) {
   }
 
   // 12. nafila_dhuhr.endTime aligns with dhuhr.endTime (10-minute Asr reserve window before sunset)
-  withFullCatalogWorshipEnv(
+  withCatalogEnv(
+    catalogDs,
     {
-      datasets: catalogDs,
-      calcSettings: { ...DEFAULT_CALC_SETTINGS },
       stateOverrides: {
         timerFilters: { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true },
         hijri: { year: 1447, month: 12, day: 29 }
@@ -1648,11 +1640,10 @@ async function validateDevotionalTimingAccuracy(datasets) {
       ]
     }]);
 
-    withFullCatalogWorshipEnv(
+    withCatalogEnv(
+      catalogDs,
       {
-        datasets: catalogDs,
         ...NAJAF_ENV,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
         stateOverrides: { hijriOffset: 0, timerFilters: { ...WorshipSchedule.DEFAULT_TIMER_FILTERS } },
         stateKeys: ["hijri"]
       },
@@ -2534,7 +2525,7 @@ function assertCacheEdge(assert, label, beforeDate, afterDate, opts = {}) {
 }
 
 function validateScheduleBuckets(datasets) {
-  const { errors, assert, check } = createAssert();
+  const { errors, assert, check, jsonEq } = createAssert();
   const { full, schedule, buckets } = datasets ?? loadCoreDatasets();
 
   if (!check(!(!schedule || typeof schedule !== "object" || Array.isArray(schedule)), "data/calendar_schedule.json must be a JSON object")) return { name: "schedule-buckets", ok: false, errors, summary: "invalid schedule" };
@@ -2603,7 +2594,7 @@ function validateScheduleBuckets(datasets) {
     if (section === "monthly_last_day") {
       const expNorm = normBucket(expected.monthly_last_day);
       const actNorm = normBucket(buckets.monthly_last_day);
-      assert(JSON.stringify(expNorm) === JSON.stringify(actNorm), `hijri_day_buckets.monthly_last_day mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
+      jsonEq(actNorm, expNorm, "hijri_day_buckets.monthly_last_day mismatch");
       if (buckets.monthly_last_day !== undefined) {
         assert(!(Array.isArray(buckets.monthly_last_day.eve_after_sunset) && buckets.monthly_last_day.eve_after_sunset.length === 0), "hijri_day_buckets.monthly_last_day must omit empty eve_after_sunset array");
         assert(!(Array.isArray(buckets.monthly_last_day.daytime) && buckets.monthly_last_day.daytime.length === 0), "hijri_day_buckets.monthly_last_day must omit empty daytime array");
@@ -2627,7 +2618,7 @@ function validateScheduleBuckets(datasets) {
         assert(!(Array.isArray(actRaw.daytime) && actRaw.daytime.length === 0), `hijri_day_buckets.${section}["${k}"] must omit empty daytime array`);
       }
       const actNorm = normBucket(actRaw);
-      assert(JSON.stringify(expNorm) === JSON.stringify(actNorm), `hijri_day_buckets.${section}["${k}"] mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
+      jsonEq(actNorm, expNorm, `hijri_day_buckets.${section}["${k}"] mismatch`);
     }
   }
 
@@ -2706,10 +2697,9 @@ function validateScheduleOrdering(datasets) {
   const resolved = resolveDatasets(datasets);
   const { full, buckets, schedule } = resolved;
 
-  withFullCatalogWorshipEnv(
+  withCatalogEnv(
+    resolved,
     {
-      calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
-      datasets: resolved,
       includeDailyItems: false,
       stateOverrides: {
         previewDate: null,
@@ -3802,30 +3792,38 @@ const MORNING_EVENING_IDS = [9, 447, 448, 552, 554, 556, 557];
 const GHUROOB_EVENING_IDS = [9, 447, 448, 554, 556, 557];
 const MULTI_HOUR_SUNRISE_IDS = [304, 207, 257, 258, 259, 261, 262];
 
-function buildContextForTimestamp(now, showShuruq = false) {
-  const baseTimes = baghdadTimes(now);
-  const prevBaseTimes = baghdadTimes(PrayerTiming.shiftCalendarDate(now, -1, BAGHDAD_TZ));
-  const nextBaseTimes = baghdadTimes(PrayerTiming.shiftCalendarDate(now, 1, BAGHDAD_TZ));
+function buildContextForTimestamp(now, showShuruqOrOpts = false) {
+  const opts = typeof showShuruqOrOpts === "boolean" ? { showShuruq: showShuruqOrOpts } : (showShuruqOrOpts || {});
+  const coords = opts.coords || BAGHDAD_COORDS;
+  const timeZone = opts.timeZone || BAGHDAD_TZ;
+  const calcSettings = opts.calcSettings || PrayerTiming.DEFAULT_TIMING_SETTINGS;
+  const compute = d => PrayerTiming.computePrayerTimes(coords, d, calcSettings, { timeZone });
+  const baseTimes = compute(now);
+  const prevBaseTimes = compute(PrayerTiming.shiftCalendarDate(now, -1, timeZone));
+  const nextBaseTimes = compute(PrayerTiming.shiftCalendarDate(now, 1, timeZone));
+  const showAsrFadila = Boolean(opts.showAsrFadila);
+  const showIshaOpt = Boolean(opts.showIshaOpt);
   const scheduleCtx = WorshipSchedule.resolveScheduleTimeContext({
     now,
     baseTimes,
     prevBaseTimes,
     nextBaseTimes,
-    showAsrFadila: false,
-    showIshaOpt: false
+    showAsrFadila,
+    showIshaOpt
   });
   const coreStations = WorshipSchedule.buildCoreWorshipStations({
     ...scheduleCtx,
-    showShuruq: Boolean(showShuruq),
-    showAsrFadila: false,
-    showIshaOpt: false
+    showShuruq: Boolean(opts.showShuruq),
+    showAsrFadila,
+    showIshaOpt,
+    ...(opts.isRamadan !== undefined ? { isRamadan: Boolean(opts.isRamadan) } : {})
   });
   const dayCtx = WorshipSchedule.resolveIslamicDayContext({
     now,
     pt: scheduleCtx.calendarDayPt,
     prevPt: prevBaseTimes.pt,
     nextPt: nextBaseTimes.pt,
-    timeZone: BAGHDAD_TZ
+    timeZone
   });
   const daySpanMs = Math.max(3600000, scheduleCtx.schedulePt.sunset - scheduleCtx.schedulePt.sunrise);
   const timingCtx = {
@@ -3836,7 +3834,7 @@ function buildContextForTimestamp(now, showShuruq = false) {
     ongoingSunnah: scheduleCtx.ongoingNight,
     nightStart: dayCtx.nightStart,
     nightEnd: dayCtx.nightEnd,
-    solarPhase: dayCtx.solarPhase,
+    solarPhase: opts.solarPhase || dayCtx.solarPhase,
     islamicDow: dayCtx.islamicDow,
     sunsetRolled: dayCtx.sunsetRolled,
     now,
@@ -3892,9 +3890,9 @@ function validateDynamicStationAttachment(datasets) {
   const checkAttachments = (label, map, rules) => assertAttachments(assert, label, map, rules);
   const checkCacheEdge = (label, beforeDate, afterDate, opts) => assertCacheEdge(assert, label, beforeDate, afterDate, opts);
 
-  withFullCatalogWorshipEnv(
+  withCatalogEnv(
+    { full, buckets },
     {
-      datasets: { full, buckets },
       dataById: byId,
       stateOverrides: { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
       stateKeys: ["hijri"]
@@ -3973,16 +3971,15 @@ function validateDynamicStationAttachment(datasets) {
         }
         // Before legal midnight (high-lat Madrid summer 00:15, isOngoingEveningBeforeLegalMidnight=true): ongoing-night prevPt maghrib->isha is retained.
         {
-          const madridCoords = { lat: 40.4168, lng: -3.7038 };
-          const madridTz = "Europe/Madrid";
           const tMadrid0015 = new Date("2026-06-18T22:15:00Z"); // 00:15 Europe/Madrid on 2026-06-19 (before legal midnight)
-          const mBase = PrayerTiming.computePrayerTimes(madridCoords, tMadrid0015, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
-          const mPrev = PrayerTiming.computePrayerTimes(madridCoords, PrayerTiming.shiftCalendarDate(tMadrid0015, -1, madridTz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
-          const mNext = PrayerTiming.computePrayerTimes(madridCoords, PrayerTiming.shiftCalendarDate(tMadrid0015, 1, madridTz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: madridTz });
-          const mCtx = WorshipSchedule.resolveScheduleTimeContext({ now: tMadrid0015, baseTimes: mBase, prevBaseTimes: mPrev, nextBaseTimes: mNext, showAsrFadila: false, showIshaOpt: false });
+          const ctxMadrid0015 = buildContextForTimestamp(tMadrid0015, {
+            coords: { lat: CITY_PRESETS.madrid.lat, lng: CITY_PRESETS.madrid.lng },
+            timeZone: CITY_PRESETS.madrid.tz,
+            isRamadan: false,
+            solarPhase: "night"
+          });
+          const mCtx = ctxMadrid0015.scheduleCtx;
           assert(mCtx.isPreFajr && mCtx.isOngoingEveningBeforeLegalMidnight && mCtx.prevPt, "Madrid 00:15 context must expose isOngoingEveningBeforeLegalMidnight=true");
-          const mCoreStations = WorshipSchedule.buildCoreWorshipStations({ ...mCtx, showShuruq: false, showAsrFadila: false, showIshaOpt: false, isRamadan: false });
-          const ctxMadrid0015 = { scheduleCtx: mCtx, coreStations: mCoreStations, timingCtx: { ...mCtx, solarPhase: "night", hourStepMs: Math.max(3600000, mCtx.schedulePt.sunset - mCtx.schedulePt.sunrise) / 12 } };
           for (const id of [106, 150, 181]) {
             const r = resolveDeedStationDirect(byId.get(id), ctxMadrid0015, true);
             assert(
@@ -4731,12 +4728,11 @@ function validateDynamicStationAttachment(datasets) {
           const prevBuckets = state.hijriDayBuckets;
           const prevSchedule = state.calendarSchedule;
           {
-            const madridCoords = { lat: 40.4168, lng: -3.7038 };
-            state.coords = madridCoords; state.cityTimeZone = "Europe/Madrid"; state.calcSettings = PrayerTiming.DEFAULT_TIMING_SETTINGS; state.hijri = null;
-            coreHooks.invalidateWorshipCache();
+            applyCityState(CITY_PRESETS.madrid, { withCityTimeZone: true, calcSettings: "default", clearWorshipCache: true });
+            state.hijri = null;
             const preFajrProbe = new Date("2026-06-21T01:00:00Z");
-            const preFajrBase = PrayerTiming.computePrayerTimes(madridCoords, preFajrProbe, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: "Europe/Madrid" });
-            const prevEvBase = PrayerTiming.computePrayerTimes(madridCoords, PrayerTiming.shiftCalendarDate(preFajrProbe, -1, "Europe/Madrid"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: "Europe/Madrid" });
+            const preFajrBase = PrayerTiming.computePrayerTimes(state.coords, preFajrProbe, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: CITY_PRESETS.madrid.tz });
+            const prevEvBase = PrayerTiming.computePrayerTimes(state.coords, PrayerTiming.shiftCalendarDate(preFajrProbe, -1, CITY_PRESETS.madrid.tz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: CITY_PRESETS.madrid.tz });
             const ongoingMid = PrayerTiming.computeNightBoundaries(prevEvBase.pt.sunset, preFajrBase.pt.fajr).middleOfTheNight;
             const inMidCatchup = new Date(ongoingMid.getTime() + 60000);
             const afterMidCatchup = new Date(ongoingMid.getTime() + ALERT_CATCHUP_MS + 1);
@@ -4794,9 +4790,8 @@ function validateDynamicStationAttachment(datasets) {
             }
 
             // Reykjavik post-midnight twilight Day D occasion deed lookup (synthetic sunset->maghrib item on 9 Dhu al-Hijjah)
-            state.coords = { lat: 64.1466, lng: -21.9426 }; state.cityTimeZone = "Atlantic/Reykjavik";
-            state.location = { ...(prevLocation || {}), lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" };
-            state.calcSettings = PrayerTiming.DEFAULT_TIMING_SETTINGS; state.hijri = { year: 1447, month: 12, day: 10 };
+            applyCityState(CITY_PRESETS.reykjavik, { withCityTimeZone: true, calcSettings: "default" });
+            state.hijri = { year: 1447, month: 12, day: 10 };
             const reykTw = new Date("2026-06-23T00:05:00Z");
             const reykAfterMag = new Date(PrayerTiming.computePrayerTimes(state.coords, PrayerTiming.shiftCalendarDate(reykTw, -1, state.cityTimeZone), state.calcSettings, { timeZone: state.cityTimeZone }).pt.maghrib.getTime() + 1);
             const syntheticTwilightId = 999182;
@@ -4854,7 +4849,7 @@ function validateDynamicStationAttachment(datasets) {
 
 
 async function validateNormArMemoization(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, jsonEq } = createAssert();
   const { homeIndex, schedule, buckets } = resolveDatasets(datasets, ["homeIndex", "schedule", "buckets"]);
 
   // 1. Direct unit checks on getOrComputeItemNormField (non-object, empty, caching, in-place mutation invalidation)
@@ -4914,7 +4909,7 @@ async function validateNormArMemoization(datasets) {
 
   const coldSnapshot = collectSnapshot(coldItems, () => null);
   const warmSnapshot = collectSnapshot(warmItems, getItemSearchFields);
-  assert(JSON.stringify(coldSnapshot) === JSON.stringify(warmSnapshot), "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields");
+  jsonEq(coldSnapshot, warmSnapshot, "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields");
 
   // 3. Verify lazy search-helpers integration reuses getOrComputeItemNormField consistently
   const sampleCold = coldItems[0];
@@ -5092,9 +5087,9 @@ async function validateNightDeedsAndDayBoundaries(ds) {
   const BEDTIME_UNTIMED_IDS = [444, 558, 559, 560, 561, 562, 672, 674, 675, 696];
   const DUAL_MORNING_GHUROOB_IDS = [9, 52, 447, 448, 554, 556, 557];
 
-  await withFullCatalogWorshipEnv(
+  await withCatalogEnv(
+    ds,
     {
-      datasets: ds,
       dataById: byId,
       stateOverrides: { hijriOffset: 0, showShuruq: false, showAsrFadila: true, showIshaOpt: true },
       stateKeys: ["hijri", "activeTab", "activeModal", "coords", "location"]

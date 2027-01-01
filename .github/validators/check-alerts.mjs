@@ -4,8 +4,8 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import {
-  runCli, readText, repoPath, createAssert, runSourceChecks, withPatched,
-  withMockEnv, withWorshipEnv, createMockDocument, createMockEventTarget, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  runCli, readText, readJson, repoPath, createAssert, runSourceChecks, withPatched,
+  withMockEnv, withWorshipEnv, createMockDocument, createMockEventTarget, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createFakeTimerScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, jsonResponse, flushMicrotasks, createDeferred, createFakeDateClass, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
 import { buildTimedDeedsManifest, buildStandaloneTimedDeedRules } from "./build-catalog.mjs";
 import TzDate from "../../assets/js/tz-calc.js";
@@ -178,43 +178,7 @@ import {
 
 const AstroEngine = PrayerTiming;
 const workerHandler = workerEntryModule.default;
-const TEXT_CACHE = new Map();
-const JSON_CACHE = new Map();
-const readCachedText = path => {
-  if (!TEXT_CACHE.has(path)) TEXT_CACHE.set(path, readText(path));
-  return TEXT_CACHE.get(path);
-};
-const readCachedJson = path => {
-  if (!JSON_CACHE.has(path)) JSON_CACHE.set(path, JSON.parse(readCachedText(path)));
-  return JSON_CACHE.get(path);
-};
-const SW_SOURCE = readCachedText("sw.js");
-
-function createAlertAssert(name) {
-  const { errors, assert } = createAssert();
-  const eq = (actual, expected, msg) => assert(actual === expected, `${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
-  const jsonEq = (actual, expected, msg) => assert(JSON.stringify(actual) === JSON.stringify(expected), `${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
-  const match = (obj, spec, msg) => {
-    for (const [k, exp] of Object.entries(spec)) {
-      const val = obj?.[k];
-      if (!(typeof exp === "function" ? exp(val, obj) : val === exp)) {
-        errors.push(`${msg}: ${k} mismatch (got ${JSON.stringify(val)}, obj=${JSON.stringify(obj)})`);
-        return false;
-      }
-    }
-    return true;
-  };
-  const hasAll = (coll, items, msg) => {
-    const missing = items.filter(x => (typeof coll === "string" || Array.isArray(coll) ? !coll.includes(x) : !coll?.has?.(x)));
-    if (missing.length) errors.push(`${msg} (missing=${JSON.stringify(missing)})`);
-  };
-  const lacksAll = (coll, items, msg) => {
-    const present = items.filter(x => (typeof coll === "string" || Array.isArray(coll) ? coll.includes(x) : coll?.has?.(x)));
-    if (present.length) errors.push(`${msg} (unexpected=${JSON.stringify(present)})`);
-  };
-  const finish = summary => ({ name, ok: errors.length === 0, errors, summary });
-  return { errors, assert, eq, jsonEq, match, hasAll, lacksAll, finish };
-}
+const SW_SOURCE = readText("sw.js");
 
 function createWaitUntilCtx(extra = {}, onWaitUntil = null) {
   const promises = [];
@@ -412,26 +376,6 @@ function makeMockMp3Response(url, label = "mock-mp3", extra = {}) {
     async blob() { return new Blob([label], { type: "audio/mpeg" }); },
     async arrayBuffer() { return new TextEncoder().encode(label).buffer; }
   };
-}
-
-function applyCityState(coords, cityAr, countryAr, tz, opts = {}) {
-  state.coords = { ...coords };
-  state.location = { ...coords, cityAr, countryAr, tz, source: opts.source || "manual" };
-  if (opts.cityTimeZone !== undefined) state.cityTimeZone = opts.cityTimeZone;
-  else if (opts.withCityTimeZone) state.cityTimeZone = tz;
-  if (opts.calcSettings !== undefined) {
-    state.calcSettings = opts.calcSettings === "default"
-      ? { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) } }
-      : opts.calcSettings;
-  }
-  if (opts.firedToday !== undefined) state.firedToday = opts.firedToday;
-  if (opts.clearStorage) opts.clearStorage.clear();
-  if (opts.alertPrefs !== undefined) state.alertPrefs = opts.savePrefs ? saveAlertPrefs(opts.alertPrefs) : opts.alertPrefs;
-  if (opts.hijriOffset !== undefined) state.hijriOffset = opts.hijriOffset;
-  if (opts.showShuruq !== undefined) state.showShuruq = opts.showShuruq;
-  if (opts.showAsrFadila !== undefined) state.showAsrFadila = opts.showAsrFadila;
-  if (opts.showIshaOpt !== undefined) state.showIshaOpt = opts.showIshaOpt;
-  if (opts.clearWorshipCache) worshipCache.key = "";
 }
 
 async function runSwScheduleCheck(schedule, nowMs, { origin = "https://amli.app", checkOpts } = {}) {
@@ -697,7 +641,7 @@ const ALERT_SOURCE_CHECKS = [
 ];
 
 async function validateAlertsAudio() {
-  const { errors, assert, finish } = createAlertAssert("alerts-audio");
+  const { errors, assert, finish } = createAssert("alerts-audio");
   const {
     scheduleDeferredAlertSync,
     clearDeferredAlertTriggers
@@ -979,8 +923,7 @@ async function validateAlertsAudio() {
             // 0d-4. tickWorshipClock rollover loads alert-sync.js when now >= deferredAlertBoundaryMs (deterministic fake clock)
             {
               const { doc: tickDoc } = prepBoot({ prefs: SOFT_PREFS });
-              state.coords = { lat: 32.0, lng: 44.33 };
-              state.location = { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
+              applyCityState({ lat: 32.0, lng: 44.33 }, undefined, undefined, "Asia/Baghdad", { source: "city", locationExtra: { name: "النجف" } });
               state.locationStatus = "ready";
               const nowRef = new Date(fakeNowMs);
               syncHijriRollover(nowRef);
@@ -1606,9 +1549,9 @@ async function validateAlertsAudio() {
 
   // 9. Post-paint sync gating, reactive Notification.permission cache & foregroundCycleGuard O(1) steady-state ticks
   {
-    const afterBootMatch = readCachedText("assets/js/pages/times.js").match(/onAfterBoot\(\)\s*\{([\s\S]*?)\},/);
+    const afterBootMatch = readText("assets/js/pages/times.js").match(/onAfterBoot\(\)\s*\{([\s\S]*?)\},/);
     assert(Boolean(afterBootMatch) && !afterBootMatch[1].includes("scheduleDeferredAlertSync"), "times.js onAfterBoot() must NOT call scheduleDeferredAlertSync() before first paint");
-    const coldBundleMatch = readCachedText("assets/js/catalog-store.js").match(/const fetchColdBundle = \(\) => \{([\s\S]*?)\n  \};/);
+    const coldBundleMatch = readText("assets/js/catalog-store.js").match(/const fetchColdBundle = \(\) => \{([\s\S]*?)\n  \};/);
     assert(Boolean(coldBundleMatch) && !coldBundleMatch[1].includes("scheduleIdlePersist"), "catalog-store.js fetchColdBundle() must NOT prematurely call scheduleIdlePersist()");
 
     const { scheduleDeferredAlertSync } = await import("../../assets/js/pages/times.js");
@@ -1758,9 +1701,7 @@ async function validateAlertsAudio() {
         const spyTimers = createFakeTimerScheduler();
         setGlobal("setTimeout", spyTimers.setTimeout);
         setGlobal("clearTimeout", spyTimers.clearTimeout);
-        state.location = { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
-        state.coords = { lat: 32.0, lng: 44.33 };
-        state.firedToday = {};
+        applyCityState({ lat: 32.0, lng: 44.33 }, undefined, undefined, "Asia/Baghdad", { source: "city", locationExtra: { name: "النجف" }, firedToday: {} });
 
         const baseMs = Date.UTC(2026, 5, 15, 7, 0, 0);
         const coreStations = [
@@ -1869,7 +1810,7 @@ function createSettingsAlertMockDom() {
 }
 
 async function validateAlertsSchedule() {
-  const { errors, assert, finish } = createAlertAssert("alerts-schedule");
+  const { errors, assert, jsonEq, finish } = createAssert("alerts-schedule");
 
   await withMockEnv(
     {
@@ -1950,7 +1891,7 @@ async function validateAlertsSchedule() {
     state.mafatih = [];
     state.hijriDayBuckets = null;
     setCity({ lat: 40.7128, lng: -74.006 }, "نيويورك", "الولايات المتحدة", "America/New_York", {
-      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: true,
+      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: saveAlertPrefs,
       alertPrefs: { ...normalizeAlertPrefs({}), nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" }
     });
 
@@ -1990,7 +1931,7 @@ async function validateAlertsSchedule() {
 
     // 2. Late-night 23:56 alert cross-midnight deduplication (no duplicate at 00:00:05)
     setCity({ lat: 59.9139, lng: 10.7522 }, "أوسلو", "النرويج", "Europe/Oslo", {
-      firedToday: {}, clearStorage: ls, savePrefs: true,
+      firedToday: {}, clearStorage: ls, savePrefs: saveAlertPrefs,
       alertPrefs: { ...normalizeAlertPrefs({}), isha: true, soundMode: "adhan_najaf" }
     });
     const fakeStations = [{ id: "isha", name: "صلاة العشاء", time: new Date("2026-06-21T21:56:00Z"), endTime: new Date("2026-06-21T23:30:00Z") }];
@@ -2007,7 +1948,7 @@ async function validateAlertsSchedule() {
     // 3. Post-sunset SW payload tag parity (tomorrow's prayers carry tomorrow's civil date)
     state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: true, fastRecommended: true, nightPrayerBeforeNawafil: false };
     setCity(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
-      savePrefs: true,
+      savePrefs: saveAlertPrefs,
       alertPrefs: { ...normalizeAlertPrefs({}), imsak: true, subh: true, dhuhr: true, asr: true, maghrib: true, isha: true, midnight: true }
     });
     const baghdadEvening = new Date("2026-06-21T17:30:00Z");
@@ -2072,7 +2013,7 @@ async function validateAlertsSchedule() {
 
     // 8. DST fall-back / two consecutive Islamic nights' nocturnal alerts on the same civil date (v186)
     setCity({ lat: 39.7684, lng: -86.1581 }, "إنديانابوليس", "الولايات المتحدة", "America/Indiana/Indianapolis", {
-      firedToday: {}, clearStorage: ls, savePrefs: true,
+      firedToday: {}, clearStorage: ls, savePrefs: saveAlertPrefs,
       alertPrefs: { ...normalizeAlertPrefs({}), enabled: true, nightPrayer: true, extraStations: false, hijriOccasions: false, soundMode: "chime" }
     });
     const night1Layl = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.nightPrayer;
@@ -2125,7 +2066,7 @@ async function validateAlertsSchedule() {
     const reykjavikTz = "Atlantic/Reykjavik";
     const REYKJAVIK_BASE_PREFS = { ...normalizeAlertPrefs({}), enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, preAlertMinutes: 0, soundMode: "chime" };
     setCity(reykjavikCoords, "ريكيافيك", "آيسلندا", reykjavikTz, {
-      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: true, alertPrefs: REYKJAVIK_BASE_PREFS
+      calcSettings: "default", firedToday: {}, clearStorage: ls, savePrefs: saveAlertPrefs, alertPrefs: REYKJAVIK_BASE_PREFS
     });
     const reykjavikSolstice = new Date("2026-06-21T00:01:00Z");
     const reykjavikPrevDay = PrayerTiming.computePrayerTimes(reykjavikCoords, { year: 2026, month: 6, day: 20 }, state.calcSettings, { timeZone: reykjavikTz });
@@ -2403,7 +2344,7 @@ async function validateAlertsSchedule() {
     // 3b-phase. Annual phase matching: month-end sunset rollover (30 Ramadan & 30 Rajab 1447) + eve_dates precedence (Shaban 1448 deed 120)
     withPatched(state, { hijriOffset: 0, location: { ...BAGHDAD_LOCATION, source: "city" } }, () => {
       const extraOnPrefs = normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 0 });
-      const byHomeId = new Map(readCachedJson("data/mafatih_home_index.json").map(it => [it.id, it]));
+      const byHomeId = new Map(readJson("data/mafatih_home_index.json").map(it => [it.id, it]));
       const byCatalogId = new Map(TIMED_DEEDS_CATALOG.map(it => [it.id, it]));
       const computeBaghdadPt = iso => AstroEngine.computePrayerTimes(BAGHDAD_COORDS, typeof iso === "string" ? new Date(iso) : iso, { method: "Jafari" }, { timeZone: BAGHDAD_TZ });
       const resolveDeedsDay = (items, schedule, civilDow, dayHijri, nextNightHijri) => resolveTimedDeedInstancesForDay({
@@ -2426,7 +2367,7 @@ async function validateAlertsSchedule() {
       assert(ramadanCollected.filter(s => s.isDeedAlert).length === 0, `Prayer-drawer Ramadan deeds 131-134 must NOT be emitted by collectAlertStationsFromList (got ${ramadanCollected.length})`);
       for (const id of ramadanIds) {
         const keys = resolveDeedsDay([byHomeId.get(id)], ramadanEndAstro, 4, ramadanDayH, ramadanNightH).map(x => `deed_${id}_${x.triggerKey}`).sort();
-        assert(JSON.stringify(keys) === JSON.stringify([`deed_${id}_asr`, `deed_${id}_dhuhr`, `deed_${id}_fajr`]), `30 Ramadan 1447: deed ${id} must resolve only fajr/dhuhr/asr without Eid eve spillover (got ${JSON.stringify(keys)})`);
+        jsonEq(keys, [`deed_${id}_asr`, `deed_${id}_dhuhr`, `deed_${id}_fajr`], `30 Ramadan 1447: deed ${id} must resolve only fajr/dhuhr/asr without Eid eve spillover`);
       }
 
       // 30 Rajab 1447 (2026-01-19) -> 1 Shaban eve: Rajab deed 104 must be excluded from alerts and resolve only fajr, dhuhr, asr
@@ -2435,7 +2376,7 @@ async function validateAlertsSchedule() {
       const rajabCollected = collectAlertStationsFromList([{ id: "m-104", name: deed104.title, isCore: false, time: rajabEndAstro.pt.fajr, rawItem: deed104 }], null, extraOnPrefs, { baseTimes: rajabEndAstro, civilDow: 1 });
       assert(rajabCollected.filter(s => s.isDeedAlert && s.deedId === 104).length === 0, "Prayer-drawer Rajab deed 104 must NOT be emitted by collectAlertStationsFromList");
       const rajabIds = resolveDeedsDay([deed104], rajabEndAstro, 1, resolveHijriCivilDate(2026, 1, 19), resolveHijriCivilDate(2026, 1, 20)).map(x => `deed_104_${x.triggerKey}`).sort();
-      assert(JSON.stringify(rajabIds) === JSON.stringify(["deed_104_asr", "deed_104_dhuhr", "deed_104_fajr"]), `30 Rajab 1447: deed 104 must resolve only fajr/dhuhr/asr without 1 Shaban eve spillover (got ${JSON.stringify(rajabIds)})`);
+      jsonEq(rajabIds, ["deed_104_asr", "deed_104_dhuhr", "deed_104_fajr"], "30 Rajab 1447: deed 104 must resolve only fajr/dhuhr/asr without 1 Shaban eve spillover");
 
       // Full-month Shaban 1448 (2027-01-08 .. 2027-02-10) for deed 120: 30 daytime + 1 sunset (15 Shaban eve) in resolver, excluded from alerts
       const deed120 = byHomeId.get(120);
@@ -3107,7 +3048,7 @@ async function validateAlertsSchedule() {
         coreHooks.renderWorshipTimes();
         assert(getFgCalls() === 0, `Warm city switch must defer section mount and foreground alert cycle (calls=${getFgCalls()})`);
 
-        applyCityState({ lat: 51.5074, lng: -0.1278 }, "لندن", "المملكة المتحدة", "Europe/London");
+        applyCityState(CITY_PRESETS.london);
         coreHooks.invalidateWorshipCache();
         coreHooks.renderWorshipTimes();
         for (let i = 0; i < 20 && timers.flushAll() > 0; i++) {}
@@ -3139,7 +3080,7 @@ async function validateAlertsSchedule() {
         assert(Boolean(miniTextNode?.textContent?.trim().length), "Cold browser renderWorshipTimes must paint #miniClockText synchronously before yielding");
         assert(getModes().length === 0 && getFgCalls() === 0, `Cold browser renderWorshipTimes must defer section mount and alert cycle off hero-clock task (modes=${JSON.stringify(getModes())}, calls=${getFgCalls()})`);
 
-        applyCityState({ lat: 51.5074, lng: -0.1278 }, "لندن", "المملكة المتحدة", "Europe/London");
+        applyCityState(CITY_PRESETS.london);
         coreHooks.invalidateWorshipCache();
         coldRenderWorshipTimes();
         assert(getModes().length === 0, `Superseded cold renderWorshipTimes must still defer section mount until macrotask (modes=${JSON.stringify(getModes())})`);
@@ -3517,7 +3458,7 @@ async function validateAlertsSchedule() {
 }
 
 export async function validateAlerts() {
-  const { errors, assert, finish } = createAlertAssert("alerts");
+  const { errors, assert, finish } = createAssert("alerts");
   runSourceChecks(assert, ALERT_SOURCE_CHECKS);
   const [audioRes, schedRes] = [await validateAlertsAudio(), await validateAlertsSchedule()];
   errors.push(...audioRes.errors, ...schedRes.errors);
@@ -3555,10 +3496,10 @@ function createMockD1(options = {}) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON;");
   if (schemaMode === "legacy") {
-    db.exec(readCachedText("migrations/0001_push_schedules.sql"));
-    db.exec(readCachedText("migrations/0002_push_buckets_indexes.sql"));
+    db.exec(readText("migrations/0001_push_schedules.sql"));
+    db.exec(readText("migrations/0002_push_buckets_indexes.sql"));
   } else if (schemaMode === "migrations") {
-    for (const migPath of D1_MIGRATION_FILES) db.exec(readCachedText(migPath));
+    for (const migPath of D1_MIGRATION_FILES) db.exec(readText(migPath));
   } else if (schemaMode !== "empty") {
     for (const stmt of D1_SCHEMA_INIT_SQL) {
       if (!/^PRAGMA\b/i.test(stmt.trim())) db.exec(`${stmt};`);
@@ -4001,7 +3942,7 @@ async function withAlertClientEnv({
       cleanup: resetForegroundHydrationState
     }, async ctx => {
       if (baghdad) {
-        applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+        applyCityState(CITY_PRESETS.baghdad, {
           withCityTimeZone: true, calcSettings: "default", ...(alertPrefs ? { alertPrefs: normalizeAlertPrefs(alertPrefs) } : {})
         });
       }
@@ -4042,7 +3983,7 @@ async function withAlertClientEnv({
     if (audio) installMockAudio(ctx.setGlobal, audio, { href, attachToWindow: true });
     if (audioContext) installMockAudioContext(ctx.setGlobal, audioContext, { href, attachToWindow: true });
     if (baghdad) {
-      applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+      applyCityState(CITY_PRESETS.baghdad, {
         withCityTimeZone: true, calcSettings: "default", ...(alertPrefs ? { alertPrefs: normalizeAlertPrefs(alertPrefs) } : {})
       });
     } else if (alertPrefs) {
@@ -4054,7 +3995,7 @@ async function withAlertClientEnv({
 }
 
 export async function validateWebPush() {
-  const { errors, assert, eq, jsonEq, match, hasAll, lacksAll, finish } = createAlertAssert("web-push");
+  const { errors, assert, eq, jsonEq, match, hasAll, lacksAll, finish } = createAssert("web-push");
 
   // 1. Multi-city precomputation & deterministic bucket IDs
   const startDate = new Date("2026-12-25T00:00:00Z");
@@ -5384,7 +5325,7 @@ export async function validateWebPush() {
     }
   }
   assert(DAILY_REPLENISH_CRON === "15 2,6,10,14,18,22 * * *", `DAILY_REPLENISH_CRON must match wrangler.jsonc (got ${DAILY_REPLENISH_CRON})`);
-  const wranglerConfig = readCachedJson("wrangler.jsonc");
+  const wranglerConfig = readJson("wrangler.jsonc");
   assert(Array.isArray(wranglerConfig?.triggers?.crons) && wranglerConfig.triggers.crons.length === 2 && wranglerConfig.triggers.crons.includes("* * * * *") && wranglerConfig.triggers.crons.includes(DAILY_REPLENISH_CRON) && Array.isArray(wranglerConfig?.assets?.run_worker_first) && wranglerConfig.assets.run_worker_first.length === 1 && wranglerConfig.assets.run_worker_first[0] === "/api/push/*", `wrangler.jsonc must preserve run_worker_first=["/api/push/*"] and 2 cron triggers including ${DAILY_REPLENISH_CRON}`);
   const workerExportKeys = Object.keys(workerEntryModule);
   assert(workerExportKeys.length === 1 && workerExportKeys[0] === "default" && workerEntryModule.default && typeof workerEntryModule.default.fetch === "function", `worker/index.js must export default workerHandler as its sole export (found: ${workerExportKeys.join(", ")})`);
@@ -5654,8 +5595,8 @@ export async function validateWebPush() {
 
         // 6e. Minimal worker/timed-deeds-manifest.json parity + persistBucketSchedules <= 24-stmt batch chunking
         {
-          const expectedTimed = buildTimedDeedsManifest(readCachedJson("data/mafatih_home_index.json"));
-          const manifestRaw = readCachedText("worker/timed-deeds-manifest.json"), manifestData = readCachedJson("worker/timed-deeds-manifest.json");
+          const expectedTimed = buildTimedDeedsManifest(readJson("data/mafatih_home_index.json"));
+          const manifestRaw = readText("worker/timed-deeds-manifest.json"), manifestData = readJson("worker/timed-deeds-manifest.json");
           assert(manifestRaw.length < 65_000 && Array.isArray(manifestData) && manifestData.length === expectedTimed.length && TIMED_DEEDS_CATALOG.length === expectedTimed.length && manifestData.every((it, idx) => it.id === expectedTimed[idx].id && it.title === expectedTimed[idx].title), `worker/timed-deeds-manifest.json must be compact (<65KB) and match all ${expectedTimed.length} timed deeds in mafatih_home_index.json (bytes=${manifestRaw.length}, count=${manifestData.length})`);
           const manifestIdSet = new Set(manifestData.map(it => it.id));
           assert(CLOCK_STANDALONE_DEED_IDS instanceof Set && CLOCK_STANDALONE_DEED_IDS.size === manifestIdSet.size && Array.from(manifestIdSet).every(id => CLOCK_STANDALONE_DEED_IDS.has(id)), `worker/core.js CLOCK_STANDALONE_DEED_IDS must match worker/timed-deeds-manifest.json IDs in lockstep (core=${JSON.stringify(Array.from(CLOCK_STANDALONE_DEED_IDS))}, manifest=${JSON.stringify(Array.from(manifestIdSet))})`);
@@ -5672,7 +5613,7 @@ export async function validateWebPush() {
           let legacyOnlyFetchCalls = 0;
           const { db: legacyOnlyDb, res: legacyOnlyRes } = await runCronDispatch({ nowSec: legacyOnlyMinSec, resetTokenCache: true, rows: [makeBaghdadRow({ topic: `amli_${baghdadBucketId}_deeds`, station_id: "deeds_slot_legacy_only", station_name: legacyOnlyJson, formatted_time: "05:40 ص", tag: "2026-12-25-deeds_slot_legacy_only", fire_at_utc: legacyOnlyMinSec + 10 })], onRequest: () => { legacyOnlyFetchCalls++; } });
           assert(legacyOnlyFetchCalls === 0 && legacyOnlyRes.queried === 0 && legacyOnlyRes.sent === 0 && legacyOnlyRes.failed === 0, `Legacy non-Clock deeds_slot_* row must be excluded in SQL with 0 claimed and 0 fetches (fetches=${legacyOnlyFetchCalls}, res=${JSON.stringify(legacyOnlyRes)})`);
-          legacyOnlyDb.db.exec(readCachedText("migrations/0007_prune_legacy_deeds_slot.sql"));
+          legacyOnlyDb.db.exec(readText("migrations/0007_prune_legacy_deeds_slot.sql"));
           const legacyOnlyAfterMig = getSchedules(legacyOnlyDb).find(r => r.tag === "2026-12-25-deeds_slot_legacy_only");
           assert(!legacyOnlyAfterMig, `migrations/0007_prune_legacy_deeds_slot.sql must prune legacy non-Clock deeds_slot_* rows (remaining=${JSON.stringify(legacyOnlyAfterMig)})`);
 
@@ -6297,42 +6238,9 @@ export async function validateWebPush() {
       const { db: legacyDb } = await createWorkerD1Fixture({ buckets: [{}] });
       const legacyFireSec = Math.floor(Date.parse("2027-02-08T15:00:00Z") / 1000);
       await persistBucketSchedules(legacyDb, baghdadBucketId, [
-        {
-          bucket_id: baghdadBucketId,
-          topic: `amli_${baghdadBucketId}_deeds`,
-          station_id: "ghufayla",
-          station_name: "صلاة الغفيلة",
-          is_pre_alert: 0,
-          pre_alert_minutes: 0,
-          formatted_time: "٦:٠٠ م",
-          tag: "2027-02-08-ghufayla",
-          fire_at_utc: legacyFireSec,
-          fasting_type: ""
-        },
-        {
-          bucket_id: baghdadBucketId,
-          topic: `amli_${baghdadBucketId}_midnight`,
-          station_id: "midnight",
-          station_name: "منتصف الليل الشرعي",
-          is_pre_alert: 0,
-          pre_alert_minutes: 0,
-          formatted_time: "١١:٣٠ م",
-          tag: "2027-02-08-midnight",
-          fire_at_utc: legacyFireSec,
-          fasting_type: ""
-        },
-        {
-          bucket_id: baghdadBucketId,
-          topic: `amli_${baghdadBucketId}_deeds`,
-          station_id: "nafila_maghrib",
-          station_name: "نافلة المغرب",
-          is_pre_alert: 0,
-          pre_alert_minutes: 0,
-          formatted_time: "٦:١٠ م",
-          tag: "2027-02-08-nafila_maghrib-legacy",
-          fire_at_utc: legacyFireSec,
-          fasting_type: ""
-        }
+        makeBaghdadRow({ topic: `amli_${baghdadBucketId}_deeds`, station_id: "ghufayla", station_name: "صلاة الغفيلة", formatted_time: "٦:٠٠ م", tag: "2027-02-08-ghufayla", fire_at_utc: legacyFireSec }),
+        makeBaghdadRow({ topic: `amli_${baghdadBucketId}_midnight`, station_id: "midnight", station_name: "منتصف الليل الشرعي", formatted_time: "١١:٣٠ م", tag: "2027-02-08-midnight", fire_at_utc: legacyFireSec }),
+        makeBaghdadRow({ topic: `amli_${baghdadBucketId}_deeds`, station_id: "nafila_maghrib", station_name: "نافلة المغرب", formatted_time: "٦:١٠ م", tag: "2027-02-08-nafila_maghrib-legacy", fire_at_utc: legacyFireSec })
       ], "2027-02-10", legacyFireSec - 60);
       const legacyClaimed = await claimDueSchedules(legacyDb, {
         windowStartSec: legacyFireSec - 60,
@@ -6432,10 +6340,7 @@ export async function validateWebPush() {
       },
       async () => {
         resetPushClientSessionCache();
-        state.coords = { lat: 33.3152, lng: 44.3661 };
-        state.location = { cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad" };
-        state.hijriOffset = -1;
-        state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 };
+        applyCityState(CITY_PRESETS.baghdad, { hijriOffset: -1, alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 } });
         const capturedBodies = [];
         await syncPush({
           onSubscribe: body => {
@@ -6803,7 +6708,7 @@ export async function validateWebPush() {
   // 13. Worker performance, reliability, D1 & code-health regressions
   {
     // 13a. Worker module export isolation (static import isolation is verified in ALERT_SOURCE_CHECKS)
-    const workerIndexSrc = readCachedText("worker/index.js");
+    const workerIndexSrc = readText("worker/index.js");
     const precomputeExports = await import("../../worker/precompute.js");
     assert(!("chunkDeedsForSlot" in precomputeExports) && typeof precomputeExports.serializeDeedSlotChunks === "function", "worker/precompute.js must export serializeDeedSlotChunks instead of removed chunkDeedsForSlot");
 
@@ -6961,7 +6866,7 @@ export async function validateWebPush() {
               { bucket_id: "b_mig7", topic: "t_subh", station_id: "subh", station_name: "الفجر", tag: "normal_subh", fire_at_utc: nowSec + 3600 },
               { bucket_id: "b_mig7", topic: "t_subh", station_id: "subh", station_name: "الفجر", tag: "expired_subh", fire_at_utc: nowSec - 4 * 86400 }
             ]) prunePlanDb.insertSchedule(row);
-            sqliteDb.exec(readCachedText("migrations/0007_prune_legacy_deeds_slot.sql"));
+            sqliteDb.exec(readText("migrations/0007_prune_legacy_deeds_slot.sql"));
             jsonEq(getSchedules(prunePlanDb).map(r => r.tag).sort(), ["clock_standalone", "expired_subh", "normal_subh"], "Migration 0007 must remove only legacy non-Clock deeds_slot_% rows");
             const pruneRowsRun = await replenishAndCleanupSchedules({ DB: prunePlanDb }, { now: nowDate });
             assert(pruneRowsRun.prunedRows === 1 && captured.sql === "DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE fire_at_utc < ? LIMIT ?)" && captured.params.length === 2 && captured.params[1] === CLEANUP_MAX_EXPIRED_ROWS_PER_RUN, `pruneRowsStmt must execute bounded indexed DELETE with 2 params (sql=${captured.sql}, params=${JSON.stringify(captured.params)}, pruned=${pruneRowsRun.prunedRows})`);
@@ -7842,7 +7747,7 @@ export async function validateWebPush() {
       await withAlertClientEnv(
         { worshipState: true, serviceWorker: mockSwOverlap, fetch: async () => new Response("Unexpected global fetch", { status: 500 }) },
         async () => {
-          applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+          applyCityState(CITY_PRESETS.baghdad, {
             withCityTimeZone: true, calcSettings: "default", alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true })
           });
           resetPushClientSessionCache();
@@ -7924,10 +7829,7 @@ export async function validateWebPush() {
             notification: { permission: "granted", onConstruct: (t, o) => raceNotifs.push({ t, o }) }
           },
           async ({ storage }) => {
-            state.coords = BAGHDAD_COORDS;
-            state.cityTimeZone = BAGHDAD_TZ;
-            state.calcSettings = { ...PrayerTiming.DEFAULT_CALC_SETTINGS };
-            state.alertPrefs = normalizeAlertPrefs({ enabled: true, dhuhr: true, extraStations: false, soundMode: "off" });
+            applyCityState(CITY_PRESETS.baghdad, { withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS }, alertPrefs: normalizeAlertPrefs({ enabled: true, dhuhr: true, extraStations: false, soundMode: "off" }) });
             state.firedToday = {};
             storage.removeItem(FIRED_ALERTS_KEY);
             invalidateStorageCacheKey(FIRED_ALERTS_KEY);
@@ -8302,7 +8204,7 @@ export async function validateWebPush() {
 
       // 18c. Web Push excusedMuted scoped strictly to continuous pause (single-day excused stays excusedMuted:false)
       resetPushClientSessionCache();
-      applyCityState(BAGHDAD_COORDS, "بغداد", "العراق", BAGHDAD_TZ, { withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS }, alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 }) });
+      applyCityState(CITY_PRESETS.baghdad, { withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS }, alertPrefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true, preAlertMinutes: 0 }) });
       state.excusedPauseActive = false;
       state.worshipHistory = { [coreHooks.getIslamicDayKey(new Date())]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
 
@@ -8384,7 +8286,7 @@ export async function validateWebPush() {
 
         const postedDisableMsgs = [];
         await withAlertClientEnv({ page: "settings", timers: true, window: { PushManager: function PushManager() {} }, notification: { permission: "granted" }, navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14)", serviceWorker: createMockServiceWorker({ reg: createMockPushReg({ endpoint: "https://fcm.googleapis.com/fcm/send/offline-ep", postMessage: m => postedDisableMsgs.push(m) }) }) }, fetch: async () => { throw new Error("offline"); } }, async () => {
-          applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ);
+          applyCityState(CITY_PRESETS.baghdad);
           state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, maghrib: true });
           handleNotifDisableClick({ stopPropagation() {} });
           await unsubscribeWebPush({ fetchImpl: async () => { throw new Error("offline"); } });
@@ -8462,8 +8364,7 @@ export async function validateWebPush() {
         notification: { permission: initialPerm }, navigator: { userAgent: "Mozilla/5.0 (Linux; Android 14)", serviceWorker: createMockServiceWorker({ reg: { active: { postMessage() {} } }, controller: null }) }
       }, async () => {
         globalThis.Notification.requestPermission = async () => { globalThis.Notification.permission = "granted"; return "granted"; };
-        state.coords = { ...BAGHDAD_COORDS }; state.location = { ...BAGHDAD_LOCATION };
-        state.alertPrefs = normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" });
+        applyCityState(CITY_PRESETS.baghdad, { alertPrefs: normalizeAlertPrefs({ enabled: true, soundMode: "adhan_najaf" }) });
         await handleNotifEnableClick({ stopPropagation() {} });
         await sleepReal(40); await flushMicrotasks();
         const isCached = await isAdhanClipCached("adhan_najaf");
@@ -8479,7 +8380,7 @@ export async function validateWebPush() {
       state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "stations", "stationsDayKey", "firedToday", "worshipHistory"],
       coreHooks: ["tickWorshipClock"], cleanup() { scheduleNextStationAlert(new Date(), []); }
     }, async ({ timers }) => {
-      applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, { withCityTimeZone: true, calcSettings: "default", firedToday: {}, alertPrefs: normalizeAlertPrefs({ enabled: true, soundMode: "off", fajr: true, dhuhr: true, maghrib: true }) });
+      applyCityState(CITY_PRESETS.baghdad, { withCityTimeZone: true, calcSettings: "default", firedToday: {}, alertPrefs: normalizeAlertPrefs({ enabled: true, soundMode: "off", fajr: true, dhuhr: true, maghrib: true }) });
       state.stations = []; state.stationsDayKey = null; state.worshipHistory = {}; coreHooks.tickWorshipClock = undefined;
       const dueList = await runForegroundAlertCycleFromState({ now: new Date("2026-12-17T08:00:00Z"), syncSw: false });
       assert(Array.isArray(dueList), "runForegroundAlertCycleFromState must return an array on secondary pages");
@@ -8535,8 +8436,7 @@ export async function validateWebPush() {
           installMockNotification({ permission: perm, windowObj: win });
           setGlobal("navigator", { userActivation: { hasBeenActive } });
           if (resolvedLocation) {
-            state.location = { ...BAGHDAD_LOCATION, source: "catalog" };
-            state.coords = { ...BAGHDAD_COORDS };
+            applyCityState(CITY_PRESETS.baghdad, { source: "catalog" });
             state.locationStatus = "resolved";
           } else {
             state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
@@ -8629,7 +8529,7 @@ export async function validateWebPush() {
         },
         async () => {
           resetPushClientSessionCache();
-          applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+          applyCityState(CITY_PRESETS.baghdad, {
             withCityTimeZone: true, calcSettings: "default", alertPrefs: normalizeAlertPrefs({ enabled: true })
           });
           reconcileRotatedPushSubscription({ fcmToken: "tok-rot-new", bucketId: "b-rot", bucketProof: "proof-rot", topics: ["t-1"], syncComplete: false });
@@ -8785,7 +8685,7 @@ export async function validateWebPush() {
       const clientRotReg = createMockPushReg({ endpoint: "https://push.example/ep-new", vapidPublicKey: TEST_VAPID_KEY });
       await withAlertClientEnv({ worshipState: true, reg: clientRotReg, fetch: async () => jsonResponse({}) }, async () => {
         resetPushClientSessionCache();
-        applyCityState(BAGHDAD_COORDS, BAGHDAD_LOCATION.cityAr, BAGHDAD_LOCATION.countryAr, BAGHDAD_TZ, {
+        applyCityState(CITY_PRESETS.baghdad, {
           withCityTimeZone: true, calcSettings: "default", alertPrefs: baseAlertPrefs
         });
         seedStoredPushState({ fcmToken: "tok-client-old", bucketId: "b-client-1", bucketProof: "proof-client-old", topics: ["amli_b-client-1_subh"], sig: "v1|old", endpoint: "https://push.example/ep-old", vapidPublicKey: TEST_VAPID_KEY });
@@ -9004,7 +8904,7 @@ export async function validateWebPush() {
         async match(k) { return audioStore.get(typeof k === "string" ? k : k?.url) || undefined; },
         async put(k, v) { await putGate.promise; if (failPut) throw new Error("QuotaExceededError"); audioStore.set(typeof k === "string" ? k : k?.url, v); putFinished = true; }
       };
-      const swAudio = loadSwSandbox(SW_SOURCE, { origin: "https://amli.example", store: { caches: { async open() { return audioCacheMock; }, async keys() { return []; }, async delete() { return true; } } }, fetchImpl: async () => makeMockMp3Response(audioUrl, "mp3-bytes") });
+      const swAudio = createSwPushScenario({ store: { caches: { async open() { return audioCacheMock; }, async keys() { return []; }, async delete() { return true; } } }, fetchImpl: async () => makeMockMp3Response(audioUrl, "mp3-bytes") });
       assert(typeof (swAudio.listeners.get("fetch") || [])[0] === "function", "sw.js must register fetch listener");
 
       let nonRangeSettled = false;
@@ -9168,7 +9068,7 @@ export async function validateWebPush() {
     // (8) sw.js notificationclose with data.coalesced === true must NOT call broadcastStopAdhan()
     {
       const coalActions = [];
-      const coalSw = loadSwSandbox(SW_SOURCE, { origin: "https://amli.example", clients: [createMockSwClient("https://amli.example/", coalActions, { navPrefix: "nav:" })] });
+      const coalSw = createSwPushScenario({ clients: [createMockSwClient("https://amli.example/", coalActions, { navPrefix: "nav:" })] });
       await coalSw.dispatchEvent("notificationclose", { notification: { data: { stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan", coalesced: true } } });
       assert(coalActions.length === 0, `notificationclose with data.coalesced===true must NOT broadcast STOP_ADHAN (actions=${JSON.stringify(coalActions)})`);
     }
@@ -9292,7 +9192,7 @@ export async function validateWebPush() {
 
     // (9d) Sol 3: assets/js/timed-deeds-manifest.js parity, import isolation, and empty state.data includesTimedDeeds:true
     {
-      const workerTimedManifest = readCachedJson("worker/timed-deeds-manifest.json");
+      const workerTimedManifest = readJson("worker/timed-deeds-manifest.json");
       assert(Object.isFrozen(STANDALONE_TIMED_DEEDS) && STANDALONE_TIMED_DEEDS.length === workerTimedManifest.length && STANDALONE_TIMED_DEEDS.every((it, idx) => Number(it.id) === Number(workerTimedManifest[idx].id)), `assets/js/timed-deeds-manifest.js must export frozen ${workerTimedManifest.length}-item STANDALONE_TIMED_DEEDS matching worker/timed-deeds-manifest.json (got ${STANDALONE_TIMED_DEEDS.length})`);
       runSourceChecks(assert, [
         { file: "assets/js/core-app.js", forbidden: ["timed-deeds-manifest"], message: "timed-deeds-manifest.js must NOT be imported by core-app.js" },
@@ -9846,12 +9746,12 @@ export async function validateWebPush() {
 
       // R74-S3: Unified standalone timed-deed alerts across mafatih_index.json hydration, passive wake boundaries, and STANDALONE_TIMED_DEED_RULES parity
       {
-        const workerTimedManifest = readCachedJson("worker/timed-deeds-manifest.json");
+        const workerTimedManifest = readJson("worker/timed-deeds-manifest.json");
         const expectedRules = buildStandaloneTimedDeedRules(workerTimedManifest);
         assert(Object.isFrozen(STANDALONE_TIMED_DEED_RULES) && JSON.stringify(STANDALONE_TIMED_DEED_RULES) === JSON.stringify(expectedRules), `STANDALONE_TIMED_DEED_RULES in tz-calc.js must match worker/timed-deeds-manifest.json in lockstep (got ${STANDALONE_TIMED_DEED_RULES.length}, expected ${expectedRules.length})`);
 
         withPatched(state, { data: state.data }, () => {
-          const fullIndex = readCachedJson("data/mafatih_index.json");
+          const fullIndex = readJson("data/mafatih_index.json");
           const friNow = new Date("2026-03-06T04:30:00Z"); // 07:30 Asia/Baghdad (Friday in Najaf)
           const najafCoords = { lat: 32.0, lng: 44.33 };
           applyCityState(najafCoords, "النجف", "العراق", BAGHDAD_TZ, {
@@ -9897,7 +9797,7 @@ export async function validateWebPush() {
           { id: "subh", name: "صلاة الصبح", time: new Date("2026-12-25T03:45:00Z") },
           { id: "iftar", name: "الإفطار", time: new Date("2026-12-25T14:00:00Z"), fastingType: "obligatory" }
         ];
-        applyCityState(BAGHDAD_COORDS, "بغداد", "العراق", BAGHDAD_TZ, {
+        applyCityState(CITY_PRESETS.baghdad, {
           withCityTimeZone: true, calcSettings: { ...PrayerTiming.DEFAULT_CALC_SETTINGS },
           alertPrefs: normalizeAlertPrefs({ enabled: true, imsak: true, fajr: true, iftar: true, preAlertMinutes: 10, soundMode: "adhan_najaf" })
         });
@@ -9987,23 +9887,20 @@ export async function validateWebPush() {
         const newToken = "fcm-r81b-new";
         const oldBucketId = "bkt_r81b_rot";
         const oldProof = "proof_r81b_old";
-        const postedClientMsgs = [];
         let activeFetch = async (url) => {
           if (String(url).includes("/api/push/subscribe")) {
             return jsonResponse({ ok: true, syncComplete: false, fcmToken: newToken, appliedTopics: [`amli_${oldBucketId}_subh`], pendingRemoveTopics: [] });
           }
           return jsonResponse({ ok: true });
         };
-        const sw = loadSwSandbox(SW_SOURCE, {
+        const sw = createSwPushScenario({
           origin: "https://amli.local",
-          clients: [{ id: "c1", url: "https://amli.local/", postMessage: m => postedClientMsgs.push(m) }],
+          clientIds: ["c1"],
           fetchImpl: (...args) => activeFetch(...args),
           evalSuffix: "({ resolvePushMuteReason })"
         });
-        const newSubObj = {
-          endpoint: "https://fcm.googleapis.com/fcm/send/r81b-new",
-          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/r81b-new", keys: { p256dh: "k1", auth: "a1" } })
-        };
+        const postedClientMsgs = sw.clientMsgs.get("c1");
+        const newSubObj = makeMockPushSub("https://fcm.googleapis.com/fcm/send/r81b-new", { keys: { p256dh: "k1", auth: "a1" } });
         const alertCache = await sw.store.caches.open("amli-alerts-v2");
         await alertCache.put("./__push_context__.json", jsonResponse({
           fcmToken: oldToken,
@@ -10019,8 +9916,7 @@ export async function validateWebPush() {
           sig: "v3:test"
         }));
         await sw.dispatchEvent("pushsubscriptionchange", { newSubscription: newSubObj });
-        const updatedCtxRes = await alertCache.match("./__push_context__.json");
-        const updatedCtx = updatedCtxRes ? await updatedCtxRes.json() : null;
+        const updatedCtx = await readAlertCacheJson(sw, "__push_context__.json", "https://amli.local");
         const rotMsg = postedClientMsgs.find(m => m?.type === "PUSH_SUBSCRIPTION_ROTATED");
         assert(updatedCtx?.fcmToken === newToken && updatedCtx?.previousFcmToken === oldToken && rotMsg?.previousFcmToken === oldToken && rotMsg?.syncComplete === false, `SW partial rotation must persist & broadcast previousFcmToken (ctx=${JSON.stringify(updatedCtx)}, msg=${JSON.stringify(rotMsg)})`);
 
@@ -10043,8 +9939,7 @@ export async function validateWebPush() {
         const rotPromise = sw.dispatchEvent("pushsubscriptionchange", { newSubscription: newSubObj });
         await flushMicrotasks();
         await sw.dispatchMessage({ type: "MARK_PRAYER_FIRED", tags: ["2026-12-25-r81b-nonblock"], dayKey: "2026-12-25" });
-        const firedRes = await alertCache.match("./__prayer_fired__.json");
-        const firedJson = firedRes ? await firedRes.json() : null;
+        const firedJson = await readAlertCacheJson(sw, "__prayer_fired__.json", "https://amli.local");
         assert(firedJson?.["2026-12-25-r81b-nonblock"] === true, `Slow /api/push/unsubscribe in persistAndBroadcast must not block MARK_PRAYER_FIRED cache op`);
         unsubGate.resolve();
         await rotPromise;

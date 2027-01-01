@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import vm from "node:vm";
 import { state as defaultState, coreHooks as defaultCoreHooks, lazyHooks as defaultLazyHooks, invalidateStorageCacheKey, clearStorageCache } from "../../../assets/js/state.js";
+import { DEFAULT_CALC_SETTINGS } from "../../../assets/js/tz-calc.js";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -15,6 +16,15 @@ export const HTML_PAGES = Object.freeze([
   "tracker.html",
   "settings.html",
   "aml.html"
+]);
+
+export const VERSIONED_HTML_PAGES = Object.freeze([
+  Object.freeze({ file: "index.html", pageCss: "./assets/css/times.min.css", pageJs: "./assets/js/pages/times.min.js", extraCss: Object.freeze([]) }),
+  Object.freeze({ file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: Object.freeze([]) }),
+  Object.freeze({ file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: Object.freeze([]) }),
+  Object.freeze({ file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: Object.freeze([]) }),
+  Object.freeze({ file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: Object.freeze([]) }),
+  Object.freeze({ file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: Object.freeze([]) })
 ]);
 
 export const DETAIL_CHUNK_STEP = 5;
@@ -94,7 +104,7 @@ export function validatorResult(name, errors, summary) {
   return { name, ok: errors.length === 0, errors, summary };
 }
 
-export function createAssert() {
+export function createAssert(name) {
   const errors = [];
   const assert = (cond, msg) => {
     if (!cond) errors.push(msg);
@@ -103,7 +113,30 @@ export function createAssert() {
     if (!cond) errors.push(msg);
     return Boolean(cond);
   };
-  return { errors, assert, check };
+  const eq = (actual, expected, msg) =>
+    assert(actual === expected, `${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+  const jsonEq = (actual, expected, msg) =>
+    assert(JSON.stringify(actual) === JSON.stringify(expected), `${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+  const match = (obj, spec, msg) => {
+    for (const [k, exp] of Object.entries(spec)) {
+      const val = obj?.[k];
+      if (!(typeof exp === "function" ? exp(val, obj) : val === exp)) {
+        errors.push(`${msg}: ${k} mismatch (got ${JSON.stringify(val)}, obj=${JSON.stringify(obj)})`);
+        return false;
+      }
+    }
+    return true;
+  };
+  const hasAll = (coll, items, msg) => {
+    const missing = items.filter(x => (typeof coll === "string" || Array.isArray(coll) ? !coll.includes(x) : !coll?.has?.(x)));
+    if (missing.length) errors.push(`${msg} (missing=${JSON.stringify(missing)})`);
+  };
+  const lacksAll = (coll, items, msg) => {
+    const present = items.filter(x => (typeof coll === "string" || Array.isArray(coll) ? coll.includes(x) : coll?.has?.(x)));
+    if (present.length) errors.push(`${msg} (unexpected=${JSON.stringify(present)})`);
+  };
+  const finish = summary => validatorResult(name, errors, summary);
+  return { errors, assert, check, eq, jsonEq, match, hasAll, lacksAll, finish };
 }
 
 function runWithRestore(fn, restore) {
@@ -260,6 +293,8 @@ export function stripArabicDiacritics(str, { stripTatweel = false } = {}) {
   return str.replace(stripTatweel ? ARABIC_DIACRITICS_AND_TATWEEL_RE : ARABIC_DIACRITICS_RE, "");
 }
 
+export const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
+
 export function normalizeArabicCore(str) {
   if (typeof str !== "string" || !str) return "";
   return str
@@ -267,6 +302,14 @@ export function normalizeArabicCore(str) {
     .replace(/[أإآ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه");
+}
+
+export function normalizeArabicText(text) {
+  if (typeof text !== "string" || !text) return "";
+  return normalizeArabicCore(text)
+    .replace(/[^\u0621-\u064A0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function parseSwCacheInfo(swSrc) {
@@ -1238,6 +1281,74 @@ export const BAGHDAD_LOCATION = Object.freeze({
   tz: BAGHDAD_TZ,
   source: "manual"
 });
+
+export const CITY_PRESETS = Object.freeze({
+  baghdad: BAGHDAD_LOCATION,
+  najaf: Object.freeze({ lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" }),
+  amara: Object.freeze({ lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" }),
+  london: Object.freeze({ lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" }),
+  losAngeles: Object.freeze({ lat: 34.0522, lng: -118.2437, cityAr: "لوس أنجلوس", countryAr: "الولايات المتحدة", tz: "America/Los_Angeles", source: "manual" }),
+  reykjavik: Object.freeze({ lat: 64.1466, lng: -21.9426, cityAr: "ريكيافيك", countryAr: "آيسلندا", tz: "Atlantic/Reykjavik", source: "manual" }),
+  madrid: Object.freeze({ lat: 40.4168, lng: -3.7038, cityAr: "مدريد", countryAr: "إسبانيا", tz: "Europe/Madrid", source: "manual" }),
+  newYork: Object.freeze({ lat: 40.7128, lng: -74.006, cityAr: "نيويورك", countryAr: "الولايات المتحدة", tz: "America/New_York", source: "manual" })
+});
+
+export function applyCityState(cityOrCoords, cityArOrOpts, countryAr, tz, maybeOpts) {
+  let coords;
+  let cityAr;
+  let resolvedCountryAr;
+  let resolvedTz;
+  let opts;
+  let baseLoc = null;
+  if (typeof cityArOrOpts === "string") {
+    coords = cityOrCoords;
+    cityAr = cityArOrOpts;
+    resolvedCountryAr = countryAr;
+    resolvedTz = tz;
+    opts = maybeOpts || {};
+  } else {
+    const preset = typeof cityOrCoords === "string" ? CITY_PRESETS[cityOrCoords] : cityOrCoords;
+    if (!preset) throw new Error(`Unknown city preset: ${cityOrCoords}`);
+    baseLoc = preset;
+    coords = { lat: preset.lat, lng: preset.lng };
+    cityAr = preset.cityAr;
+    resolvedCountryAr = preset.countryAr;
+    resolvedTz = preset.tz ?? "";
+    opts = cityArOrOpts || {};
+  }
+  const target = opts.stateTarget || defaultState;
+  target.coords = { ...coords };
+  target.location = {
+    ...(baseLoc || {}),
+    ...coords,
+    ...(cityAr !== undefined ? { cityAr } : {}),
+    ...(resolvedCountryAr !== undefined ? { countryAr: resolvedCountryAr } : {}),
+    tz: resolvedTz,
+    source: opts.source || baseLoc?.source || "manual",
+    ...(opts.locationExtra || {})
+  };
+  if (opts.cityTimeZone !== undefined) target.cityTimeZone = opts.cityTimeZone;
+  else if (opts.withCityTimeZone) target.cityTimeZone = resolvedTz;
+  if (opts.calcSettings !== undefined) {
+    target.calcSettings = opts.calcSettings === "default"
+      ? { ...DEFAULT_CALC_SETTINGS, adjustments: { ...(DEFAULT_CALC_SETTINGS.adjustments || {}) } }
+      : opts.calcSettings;
+  }
+  if (opts.firedToday !== undefined) target.firedToday = opts.firedToday;
+  if (opts.clearStorage) opts.clearStorage.clear();
+  if (opts.alertPrefs !== undefined) {
+    target.alertPrefs = typeof opts.savePrefs === "function" ? opts.savePrefs(opts.alertPrefs) : opts.alertPrefs;
+  }
+  if (opts.hijriOffset !== undefined) target.hijriOffset = opts.hijriOffset;
+  if (opts.showShuruq !== undefined) target.showShuruq = opts.showShuruq;
+  if (opts.showAsrFadila !== undefined) target.showAsrFadila = opts.showAsrFadila;
+  if (opts.showIshaOpt !== undefined) target.showIshaOpt = opts.showIshaOpt;
+  if (opts.clearWorshipCache) {
+    if (typeof opts.clearWorshipCache === "function") opts.clearWorshipCache();
+    else defaultCoreHooks.invalidateWorshipCache?.();
+  }
+  return target.location;
+}
 
 export function createMockServiceWorker(options = {}) {
   const { reg, target, onPostMessage, controller, includeGetRegistration = Boolean(reg), withListeners = false } = options;

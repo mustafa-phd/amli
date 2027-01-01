@@ -4,8 +4,15 @@
 import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks, withPatched, validatorResult,
-  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createMockResizeObserver, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc
+  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeIdleScheduler, createFakeTimerScheduler, createMockResizeObserver, runInVmSandbox, runThemeBootSandbox, stripEsmSyntax, createMockEventTarget, createMockMatchMedia, createNullQueryDoc, CITY_PRESETS, applyCityState
 } from "./lib/harness.mjs";
+
+function wireQuerySelector(el, mapOrEntries, fallback = null) {
+  const map = mapOrEntries instanceof Map ? mapOrEntries : new Map(Object.entries(mapOrEntries));
+  const orig = fallback === true && typeof el.querySelector === "function" ? el.querySelector.bind(el) : fallback;
+  el.querySelector = sel => (map.has(sel) ? map.get(sel) : (typeof orig === "function" ? orig(sel) : null));
+  return map;
+}
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shell-dom.js";
 import { getFastingDayInfo } from "../../assets/js/tz-calc.js";
 import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
@@ -111,7 +118,7 @@ function runThemeBoot({ pathname, theme = "light", sepia = false }) {
 }
 
 export async function validateUxCore(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, jsonEq } = createAssert();
 
   const sources = Object.fromEntries([
     ["swJs", "sw.js"], ["coreJs", "assets/js/core-app.js"], ["stateJs", "assets/js/state.js"], ["shellDomJs", "assets/js/shell-dom.js"],
@@ -514,16 +521,12 @@ export async function validateUxCore(datasets) {
       presets: ["modal", "snack"],
       elements: [["testCancelBtn", "button"], ["testConfirmBtn", "button"]]
     });
-    const frames = createFakeFrameScheduler({ maxIterations: 10 });
     withMockEnv(
       {
-        globals: {
-          document: confirmDoc,
-          requestAnimationFrame: frames.requestAnimationFrame,
-          cancelAnimationFrame: frames.cancelAnimationFrame
-        }
+        dom: { doc: confirmDoc },
+        frames: { maxIterations: 10 }
       },
-      () => {
+      ({ frames }) => {
         const cancelBtn = confirmById.get("testCancelBtn");
         const closeBtn = confirmById.get("dlgCloseBtn");
         confirmById.get("modalDialog").appendChild(closeBtn);
@@ -660,6 +663,9 @@ export async function validateUxCore(datasets) {
     {
       presets: ["browserTimers", "location"],
       globalKeys: ["DeviceOrientationEvent"],
+      frames: true,
+      timers: true,
+      storage: true,
       state: ["coordsSource", "cities", "gpsLoading", "onlineGeocodingEnabled", "qiblaDialogOpen", "locationNeedsMigration"],
       coreHooks: ["showModal", "resetSharedModalState"],
       cleanup() { lazyHooks.stopQiblaCompass?.(); }
@@ -667,13 +673,6 @@ export async function validateUxCore(datasets) {
     async ({ setGlobal }) => {
       await import("../../assets/js/pages/times.js");
       await import("../../assets/js/imsakiyah-modal.js");
-      const timerScheduler = createFakeTimerScheduler();
-      const frames = createFakeFrameScheduler();
-      setGlobal("setTimeout", timerScheduler.setTimeout);
-      setGlobal("clearTimeout", timerScheduler.clearTimeout);
-      setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
-      setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
-      setGlobal("localStorage", createMockStorage());
 
       const QIBLA_EL_IDS = [
         "qiblaCompassWrap", "qiblaDialGroup", "qiblaPointerGroup", "qiblaKaabaMarker",
@@ -792,7 +791,6 @@ export async function validateUxCore(datasets) {
 
       // Runtime Qibla relative-vs-absolute gating, screen.orientation API, and unresolved location states
       {
-        const qFrames = createFakeFrameScheduler();
         const { doc: qDoc, byId: qById } = createMockDocument({
           page: "times",
           presets: ["modal", "snack"],
@@ -808,12 +806,11 @@ export async function validateUxCore(datasets) {
         });
         withMockEnv(
           {
+            dom: { doc: qDoc },
+            frames: true,
             globals: {
-              document: qDoc,
               setTimeout: () => 1,
               clearTimeout: () => {},
-              requestAnimationFrame: qFrames.requestAnimationFrame,
-              cancelAnimationFrame: qFrames.cancelAnimationFrame,
               DeviceOrientationEvent: function DeviceOrientationEvent() {},
               window: qWin,
               screen: { orientation: screenOrientation }
@@ -822,7 +819,7 @@ export async function validateUxCore(datasets) {
             coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
             cleanup() { lazyHooks.stopQiblaCompass?.(); }
           },
-          () => {
+          ({ frames: qFrames }) => {
             coreHooks.resetSharedModalState = key => { state.qiblaDialogOpen = key === "qiblaDialogOpen"; };
             coreHooks.showModal = () => { qById.get("modalRoot").hidden = false; };
             state.coords = { lat: amaraLat, lng: amaraLng };
@@ -1173,14 +1170,14 @@ export async function validateUxCore(datasets) {
       const summaryEl = createMockElement("summary", "");
       const sourcesAcc = createMockElement("details", "readerSourcesAccordion");
       sourcesAcc.open = false;
-      sourcesAcc.querySelector = sel => (sel === ".prov-box" ? provBox : sel === "summary" ? summaryEl : null);
+      wireQuerySelector(sourcesAcc, { ".prov-box": provBox, summary: summaryEl });
       const { doc, byId } = createMockDocument({
         page: "aml",
         elements: [["readerView", "main", { hidden: false }], ["readerBody", "div"], ["a11yStatus", "div"]]
       });
       const readerBody = byId.get("readerBody");
       sourcesAcc.parentNode = readerBody;
-      readerBody.querySelector = sel => (sel === "#readerSourcesAccordion" ? sourcesAcc : sel === ".prov-box" ? provBox : null);
+      wireQuerySelector(readerBody, { "#readerSourcesAccordion": sourcesAcc, ".prov-box": provBox });
       readerBody.querySelectorAll = () => [];
       setGlobal("document", doc);
       setGlobal("window", { location: { search: "" } });
@@ -1251,8 +1248,10 @@ export async function validateUxCore(datasets) {
 
   const arafahEvePreset = TASBIH_PRESETS.arafah_eve_tasbihat1000;
   const arafahDayPreset = TASBIH_PRESETS.arafah_tasbihat;
-  assert(JSON.stringify(DEED_TASBIH_PRESETS[186]) === JSON.stringify(["arafah_eve_tasbihat1000"]) && arafahEvePreset?.shortTag === "1000" && arafahEvePreset.stages.length === 1 && arafahEvePreset.stages[0].target === 1000, "Deed #186 must map to 1000-count arafah_eve_tasbihat1000");
-  assert(JSON.stringify(DEED_TASBIH_PRESETS[188]) === JSON.stringify(["arafah_tasbihat"]) && arafahDayPreset?.shortTag === "200" && arafahDayPreset.stages.length === 11 && arafahDayPreset.stages[0].target === 100 && arafahDayPreset.stages.slice(1).every(st => st.target === 10), "Deed #188 must map to 11-stage arafah_tasbihat");
+  jsonEq(DEED_TASBIH_PRESETS[186], ["arafah_eve_tasbihat1000"], "Deed #186 must map to arafah_eve_tasbihat1000");
+  assert(arafahEvePreset?.shortTag === "1000" && arafahEvePreset.stages.length === 1 && arafahEvePreset.stages[0].target === 1000, "Deed #186 must map to 1000-count arafah_eve_tasbihat1000");
+  jsonEq(DEED_TASBIH_PRESETS[188], ["arafah_tasbihat"], "Deed #188 must map to arafah_tasbihat");
+  assert(arafahDayPreset?.shortTag === "200" && arafahDayPreset.stages.length === 11 && arafahDayPreset.stages[0].target === 100 && arafahDayPreset.stages.slice(1).every(st => st.target === 10), "Deed #188 must map to 11-stage arafah_tasbihat");
 
   const COUNT_PATTERNS = new Map([
     [3, /(?:ثلاث|3|٣)/], [7, /(?:سبع|7|٧)/], [10, /(?:عشر|10|١٠)/], [12, /(?:اثنتي\s+عشرة|اثنا\s+عشر|12|١٢)/],
@@ -1602,50 +1601,31 @@ export async function validateUxCore(datasets) {
         `aml.js TASBIH_ELIGIBLE_DEED_IDS (${TASBIH_ELIGIBLE_DEED_IDS?.size}) must match Object.keys(DEED_TASBIH_PRESETS) (${presetDeedIdSet.size}) exactly`
       );
       assert(typeof flushPendingReaderArabicChunks === "function", "aml.js must export flushPendingReaderArabicChunks");
-      const amlSrc = readText("assets/js/pages/aml.js");
-      assert(!/^\s*import\s+[^\n]*tasbih-state\.js/m.test(amlSrc), "aml.js must not statically import tasbih-state.js");
-      assert(
-        amlSrc.includes("const READER_ARABIC_CHUNK_SIZE = 4;") &&
-        amlSrc.includes('id="readerTasbihLaunchSlot"') &&
-        amlSrc.includes('import("../tasbih-state.js")') &&
-        amlSrc.includes("function scheduleReaderArabicChunks(") &&
-        amlSrc.includes("function cancelPendingReaderArabicChunks(") &&
-        amlSrc.includes('window.addEventListener("beforeprint", flushPendingReaderArabicChunks)'),
-        "aml.js must lazy-load tasbih-state.js into #readerTasbihLaunchSlot, chunk Arabic segments in batches of 4, cancel stale chunks, and flush on beforeprint"
-      );
-      assert(
-        /function refreshReaderTextDisplay\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/.test(amlSrc) &&
-        /function closeReader\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/.test(amlSrc) &&
-        /function startReaderAutoScroll\(\)[\s\S]*?flushPendingReaderArabicChunks\(\);/.test(amlSrc) &&
-        /if \(preservePosition\)\s*\{\s*flushPendingReaderArabicChunks\(\);/.test(amlSrc) &&
-        /btn\.onclick\s*=\s*\(\)\s*=>\s*\{\s*flushPendingReaderArabicChunks\(\);/.test(amlSrc),
-        "aml.js must cancel stale chunks in refreshReaderTextDisplay/closeReader and flush pending chunks before auto-scroll, preservePosition, and resume click"
-      );
-      assert(amlSrc.includes("function bindReaderSourcesAccordion("), "aml.js must extract #readerSourcesAccordion setup into bindReaderSourcesAccordion");
+      runSourceChecks(assert, [{
+        file: "assets/js/pages/aml.js",
+        mustInclude: [
+          "const READER_ARABIC_CHUNK_SIZE = 4;",
+          'id="readerTasbihLaunchSlot"',
+          'import("../tasbih-state.js")',
+          "function scheduleReaderArabicChunks(",
+          "function cancelPendingReaderArabicChunks(",
+          'window.addEventListener("beforeprint", flushPendingReaderArabicChunks)',
+          ["function bindReaderSourcesAccordion(", "aml.js must extract #readerSourcesAccordion setup into bindReaderSourcesAccordion"]
+        ],
+        mustMatch: [
+          [/function refreshReaderTextDisplay\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/, "aml.js must cancel stale chunks in refreshReaderTextDisplay"],
+          [/function closeReader\(\)[\s\S]*?readerRenderToken \+= 1;\s*cancelPendingReaderArabicChunks\(\);/, "aml.js must cancel stale chunks in closeReader"],
+          [/function startReaderAutoScroll\(\)[\s\S]*?flushPendingReaderArabicChunks\(\);/, "aml.js must flush pending chunks before auto-scroll"],
+          [/if \(preservePosition\)\s*\{\s*flushPendingReaderArabicChunks\(\);/, "aml.js must flush pending chunks on preservePosition"],
+          [/btn\.onclick\s*=\s*\(\)\s*=>\s*\{\s*flushPendingReaderArabicChunks\(\);/, "aml.js must flush pending chunks on resume click"]
+        ],
+        mustNotMatch: [
+          [/^\s*import\s+[^\n]*tasbih-state\.js/m, "aml.js must not statically import tasbih-state.js"]
+        ]
+      }]);
 
       // Runtime Test: Deferred post-text blocks for chunked deeds (> 4 Arabic segments)
       {
-        const frames = createFakeFrameScheduler();
-        const queuedTimeouts = [];
-        const fakeSetTimeout = (fn) => {
-          const id = queuedTimeouts.length + 1;
-          queuedTimeouts.push({ id, fn, cancelled: false });
-          return id;
-        };
-        const fakeClearTimeout = (id) => {
-          const entry = queuedTimeouts.find(t => t.id === id);
-          if (entry) entry.cancelled = true;
-        };
-        const drainChunkWork = () => {
-          let guard = 0;
-          while ((frames.getPendingCount() > 0 || queuedTimeouts.some(t => !t.cancelled)) && guard++ < 40) {
-            frames.flush();
-            const pending = queuedTimeouts.splice(0);
-            for (const t of pending) {
-              if (!t.cancelled) t.fn();
-            }
-          }
-        };
         const chunkedText = Array.from({ length: 7 }, (_, i) => `فَقْرَةُ الدُّعَاءِ رَقَم ${i + 1}.`).join("\n\n");
         const chunkedDeed = {
           id: 435,
@@ -1664,10 +1644,19 @@ export async function validateUxCore(datasets) {
 
         withMockEnv(
           {
-            globalKeys: ["document", "window", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"],
+            frames: true,
+            timers: true,
+            globalKeys: ["document", "window"],
             state: ["activeReader", "progress", "readerShowTashkeel"]
           },
-          ({ setGlobal }) => {
+          ({ setGlobal, frames, timers }) => {
+            const drainChunkWork = () => {
+              let guard = 0;
+              while ((frames.getPendingCount() > 0 || timers.timers.size > 0) && guard++ < 40) {
+                frames.flush();
+                timers.flushAll();
+              }
+            };
             const { doc, byId } = createMockDocument({
               page: "aml",
               elements: [["readerView", "main", { hidden: false }], ["readerBody", "div"], ["a11yStatus", "div"]]
@@ -1714,10 +1703,6 @@ export async function validateUxCore(datasets) {
             };
             setGlobal("document", doc);
             setGlobal("window", { location: { search: "", href: "https://amli.example/aml?id=435" }, history: { length: 1 } });
-            setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
-            setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
-            setGlobal("setTimeout", fakeSetTimeout);
-            setGlobal("clearTimeout", fakeClearTimeout);
             state.progress = {};
             state.readerShowTashkeel = true;
 
@@ -2578,7 +2563,7 @@ function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
 }
 
 async function validateCalendarUx() {
-  const { errors, assert } = createAssert();
+  const { errors, assert, jsonEq } = createAssert();
 
   let fetchCalls = 0;
   await withMockEnv(
@@ -2646,9 +2631,7 @@ async function validateCalendarUx() {
       throw new Error("Network fetch must not be invoked during day stepping or monthly timetable computation");
     });
 
-    state.coords = { lat: 31.8359, lng: 47.1448 };
-    state.location = { name: "العمارة", label: "العمارة", tz: "Asia/Baghdad", source: "manual" };
-    state.calcSettings = JSON.parse(JSON.stringify(DEFAULT_CALC_SETTINGS));
+    applyCityState(CITY_PRESETS.amara, { source: "manual", calcSettings: "default", locationExtra: { name: "العمارة", label: "العمارة" } });
     state.hijri = computeAutoHijriDate(new Date(), 0, "Asia/Baghdad");
     state.progress = {};
 
@@ -2868,7 +2851,7 @@ async function validateCalendarUx() {
       const tbodyEl = { innerHTML: "" };
       sheetMap.set("#imsakiyahTable tbody", tbodyEl);
       const sheetEl = createMockElement("div", "imsakiyahSheet");
-      sheetEl.querySelector = sel => sheetMap.get(sel) || null;
+      wireQuerySelector(sheetEl, sheetMap);
       const origDlgQs = dlgBody.querySelector.bind(dlgBody);
       withMockEnv(
         {
@@ -2879,21 +2862,15 @@ async function validateCalendarUx() {
           }
         },
         () => {
-        dlgBody.querySelector = sel => (sel === "#imsakiyahSheet" ? sheetEl : origDlgQs(sel));
-        state.coords = { lat: 31.8358, lng: 47.1448 };
-        state.location = { lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-        state.cityTimeZone = "Asia/Baghdad";
-        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
+        wireQuerySelector(dlgBody, { "#imsakiyahSheet": sheetEl }, origDlgQs);
+        applyCityState(CITY_PRESETS.amara, { withCityTimeZone: true, calcSettings: { ...DEFAULT_CALC_SETTINGS, method: "Jafari" } });
         state.hijriOffset = 0;
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 8 };
         lazyHooks.renderMonthlyTimetableBody();
         const amarahRows = tbodyEl.innerHTML;
 
         // Switch location, method, and timezone while modal stays open
-        state.coords = { lat: 51.5074, lng: -0.1278 };
-        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
-        state.cityTimeZone = "Europe/London";
-        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Tehran" };
+        applyCityState(CITY_PRESETS.london, { withCityTimeZone: true, calcSettings: { ...DEFAULT_CALC_SETTINGS, method: "Tehran" } });
         lazyHooks.renderMonthlyTimetableBody();
         assert(tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update tbody rows when location/method changes");
 
@@ -2918,10 +2895,7 @@ async function validateCalendarUx() {
         const hasDowName = label => DOW_NAMES.some(d => d && label.includes(d));
 
         // Rajab 1448 AH: has distinctive recommended fasting occasions (including White Days 13-15), weekly-only fasts, and regular days
-        state.coords = { lat: 31.8358, lng: 47.1448 };
-        state.location = { lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-        state.cityTimeZone = "Asia/Baghdad";
-        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
+        applyCityState(CITY_PRESETS.amara, { withCityTimeZone: true, calcSettings: { ...DEFAULT_CALC_SETTINGS, method: "Jafari" } });
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
         lazyHooks.renderMonthlyTimetableBody();
         const rajabRows = parseRowDayLabels(tbodyEl.innerHTML);
@@ -2977,13 +2951,13 @@ async function validateCalendarUx() {
         assert(preSwitchSlotRefs.every((refs, idx) => { const s = domTbody.children[idx]?._imsakiyahSlots; return s && s.cueEl === refs.cueEl && s.srFastEl === refs.srFastEl && s.todayBadgeEl === refs.todayBadgeEl && s.fastBadgeEl === refs.fastBadgeEl; }), "Month switch must reuse pre-allocated badge/cue DOM nodes with zero node additions or removals");
         // 10g. Dynamic Imsakiyah columns: Sunrise removed; Isha, Midnight (Night Prayer), Shuruq Prayer, and Asr added in chronological order when enabled
         const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false, timerFilters: { nightPrayer: false } }).map(c => c.key);
-        assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "imsak", "fajr", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
+        jsonEq(baseCols, ["maghrib", "imsak", "fajr", "dhuhr"], "Base Imsakiyah time columns mismatch");
         const allExtraCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: true, showShuruq: true, showAsrFadila: true, timerFilters: { nightPrayer: true } }).map(c => c.key);
-        assert(JSON.stringify(allExtraCols) === JSON.stringify(["maghrib", "isha", "midnight", "imsak", "fajr", "shuruq", "dhuhr", "asr"]), `All-extra Imsakiyah time columns must be in Islamic-day chronological order without regular sunrise (got ${JSON.stringify(allExtraCols)})`);
+        jsonEq(allExtraCols, ["maghrib", "isha", "midnight", "imsak", "fajr", "shuruq", "dhuhr", "asr"], "All-extra Imsakiyah time columns must be in Islamic-day chronological order without regular sunrise");
         const mockColgroup = { innerHTML: "" };
         const mockThead = { innerHTML: "" };
         const tableElMock = sheetMap.get("#imsakiyahTable");
-        tableElMock.querySelector = sel => (sel === "colgroup" ? mockColgroup : sel === "thead" ? mockThead : null);
+        wireQuerySelector(tableElMock, { colgroup: mockColgroup, thead: mockThead });
         state.showIshaOpt = true;
         state.showShuruq = true;
         state.showAsrFadila = true;
@@ -3002,16 +2976,18 @@ async function validateCalendarUx() {
 
         // 10h. Progressive initial mount, single-pass full-table month-switch patching, shell-first deferred uncached open, and print/beforeprint flush
         {
-          const frames = createFakeFrameScheduler();
           const streamTbody = createMockElement("tbody");
-          withPatched(
-            globalThis,
+          withMockEnv(
             {
-              requestAnimationFrame: frames.requestAnimationFrame,
-              cancelAnimationFrame: frames.cancelAnimationFrame,
-              window: createMockEventTarget({ ...(globalThis.window || {}), print: () => {} })
+              frames: true,
+              globals: {
+                window: createMockEventTarget({ ...(globalThis.window || {}), print: () => {} })
+              },
+              cleanup() {
+                streamTbody.remove?.();
+              }
             },
-            () => {
+            ({ frames }) => {
               try {
                 dlgBody.appendChild(streamTbody);
                 sheetMap.set("#imsakiyahTable tbody", streamTbody);
@@ -3069,7 +3045,6 @@ async function validateCalendarUx() {
 
         // 10i. Warm reopen sheet reuse, IntersectionObserver/beforeprint re-attachment, mid-stream abort invalidation, and clearMonthlyTimetableCache invalidation
         {
-          const frames = createFakeFrameScheduler();
           const mockWin = createMockEventTarget({ ...(globalThis.window || {}), print: () => {} });
           let beforePrintAdded = 0;
           let beforePrintRemoved = 0;
@@ -3126,15 +3101,15 @@ async function validateCalendarUx() {
           const origInnerHtmlDesc = Object.getOwnPropertyDescriptor(dlgBody, "innerHTML");
           const origDocQs = document.querySelector.bind(document);
           const origDocById = document.getElementById.bind(document);
-          withPatched(
-            globalThis,
+          withMockEnv(
             {
-              requestAnimationFrame: frames.requestAnimationFrame,
-              cancelAnimationFrame: frames.cancelAnimationFrame,
-              IntersectionObserver: MockIO,
-              window: mockWin
+              frames: true,
+              globals: {
+                IntersectionObserver: MockIO,
+                window: mockWin
+              }
             },
-            () => {
+            ({ frames }) => {
               try {
                 let rawHtml = "";
                 Object.defineProperty(dlgBody, "innerHTML", {
@@ -3558,7 +3533,8 @@ async function validateLibrarySearchPicker() {
   withMockEnv(
     {
       preset: "browser",
-      globalKeys: ["requestAnimationFrame", "ResizeObserver"],
+      frames: true,
+      globalKeys: ["ResizeObserver"],
       state: [
         "data", "dataById", "dataLoaded", "collections", "bookmarks",
         "activeLibraryCollectionId", "activeTab", "renderedTabs"
@@ -3567,7 +3543,7 @@ async function validateLibrarySearchPicker() {
         setLibrarySearchQuery("");
       }
     },
-    ({ setGlobal }) => {
+    ({ setGlobal, frames }) => {
     const ls = createMockStorage();
     const { byId, dynamicEls, doc } = createMockDocument({
     page: "library",
@@ -3587,13 +3563,10 @@ async function validateLibrarySearchPicker() {
     dynamicContainers: ["dlgBody", "libraryCollectionManage", "libraryCollectionGrid"],
     elementOptions: { querySelector: (_el, sel) => (sel === ".lib-picker-item-check" ? createMockElement("span") : undefined) }
   });
-    const frames = createFakeFrameScheduler();
     const { MockResizeObserver, instances: resizeObservers } = createMockResizeObserver();
     const mockWin = createMockEventTarget();
     setGlobal("localStorage", ls);
     setGlobal("document", doc);
-    setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
-    setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
     setGlobal("ResizeObserver", MockResizeObserver);
     setGlobal("window", mockWin);
 
@@ -4511,11 +4484,10 @@ async function validateHomeDeedSearch(datasets) {
 
     // 4f. Runtime check: appendNodesInFrames synchronous initial slice, rAF chunks, and clean cancellation
     {
-      const chunkFrames = createFakeFrameScheduler();
       const renderIdxNode = n => { const node = mockDoc.createElement("div"); node.dataset.idx = String(n); return node; };
       await withMockEnv(
-        { dom: { doc: mockDoc }, globals: { requestAnimationFrame: chunkFrames.requestAnimationFrame, cancelAnimationFrame: chunkFrames.cancelAnimationFrame } },
-        () => {
+        { dom: { doc: mockDoc }, frames: true },
+        ({ frames: chunkFrames }) => {
           const container = mockDoc.createElement("div");
           mockDoc.body.appendChild(container);
           const items = Array.from({ length: 10 }, (_, idx) => idx);
