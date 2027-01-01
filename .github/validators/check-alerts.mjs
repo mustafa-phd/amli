@@ -155,6 +155,7 @@ import { PUSH_STATE_STORAGE_KEY, getStoredWebPushState } from "../../assets/js/a
 import { ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease } from "../../assets/js/state.js";
 import {
   PUSH_SYNC_SCHEMA_VERSION,
+  buildAlertStations,
   buildExcusedWindows,
   buildPushSyncSignatureFromInputs,
   buildSwSchedulePayload,
@@ -6771,11 +6772,11 @@ export async function validateWebPush() {
             buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
             eq(setCap.captured.length, 2, "Set-based buildPruneEmptyBucketsStatements must emit 2 statements");
             const [setDel, setUpd] = setCap.captured;
-            hasAll(setDel.sql, ["WHERE id IN (SELECT id FROM push_schedules", "AND +status = 'pending'", "schedule_through_utc IS NOT NULL", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)", "LIMIT ?)"], "Set-based delete SQL mismatch");
+            hasAll(setDel.sql, ["WHERE id IN (SELECT id FROM push_schedules", "AND +status = 'pending'", "schedule_through_utc IS NOT NULL", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)", "ORDER BY bucket_id DESC, fire_at_utc DESC, id DESC LIMIT ?)"], "Set-based delete SQL mismatch");
             eq(setDel.params.length, 2, "Set-based delete must bind nowSec and maxRows");
             eq(setDel.params[1], CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN, "Set-based delete default maxRows mismatch");
-            hasAll(setUpd.sql, ["SET schedule_through_utc = NULL", "schedule_through_utc IS NOT NULL", "AND NOT EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?)"], "Set-based update SQL mismatch");
-            eq(setUpd.params.length, 2, "Set-based update must bind updated_at_utc and fire_at_utc cutoff");
+            hasAll(setUpd.sql, ["SET schedule_through_utc = CASE WHEN EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?) THEN '' ELSE NULL END", "schedule_through_utc IS NOT NULL", "(schedule_through_utc != '' OR NOT EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?))"], "Set-based update SQL mismatch");
+            eq(setUpd.params.length, 3, "Set-based update must bind EXISTS cutoff, updated_at_utc, and NOT EXISTS cutoff");
 
             const assertEmptyPrunePlan = (label, { requireScheduleIdx = false } = {}) => (details, phase) => {
               const hasPartialIdx = details.some(d => d.includes("idx_push_buckets_empty_scheduled"));
@@ -7500,18 +7501,67 @@ export async function validateWebPush() {
           `Run 2 must drain remaining 24 stale subscribers accurately (rows=${staleDrainDb.bucketSubscribers.length}, a=${aAfter?.subscriber_count}, b=${bAfter?.subscriber_count})`
         );
 
-        // Partial empty-bucket draining preserves schedule_through_utc until all future pending rows drain
+        // Partial empty-bucket draining deletes tail-first and invalidates schedule_through_utc to '' until all future pending rows drain
         const partialDb = createMockD1();
         partialDb.insertBucket({ bucket_id: "b_partial_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec });
         for (let i = 0; i < 5; i++) {
           partialDb.insertSchedule({ bucket_id: "b_partial_empty", topic: "t_pe", tag: `pe_future_${i}`, fire_at_utc: staleDrainSec + 60 + i * 10, status: "pending" });
         }
         const [p1Del, p1Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        assert(p1Del.meta.changes === 2 && p1Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "2027-01-20", `Partial empty-bucket drain pass 1 must retain schedule_through_utc while rows remain (del=${p1Del.meta.changes}, upd=${p1Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+        const remAfterP1 = getSchedules(partialDb).filter(r => r.bucket_id === "b_partial_empty" && r.status === "pending").map(r => r.tag).sort();
+        assert(p1Del.meta.changes === 2 && p1Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "" && JSON.stringify(remAfterP1) === JSON.stringify(["pe_future_0", "pe_future_1", "pe_future_2"]), `Partial empty-bucket drain pass 1 must delete tail rows first and set schedule_through_utc='' while rows remain (del=${p1Del.meta.changes}, upd=${p1Upd.meta.changes}, through=${JSON.stringify(partialDb.buckets.get("b_partial_empty")?.schedule_through_utc)}, rem=${JSON.stringify(remAfterP1)})`);
         const [p2Del, p2Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        assert(p2Del.meta.changes === 2 && p2Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "2027-01-20", `Partial empty-bucket drain pass 2 must retain schedule_through_utc while 1 row remains (del=${p2Del.meta.changes}, upd=${p2Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+        const remAfterP2 = getSchedules(partialDb).filter(r => r.bucket_id === "b_partial_empty" && r.status === "pending").map(r => r.tag).sort();
+        assert(p2Del.meta.changes === 2 && p2Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "" && JSON.stringify(remAfterP2) === JSON.stringify(["pe_future_0"]), `Partial empty-bucket drain pass 2 must skip redundant bucket write while retaining earliest row (del=${p2Del.meta.changes}, upd=${p2Upd.meta.changes}, through=${JSON.stringify(partialDb.buckets.get("b_partial_empty")?.schedule_through_utc)}, rem=${JSON.stringify(remAfterP2)})`);
         const [p3Del, p3Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
-        assert(p3Del.meta.changes === 1 && p3Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === null, `Partial empty-bucket drain pass 3 must clear schedule_through_utc once last future pending row drains (del=${p3Del.meta.changes}, upd=${p3Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+        assert(p3Del.meta.changes === 1 && p3Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === null, `Partial empty-bucket drain pass 3 must clear schedule_through_utc to NULL once last future pending row drains (del=${p3Del.meta.changes}, upd=${p3Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+
+        // Round 87 regression: pruning a 1,014-row empty bucket and re-subscribing via handlePushSubscribe leaves zero push blackout
+        {
+          const r87NowSec = Math.floor(Date.now() / 1000);
+          const futureHorizonStr = new Date((r87NowSec + 30 * 86400) * 1000).toISOString().slice(0, 10);
+          const r87Fix = await createWorkerD1Fixture({
+            buckets: [{ bucket_id: baghdadBucketId, subscriber_count: 0, schedule_through_utc: futureHorizonStr, created_at_utc: r87NowSec - 86400, updated_at_utc: r87NowSec - 3600, last_active_utc: r87NowSec - 3600 }]
+          });
+          for (let i = 0; i < 1014; i++) {
+            r87Fix.db.insertSchedule({
+              bucket_id: baghdadBucketId,
+              topic: `amli_${baghdadBucketId}_fajr`,
+              station_id: "fajr",
+              tag: `r87_tail_${String(i).padStart(4, "0")}`,
+              fire_at_utc: r87NowSec + 1800 + i * 1800,
+              status: "pending"
+            });
+          }
+          const [r87Del, r87Upd] = await r87Fix.db.batch(buildPruneEmptyBucketsStatements(r87Fix.db, r87NowSec));
+          assert(
+            r87Del.meta.changes === CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN &&
+            r87Upd.meta.changes === 1 &&
+            r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc === "",
+            `Round 87 1014-row prune must delete 1000 tail rows and invalidate schedule_through_utc to '' (del=${r87Del.meta.changes}, upd=${r87Upd.meta.changes}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`
+          );
+          const remainingAfterPrune = getSchedules(r87Fix.db).filter(r => r.bucket_id === baghdadBucketId && r.status === "pending");
+          assert(remainingAfterPrune.length === 14 && remainingAfterPrune.every(r => r.fire_at_utc < r87NowSec + 86400), `Round 87 tail-first prune must keep the earliest 14 rows intact (rem=${remainingAfterPrune.length})`);
+
+          const r87Wait = r87Fix.createWaitUntil();
+          await r87Fix.withFcmFetch({ accessToken: "ya29.r87-tail" }, async () => {
+            const { res, json } = await r87Fix.sub({
+              subscription: r87Fix.makeSub("fcm-r87-resub-1014"),
+              fcmToken: "fcm-r87-resub-1014",
+              prefs: normalizeAlertPrefs({ enabled: true, fajr: true, dhuhr: true, maghrib: true })
+            }, r87Wait);
+            assert(res.status === 200 && json?.ok === true, `Round 87 re-subscribe must succeed (status=${res.status}, json=${JSON.stringify(json)})`);
+          });
+          await r87Wait.flush();
+          const next14Cutoff = r87NowSec + 14 * 86400;
+          const rowsInNext14Days = getSchedules(r87Fix.db).filter(
+            r => r.bucket_id === baghdadBucketId && r.status === "pending" && r.fire_at_utc >= r87NowSec && r.fire_at_utc <= next14Cutoff && !r.tag.startsWith("r87_tail_")
+          ).length;
+          assert(
+            rowsInNext14Days > 0 && (r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "").length === 10,
+            `Round 87 re-subscribe after partial prune must recompute schedules from day 0 with zero blackout (rowsInNext14Days=${rowsInNext14Days}, through=${JSON.stringify(r87Fix.db.buckets.get(baghdadBucketId)?.schedule_through_utc)})`
+          );
+        }
 
         // Cleanup batch failure isolation: transient cleanup D1 failure still replenishes active buckets
         const isoFix = await createWorkerD1Fixture({
@@ -10245,6 +10295,83 @@ export async function validateWebPush() {
         domCo.doc.dispatch("visibilitychange");
         assert(bgCalls.length === 1 && timers.timers.size === 0, `R83W2-6: hidden visibilitychange must flush pending deferred sync immediately (bg=${bgCalls.length})`);
       });
+
+      // Round 87: Post-midnight previous-day worship carry-over in Paris, Reykjavik, and Anchorage (computePassiveAlertBoundary, buildAlertStations, deed 503 Worker parity)
+      {
+        const allOffPrefs = { enabled: true, fajr: false, imsak: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: false, iftar: false, nightPrayer: false, nawafil: false, extraStations: false, hijriOccasions: false, preAlertMinutes: 0 };
+        const postMidnightCities = [
+          { name: "Paris", coords: { lat: 48.8566, lng: 2.3522 }, tz: "Europe/Paris", refMidnightIso: "2026-06-21T00:00:00+02:00", expectCarriedDeed503: false },
+          { name: "Reykjavik", coords: { lat: 64.1466, lng: -21.9426 }, tz: "Atlantic/Reykjavik", refMidnightIso: "2026-06-21T00:00:00Z", expectCarriedDeed503: true },
+          { name: "Anchorage", coords: { lat: 61.2181, lng: -149.9003 }, tz: "America/Anchorage", refMidnightIso: "2026-06-21T00:00:00-08:00", expectCarriedDeed503: true }
+        ];
+        const ishaPrePrefs = { ...allOffPrefs, isha: true, preAlertMinutes: 10 };
+        const ishaOnlyPrefs = { ...allOffPrefs, isha: true };
+        const nawafilOnlyPrefs = { ...allOffPrefs, nawafil: true };
+        for (const city of postMidnightCities) {
+          const prevDayRef = new Date(Date.parse(city.refMidnightIso) - 12 * 3600 * 1000);
+          const prevSched = PrayerTiming.computeDaySchedule(city.coords, prevDayRef, DEFAULT_CALC_SETTINGS, { timeZone: city.tz });
+          assert(prevSched?.pt?.isha && prevSched.pt.maghrib, `${city.name} prevDay schedule must have valid maghrib and isha`);
+          const prevIshaMs = prevSched.pt.isha.getTime();
+          const prevIshaPreMs = prevIshaMs - 10 * 60000;
+          const midnightMs = Date.parse(city.refMidnightIso);
+          // 1. computePassiveAlertBoundary coords branch: previous-day post-midnight Isha / pre-10 catchup & upcoming wakeup
+          if (prevIshaPreMs < midnightMs && prevIshaPreMs + ALERT_CATCHUP_MS >= midnightMs) {
+            const catchupProbe = new Date(midnightMs + 60 * 1000);
+            const pabCatchup = coreHooks._pab(catchupProbe, ishaPrePrefs, { coords: city.coords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: city.tz, showIshaOpt: true });
+            assert(pabCatchup.catchupDue === true, `Round 87 (${city.name}): computePassiveAlertBoundary must trigger catchupDue for carried-over isha-pre-10`);
+          }
+          const preIshaProbe = new Date(Math.max(midnightMs + 30 * 1000, prevIshaMs - 4 * 60000));
+          assert(preIshaProbe.getTime() < prevIshaMs, `Round 87 (${city.name}): prev.pt.isha must fall after civil midnight`);
+          const pabIsha = coreHooks._pab(preIshaProbe, ishaOnlyPrefs, { coords: city.coords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: city.tz, showIshaOpt: true });
+          assert(pabIsha.boundaryMs === prevIshaMs, `Round 87 (${city.name}): computePassiveAlertBoundary must wake at carried-over prev.pt.isha (expected ${new Date(prevIshaMs).toISOString()}, got ${new Date(pabIsha.boundaryMs).toISOString()})`);
+
+          // 2. Worker precomputeBucketSchedules parity for carried-over deed 503 vs client buildAlertStations
+          const deedProbeNow = new Date(midnightMs + 60 * 1000);
+          const workerPre = precomputeBucketSchedules({
+            bucketId: `r87_${city.name.toLowerCase()}`,
+            lat: city.coords.lat,
+            lng: city.coords.lng,
+            timezone: city.tz,
+            calcSettings: DEFAULT_CALC_SETTINGS,
+            startDate: deedProbeNow,
+            horizonDays: 2
+          });
+          const workerDeed503Rows = workerPre.rows.filter(r =>
+            r.station_id.startsWith("deeds_slot_nawafil_") &&
+            JSON.parse(r.station_name).some(d => d.id === 503)
+          );
+          const carriedWorkerRow = workerDeed503Rows.find(r => r.tag.startsWith("2026-06-20-deeds_slot_nawafil_"));
+          assert(Boolean(carriedWorkerRow) === city.expectCarriedDeed503, `Round 87 (${city.name}): Worker precomputeBucketSchedules carried-over 2026-06-20 deed 503 presence mismatch (expected=${city.expectCarriedDeed503}, got=${Boolean(carriedWorkerRow)})`);
+
+          await withAlertClientEnv({ worshipState: true }, async () => {
+            applyCityState(city.coords, city.name, city.name, city.tz, {
+              withCityTimeZone: true,
+              calcSettings: { ...DEFAULT_CALC_SETTINGS },
+              alertPrefs: nawafilOnlyPrefs
+            });
+            if (city.expectCarriedDeed503) {
+              const carriedTimeMs = carriedWorkerRow.fire_at_utc * 1000;
+              const activeProbe = new Date(Math.max(midnightMs + 30 * 1000, carriedTimeMs - 2 * 60000));
+              const stationsAtActive = buildWorshipStations(activeProbe);
+              const alertsAtActive = buildAlertStations(activeProbe, stationsAtActive, nawafilOnlyPrefs);
+              const deed503Alerts = alertsAtActive.filter(st => st?.isDeedAlert && st.deedId === 503);
+              const carriedClient = deed503Alerts.find(st => Math.abs(st.time.getTime() - carriedTimeMs) < 60000);
+              assert(Boolean(carriedClient), `Round 87 (${city.name}): buildAlertStations must carry over previous-night deed 503 matching Worker timestamp ${new Date(carriedTimeMs).toISOString()} (got ${JSON.stringify(deed503Alerts.map(a => ({ id: a.id, slotKey: a.slotKey, time: a.time?.toISOString() })))})`);
+              assert(deed503Alerts.length >= 2 && new Set(deed503Alerts.map(a => a.slotKey)).size === deed503Alerts.length, `Round 87 (${city.name}): both carried-over and today deed 503 must survive with distinct slotKeys (count=${deed503Alerts.length})`);
+
+              const expiredProbe = new Date(carriedClient.time.getTime() + ALERT_CATCHUP_MS + 1000);
+              const alertsAfterExpiry = buildAlertStations(expiredProbe, stationsAtActive, nawafilOnlyPrefs);
+              const expiredStillPresent = alertsAfterExpiry.some(st => st?.isDeedAlert && st.deedId === 503 && st.slotKey === carriedClient.slotKey);
+              assert(!expiredStillPresent, `Round 87 (${city.name}): alertStationsCache validUntilMs must evict expired carried-over deed 503 after ALERT_CATCHUP_MS`);
+            } else {
+              const stationsAtMidnight = buildWorshipStations(deedProbeNow);
+              const alertsAtMidnight = buildAlertStations(deedProbeNow, stationsAtMidnight, nawafilOnlyPrefs);
+              const deed503Alerts = alertsAtMidnight.filter(st => st?.isDeedAlert && st.deedId === 503);
+              assert(deed503Alerts.length === 1 && deed503Alerts[0].time.getTime() > deedProbeNow.getTime(), `Round 87 (${city.name}): expired previous-night deed 503 must not be carried over after ALERT_CATCHUP_MS (got ${deed503Alerts.length})`);
+            }
+          });
+        }
+      }
     }
 
   return finish(`Multi-city precompute (${baghdadPre.rows.length} rows), RS256 JWT + OAuth2 cache, 2nd-level Cron precision (0 duplicates), D1 replenish, Worker API & SW push/dedup/excused verified`);

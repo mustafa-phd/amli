@@ -1684,13 +1684,14 @@ function buildPruneEmptyBucketsStatements(
       ).bind(nowSec, targetBucketId)
     ];
   }
+  const pendingBucketSubquery = `SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND ${pendingFuturePred}`;
   return [
     db.prepare(
-      `DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE ${clearBucketTail}) AND ${pendingFuturePred} LIMIT ?)`
+      `DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE ${clearBucketTail}) AND ${pendingFuturePred} ORDER BY bucket_id DESC, fire_at_utc DESC, id DESC LIMIT ?)`
     ).bind(nowSec, rowLimit),
     db.prepare(
-      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE ${clearBucketTail} AND NOT EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND ${pendingFuturePred})`
-    ).bind(nowSec, nowSec)
+      `UPDATE push_buckets SET schedule_through_utc = CASE WHEN EXISTS (${pendingBucketSubquery}) THEN '' ELSE NULL END, updated_at_utc = ? WHERE ${clearBucketTail} AND (schedule_through_utc != '' OR NOT EXISTS (${pendingBucketSubquery}))`
+    ).bind(nowSec, nowSec, nowSec)
   ];
 }
 

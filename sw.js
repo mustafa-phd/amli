@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v197';
+const CACHE_NAME = 'amli-v198';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -90,7 +90,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=01f77d98',
-    './assets/js/pages/times.min.js?v=0bb8329a',
+    './assets/js/pages/times.min.js?v=04f705b9',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -181,8 +181,8 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': 'ef95fb524c7b0857',
   './assets/js/alert-rules.min.js': '707ede7a4a55ac21',
-  './assets/js/alert-sync.min.js': '52691ba24de62212',
-  './assets/js/astro-engine.min.js': '90923fdd48245f98',
+  './assets/js/alert-sync.min.js': '0099ce9000143626',
+  './assets/js/astro-engine.min.js': '79dc1d97340871ba',
   './assets/js/backup.min.js': '30d60464f23beefb',
   './assets/js/catalog-store.min.js': '637256d5e01968b5',
   './assets/js/catalog-sync.min.js': '3c5cbd0ec059cfa4',
@@ -199,7 +199,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/settings.min.js': '791fd7897aa92a85',
   './assets/js/pages/times-interactions.min.js': 'bab631b3f7a74ed0',
   './assets/js/pages/times-sections.min.js': '47157fcc0d02dc91',
-  './assets/js/pages/times.min.js': '0bb8329a9384b08c',
+  './assets/js/pages/times.min.js': '04f705b9bf8e45eb',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': 'f9db97a7b776be44',
   './assets/js/qibla.min.js': '4235b068584a2d32',
@@ -220,7 +220,7 @@ const PRECACHE_HASHES = Object.freeze({
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'e9b44b31c455bfb0',
+  './index.html': '29b64c5085f54c6f',
   './library.html': '80d1b58688df2e5f',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': 'd1afd616da69b611',
