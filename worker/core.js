@@ -61,6 +61,10 @@ const REPLENISH_BUCKET_LIMIT = 200;
 const D1_REPLENISH_BATCH_STMTS = 24;
 const REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 18; // keeps daily replenish under 10ms Free Tier CPU
 const REPLENISH_MAX_ROWS_PER_RUN = 1000;
+const CLEANUP_MAX_EXPIRED_ROWS_PER_RUN = 1000;
+const CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN = 500;
+const CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN = 2;
+const CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN = 1000;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -1660,9 +1664,10 @@ function trimRowsToCivilDayBudget(rows, availableInsertStmts, { seedRows = null,
 function buildPruneEmptyBucketsStatements(
   db,
   nowSec = Math.floor(Date.now() / 1000),
-  { bucketId = null } = {}
+  { bucketId = null, maxRows = CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN } = {}
 ) {
   const targetBucketId = typeof bucketId === "string" ? bucketId.trim() : "";
+  const rowLimit = Number.isFinite(maxRows) ? Math.max(1, Math.trunc(maxRows)) : CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN;
   const pendingFuturePred = "+status = 'pending' AND fire_at_utc >= ?";
   const noSubCorrelatedPred = "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)";
   const clearBucketTail = `subscriber_count <= 0 AND schedule_through_utc IS NOT NULL AND ${noSubCorrelatedPred}`;
@@ -1678,11 +1683,11 @@ function buildPruneEmptyBucketsStatements(
   }
   return [
     db.prepare(
-      `DELETE FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE ${clearBucketTail}) AND ${pendingFuturePred}`
-    ).bind(nowSec),
+      `DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE bucket_id IN (SELECT bucket_id FROM push_buckets WHERE ${clearBucketTail}) AND ${pendingFuturePred} LIMIT ?)`
+    ).bind(nowSec, rowLimit),
     db.prepare(
-      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE ${clearBucketTail}`
-    ).bind(nowSec)
+      `UPDATE push_buckets SET schedule_through_utc = NULL, updated_at_utc = ? WHERE ${clearBucketTail} AND NOT EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND ${pendingFuturePred})`
+    ).bind(nowSec, nowSec)
   ];
 }
 
@@ -1986,7 +1991,16 @@ async function dispatchDueSchedules(env, {
       }
     };
 
-    for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
+    const sendItem = (item, token) => sendFcmTopicMessage({
+      projectId: serviceAccount.projectId,
+      accessToken: token,
+      topic: item.topic,
+      payload: buildPushNotificationPayload(item),
+      fetchImpl: budgetedFetch
+    });
+
+    let groupIdx = 0;
+    while (groupIdx < activeGroups.length) {
       if (budget.remaining() <= 0) {
         const checkMs = nowFn();
         enqueueRemainingGroups(groupIdx, item => {
@@ -2003,6 +2017,7 @@ async function dispatchDueSchedules(env, {
 
       if (delayMs < -MAX_STALE_SEC * 1000) {
         pendingOutcomes.push(...buildExpiredOutcomes(group));
+        groupIdx++;
         continue;
       }
 
@@ -2025,16 +2040,34 @@ async function dispatchDueSchedules(env, {
         }
       }
 
-      const sendItem = (item, token) => sendFcmTopicMessage({
-        projectId: serviceAccount.projectId,
-        accessToken: token,
-        topic: item.topic,
-        payload: buildPushNotificationPayload(item),
-        fetchImpl: budgetedFetch
-      });
+      const waveLeadIdx = groupIdx;
+      const waveNowMs = nowFn();
+      const waveItems = [];
+      while (groupIdx < activeGroups.length) {
+        const g = activeGroups[groupIdx];
+        const gDelayMs = g.fireAtUtc * 1000 - waveNowMs;
+        if (gDelayMs < -MAX_STALE_SEC * 1000) {
+          pendingOutcomes.push(...buildExpiredOutcomes(g));
+          groupIdx++;
+          continue;
+        }
+        if (gDelayMs > 0) {
+          if (groupIdx === waveLeadIdx) {
+            waveItems.push(...g.items);
+            groupIdx++;
+          }
+          break;
+        }
+        waveItems.push(...g.items);
+        groupIdx++;
+      }
+
+      if (!waveItems.length) {
+        continue;
+      }
 
       const dispatchResults = await Promise.allSettled(
-        group.items.map(item => sendItem(item, currentAccessToken))
+        waveItems.map(item => sendItem(item, currentAccessToken))
       );
 
       const unauthorizedIndices = [];
@@ -2068,7 +2101,7 @@ async function dispatchDueSchedules(env, {
             let retryUnauthorized = false;
             if (indicesToRetry.length > 0) {
               const retryResults = await Promise.allSettled(
-                indicesToRetry.map(idx => sendItem(group.items[idx], refreshedToken))
+                indicesToRetry.map(idx => sendItem(waveItems[idx], refreshedToken))
               );
               for (let r = 0; r < indicesToRetry.length; r++) {
                 dispatchResults[indicesToRetry[r]] = retryResults[r];
@@ -2092,8 +2125,8 @@ async function dispatchDueSchedules(env, {
 
       const nowAfterDispatchMs = nowFn();
       const dispatchedAtSec = Math.floor(nowAfterDispatchMs / 1000);
-      for (let i = 0; i < group.items.length; i++) {
-        const item = group.items[i];
+      for (let i = 0; i < waveItems.length; i++) {
+        const item = waveItems[i];
         const res = dispatchResults[i];
         if (res.status === "fulfilled") {
           summary.sent++;
@@ -2172,8 +2205,60 @@ async function replenishAndCleanupSchedules(env, {
 
   let pruneRowsRes = null;
   let pruneBucketsRes = null;
-  let dueBucketsRes = null;
-  const initialResults = await withD1SchemaRecovery(db, () => {
+  if (runCleanup) {
+    try {
+      const cleanupResults = await withD1SchemaRecovery(db, () => {
+        const cleanupBatch = [
+          db.prepare(
+            `DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE fire_at_utc < ? LIMIT ?)`
+          ).bind(cleanupCutoffSec, CLEANUP_MAX_EXPIRED_ROWS_PER_RUN),
+          db.prepare(`
+            UPDATE push_buckets
+            SET subscriber_count = CASE
+                  WHEN subscriber_count - stale.stale_count > 0 THEN subscriber_count - stale.stale_count
+                  WHEN EXISTS (
+                    SELECT 1
+                    FROM push_bucket_subscribers
+                    WHERE bucket_id = push_buckets.bucket_id
+                      AND updated_at_utc >= ?
+                  ) THEN 1
+                  ELSE 0
+                END,
+                updated_at_utc = ?
+            FROM (
+              SELECT bucket_id, COUNT(*) AS stale_count
+              FROM (
+                SELECT bucket_id
+                FROM push_bucket_subscribers
+                WHERE updated_at_utc < ?
+                ORDER BY updated_at_utc ASC, bucket_id ASC, rowid ASC
+                LIMIT ?
+              )
+              GROUP BY +bucket_id
+            ) AS stale
+            WHERE push_buckets.bucket_id = stale.bucket_id
+          `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec, CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN),
+          db.prepare(
+            `DELETE FROM push_bucket_subscribers WHERE rowid IN (SELECT rowid FROM push_bucket_subscribers WHERE updated_at_utc < ? ORDER BY updated_at_utc ASC, bucket_id ASC, rowid ASC LIMIT ?)`
+          ).bind(staleBucketCutoffSec, CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN),
+          db.prepare(
+            `DELETE FROM push_buckets WHERE rowid IN (SELECT rowid FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?) LIMIT ?)`
+          ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec, CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN),
+          ...buildPruneEmptyBucketsStatements(db, nowSec)
+        ];
+        d1Budget.record(cleanupBatch.length);
+        return db.batch(cleanupBatch);
+      }, { d1Budget });
+      pruneRowsRes = cleanupResults?.[0] || null;
+      pruneBucketsRes = cleanupResults?.[3] || null;
+    } catch (cleanupErr) {
+      console.error("[amli-push] Daily D1 cleanup batch failed; continuing replenishment:", cleanupErr);
+      pruneRowsRes = null;
+      pruneBucketsRes = null;
+    }
+  }
+
+  const [dueBucketsRes] = await withD1SchemaRecovery(db, () => {
     const dueBucketsStmt = db.prepare(`
       SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset, schedule_schema_version
       FROM (
@@ -2204,51 +2289,9 @@ async function replenishAndCleanupSchedules(env, {
       REPLENISH_BUCKET_LIMIT,
       REPLENISH_BUCKET_LIMIT
     );
-
-    const initialBatch = runCleanup
-      ? [
-          db.prepare(`DELETE FROM push_schedules WHERE fire_at_utc < ?`).bind(cleanupCutoffSec),
-          db.prepare(`
-            UPDATE push_buckets
-            SET subscriber_count = CASE
-                  WHEN subscriber_count - stale.stale_count > 0 THEN subscriber_count - stale.stale_count
-                  WHEN EXISTS (
-                    SELECT 1
-                    FROM push_bucket_subscribers
-                    WHERE bucket_id = push_buckets.bucket_id
-                      AND updated_at_utc >= ?
-                  ) THEN 1
-                  ELSE 0
-                END,
-                updated_at_utc = ?
-            FROM (
-              SELECT bucket_id, COUNT(*) AS stale_count
-              FROM push_bucket_subscribers
-              WHERE updated_at_utc < ?
-              GROUP BY +bucket_id
-            ) AS stale
-            WHERE push_buckets.bucket_id = stale.bucket_id
-          `).bind(staleBucketCutoffSec, nowSec, staleBucketCutoffSec),
-          db.prepare(`DELETE FROM push_bucket_subscribers WHERE updated_at_utc < ?`).bind(staleBucketCutoffSec),
-          db.prepare(
-            `DELETE FROM push_buckets WHERE last_active_utc < ? AND (subscriber_count <= 0 OR last_active_utc < ?)`
-          ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec),
-          ...buildPruneEmptyBucketsStatements(db, nowSec),
-          dueBucketsStmt
-        ]
-      : [dueBucketsStmt];
-
-    d1Budget.record(initialBatch.length);
-    return db.batch(initialBatch);
+    d1Budget.record(1);
+    return db.batch([dueBucketsStmt]);
   }, { d1Budget });
-
-  if (runCleanup) {
-    pruneRowsRes = initialResults[0];
-    pruneBucketsRes = initialResults[3];
-    dueBucketsRes = initialResults[initialResults.length - 1];
-  } else {
-    [dueBucketsRes] = initialResults;
-  }
 
   const buckets = Array.isArray(dueBucketsRes?.results) ? dueBucketsRes.results : [];
   const bucketDayCap = Number.isFinite(maxBucketDays) ? Math.max(0, maxBucketDays) : Infinity;
@@ -2435,6 +2478,10 @@ export {
   D1_REPLENISH_BATCH_STMTS,
   REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
   REPLENISH_MAX_ROWS_PER_RUN,
+  CLEANUP_MAX_EXPIRED_ROWS_PER_RUN,
+  CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN,
+  CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN,
+  CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN,
   defaultFetch,
   createSubrequestBudget,
   createD1QueryBudget,

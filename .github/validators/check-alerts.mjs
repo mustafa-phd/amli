@@ -86,6 +86,10 @@ import {
   pruneUnusedAdhanCache
 } from "../../assets/js/adhan-audio.js";
 import {
+  CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN,
+  CLEANUP_MAX_EXPIRED_ROWS_PER_RUN,
+  CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN,
+  CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN,
   CLOCK_STANDALONE_DEED_IDS,
   CURRENT_SCHEDULE_SCHEMA_VERSION,
   D1_BULK_INSERT_MAX_BYTES,
@@ -380,7 +384,10 @@ const sleepReal = ms => new Promise(r => REAL_SET_TIMEOUT(r, ms));
 
 function inspectReplenishWriteBatches(db) {
   const isBulkBucketUpdateSql = s => s.startsWith("UPDATE push_buckets") && s.includes("FROM json_each(?)");
-  const writeBatches = db.stats.batchSqls.slice(1);
+  const dueIdx = db.stats.batchSqls.findIndex(sqlList =>
+    sqlList.length === 1 && sqlList[0].includes("SELECT bucket_id, lat, lng, timezone")
+  );
+  const writeBatches = db.stats.batchSqls.slice(dueIdx >= 0 ? dueIdx + 1 : 1);
   const bucketUpdatesCount = writeBatches.reduce((acc, sqlList) => acc + sqlList.filter(isBulkBucketUpdateSql).length, 0);
   const atomicBucketsOk = writeBatches.every(sqlList =>
     sqlList.length > 0 &&
@@ -5011,6 +5018,181 @@ export async function validateWebPush() {
       const g1Row = getSchedules(errDb).find(r => r.tag === "err-g1");
       assert(errCaught && g1Row?.status === "sent", `Mid-loop abort must flush already-dispatched group 1 as sent via finally (caught=${errCaught}, g1Status=${g1Row?.status})`);
     }
+
+    // 4c. Coalesced already-due second groups into parallel FCM waves (concurrency, mixed overdue+future, stale expiry in wave, 401 refresh, no-op sleepFn)
+    {
+      const waveMinSec = burstMinSec + 14400;
+
+      // (i) Parallel overdue concurrency across distinct fire_at_utc seconds
+      {
+        const overdueRows = Array.from({ length: 6 }, (_, idx) =>
+          makeBaghdadRow({ station_id: "dhuhr", tag: `wave-overdue-${idx}`, fire_at_utc: waveMinSec - 30 + idx * 5 })
+        );
+        let inFlight = 0, maxInFlight = 0;
+        const { res: waveRes, batchDelta: waveBatches } = await runCronDispatch({
+          nowSec: waveMinSec,
+          accessToken: "ya29.wave",
+          rows: overdueRows,
+          nowFn: () => waveMinSec * 1000,
+          sleepFn: async () => {},
+          onSend: async () => {
+            inFlight++;
+            if (inFlight > maxInFlight) maxInFlight = inFlight;
+            await sleepReal(20);
+            inFlight--;
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        assert(waveRes.sent === 6 && waveRes.failed === 0 && waveRes.waitsMs.length === 0 && maxInFlight === 6 && waveBatches === 2, `Already-due second groups must coalesce into 1 parallel FCM wave (res=${JSON.stringify(waveRes)}, maxInFlight=${maxInFlight}, batches=${waveBatches})`);
+      }
+
+      // (ii) Mixed overdue + strictly future groups preserve exact sleepFn waits
+      {
+        const mixedMinSec = waveMinSec + 3600;
+        const mixedRows = [
+          makeBaghdadRow({ station_id: "subh", tag: "wave-mix-1", fire_at_utc: mixedMinSec - 12 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "wave-mix-2", fire_at_utc: mixedMinSec - 6 }),
+          makeBaghdadRow({ station_id: "asr", tag: "wave-mix-3", fire_at_utc: mixedMinSec }),
+          makeBaghdadRow({ station_id: "maghrib", tag: "wave-mix-4", fire_at_utc: mixedMinSec + 10 }),
+          makeBaghdadRow({ station_id: "isha", tag: "wave-mix-5", fire_at_utc: mixedMinSec + 25 })
+        ];
+        let mixedNowMs = mixedMinSec * 1000;
+        let inFlight = 0, maxInFlight = 0;
+        const sentAtSecs = [];
+        const { res: mixRes } = await runCronDispatch({
+          nowSec: mixedMinSec,
+          accessToken: "ya29.wave-mix",
+          rows: mixedRows,
+          nowFn: () => mixedNowMs,
+          sleepFn: async ms => { mixedNowMs += ms; },
+          onSend: async parsed => {
+            inFlight++;
+            if (inFlight > maxInFlight) maxInFlight = inFlight;
+            sentAtSecs.push({ tag: parsed.message.data.tag, sec: Math.floor(mixedNowMs / 1000) });
+            await sleepReal(15);
+            inFlight--;
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        const futureTags = sentAtSecs.filter(e => e.tag === "wave-mix-4" || e.tag === "wave-mix-5");
+        assert(
+          mixRes.sent === 5 &&
+          maxInFlight === 3 &&
+          JSON.stringify(mixRes.waitsMs) === JSON.stringify([10000, 15000]) &&
+          futureTags[0]?.sec === mixedMinSec + 10 &&
+          futureTags[1]?.sec === mixedMinSec + 25,
+          `Mixed overdue + future dispatch must coalesce overdue wave and preserve future sleeps (res=${JSON.stringify(mixRes)}, maxInFlight=${maxInFlight}, future=${JSON.stringify(futureTags)})`
+        );
+      }
+
+      // (iii) Stale-row expiry during cold OAuth2 acquisition in a mixed wave must not dispatch future groups early
+      {
+        const staleMinSec = waveMinSec + 7200;
+        const staleRows = [
+          makeBaghdadRow({ station_id: "subh", tag: "wave-stale-lead", fire_at_utc: staleMinSec - 179 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "wave-stale-due", fire_at_utc: staleMinSec - 5 }),
+          makeBaghdadRow({ station_id: "asr", tag: "wave-stale-future", fire_at_utc: staleMinSec + 12 })
+        ];
+        let staleNowMs = staleMinSec * 1000;
+        const sentTags = [];
+        const staleFetch = createMockFcmFetch({
+          strictThis: false,
+          onOAuth: async () => {
+            staleNowMs += 2000; // advances past -180s for wave-stale-lead
+            return jsonResponse({ access_token: "ya29.wave-stale", expires_in: 3600 });
+          },
+          onFcmSend: parsed => {
+            sentTags.push({ tag: parsed.message.data.tag, sec: Math.floor(staleNowMs / 1000) });
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        const { res: staleRes } = await runCronDispatch({
+          nowSec: staleMinSec,
+          resetTokenCache: true,
+          rows: staleRows,
+          nowFn: () => staleNowMs,
+          sleepFn: async ms => { staleNowMs += ms; },
+          fetchImpl: staleFetch
+        });
+        assert(
+          staleRes.expired === 1 &&
+          staleRes.sent === 2 &&
+          JSON.stringify(staleRes.waitsMs) === JSON.stringify([10000]) &&
+          sentTags.length === 2 &&
+          sentTags[0].tag === "wave-stale-due" &&
+          sentTags[1].tag === "wave-stale-future" &&
+          sentTags[1].sec === staleMinSec + 12,
+          `Stale leading group expiring during OAuth2 must expire cleanly without skipping future wait (res=${JSON.stringify(staleRes)}, sent=${JSON.stringify(sentTags)})`
+        );
+      }
+
+      // (iv) One-shot 401 refresh across a coalesced multi-second wave within maxSubrequests
+      {
+        const authMinSec = waveMinSec + 10800;
+        const authRows = [
+          makeBaghdadRow({ station_id: "subh", tag: "wave-401-1", fire_at_utc: authMinSec - 15 }),
+          makeBaghdadRow({ station_id: "dhuhr", tag: "wave-401-2", fire_at_utc: authMinSec - 10 }),
+          makeBaghdadRow({ station_id: "asr", tag: "wave-401-3", fire_at_utc: authMinSec - 5 })
+        ];
+        let oauthCalls = 0, totalFetches = 0;
+        const authFetch = createMockFcmFetch({
+          strictThis: false,
+          onRequest: () => { totalFetches++; },
+          onOAuth: () => {
+            oauthCalls++;
+            return jsonResponse({ access_token: oauthCalls === 1 ? "ya29.stale-wave" : "ya29.fresh-wave", expires_in: 3600 });
+          },
+          onFcmSend: (_parsed, _url, init) => {
+            const authHeader = String(init?.headers?.Authorization || init?.headers?.authorization || "");
+            if (authHeader.includes("ya29.stale-wave")) {
+              return new Response(JSON.stringify({ error: { code: 401, message: "UNAUTHENTICATED" } }), { status: 401 });
+            }
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        const { res: authRes } = await runCronDispatch({
+          nowSec: authMinSec,
+          resetTokenCache: true,
+          maxSubrequests: 8,
+          rows: authRows,
+          nowFn: () => authMinSec * 1000,
+          sleepFn: async () => {},
+          fetchImpl: authFetch
+        });
+        assert(
+          authRes.sent === 3 && authRes.failed === 0 && authRes.retried === 0 && oauthCalls === 2 && totalFetches === 8,
+          `Coalesced wave 401 must perform one-shot OAuth2 refresh and retry all 3 items within maxSubrequests=8 (res=${JSON.stringify(authRes)}, oauth=${oauthCalls}, fetches=${totalFetches})`
+        );
+      }
+
+      // (v) No-op sleepFn does not loop infinitely or coalesce strictly future groups
+      {
+        const noopMinSec = waveMinSec + 14400;
+        const noopRows = [
+          makeBaghdadRow({ station_id: "dhuhr", tag: "wave-noop-1", fire_at_utc: noopMinSec + 10 }),
+          makeBaghdadRow({ station_id: "asr", tag: "wave-noop-2", fire_at_utc: noopMinSec + 25 })
+        ];
+        let inFlight = 0, maxInFlight = 0;
+        const { res: noopRes } = await runCronDispatch({
+          nowSec: noopMinSec,
+          accessToken: "ya29.wave-noop",
+          rows: noopRows,
+          nowFn: () => noopMinSec * 1000,
+          sleepFn: async () => {},
+          onSend: async () => {
+            inFlight++;
+            if (inFlight > maxInFlight) maxInFlight = inFlight;
+            await sleepReal(10);
+            inFlight--;
+            return jsonResponse({ name: "ok" });
+          }
+        });
+        assert(
+          noopRes.sent === 2 && maxInFlight === 1 && JSON.stringify(noopRes.waitsMs) === JSON.stringify([10000, 25000]),
+          `No-op sleepFn must dispatch leading future group individually without coalescing subsequent future groups (res=${JSON.stringify(noopRes)}, maxInFlight=${maxInFlight})`
+        );
+      }
+    }
   }
 
   // 5. Daily replenishment & cleanup Cron (incremental delta + single-batch 11-row persistence + tz parity)
@@ -5046,7 +5228,7 @@ export async function validateWebPush() {
     const rolloverRes = await incFix.runReplenish({ now: rolloverNow });
     const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
     const expectedRolloverStmts = Math.ceil(rolloverRes.insertedRows / D1_BULK_INSERT_MAX_ROWS) + 1;
-    const expectedRolloverBatches = 1 + Math.ceil(expectedRolloverStmts / D1_REPLENISH_BATCH_STMTS);
+    const expectedRolloverBatches = 2 + Math.ceil(expectedRolloverStmts / D1_REPLENISH_BATCH_STMTS);
     const rolloverTotalStmts = incDb.stats.totalStatements - rolloverStmtsBefore;
     assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows >= 7 * 8 * 4 && netInserted === rolloverRes.insertedRows, `7-day rollover must insert 7 uncovered days of core + per-deed rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
     assert(incDb.stats.batchCalls - rolloverBatchesBefore === expectedRolloverBatches && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize <= D1_REPLENISH_BATCH_STMTS && rolloverTotalStmts < 15, `7-day rollover must commit in ${expectedRolloverBatches} bulk db.batch() calls (<15 total D1 queries) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, lastBatchSize=${incDb.stats.lastBatchSize}, totalStmts=${rolloverTotalStmts}`);
@@ -6683,8 +6865,11 @@ export async function validateWebPush() {
             buildPruneEmptyBucketsStatements(setCap.fakeDb, nowSec);
             eq(setCap.captured.length, 2, "Set-based buildPruneEmptyBucketsStatements must emit 2 statements");
             const [setDel, setUpd] = setCap.captured;
-            hasAll(setDel.sql, ["AND +status = 'pending'", "schedule_through_utc IS NOT NULL", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)"], "Set-based delete SQL mismatch");
-            hasAll(setUpd.sql, ["SET schedule_through_utc = NULL", "schedule_through_utc IS NOT NULL"], "Set-based update SQL mismatch");
+            hasAll(setDel.sql, ["WHERE id IN (SELECT id FROM push_schedules", "AND +status = 'pending'", "schedule_through_utc IS NOT NULL", "NOT EXISTS (SELECT 1 FROM push_bucket_subscribers WHERE bucket_id = push_buckets.bucket_id)", "LIMIT ?)"], "Set-based delete SQL mismatch");
+            eq(setDel.params.length, 2, "Set-based delete must bind nowSec and maxRows");
+            eq(setDel.params[1], CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN, "Set-based delete default maxRows mismatch");
+            hasAll(setUpd.sql, ["SET schedule_through_utc = NULL", "schedule_through_utc IS NOT NULL", "AND NOT EXISTS (SELECT 1 FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND +status = 'pending' AND fire_at_utc >= ?)"], "Set-based update SQL mismatch");
+            eq(setUpd.params.length, 2, "Set-based update must bind updated_at_utc and fire_at_utc cutoff");
 
             const assertEmptyPrunePlan = (label, { requireScheduleIdx = false } = {}) => (details, phase) => {
               const hasPartialIdx = details.some(d => d.includes("idx_push_buckets_empty_scheduled"));
@@ -6753,17 +6938,18 @@ export async function validateWebPush() {
               migMockDb.insertSchedule({ bucket_id: f.id, topic: `topic_${f.id}`, tag: `tag_${f.id}`, fire_at_utc: nowSec + 3600 });
             }
             const pruneRes = await replenishAndCleanupSchedules({ DB: migMockDb }, { now: nowDate });
-            assert(Boolean(captured.sql) && captured.params.length === 2, `replenishAndCleanupSchedules must execute pruneBucketsStmt with 2 bound cutoffs (got sql=${captured.sql})`);
-            checkQueryPlan(sqliteDb, { label: "pruneBucketsStmt", sql: captured.sql, params: captured.params, mustInclude: ["SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active"], mustExclude: ["SCAN push_buckets", "MULTI-INDEX OR"] });
+            assert(Boolean(captured.sql) && captured.params.length === 3 && captured.sql.includes("WHERE rowid IN (SELECT rowid FROM push_buckets") && captured.params[2] === CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN, `replenishAndCleanupSchedules must execute bounded pruneBucketsStmt with 3 bound params (got sql=${captured.sql}, params=${JSON.stringify(captured.params)})`);
             eq(pruneRes.prunedBuckets, 2, "Factored pruneBucketsStmt prunedBuckets count");
             jsonEq(Array.from(migMockDb.buckets.keys()).sort(), fixtures.filter(f => !f.shouldDelete).map(f => f.id).sort(), "Factored pruneBucketsStmt remaining buckets");
             jsonEq(getSchedules(migMockDb).map(r => r.bucket_id).sort(), fixtures.filter(f => !f.shouldDelete && f.subs > 0).map(f => f.id).sort(), "Factored pruneBucketsStmt remaining schedule buckets");
             eq(migMockDb.buckets.get("inactive_recent_15d")?.schedule_through_utc, null, "Empty inactive_recent_15d must clear schedule_through_utc");
+            for (let i = 0; i < 100; i++) migMockDb.insertBucket({ bucket_id: `b_plan_bulk_${i}`, subscriber_count: 1, schedule_through_utc: "2027-01-20", created_at_utc: nowSec, updated_at_utc: nowSec, last_active_utc: nowSec });
+            checkQueryPlan(sqliteDb, { label: "pruneBucketsStmt", sql: captured.sql, params: captured.params, mustInclude: ["SEARCH push_buckets USING COVERING INDEX idx_push_buckets_last_active"], mustExclude: ["SCAN push_buckets", "MULTI-INDEX OR"] });
           }
         },
         {
           schemaMode: "migrations",
-          captureFilter: sql => sql.startsWith("DELETE FROM push_schedules WHERE fire_at_utc <"),
+          captureFilter: sql => sql.startsWith("DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE fire_at_utc <"),
           async run(prunePlanDb, sqliteDb, captured) {
             const nowDate = new Date("2026-12-25T02:15:00Z");
             const nowSec = Math.floor(nowDate.getTime() / 1000);
@@ -6777,7 +6963,8 @@ export async function validateWebPush() {
             sqliteDb.exec(readCachedText("migrations/0007_prune_legacy_deeds_slot.sql"));
             jsonEq(getSchedules(prunePlanDb).map(r => r.tag).sort(), ["clock_standalone", "expired_subh", "normal_subh"], "Migration 0007 must remove only legacy non-Clock deeds_slot_% rows");
             const pruneRowsRun = await replenishAndCleanupSchedules({ DB: prunePlanDb }, { now: nowDate });
-            assert(pruneRowsRun.prunedRows === 1 && captured.sql === "DELETE FROM push_schedules WHERE fire_at_utc < ?" && captured.params.length === 1, `pruneRowsStmt must execute indexed DELETE with 1 param (sql=${captured.sql}, pruned=${pruneRowsRun.prunedRows})`);
+            assert(pruneRowsRun.prunedRows === 1 && captured.sql === "DELETE FROM push_schedules WHERE id IN (SELECT id FROM push_schedules WHERE fire_at_utc < ? LIMIT ?)" && captured.params.length === 2 && captured.params[1] === CLEANUP_MAX_EXPIRED_ROWS_PER_RUN, `pruneRowsStmt must execute bounded indexed DELETE with 2 params (sql=${captured.sql}, params=${JSON.stringify(captured.params)}, pruned=${pruneRowsRun.prunedRows})`);
+            for (let i = 0; i < 100; i++) prunePlanDb.insertSchedule({ bucket_id: "b_mig7", topic: "t_subh", station_id: "subh", station_name: "الفجر", tag: `plan_bulk_${i}`, fire_at_utc: nowSec + 3600 + i });
             checkQueryPlan(sqliteDb, { label: "pruneRowsStmt", sql: captured.sql, params: captured.params, mustInclude: ["SEARCH push_schedules USING COVERING INDEX idx_push_schedules_fire_at"], mustExclude: ["SCAN push_schedules", "json_each"] });
           }
         },
@@ -6801,8 +6988,9 @@ export async function validateWebPush() {
             ]) decPlanDb.insertBucketSubscriber(bid, h, ts);
 
             const decReplRes = await replenishAndCleanupSchedules({ DB: decPlanDb }, { now: decNow });
-            hasAll(captured.sql, ["WHEN EXISTS ( SELECT 1 FROM push_bucket_subscribers", "GROUP BY +bucket_id"], "decrementStaleSubscribersStmt SQL mismatch");
-            eq(captured.params.length, 3, "decrementStaleSubscribersStmt must bind 3 params");
+            hasAll(captured.sql, ["WHEN EXISTS ( SELECT 1 FROM push_bucket_subscribers", "ORDER BY updated_at_utc ASC, bucket_id ASC, rowid ASC LIMIT ?", "GROUP BY +bucket_id"], "decrementStaleSubscribersStmt SQL mismatch");
+            eq(captured.params.length, 4, "decrementStaleSubscribersStmt must bind 4 params");
+            eq(captured.params[3], CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN, "decrementStaleSubscribersStmt limit param mismatch");
             assert(decReplRes.replenishedBuckets >= 1, "b_floor must be replenished");
             for (const [bid, expSubs, expUpd, expRows] of [
               ["b_multi", 3, decNowSec, 1], ["b_floor", 1, decNowSec, 1], ["b_clamp", 0, decNowSec, 0], ["b_fresh", 2, freshTs, 2]
@@ -7348,7 +7536,7 @@ export async function validateWebPush() {
 
       // (ii) Coalesced multi-bucket statement/round-trip budget for runCleanup=true vs runCleanup=false, plus 50-bucket-day scale within MAX_D1_QUERIES_PER_INVOCATION
       for (const [count, baseId, labelPrefix, opts, check] of [
-        [50, 0x4000, "Scale50", { now: flushNow, maxBucketDays: 18, maxRows: 1000, runCleanup: true }, (r, db) => assert(r.replenishedBuckets === 3 && r.computedBucketDays === 18 && db.stats.batchCalls === 2 && db.stats.totalStatements <= 11, `Coalesced replenishment with runCleanup=true must finish in 2 round-trips and <=11 D1 statements (batches=${db.stats.batchCalls}, stmts=${db.stats.totalStatements})`)],
+        [50, 0x4000, "Scale50", { now: flushNow, maxBucketDays: 18, maxRows: 1000, runCleanup: true }, (r, db) => assert(r.replenishedBuckets === 3 && r.computedBucketDays === 18 && db.stats.batchCalls === 3 && db.stats.totalStatements <= 11 && db.stats.batchSqls[0].length === 6 && db.stats.batchSqls[1].length === 1, `Coalesced replenishment with runCleanup=true must isolate 6-stmt cleanup batch before dueBucketsStmt and finish in 3 round-trips and <=11 D1 statements (batches=${db.stats.batchCalls}, stmts=${db.stats.totalStatements}, batchLens=${JSON.stringify(db.stats.batchSqls.map(b => b.length))})`)],
         [10, 0x4500, "Uncapped", { now: flushNow, maxBucketDays: 50, maxRows: Infinity, maxD1Queries: MAX_D1_QUERIES_PER_INVOCATION, runCleanup: true }, (r, db) => assert(r.computedBucketDays === 50 && db.stats.totalStatements <= MAX_D1_QUERIES_PER_INVOCATION, `50 bucket-days coalesced refill must stay within MAX_D1_QUERIES_PER_INVOCATION=${MAX_D1_QUERIES_PER_INVOCATION} (days=${r.computedBucketDays}, stmts=${db.stats.totalStatements})`)],
         [25, 0x5000, "NoClean", { now: new Date("2027-01-01T06:15:00Z"), maxBucketDays: 18, maxRows: 1000, runCleanup: false }, (r, db) => assert(r.replenishedBuckets === 3 && r.computedBucketDays === 18 && db.stats.batchCalls === 2 && db.stats.totalStatements <= 7 && db.stats.batchSqls[0].length === 1, `Coalesced replenishment with runCleanup=false must skip cleanup statements and finish in 2 round-trips and <=7 D1 statements (batches=${db.stats.batchCalls}, stmts=${db.stats.totalStatements}, initStmts=${db.stats.batchSqls[0].length})`)]
       ]) {
@@ -7366,7 +7554,90 @@ export async function validateWebPush() {
         });
         const winRes = await workerHandler.scheduled({ cron: DAILY_REPLENISH_CRON, scheduledTime: winDate.getTime() }, winFix.env, null);
         const expectCleanup = hour === 2;
-        assert(winRes.configured === true && winRes.replenishedBuckets === 1 && winFix.db.stats.batchSqls[0].length === (expectCleanup ? 7 : 1) && winRes.prunedRows === (expectCleanup ? 1 : 0), `Scheduled replenishment at ${String(hour).padStart(2, "0")}:15 UTC must ${expectCleanup ? "run" : "skip"} cleanup (initStmts=${winFix.db.stats.batchSqls[0].length}, prunedRows=${winRes.prunedRows})`);
+        assert(winRes.configured === true && winRes.replenishedBuckets === 1 && winFix.db.stats.batchSqls[0].length === (expectCleanup ? 6 : 1) && (!expectCleanup || winFix.db.stats.batchSqls[1].length === 1) && winRes.prunedRows === (expectCleanup ? 1 : 0), `Scheduled replenishment at ${String(hour).padStart(2, "0")}:15 UTC must ${expectCleanup ? "run" : "skip"} cleanup (batch0=${winFix.db.stats.batchSqls[0].length}, batch1=${winFix.db.stats.batchSqls[1]?.length}, prunedRows=${winRes.prunedRows})`);
+      }
+
+      // (iv) Bounded daily cleanup caps: multi-run stale-subscriber counts, partial empty-bucket draining, and cleanup failure isolation
+      {
+        assert(
+          CLEANUP_MAX_EXPIRED_ROWS_PER_RUN === 1000 &&
+          CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN === 500 &&
+          CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN === 2 &&
+          CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN === 1000,
+          `Cleanup cap constants mismatch (${CLEANUP_MAX_EXPIRED_ROWS_PER_RUN}/${CLEANUP_MAX_STALE_SUBSCRIBERS_PER_RUN}/${CLEANUP_MAX_INACTIVE_BUCKETS_PER_RUN}/${CLEANUP_MAX_EMPTY_SCHEDULE_ROWS_PER_RUN})`
+        );
+
+        // Multi-run bounded stale-subscriber drain (> 500 stale subscribers across 2 buckets)
+        const staleDrainNow = new Date("2027-01-01T02:15:00Z");
+        const staleDrainSec = Math.floor(staleDrainNow.getTime() / 1000);
+        const staleOldTs = staleDrainSec - STALE_BUCKET_RETENTION_SEC - 3600;
+        const staleFreshTs = staleDrainSec - 3600;
+        const staleDrainDb = createMockD1();
+        staleDrainDb.insertBucket({ bucket_id: "b_stale_a", subscriber_count: 505, schedule_through_utc: "2027-01-25", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec });
+        staleDrainDb.insertBucket({ bucket_id: "b_stale_b", subscriber_count: 20, schedule_through_utc: "2027-01-25", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec });
+        for (let i = 0; i < 504; i++) staleDrainDb.insertBucketSubscriber("b_stale_a", `ha_stale_${i}`, staleOldTs - i);
+        staleDrainDb.insertBucketSubscriber("b_stale_a", "ha_fresh_0", staleFreshTs);
+        for (let i = 0; i < 20; i++) staleDrainDb.insertBucketSubscriber("b_stale_b", `hb_stale_${i}`, staleOldTs - 1000 - i);
+
+        await replenishAndCleanupSchedules({ DB: staleDrainDb }, { now: staleDrainNow, maxBucketDays: 0 });
+        const afterRun1Subs = staleDrainDb.bucketSubscribers.length;
+        const afterRun1CountSum = (staleDrainDb.buckets.get("b_stale_a")?.subscriber_count || 0) + (staleDrainDb.buckets.get("b_stale_b")?.subscriber_count || 0);
+        assert(afterRun1Subs === 25 && afterRun1CountSum === 25, `Run 1 must delete exactly 500 stale subscribers and decrement matching counts (subs=${afterRun1Subs}, countSum=${afterRun1CountSum})`);
+
+        await replenishAndCleanupSchedules({ DB: staleDrainDb }, { now: new Date("2027-01-02T02:15:00Z"), maxBucketDays: 0 });
+        const aAfter = staleDrainDb.buckets.get("b_stale_a");
+        const bAfter = staleDrainDb.buckets.get("b_stale_b");
+        assert(
+          staleDrainDb.bucketSubscribers.length === 1 &&
+          aAfter?.subscriber_count === 1 &&
+          bAfter?.subscriber_count === 0,
+          `Run 2 must drain remaining 24 stale subscribers accurately (rows=${staleDrainDb.bucketSubscribers.length}, a=${aAfter?.subscriber_count}, b=${bAfter?.subscriber_count})`
+        );
+
+        // Partial empty-bucket draining preserves schedule_through_utc until all future pending rows drain
+        const partialDb = createMockD1();
+        partialDb.insertBucket({ bucket_id: "b_partial_empty", subscriber_count: 0, schedule_through_utc: "2027-01-20", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec });
+        for (let i = 0; i < 5; i++) {
+          partialDb.insertSchedule({ bucket_id: "b_partial_empty", topic: "t_pe", tag: `pe_future_${i}`, fire_at_utc: staleDrainSec + 60 + i * 10, status: "pending" });
+        }
+        const [p1Del, p1Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
+        assert(p1Del.meta.changes === 2 && p1Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "2027-01-20", `Partial empty-bucket drain pass 1 must retain schedule_through_utc while rows remain (del=${p1Del.meta.changes}, upd=${p1Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+        const [p2Del, p2Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
+        assert(p2Del.meta.changes === 2 && p2Upd.meta.changes === 0 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === "2027-01-20", `Partial empty-bucket drain pass 2 must retain schedule_through_utc while 1 row remains (del=${p2Del.meta.changes}, upd=${p2Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+        const [p3Del, p3Upd] = await partialDb.batch(buildPruneEmptyBucketsStatements(partialDb, staleDrainSec, { maxRows: 2 }));
+        assert(p3Del.meta.changes === 1 && p3Upd.meta.changes === 1 && partialDb.buckets.get("b_partial_empty")?.schedule_through_utc === null, `Partial empty-bucket drain pass 3 must clear schedule_through_utc once last future pending row drains (del=${p3Del.meta.changes}, upd=${p3Upd.meta.changes}, through=${partialDb.buckets.get("b_partial_empty")?.schedule_through_utc})`);
+
+        // Cleanup batch failure isolation: transient cleanup D1 failure still replenishes active buckets
+        const isoFix = await createWorkerD1Fixture({
+          buckets: [{ bucket_id: baghdadBucketId, schedule_through_utc: "2027-01-10", created_at_utc: staleFreshTs, updated_at_utc: staleFreshTs, last_active_utc: staleDrainSec }]
+        });
+        const origBatch = isoFix.db.batch.bind(isoFix.db);
+        let batchAttempt = 0;
+        isoFix.db.batch = async stmts => {
+          batchAttempt++;
+          if (batchAttempt === 1) throw new Error("D1_ERROR: transient cleanup timeout");
+          return origBatch(stmts);
+        };
+        let loggedCleanupErr = false;
+        const origConsoleError = console.error;
+        console.error = (...args) => {
+          if (String(args[0] || "").includes("Daily D1 cleanup batch failed")) loggedCleanupErr = true;
+        };
+        let isoRes = null;
+        try {
+          isoRes = await isoFix.runReplenish({ now: staleDrainNow, runCleanup: true });
+        } finally {
+          console.error = origConsoleError;
+        }
+        assert(
+          loggedCleanupErr &&
+          isoRes?.configured === true &&
+          isoRes.prunedRows === 0 &&
+          isoRes.prunedBuckets === 0 &&
+          isoRes.replenishedBuckets === 1 &&
+          (isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc || "") >= "2027-01-21",
+          `Transient cleanup batch failure must log, fall back to zero pruned counts, and still replenish active buckets (logged=${loggedCleanupErr}, res=${JSON.stringify(isoRes)}, through=${isoFix.db.buckets.get(baghdadBucketId)?.schedule_through_utc})`
+        );
       }
     }
 
