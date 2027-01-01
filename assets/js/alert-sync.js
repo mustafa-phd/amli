@@ -487,8 +487,10 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     isStationExcused: st => isAlertStationExcusedMuted(st, now),
     ...hijriCtx
   });
+  let validUntilMs = Infinity;
   if (hasAnyTimedDeedAlertPref(prefs)) {
-    const baseTimes = getCachedBaseTimes(now)?.baseTimes || getBaseTimes(now, undefined, tz);
+    const cachedBase = getCachedBaseTimes(now);
+    const baseTimes = cachedBase?.baseTimes || getBaseTimes(now, undefined, tz);
     if (baseTimes?.pt && baseTimes.sunnah) {
       const seenKeys = new Set(result.filter(st => st?.isDeedAlert && st.id).map(st => st.id));
       appendClockTimedDeedsForDay(result, {
@@ -499,8 +501,38 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
         seenKeys
       });
     }
+    const prevBaseTimes = cachedBase?.prevBaseTimes;
+    if (prevBaseTimes?.pt && prevBaseTimes.sunnah && Number.isFinite(nowMs)) {
+      const prevDate = TzDate.shiftCalendarDate(now, -1, tz);
+      if (TzDate.isValidDateObj(prevDate)) {
+        const prevDeeds = [];
+        appendClockTimedDeedsForDay(prevDeeds, {
+          baseTimes: prevBaseTimes,
+          ...resolveHijriDayNightContext(prevDate, tz),
+          civilDow: TzDate.getCivilDate(prevDate, tz).dow,
+          nightOnly: true,
+          prefs
+        });
+        if (prevDeeds.length) {
+          const seenDeedSlots = new Set(
+            result
+              .filter(st => st?.isDeedAlert && st.deedId && st.slotKey)
+              .map(st => `${st.deedId}:${st.slotKey}`)
+          );
+          for (const st of prevDeeds) {
+            if (!st || !TzDate.isValidDateObj(st.time)) continue;
+            if (st.time.getTime() + ALERT_CATCHUP_MS < nowMs) continue;
+            const dedupKey = st.deedId && st.slotKey ? `${st.deedId}:${st.slotKey}` : "";
+            if (dedupKey && seenDeedSlots.has(dedupKey)) continue;
+            if (dedupKey) seenDeedSlots.add(dedupKey);
+            result.push(st);
+            const expiryMs = st.time.getTime() + ALERT_CATCHUP_MS + 1;
+            if (expiryMs < validUntilMs) validUntilMs = expiryMs;
+          }
+        }
+      }
+    }
   }
-  let validUntilMs = Infinity;
   if (prefs.hijriOccasions === true) {
     const prevEveAlerts = buildCarriedOverEveHijriOccasionAlerts(now, prefs, tz);
     if (prevEveAlerts.length) {

@@ -787,7 +787,7 @@ function computePassiveAlertBoundary(now, prefs, { src = null, coords = null, ca
     const prev = computeDaySchedule(coords, prevDate, calcSettings, { timeZone });
     if (base) addCollected({ pt: base.pt, sunnah: base.sunnah, ongoingNight: base.ongoingNight, nextFajr: base.nextFajr, includeOccasions: true, ...buildDayTimingCtx(now) });
     if (next) addCollected({ pt: next.pt, sunnah: next.sunnah, includeOccasions: true, ...buildDayTimingCtx(nextDate) });
-    if (prev?.pt) addCollected({ pt: prev.pt, occasionsOnly: true, includeOccasions: true });
+    if (prev) addCollected({ pt: prev.pt, sunnah: prev.sunnah, includeOccasions: true, ...buildDayTimingCtx(prevDate) });
   }
   if (!Number.isFinite(boundaryMs) && src && Number.isFinite(src.nextTransitionMs) && src.nextTransitionMs > nowMs) {
     boundaryMs = src.nextTransitionMs;

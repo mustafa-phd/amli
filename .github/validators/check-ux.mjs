@@ -2665,6 +2665,28 @@ async function validateCalendarUx() {
           assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "Cold-boot race: #dailyUntimedWrap must mount .anytime-shelf after flushing timers");
           assert(markFirstPaintReadyCalls >= 1, `Cold-boot race: markFirstPaintReady must run at least once (got ${markFirstPaintReadyCalls})`);
           assert(syncSwAlertCalls >= 1, `Cold-boot race: foreground alert sync (syncSw) must run at least once (got ${syncSwAlertCalls})`);
+
+          // 0b. Round 87 warm-render race regression: after firstCardPaintDone=true, tickWorshipClock during warm renderWorshipTimes must yield so syncSw alert sync & refreshMonthlyTimetableIfOpen survive
+          const modalRootEl = byId.get("modalRoot");
+          const prevActiveModal = state.activeModal;
+          const prevModalHidden = modalRootEl ? modalRootEl.hidden : true;
+          await withPatched(lazyHooks, { renderMonthlyTimetableBody: lazyHooks.renderMonthlyTimetableBody }, async () => {
+            let warmSyncSwCalls = 0, warmMonthlyRefreshCalls = 0;
+            lazyHooks.runForegroundAlertCycle = (_now, _stations, opts = {}) => { if (opts?.syncSw) warmSyncSwCalls++; };
+            lazyHooks.renderMonthlyTimetableBody = () => { warmMonthlyRefreshCalls++; };
+            state.activeModal = { isMonthlyTimetable: true };
+            if (modalRootEl) modalRootEl.hidden = false;
+            try {
+              coreHooks.renderWorshipTimes();
+              coreHooks.tickWorshipClock();
+              for (let pass = 0; pass < 8 && timerScheduler.timers.size > 0; pass++) timerScheduler.flushUpTo(0);
+              assert(warmSyncSwCalls >= 1, `Warm-render race: foreground alert sync (syncSw) must run at least once (got ${warmSyncSwCalls})`);
+              assert(warmMonthlyRefreshCalls >= 1, `Warm-render race: refreshMonthlyTimetableIfOpen must run at least once (got ${warmMonthlyRefreshCalls})`);
+            } finally {
+              state.activeModal = prevActiveModal;
+              if (modalRootEl) modalRootEl.hidden = prevModalHidden;
+            }
+          });
         })
       )
     );

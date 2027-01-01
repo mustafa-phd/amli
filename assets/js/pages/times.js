@@ -1072,7 +1072,7 @@ function tickWorshipClock() {
     renderWorshipTimes();
     return;
   }
-  if (deferredSectionTimerId !== null && !worshipBootState.firstCardPaintDone) {
+  if (deferredSectionTimerId !== null || deferredSecondaryPassTimerId !== null) {
     runWorshipClockTickTail(now, nowMs);
     return;
   }
