@@ -212,7 +212,10 @@ async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
   const homeIndex = Boolean(options && options.homeIndex);
   const indexUrl = homeIndex ? "./data/mafatih_home_index.json" : "./data/mafatih_index.json";
-  const staticRes = await fetch(indexUrl, buildConditionalFetchOpts(options));
+  const fetchOpts = buildConditionalFetchOpts(options);
+  const staticRes = !fetchOpts && options && options.prefetchedResponsePromise
+    ? await options.prefetchedResponsePromise
+    : await fetch(indexUrl, fetchOpts);
   if (staticRes.status === 304) {
     state.dataMode = "static";
     return withMeta
@@ -243,7 +246,9 @@ async function fetchConditionalJson(url, options = {}, isValid = null) {
   const withMeta = Boolean(options && options.withMeta);
   try {
     const fetchOpts = buildConditionalFetchOpts(options);
-    const res = fetchOpts ? await fetch(url, fetchOpts) : await fetch(url);
+    const res = !fetchOpts && options && options.prefetchedResponsePromise
+      ? await options.prefetchedResponsePromise
+      : (fetchOpts ? await fetch(url, fetchOpts) : await fetch(url));
     if (res.status === 304) {
       return withMeta
         ? {
@@ -354,7 +359,7 @@ function createCatalogBundle(fields = {}) {
   };
 }
 
-function loadCatalogInBackground(catalogNeeds) {
+function loadCatalogInBackground(catalogNeeds, prefetched = null) {
   const needs = normalizeCatalogNeeds(catalogNeeds);
   if (!needs.index && !needs.schedule && !needs.buckets) {
     return Promise.resolve(state.data || []);
@@ -375,10 +380,10 @@ function loadCatalogInBackground(catalogNeeds) {
   const fetchColdBundle = () => {
     return Promise.all([
       needs.index
-        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex })
+        ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex, prefetchedResponsePromise: prefetched?.indexPromise || null })
         : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
       needsCalendarBundle
-        ? loadCalendarSchedule({ withMeta: true })
+        ? loadCalendarSchedule({ withMeta: true, prefetchedResponsePromise: prefetched?.schedulePromise || null })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
     ]).then(([indexRes, scheduleRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");

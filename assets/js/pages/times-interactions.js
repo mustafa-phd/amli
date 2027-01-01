@@ -423,7 +423,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   return bar;
 }
 
-const DRAWER_INITIAL_BATCH_SIZE = 64;
+const DRAWER_INITIAL_BATCH_SIZE = 10;
 const DRAWER_CHUNK_SIZE = 6;
 const DRAWER_FRAME_BUDGET_MS = 6;
 

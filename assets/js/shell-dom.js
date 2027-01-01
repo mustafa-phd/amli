@@ -1265,7 +1265,7 @@ export function appendNodesInFrames(container, items, options = {}) {
 
   let nextIdx = 0;
   if (syncCount > 0) {
-    nextIdx = appendSlice(0, syncCount, true);
+    nextIdx = appendSlice(0, syncCount, false);
   }
   if (nextIdx >= total) {
     if (typeof onComplete === "function") onComplete();
@@ -1985,6 +1985,37 @@ function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) 
   else run();
   return () => { off = true; cancelRaf(raf); stop?.(); };
 }
+function scheduleCooperativeIdleTasks(tasks, { timeoutMs = 1500, fallbackDelayMs = 32, minRemainingMs = 8, turnBudgetMs = 12, afterFrame = true } = {}) {
+  const queue = Array.isArray(tasks) ? tasks.filter(fn => typeof fn === "function") : [];
+  if (!queue.length) return () => {};
+  let off = false, idx = 0, stop = null;
+  const scheduleNext = first => {
+    if (off || idx >= queue.length) return;
+    const scheduler = first && afterFrame ? scheduleAfterFrameIdleWork : scheduleIdleWork;
+    stop = scheduler(deadline => {
+      stop = null;
+      if (off) return;
+      const startMs = getNowMs();
+      do {
+        const fn = queue[idx++];
+        if (fn) fn();
+      } while (
+        !off &&
+        idx < queue.length &&
+        !deadline?.didTimeout &&
+        typeof deadline?.timeRemaining === "function" &&
+        deadline.timeRemaining() > minRemainingMs &&
+        (getNowMs() - startMs) < turnBudgetMs
+      );
+      if (!off && idx < queue.length) {
+        const tid = setTimeout(() => { stop = null; scheduleNext(false); }, 0);
+        stop = () => clearTimer(tid);
+      }
+    }, timeoutMs, first ? fallbackDelayMs : 0);
+  };
+  scheduleNext(true);
+  return () => { off = true; stop?.(); stop = null; };
+}
 
 function debounce(fn, ms) {
   let t = null;
@@ -2097,6 +2128,7 @@ export {
   buildAccessibleButtonLabel,
   scheduleIdleWork,
   scheduleAfterFrameIdleWork,
+  scheduleCooperativeIdleTasks,
   debounce,
   escapeHtml,
   shouldIncludeWuduForItem,

@@ -1,5 +1,5 @@
 import TzDate, { isValidDateObj, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, HIJRI_INTL, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, applyHijriMonthsTable, utcDayToLocalDate, compareHijriDates, diffHijriDays, getHijriDateKey as getHijriDateKeyPure, parseHijriDateKey, isValidHijriDateKey, addHijriDateKeyDays, resolveHijriCivilDate, formatApproxCoords, getCalcMethodMeta } from "./tz-calc.js";
-import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, schedulePostPaintFrame, scheduleCloseFocusRestore, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, hasUserActivated, onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock, toast, dismissToast, canLoadStylesheets, createStylesheetLoader, buildAccessibleButtonLabel, scheduleIdleWork, scheduleAfterFrameIdleWork, escapeHtml, shouldIncludeWuduForItem, getAccordionItems, normalizeReaderAutoScrollSpeed, isWakeLockSupported, loadReaderPrefs } from "./shell-dom.js";
+import { ensureSharedShell, ensureNotifPopover, ensureModalRoot, initChromeHeightSync, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, schedulePostPaintFrame, scheduleCloseFocusRestore, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, hasUserActivated, onFirstUserInteraction, unlockGestureAudio, bindGestureAudioUnlock, toast, dismissToast, canLoadStylesheets, createStylesheetLoader, buildAccessibleButtonLabel, scheduleIdleWork, scheduleAfterFrameIdleWork, scheduleCooperativeIdleTasks, escapeHtml, shouldIncludeWuduForItem, getAccordionItems, normalizeReaderAutoScrollSpeed, isWakeLockSupported, loadReaderPrefs } from "./shell-dom.js";
 import { $, coreHooks, lazyHooks, sharedRefs, HIJRI_MONTHS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, ADHAN_LEASE_KEY, readAdhanLease, writeAdhanLease, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, DETAIL_CHUNK_STEP, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, normalizeWorshipStationProgress, computeNextStepProgress, computeToggleCompleteAllProgress, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, normalizeAlertPrefs, STATE_ARABIC_LETTER_RE, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
@@ -883,6 +883,13 @@ function schedulePostPaintIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
   _paintReady || !activePageConfig ? go() : _paintQ.push(go);
   return () => { off = true; stop?.(); };
 }
+function schedulePostPaintIdleTasks(tasks, timeoutMs = 1500, fallbackDelayMs = 32) {
+  if (!Array.isArray(tasks) || !tasks.length) return null;
+  let off = false, stop = null;
+  const go = () => { if (!off) stop = scheduleCooperativeIdleTasks(tasks, { timeoutMs, fallbackDelayMs, afterFrame: true }); };
+  _paintReady || !activePageConfig ? go() : _paintQ.push(go);
+  return () => { off = true; stop?.(); };
+}
 
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
 const _fbMatchesAllTokens = (t, toks) => toks.every(x => t.includes(x));
@@ -1173,11 +1180,62 @@ function maybeOpenDeedFromUrl({ fromPopstate = false } = {}) {
   if (!fromPopstate) initialDeedUrlHandled = true;
   resolveDeedByIdForUrl(deedId).then(item => { if (item && getRequestedDeedIdFromUrl() === deedId) openItemReader(item, { dateObj: state.hijri, fromUrl: true }); }).catch(() => {});
 }
+const _catalogPrefetch = Object.create(null);
+function prefetchCatalogJson(url) {
+  if (typeof fetch !== "function") return null;
+  let p = _catalogPrefetch[url];
+  if (!p) {
+    try { p = Promise.resolve(fetch(url)); } catch (err) { p = Promise.reject(err); }
+    p.catch(_noop);
+    _catalogPrefetch[url] = p;
+  }
+  return p;
+}
+function prefetchCatalogJsons(catalogNeeds) {
+  if (state.dataPromise || typeof fetch !== "function") return null;
+  const defaultHomeIndex = getCurrentPageId() === "times";
+  const needs = !catalogNeeds || typeof catalogNeeds !== "object"
+    ? { index: true, schedule: true, buckets: true, homeIndex: defaultHomeIndex }
+    : {
+      index: catalogNeeds.index !== false,
+      schedule: Boolean(catalogNeeds.schedule),
+      buckets: Boolean(catalogNeeds.buckets),
+      homeIndex: typeof catalogNeeds.homeIndex === "boolean" ? catalogNeeds.homeIndex : defaultHomeIndex
+    };
+  const useHomeIndex = Boolean(needs.homeIndex);
+  const hasNeededIndex = !needs.index || (state.dataLoaded && (useHomeIndex || state.catalogScope === "full"));
+  const hasNeededSchedule = !needs.schedule || Boolean(state.calendarSchedule);
+  const hasNeededBuckets = !needs.buckets || Boolean(state.hijriDayBuckets);
+  if (hasNeededIndex && hasNeededSchedule && hasNeededBuckets) return null;
+  const indexUrl = !hasNeededIndex ? (useHomeIndex ? "./data/mafatih_home_index.json" : "./data/mafatih_index.json") : "";
+  const scheduleUrl = (!hasNeededSchedule || !hasNeededBuckets) ? "./data/calendar_schedule.json" : "";
+  const indexPromise = indexUrl ? prefetchCatalogJson(indexUrl) : null;
+  const schedulePromise = scheduleUrl ? prefetchCatalogJson(scheduleUrl) : null;
+  if (!indexPromise && !schedulePromise) return null;
+  return {
+    indexPromise,
+    schedulePromise,
+    clear: () => {
+      if (indexUrl && _catalogPrefetch[indexUrl] === indexPromise) delete _catalogPrefetch[indexUrl];
+      if (scheduleUrl && _catalogPrefetch[scheduleUrl] === schedulePromise) delete _catalogPrefetch[scheduleUrl];
+    }
+  };
+}
 function loadCatalogInBackground(catalogNeeds) {
   if (catalogNeeds === false || (catalogNeeds && typeof catalogNeeds === "object" && catalogNeeds.index === false && !catalogNeeds.schedule && !catalogNeeds.buckets)) {
     return Promise.resolve(state.data || []);
   }
-  return _catCall("loadCatalogInBackground")(catalogNeeds);
+  const prefetched = prefetchCatalogJsons(catalogNeeds);
+  return _loadLazy("catalog-store").then(
+    m => {
+      prefetched?.clear();
+      return m.loadCatalogInBackground(catalogNeeds, prefetched ? { indexPromise: prefetched.indexPromise, schedulePromise: prefetched.schedulePromise } : null);
+    },
+    err => {
+      prefetched?.clear();
+      throw err;
+    }
+  );
 }
 const rehydrateManifestHashesFromStorage = () => typeof coreHooks.rehydrateManifestHashesFromStorage === "function"
   ? coreHooks.rehydrateManifestHashesFromStorage()
@@ -1384,14 +1442,17 @@ function bootPage(pageConfig = {}) {
         }).catch(() => {});
       }, 2000, 120);
     }
+    const postBootTasks = [
+      ...(page !== "aml" ? [() => initChromeHeightSync()] : []),
+      () => captureObservedStorageSnapshot(),
+      ...(page !== "aml" ? [() => scheduleNextSunsetRollover()] : []),
+      () => syncPageLiveState(page)
+    ];
     const runPostBootDeferred = () => {
-      if (page !== "aml") initChromeHeightSync();
-      captureObservedStorageSnapshot();
-      if (page !== "aml") scheduleNextSunsetRollover();
-      syncPageLiveState(page);
+      for (const fn of postBootTasks) fn();
     };
     if (isBrowserOrigin) {
-      schedulePostPaintIdleWork(runPostBootDeferred, 1500, 80);
+      schedulePostPaintIdleTasks(postBootTasks, 1500, 80);
     } else runPostBootDeferred();
     const hasWinEvents = typeof window !== "undefined" && typeof window.addEventListener === "function";
     if (hasWinEvents && !deedPopstateListenerBound) {

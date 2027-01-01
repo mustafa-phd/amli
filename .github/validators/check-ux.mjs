@@ -4153,7 +4153,7 @@ async function validateHomeDeedSearch(datasets) {
 
     const timesInteractionsSrc = readText("assets/js/pages/times-interactions.js");
     const drawerInitialBatchSize = Number(timesInteractionsSrc.match(/const DRAWER_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
-    assert(drawerInitialBatchSize >= 48, `times-interactions.js DRAWER_INITIAL_BATCH_SIZE must be >= 48 so 24-34 spec prayer drawers commit in one DocumentFragment pass (got ${drawerInitialBatchSize})`);
+    assert(drawerInitialBatchSize >= 8 && drawerInitialBatchSize <= 14, `times-interactions.js DRAWER_INITIAL_BATCH_SIZE must be 8-14 so prayer drawers mount a viewport-filling initial batch and stream off-screen rows via rAF (got ${drawerInitialBatchSize})`);
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input
     await withMockEnv({ dom: { doc: mockDoc } }, () => {
@@ -4302,7 +4302,7 @@ async function validateHomeDeedSearch(datasets) {
           while (chunkFrames.flushNext()) {}
           assert(c6.children.length === 6 && c6Done === 1 && c6._cancelBatch === null, "reconcileDeedRowList must stream remaining grouped specs and fire onComplete");
 
-          // 4i. Runtime check: populateDrawerList mounts 28-deed prayer drawer in one DocumentFragment commit with 0 rAF callbacks
+          // 4i. Runtime check: populateDrawerList mounts viewport-filling initial batch in 1 DocumentFragment, streams off-screen rows via rAF, cancels cleanly mid-stream on filter/close, and reuses nodes on warm refresh
           const largeDrawerPanel = mockDoc.createElement("div");
           largeDrawerPanel.hidden = true;
           const largeDrawerList = mockDoc.createElement("ul");
@@ -4324,15 +4324,41 @@ async function validateHomeDeedSearch(datasets) {
           withPatched(mockDoc, { createDocumentFragment: () => { drawerFragCount++; return origCreateFrag(); } }, () => {
             populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, largeDrawerCtx);
           });
+          const initialChildCount = largeDrawerList.children.length;
+          const initialRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
+          assert(
+            drawerFragCount === 1 && initialChildCount === drawerInitialBatchSize && initialRowCount > 0 && initialRowCount < largeDrawerDeeds.length && chunkFrames.getPendingCount() > 0 && typeof largeDrawerList._cancelBatch === "function",
+            `populateDrawerList must mount initial ${drawerInitialBatchSize} specs in 1 DocumentFragment and stream remaining rows via rAF (frags=${drawerFragCount}, initialChildren=${initialChildCount}, initialRows=${initialRowCount}, pendingRaf=${chunkFrames.getPendingCount()})`
+          );
+          while (chunkFrames.flushNext()) {}
           const mountedRowCount = largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length;
           assert(
-            drawerFragCount === 1 && chunkFrames.getPendingCount() === 0 && !largeDrawerList._cancelBatch && mountedRowCount === largeDrawerDeeds.length,
-            `populateDrawerList must mount all ${largeDrawerDeeds.length} prayer drawer rows synchronously in 1 DocumentFragment with 0 rAF callbacks (frags=${drawerFragCount}, pendingRaf=${chunkFrames.getPendingCount()}, rows=${mountedRowCount})`
+            mountedRowCount === largeDrawerDeeds.length && largeDrawerList._cancelBatch === null,
+            `populateDrawerList must complete all ${largeDrawerDeeds.length} prayer drawer rows after rAF chunks flush (rows=${mountedRowCount}, hasCancel=${Boolean(largeDrawerList._cancelBatch)})`
           );
+          // Warm unchanged reopen hits _renderSig fast path with 0 rAF callbacks
+          populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, largeDrawerCtx);
+          assert(chunkFrames.getPendingCount() === 0 && !largeDrawerList._cancelBatch, "Re-opening an unchanged prayer drawer must hit _renderSig fast path with 0 rAF callbacks");
+          // Warm dateKey refresh reuses existing row DOM nodes
           const firstRowBeforeRefresh = largeDrawerList.children.find(c => c.className === "w-drawer-item-row");
           populateDrawerList(largeDrawerPanel, largeDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-03", stationId: "subh" }, largeDrawerCtx);
+          while (chunkFrames.flushNext()) {}
           const firstRowAfterRefresh = largeDrawerList.children.find(c => c.className === "w-drawer-item-row");
-          assert(firstRowAfterRefresh === firstRowBeforeRefresh && chunkFrames.getPendingCount() === 0, "Re-populating an already mounted prayer drawer must reuse existing row DOM nodes without rAF chunking");
+          assert(firstRowAfterRefresh === firstRowBeforeRefresh && largeDrawerList.children.filter(c => c.className === "w-drawer-item-row").length === largeDrawerDeeds.length, "Re-populating an already mounted prayer drawer must reuse existing row DOM nodes");
+          // Mid-stream cancel & re-filter cleanly aborts pending rAF chunks
+          const cancelDrawerPanel = mockDoc.createElement("div");
+          const cancelDrawerList = mockDoc.createElement("ul");
+          cancelDrawerPanel.appendChild(cancelDrawerList);
+          mockDoc.body.appendChild(cancelDrawerPanel);
+          const cancelFilter = { query: "", remainingOnly: false };
+          const cancelCtx = { ...largeDrawerCtx, getDrawerFilterState: () => cancelFilter };
+          populateDrawerList(cancelDrawerPanel, cancelDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, cancelCtx);
+          assert(typeof cancelDrawerList._cancelBatch === "function" && chunkFrames.getPendingCount() > 0, "Fresh 28-deed drawer must have active rAF batch before mid-stream filter");
+          cancelFilter.query = largeDrawerDeeds[0].name;
+          populateDrawerList(cancelDrawerPanel, cancelDrawerList, largeDrawerDeeds, largeDrawerBtn, { dateKey: "1447-07-02", stationId: "subh" }, cancelCtx);
+          while (chunkFrames.flushNext()) {}
+          const filteredRows = cancelDrawerList.children.filter(c => c.className === "w-drawer-item-row");
+          assert(filteredRows.length >= 1 && filteredRows.length < largeDrawerDeeds.length && !cancelDrawerList._cancelBatch, `Filtering mid-stream must cancel stale batch and mount only matching rows (got ${filteredRows.length})`);
         }
       );
     }
