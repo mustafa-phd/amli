@@ -232,8 +232,16 @@ function isCompositeBleedMain(rawMain) {
 }
 
 const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
-const BROAD_COMPOUND_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
-const COMPOUND_UMBRELLA_SHELVES = new Set(["الاستخارة والتفاؤل"]);
+const COMPOUND_UMBRELLA_SHELVES = new Set([
+  "التعقيبات والأذكار",
+  "أدعية الحوائج والفرج",
+  "أعمال ومناسك",
+  "الأحراز والعوذات",
+  "أدعية الآلام والأسقام",
+  "الاستخارة والتفاؤل",
+  "خواص السور والآيات",
+  "آداب وأدعية الموت"
+]);
 const ATOMIC_ITEM_TYPES = new Set([
   "أدعية",
   "تعقيبات",
@@ -332,7 +340,6 @@ function computeItemSearchFields(it) {
   const sShelf = getNormalizedShelf(shelf);
   const isCompoundShelf = COMPOUND_UMBRELLA_SHELVES.has(shelf);
   const sShelfGlobal = isCompoundShelf ? "" : sShelf;
-  const sShelfSpecific = (isCompoundShelf || BROAD_COMPOUND_SHELVES.has(shelf)) ? "" : sShelf;
   const rawTemporal = typeof it.temporal === "string" && it.temporal.trim() && !it.temporal.includes("بدون تاريخ أو وقت محدد") ? it.temporal : "";
   const sTemporal = getNormalizedTemporal(getItemTemporalLabel(it), rawTemporal);
   let sTags = "";
@@ -371,11 +378,11 @@ function computeItemSearchFields(it) {
     joinNonEmptySearchParts(sTypeGlobal, sShelfGlobal),
     joinNonEmptySearchParts(sTemporal, sTags)
   );
-  const sSpecificGlobal = (sShelfSpecific === sShelfGlobal && sTagsSpecific === sTags)
+  const sSpecificGlobal = sTagsSpecific === sTags
     ? sGlobal
     : joinNonEmptySearchParts(
         sCoreText,
-        joinNonEmptySearchParts(sTypeGlobal, sShelfSpecific),
+        joinNonEmptySearchParts(sTypeGlobal, sShelfGlobal),
         joinNonEmptySearchParts(sTemporal, sTagsSpecific)
       );
 
@@ -472,7 +479,8 @@ const SEARCH_SYNONYM_GROUPS = [
   ["عاشورا", ["عاشوراء"]],
   [["زياره عاشوراء", "زياره عاشورا"], ["زيارة الإمام الحسين عليه السلام في يوم عاشوراء", "زيارة عاشوراء"]],
   ["دعاء ام داود", ["عمل أم داود"]],
-  ["تسبيحات الزهراء", ["تسبيح السيدة الزهراء"]],
+  [["صلاه واجبه", "الصلوات الواجبه"], ["الصلوات اليومية"]],
+  ["صلاه الايات", ["صلاة الآيات"]],
   ["الاحتضار", ["المحتضر", "الاحتضار"]],
   ["النوروز", ["النيروز", "النوروز"]],
   ["الموتي", ["الأموات", "الموتى"]],
@@ -563,7 +571,16 @@ const MORPHOLOGICAL_EQUIV_GROUPS = [
   ["ساحر", "سحرة"],
   ["حرز", "أحراز"],
   ["مناجاة", "مناجيات"],
-  ["تعويذ", "تعويذة", "تعويذات", "عوذة", "عوذات"]
+  ["تعويذ", "تعويذة", "تعويذات", "عوذة", "عوذات"],
+  ["تسبيح", "تسبيحة", "تسبيحات"],
+  ["زيارة", "زيارات"],
+  ["تهليل", "تهليلات"],
+  ["آية", "آيات"],
+  ["أدب", "آداب"],
+  ["حكم", "أحكام"],
+  ["فضيلة", "فضائل"],
+  ["خاصية", "خواص"],
+  ["منسك", "مناسك"]
 ];
 
 const SEARCH_QUERY_SYNONYMS = Object.create(null);
@@ -1092,7 +1109,7 @@ function isLeadingDevotionalTypeToken(tok) {
 }
 
 function shouldUseSpecificGlobalHaystack(querySpec) {
-  if (!querySpec || !Array.isArray(querySpec.tokens) || querySpec.tokens.length < 2) return false;
+  if (!querySpec || !Array.isArray(querySpec.tokens) || !querySpec.tokens.length) return false;
   for (let i = 0; i < querySpec.tokens.length; i++) {
     const norm = normalizeArQueryProclitic(querySpec.tokens[i]);
     if (BROAD_SHELF_QUERY_TOKENS.has(norm)) return false;
@@ -1241,8 +1258,8 @@ function metadataFieldMatchScore(fieldText, querySpec) {
 
 function computeMetadataMatchTier(sf, querySpec) {
   if (!sf || !querySpec) return 0;
-  const isExactTypeFacet = Boolean(sf._sType && querySpec.queryNorm && sf._sType === querySpec.queryNorm);
-  if (isExactTypeFacet) return 8;
+  const isExactFacet = Boolean(querySpec.queryNorm && (sf._sType === querySpec.queryNorm || sf._sShelf === querySpec.queryNorm));
+  if (isExactFacet) return 8;
   const typeScore = sf._isCompoundType ? 0 : metadataFieldMatchScore(sf._sType, querySpec);
   if (typeScore === 2) return 7;
   const tagsScore = metadataFieldMatchScore(sf._sTags, querySpec);
@@ -1285,10 +1302,13 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
     const effectiveTier = isUnmatchedSoftRef
       ? tier * 0.25
       : (kindRank === 1 && tier < 4 ? Math.max(0, tier - 0.35) : tier);
+    const isExactFacet = Boolean(sf && querySpec.queryNorm && (sf._sType === querySpec.queryNorm || sf._sShelf === querySpec.queryNorm));
+    const exactRank = effectiveTier === 4 ? 2 : (isExactFacet ? 1 : 0);
     const metaTier = effectiveTier < 2 ? computeMetadataMatchTier(sf, querySpec) : 0;
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,
+      exactRank,
       tier: effectiveTier,
       metaTier,
       kindRank,
@@ -1300,6 +1320,7 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   }
   scored.sort(
     (a, b) =>
+      (b.exactRank - a.exactRank) ||
       (b.tier - a.tier) ||
       (b.metaTier - a.metaTier) ||
       (a.kindRank - b.kindRank) ||

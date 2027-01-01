@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v199';
+const CACHE_NAME = 'amli-v200';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -203,7 +203,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': 'f9db97a7b776be44',
   './assets/js/qibla.min.js': '4235b068584a2d32',
-  './assets/js/search-helpers.min.js': '5597e8c6ba4f05d2',
+  './assets/js/search-helpers.min.js': '918a20c7de6667ba',
   './assets/js/shell-dom.min.js': '1a5ad2bbec705704',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': 'c9913ed58ed4db48',
@@ -213,7 +213,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/tz-calc.min.js': '1a3f382ec941ec2b',
   './assets/js/ui-helpers.min.js': '4b0b0be4bb54ab6c',
   './assets/js/worship-core.min.js': 'cf86aac3ade9ea9f',
-  './assets/js/worship-engine.min.js': 'fd6cbfa327d58b1c',
+  './assets/js/worship-engine.min.js': 'fa7bf784ed97c8cf',
   './assets/js/worship-history.min.js': '32825bb96519bb43',
   './calendar.html': '2821d768f935187c',
   './data/calendar_schedule.json': '5d1d8252186b48a6',

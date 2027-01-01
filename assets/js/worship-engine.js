@@ -1568,12 +1568,15 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       // بين الغروب والمغرب بدأ اليوم الإسلامي الجديد لكن صيام اليوم المنصرم لم ينتهِ بعد: يبقى إفطاره معروضاً
       const prevHijri = addHijriDays(activeOccHijri, -1);
       if (prevHijri) {
+        const prevDayKey = getHijriDateKey(prevHijri);
         fastingStations = WorshipSchedule.buildFastingStations(
           phaseCtx.eveningPt,
           prevHijri,
           (dayCtx.islamicDow + 6) % 7,
           monthLen(prevHijri.year, prevHijri.month)
-        ).filter(st => st.id === "iftar");
+        )
+          .filter(st => st.id === "iftar")
+          .map(st => (prevDayKey ? { ...st, completionDayKey: prevDayKey } : st));
       }
     } else {
       const effFastingHijri = dayHijri || activeOccHijri;
@@ -1931,7 +1934,9 @@ function buildWorshipStations(now = new Date(), options = null) {
     : dailyBase.anytimeDeeds;
 
   const fastingStations = dailyBase.fastingStations.map(st => (
-    st.completionDayKey === civilDayKey ? st : { ...st, completionDayKey: civilDayKey }
+    (typeof st.completionDayKey === "string" && st.completionDayKey) || st.completionDayKey === civilDayKey
+      ? st
+      : { ...st, completionDayKey: civilDayKey }
   ));
   const coreWithFasting = fastingStations.length ? [...base, ...fastingStations] : base;
   const stations = [...coreWithFasting, ...sortedMafatihTimed, ...mafatihUntimed];
