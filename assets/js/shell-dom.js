@@ -1898,19 +1898,50 @@ function playAudioToneNotes(ctx, notes, baseTime = typeof ctx?.currentTime === "
   return true;
 }
 
+let toastEscapeBoundDoc = null;
+function onToastDocumentKeydown(e) {
+  if (!e || e.key !== "Escape" || e.defaultPrevented || getTopModalDialog()) return;
+  const snack = $("#snack");
+  if (!snack || snack.hidden) return;
+  e.preventDefault();
+  dismissToast();
+}
+function detachToastEscapeGuard() {
+  if (toastEscapeBoundDoc && typeof toastEscapeBoundDoc.removeEventListener === "function") {
+    toastEscapeBoundDoc.removeEventListener("keydown", onToastDocumentKeydown);
+  }
+  toastEscapeBoundDoc = null;
+}
+function syncToastEscapeGuard(active) {
+  if (!active || typeof document === "undefined" || typeof document.addEventListener !== "function") {
+    detachToastEscapeGuard();
+    return;
+  }
+  if (toastEscapeBoundDoc !== document) {
+    detachToastEscapeGuard();
+    toastEscapeBoundDoc = document;
+    document.addEventListener("keydown", onToastDocumentKeydown);
+  }
+}
 function resetToastAction(btn) {
   if (!btn) return;
   btn.hidden = true; btn.textContent = ""; btn.onclick = null;
+}
+function resetToastClose(btn) {
+  if (!btn) return;
+  btn.hidden = true; btn.onclick = null;
 }
 function cancelPendingToastPopover() {
   cancelRaf(toast._raf);
   toast._raf = null;
 }
 function dismissToast() {
+  detachToastEscapeGuard();
   cancelPendingToastPopover();
   toast._t = clearTimer(toast._t);
   const el = $("#snack"); if (el) hideTopLayerPopover(el);
   resetToastAction($("#snackActionBtn"));
+  resetToastClose($("#snackCloseBtn"));
 }
 function toast(msg, variantOrOptions = "success") {
   const snack = $("#snack"), snackMsg = $("#snackMsg");
@@ -1920,18 +1951,29 @@ function toast(msg, variantOrOptions = "success") {
   const snackIcon = $("#snackIcon");
   if (snackIcon) setSvgIcon(snackIcon, (variant === "error" || variant === "warn") ? "error" : variant === "info" ? "info" : "check_circle");
   snackMsg.textContent = msg;
-  const actionBtn = $("#snackActionBtn"), hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+  const actionBtn = $("#snackActionBtn"), closeBtn = $("#snackCloseBtn");
+  const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
   if (actionBtn) {
     if (hasAction) { actionBtn.textContent = opts.actionLabel; actionBtn.hidden = false; actionBtn.onclick = () => { const cb = opts.onAction; dismissToast(); cb(); }; }
     else resetToastAction(actionBtn);
   }
+  if (closeBtn) {
+    if (hasAction) { closeBtn.hidden = false; closeBtn.onclick = dismissToast; }
+    else resetToastClose(closeBtn);
+  }
   cancelPendingToastPopover();
   if ((typeof snack.matches === "function" && snack.matches(":popover-open")) || typeof requestAnimationFrame !== "function") showTopLayerPopover(snack);
   else { snack.hidden = false; toast._raf = requestAnimationFrame(() => { toast._raf = null; if (!snack.hidden) showTopLayerPopover(snack); }); }
+  syncToastEscapeGuard(hasAction);
   toast._t = clearTimer(toast._t);
-  toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
+  if (!hasAction) {
+    toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : 2600);
+  }
   if (opts.announce !== false) {
-    const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
+    const baseMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
+    const announceMsg = baseMsg && hasAction && typeof opts.announceText !== "string"
+      ? `${baseMsg} — يتوفر زر «${opts.actionLabel}»`
+      : baseMsg;
     if (announceMsg) announceStatus(announceMsg, { politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite" });
   }
 }

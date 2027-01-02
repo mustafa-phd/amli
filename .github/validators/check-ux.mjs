@@ -1920,11 +1920,26 @@ export function validateA11y() {
       ],
       mustMatch: [
         [/<div class="snack" id="snack" popover="manual" hidden>/, `${page}: #snack must set popover="manual" and remain hidden by default`],
+        [/<button type="button" class="snack-close sl" id="snackCloseBtn" aria-label="إغلاق الإشعار" hidden><svg class="ms s18" aria-hidden="true"><use href="\.\/assets\/icons\/sprite\.svg\?v=[0-9a-f]{8}#ic-close"\/><\/svg><\/button>/, `${page}: #snack must include hidden #snackCloseBtn with aria-label and ic-close icon`],
         [/<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"><\/div>/, `${page}: #a11yAlert must have assertive alert live-region attributes`]
       ],
       mustNotMatch: [[/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/, `${page}: #snack must omit role="status" and aria-live`]]
     }))
   ]);
+
+  // WCAG 2.2 SC 4.1.2: disclosure buttons controlling role="region" panels must not declare aria-haspopup="true"|"menu"
+  for (const page of HTML_PAGES) {
+    const html = readText(page);
+    for (const m of html.matchAll(/<[a-z][^>]*\baria-haspopup="(true|menu)"[^>]*>/gi)) {
+      const ctrlMatch = m[0].match(/\baria-controls="([^"]+)"/i);
+      if (!ctrlMatch) continue;
+      const targetId = ctrlMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const targetTag = html.match(new RegExp(`<[^>]*\\bid="${targetId}"[^>]*>`, "i"))?.[0] || "";
+      if (/\brole="region"/i.test(targetTag)) {
+        errors.push(`${page}: disclosure trigger controlling #${ctrlMatch[1]} (role="region") must not declare aria-haspopup="${m[1]}"`);
+      }
+    }
+  }
 
   const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel) && !rel.endsWith(".min.css"));
   let scannedFormRules = 0;
@@ -2429,6 +2444,104 @@ export function validateA11y() {
         relocateFocusBeforeStateChange(cancelBtn, [card]);
         cancelBtn.hidden = true;
         assert(doc.activeElement === card, "Relocating focus when no offline buttons remain active must fall back to #offlineLibraryCard");
+      }
+    );
+  }
+
+  // Runtime check: WCAG 2.2 SC 2.2.1 & SC 4.1.3 persistent interactive action toasts vs 2.6s informational toasts
+  {
+    withMockEnv(
+      { globalKeys: ["document", "setTimeout", "clearTimeout", "requestAnimationFrame"] },
+      ({ setGlobal }) => {
+        const scheduled = new Map();
+        let nextTimerId = 1;
+        setGlobal("setTimeout", (fn, ms) => {
+          const id = nextTimerId++;
+          scheduled.set(id, { fn, ms });
+          return id;
+        });
+        setGlobal("clearTimeout", id => { scheduled.delete(id); });
+        setGlobal("requestAnimationFrame", undefined);
+
+        const docListeners = new Map();
+        const { doc, docEl, body, make } = createMockDocument({
+          elementOptions: { onFocus: node => { doc.activeElement = node; } }
+        });
+        doc.addEventListener = (type, fn) => {
+          if (!docListeners.has(type)) docListeners.set(type, new Set());
+          docListeners.get(type).add(fn);
+        };
+        doc.removeEventListener = (type, fn) => { docListeners.get(type)?.delete(fn); };
+        const dispatchKeydown = key => {
+          const ev = { key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+          for (const fn of [...(docListeners.get("keydown") || [])]) fn(ev);
+          return ev;
+        };
+        docEl.appendChild(body);
+        const triggerBtn = make("button", "triggerBtn");
+        body.appendChild(triggerBtn);
+        const snack = make("div", "snack", { props: { hidden: true } });
+        const snackMsg = make("span", "snackMsg");
+        const snackActionBtn = make("button", "snackActionBtn", { props: { hidden: true } });
+        const snackCloseBtn = make("button", "snackCloseBtn", { props: { hidden: true } });
+        const a11yStatus = make("div", "a11yStatus");
+        snack.appendChild(snackMsg);
+        snack.appendChild(snackActionBtn);
+        snack.appendChild(snackCloseBtn);
+        body.appendChild(snack);
+        body.appendChild(a11yStatus);
+        setGlobal("document", doc);
+
+        try {
+          // 1. Interactive toast: persistent (no auto-dismiss timer), shows action & close buttons, announces action cue without stealing focus
+          let undone = 0;
+          doc.activeElement = triggerBtn;
+          toast("تم تصفير عداد التسبيح", { variant: "info", actionLabel: "تراجع", onAction: () => { undone++; } });
+          const dismissTimersAfterAction = [...scheduled.values()].filter(t => t.ms !== 20);
+          assert(dismissTimersAfterAction.length === 0, "Interactive action toast must not schedule an auto-dismiss timer");
+          assert(snack.hidden === false && snackActionBtn.hidden === false && snackCloseBtn.hidden === false, "Interactive action toast must show #snack, #snackActionBtn, and #snackCloseBtn");
+          assert(doc.activeElement === triggerBtn, "Opening interactive toast must not steal keyboard focus");
+          for (const [id, t] of [...scheduled.entries()]) {
+            if (t.ms === 20) { scheduled.delete(id); t.fn(); }
+          }
+          assert(a11yStatus.textContent.includes("تم تصفير عداد التسبيح") && a11yStatus.textContent.includes("تراجع"), "Interactive toast must announce message and available action button via #a11yStatus");
+
+          // 2. Close button dismisses interactive toast and restores focus
+          doc.activeElement = snackCloseBtn;
+          snackCloseBtn.onclick();
+          assert(snack.hidden === true && snackActionBtn.hidden === true && snackCloseBtn.hidden === true && snackCloseBtn.onclick === null, "#snackCloseBtn must dismiss interactive toast and reset buttons");
+          assert(doc.activeElement === triggerBtn, "Dismissing interactive toast via #snackCloseBtn must restore focus to saved trigger");
+
+          // 3. Escape dismisses open interactive toast when no modal is open (and restores focus)
+          doc.activeElement = triggerBtn;
+          toast("تم حذف العنصر", { variant: "info", actionLabel: "تراجع", onAction: () => { undone++; } });
+          doc.activeElement = snackActionBtn;
+          const escEv = dispatchKeydown("Escape");
+          assert(escEv.defaultPrevented === true && snack.hidden === true && doc.activeElement === triggerBtn, "Escape must dismiss open interactive toast when no modal is open and restore focus");
+
+          // 4. Escape does NOT dismiss interactive toast while a modal dialog is open
+          const dlgCloseBtn = make("button", "dlgCloseBtn");
+          const dlg = make("dialog", "modalRoot", { props: { open: false, hidden: true }, querySelector: () => dlgCloseBtn });
+          dlg.appendChild(dlgCloseBtn);
+          body.appendChild(dlg);
+          toast("تمت استعادة النسخة", { variant: "success", actionLabel: "تراجع", onAction: () => { undone++; } });
+          openNativeDialog(dlg);
+          dispatchKeydown("Escape");
+          assert(snack.hidden === false, "Escape must not dismiss interactive toast while a top-layer modal dialog is active");
+          closeNativeDialog(dlg);
+          dismissToast();
+
+          // 5. Non-interactive informational toast hides action/close buttons and auto-dismisses after 2600ms
+          scheduled.clear();
+          toast("تم الحفظ");
+          assert(snack.hidden === false && snackActionBtn.hidden === true && snackCloseBtn.hidden === true, "Informational toast must hide #snackActionBtn and #snackCloseBtn");
+          const infoTimer = [...scheduled.values()].find(t => t.ms === 2600);
+          assert(Boolean(infoTimer), "Informational toast must schedule 2600ms auto-dismiss timer");
+          infoTimer?.fn();
+          assert(snack.hidden === true && undone === 0, "Informational toast timer must auto-dismiss #snack");
+        } finally {
+          dismissToast();
+        }
       }
     );
   }
@@ -3223,7 +3336,10 @@ async function validateCalendarUx() {
         ["search-page-title", "calendar.html must remove the 'بحث' heading/icon above #globalSearchInput"]
       ],
       mustMatch: [[/id="nav-calendar"[^>]*href="\/calendar"[\s\S]*?<span class="bottom-nav-label">بحث<\/span>/, "#nav-calendar must keep href='/calendar' and label 'بحث'"]],
-      mustNotMatch: [[/class="[^"]*chip-bar[^"]*"|id="searchChipBar"|id="topFilterChips"/i, "calendar.html must NOT add a top multi-chip filter bar"]]
+      mustNotMatch: [
+        [/class="[^"]*chip-bar[^"]*"|id="searchChipBar"|id="topFilterChips"/i, "calendar.html must NOT add a top multi-chip filter bar"],
+        [/<button[^>]*id="searchCatsToggle"[^>]*\baria-haspopup=/i, "calendar.html: #searchCatsToggle must not declare aria-haspopup"]
+      ]
     },
     {
       file: "assets/js/pages/calendar.js",
