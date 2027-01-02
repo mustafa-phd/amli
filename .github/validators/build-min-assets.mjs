@@ -1236,6 +1236,7 @@ function renderChromeTail(v) {
   <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
   <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
+  <button type="button" class="snack-close sl" id="snackCloseBtn" aria-label="إغلاق الإشعار" hidden><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-close"/></svg></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>`;

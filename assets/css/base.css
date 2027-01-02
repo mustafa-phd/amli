@@ -61,7 +61,7 @@ html[data-contrast="high"] :where(.card,.hijri-bar,.typo-step-btn,.typo-seg-btn,
 html[data-contrast="high"] :where(.tasbih-fab,.adhan-banner):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .app-bar{box-shadow:inset 0 -1px 0 0 var(--hc-border-c)}
 html[data-contrast="high"] .bottom-nav{box-shadow:inset 0 1px 0 0 var(--hc-border-c)}
-html[data-contrast="high"] .snack-action{box-shadow:inset 0 0 0 1px var(--c-inverse-on-surface)}
+html[data-contrast="high"] :is(.snack-action,.snack-close){box-shadow:inset 0 0 0 1px var(--c-inverse-on-surface)}
 html[data-contrast="high"] :is(.btn,.typo-step-btn,.icon-btn,.acc-check,.tracker-date-step-btn,.qada-step-btn,.tracker-fasting-box):is(:disabled,[aria-disabled="true"]){opacity:1;background:var(--c-sc-high);color:var(--c-on-surface-variant);border-color:transparent;box-shadow:none}
 html[data-contrast="high"] :is(.btn,.typo-step-btn,.icon-btn,.acc-check,.tracker-date-step-btn,.qada-step-btn,.tracker-fasting-box):is(:disabled,[aria-disabled="true"]):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 
@@ -182,9 +182,11 @@ html[data-booting] .sw .thumb{transition:none!important}
 .prog-badge.done.taqabbal-badge{min-height:26px;padding:3px 12px;border-radius:var(--shape-full);font:700 0.7188rem/1.391 var(--f);box-shadow:var(--e1)}
 .prog-badge.partial{background:var(--c-secondary-container);color:var(--c-on-secondary-container);unicode-bidi:isolate}
 
-.snack{position:fixed;inset:auto;margin:0;border:var(--hc-border-w,1px) solid var(--hc-border-c,transparent);bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 16px;border-radius:var(--shape-xs);background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 0.75rem/1.5 var(--f);width:max-content;max-width:calc(100vw - 24px)}
+.snack{position:fixed;inset:auto;margin:0;border:var(--hc-border-w,1px) solid var(--hc-border-c,transparent);bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 14px;border-radius:var(--shape-xs);background:var(--c-inverse-surface);color:var(--c-inverse-on-surface);box-shadow:var(--e3);font:500 0.75rem/1.5 var(--f);width:max-content;max-width:calc(100vw - 24px)}
+#snackMsg{min-width:0;flex:1 1 auto}
 html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + var(--adhan-banner-h,76px) + env(safe-area-inset-bottom, 0px))}
-.snack-action{display:inline-flex;align-items:center;justify-content:center;text-align:center;flex:none;min-height:44px;padding:0 12px;border-radius:var(--shape-full);background:transparent;color:var(--c-inverse-primary);font:700 0.7188rem/1.391 var(--f);white-space:nowrap;--sl:var(--c-inverse-primary)}
+.snack-action{display:inline-flex;align-items:center;justify-content:center;text-align:center;flex:none;min-height:44px;padding:0 10px;border-radius:var(--shape-full);background:transparent;color:var(--c-inverse-primary);font:700 0.7188rem/1.391 var(--f);white-space:nowrap;--sl:var(--c-inverse-primary)}
+.snack-close{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin-inline-end:-8px;border-radius:var(--shape-full);background:transparent;color:var(--c-inverse-on-surface);--sl:var(--c-inverse-on-surface)}
 .adhan-banner{position:fixed;inset:auto;margin:0;bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:96;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:min(440px,calc(100vw - 24px));padding:10px 14px;border-radius:var(--shape-lg);background:var(--c-primary-container);color:var(--c-on-primary-container);border:1.5px solid var(--hc-border-c,var(--c-primary));box-shadow:var(--e3);font:600 0.75rem/1.5 var(--f)}
 .adhan-banner-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 11rem}
 .adhan-banner-text{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.45}

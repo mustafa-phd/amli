@@ -12,67 +12,67 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
   Link: <https://get.geojs.io>; rel=preconnect; crossorigin
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/times.min.css?v=d410a9ba>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: <https://get.geojs.io>; rel=preconnect; crossorigin
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/times.min.css?v=d410a9ba>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /aml
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/deed-shared.min.css?v=6357e2ad>; rel=preload; as=style
   Link: </assets/css/aml.min.css?v=1dbb5f94>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /aml.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/deed-shared.min.css?v=6357e2ad>; rel=preload; as=style
   Link: </assets/css/aml.min.css?v=1dbb5f94>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /calendar
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/calendar.min.css?v=0a8a28b2>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
   Link: </data/mafatih_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
 /calendar.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/calendar.min.css?v=0a8a28b2>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
   Link: </data/mafatih_index.json>; rel=preload; as=fetch; crossorigin; fetchpriority=high
 /library
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/library.min.css?v=71fe1eff>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /library.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/library.min.css?v=71fe1eff>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /tracker
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/tracker.min.css?v=c289b7ad>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /tracker.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/tracker.min.css?v=c289b7ad>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /settings
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/settings.min.css?v=7fa79fc1>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /settings.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=057e7b3a>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=8889c2f9>; rel=preload; as=style
   Link: </assets/css/settings.min.css?v=7fa79fc1>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /404.html

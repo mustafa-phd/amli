@@ -1386,7 +1386,6 @@ function openBackupModal(triggerEl = null, options = {}) {
               mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
               {
                 variant: "success",
-                duration: 8000,
                 actionLabel: "تراجع",
                 onAction: () => {
                   if (restorePreRestoreSnapshot()) {
@@ -1396,7 +1395,6 @@ function openBackupModal(triggerEl = null, options = {}) {
                 }
               }
             );
-            announceStatus("تمت استعادة النسخة الاحتياطية وتحديث البيانات");
           } catch (err) {
             showImportErr(err && err.message ? err.message : "تعذر تطبيق الاستعادة.");
           }

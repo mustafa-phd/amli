@@ -2793,6 +2793,7 @@ export const SHARED_CHROME_PRESETS = Object.freeze({
     ["snackIcon", "svg"],
     ["snackMsg", "span"],
     ["snackActionBtn", "button", { hidden: true }],
+    ["snackCloseBtn", "button", { hidden: true }],
     ["a11yStatus", "div"]
   ]),
   modal: Object.freeze([

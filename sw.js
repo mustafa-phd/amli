@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v202';
+const CACHE_NAME = 'amli-v203';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -108,7 +108,7 @@ const SHARED_SHELL_ASSETS_LIST = [
   './assets/icons/sprite.svg?v=e15f2c13',
   './assets/fonts/noto-kufi-arabic-core.woff2',
   './assets/js/skeleton-boot.min.js?v=56e315ce',
-  './assets/css/base.min.css?v=057e7b3a',
+  './assets/css/base.min.css?v=8889c2f9',
   './assets/js/state.min.js',
   './assets/js/tz-calc.min.js',
   './assets/js/shell-dom.min.js',
@@ -195,9 +195,9 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '1da6f2d2c5d4e19a',
+  './aml.html': '7a0b2438fd894d0a',
   './assets/css/aml.min.css': '1dbb5f94eea5fd70',
-  './assets/css/base.min.css': '057e7b3a90f101c3',
+  './assets/css/base.min.css': '8889c2f991527d5d',
   './assets/css/calendar.min.css': '0a8a28b23604d248',
   './assets/css/deed-shared.min.css': '6357e2adfcc1ae59',
   './assets/css/library.min.css': '71fe1effca9439a1',
@@ -210,7 +210,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/alert-rules.min.js': '9e95eab8d341f119',
   './assets/js/alert-sync.min.js': 'f65d627a3d391d80',
   './assets/js/astro-engine.min.js': 'e7a6614d7248716c',
-  './assets/js/backup.min.js': '30d60464f23beefb',
+  './assets/js/backup.min.js': '938c038958be00ac',
   './assets/js/catalog-store.min.js': '5c2c366e64d8650d',
   './assets/js/catalog-sync.min.js': '3c5cbd0ec059cfa4',
   './assets/js/collections-prefs.min.js': '268f9c1beeebef58',
@@ -231,7 +231,7 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/provenance-popover.min.js': '5f1a5eb967dfef08',
   './assets/js/qibla.min.js': '06f3accb1f8c8b75',
   './assets/js/search-helpers.min.js': '2d25a5c0c9bf1af3',
-  './assets/js/shell-dom.min.js': '9c1516fe92dc0a04',
+  './assets/js/shell-dom.min.js': '0aeb581d11136451',
   './assets/js/skeleton-boot.min.js': '56e315ce089a413d',
   './assets/js/state.min.js': 'b897fb790b3801cd',
   './assets/js/tasbih-modal.min.js': 'e5c7146f9fd46431',
@@ -242,16 +242,16 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/worship-core.min.js': 'cf86aac3ade9ea9f',
   './assets/js/worship-engine.min.js': 'fa7bf784ed97c8cf',
   './assets/js/worship-history.min.js': '32825bb96519bb43',
-  './calendar.html': '0ea7db392fe2332c',
+  './calendar.html': 'd8f86b70ee22f7c2',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '078933b099aee1b2',
-  './library.html': 'c20ce53ff4f95129',
+  './index.html': '4f5aefc93a649309',
+  './library.html': 'fad5715a86401010',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '4dc06490b2541476',
-  './tracker.html': '320a2f2500f6b7e7'
+  './settings.html': 'a93651c57a5fd9e3',
+  './tracker.html': 'a73d2e7edb38988a'
 });
 const SELF_ORIGIN = self.location.origin;
 const getBaseHref = () => self.location?.href || 'https://amli.local/';
