@@ -4724,6 +4724,28 @@ function validateDynamicStationAttachment(datasets) {
               }
             }
 
+            // Reykjavik summer solstice post-midnight pre-sunset completionDayKey continuity across 23:55 -> 00:01 -> 00:05 UTC
+            {
+              applyCityState(CITY_PRESETS.reykjavik, { withCityTimeZone: true, calcSettings: "default" });
+              state.hijri = null;
+              state.hijriDayBuckets = prevBuckets;
+              state.calendarSchedule = prevSchedule;
+              const getDayKeys = iso => {
+                coreHooks.invalidateWorshipCache();
+                const list = buildWorshipStations(new Date(iso));
+                return Object.fromEntries(["imsak", "iftar", "dhuhr", "maghrib", "eve_deeds"].map(id => [id, list.find(s => s.id === id)?.completionDayKey || null]));
+              };
+              const k2355 = getDayKeys("2026-06-22T23:55:00Z");
+              const k0001 = getDayKeys("2026-06-23T00:01:00Z");
+              const k0005 = getDayKeys("2026-06-23T00:05:00Z");
+              for (const id of ["imsak", "iftar", "dhuhr", "maghrib"]) {
+                assert(Boolean(k2355[id]) && k0001[id] === k2355[id], `Reykjavik isBeforePrevSunset: ${id} completionDayKey must stay ${k2355[id]} at 00:01Z (got ${k0001[id]})`);
+              }
+              assert(Boolean(k2355.eve_deeds) && k0001.eve_deeds === k2355.eve_deeds && k0005.eve_deeds === k2355.eve_deeds, `Reykjavik nocturnal eve_deeds completionDayKey must stay ${k2355.eve_deeds} across 23:55Z->00:01Z->00:05Z (got ${k0001.eve_deeds}, ${k0005.eve_deeds})`);
+              assert(k0005.iftar === k2355.iftar && k0005.maghrib === k2355.maghrib, `Reykjavik post-sunset twilight: iftar & maghrib completionDayKey must stay ${k2355.iftar} at 00:05Z without flipping (got iftar=${k0005.iftar}, maghrib=${k0005.maghrib})`);
+              assert(k0005.dhuhr === k2355.eve_deeds && k0005.dhuhr !== k2355.dhuhr, `Reykjavik post-sunset 00:05Z: dhuhr must advance to next day ${k2355.eve_deeds} (got ${k0005.dhuhr})`);
+            }
+
             // Reykjavik post-midnight twilight Day D occasion deed lookup (synthetic sunset->maghrib item on 9 Dhu al-Hijjah)
             applyCityState(CITY_PRESETS.reykjavik, { withCityTimeZone: true, calcSettings: "default" });
             state.hijri = { year: 1447, month: 12, day: 10 };

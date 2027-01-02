@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v204';
+const CACHE_NAME = 'amli-v205';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -117,7 +117,7 @@ const SHARED_SHELL_ASSETS_LIST = [
 const ROUTE_ASSETS = {
   './index.html': [
     './assets/css/times.min.css?v=d410a9ba',
-    './assets/js/pages/times.min.js?v=a7c998a7',
+    './assets/js/pages/times.min.js?v=aef0e1a4',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-core.min.js',
     './assets/js/worship-engine.min.js',
@@ -225,8 +225,8 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/pages/library.min.js': '68a2a4a8a10d4998',
   './assets/js/pages/settings.min.js': '791fd7897aa92a85',
   './assets/js/pages/times-interactions.min.js': 'bab631b3f7a74ed0',
-  './assets/js/pages/times-sections.min.js': '48aa811adfd85c46',
-  './assets/js/pages/times.min.js': 'a7c998a7b22175c6',
+  './assets/js/pages/times-sections.min.js': '905ca5b73331f04f',
+  './assets/js/pages/times.min.js': 'aef0e1a435d3e650',
   './assets/js/pages/tracker.min.js': 'edbfa687384ae1a6',
   './assets/js/provenance-popover.min.js': '5f1a5eb967dfef08',
   './assets/js/qibla.min.js': '06f3accb1f8c8b75',
@@ -239,15 +239,15 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/timed-deeds-manifest.min.js': 'a0d92f155cd7c569',
   './assets/js/tz-calc.min.js': '1a3f382ec941ec2b',
   './assets/js/ui-helpers.min.js': '4b0b0be4bb54ab6c',
-  './assets/js/worship-core.min.js': 'cf86aac3ade9ea9f',
-  './assets/js/worship-engine.min.js': 'fa7bf784ed97c8cf',
+  './assets/js/worship-core.min.js': '490cd9e810c1d748',
+  './assets/js/worship-engine.min.js': '5a6835d165c61525',
   './assets/js/worship-history.min.js': '32825bb96519bb43',
   './calendar.html': '57c5cf767e9eeb3c',
   './data/calendar_schedule.json': '5d1d8252186b48a6',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '9cd30db922b49f4e',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': '3ab956f193cb5b85',
+  './index.html': '025d27b2f981c5da',
   './library.html': 'fad5715a86401010',
   './manifest.json': 'ee66211ca226211e',
   './settings.html': 'a93651c57a5fd9e3',

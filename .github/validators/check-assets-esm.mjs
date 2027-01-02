@@ -4910,7 +4910,7 @@ async function validatePerfBudgets() {
           ["coldPaintPending", "times.js must not wrap active LCP card paint in scheduleColdPaintSlice"]
         ],
         mustMatch: [
-          [/function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*\}/, "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"],
+          [/function cancelDeferredSectionMount\(\)\s*\{\s*deferredSectionRenderGen \+= 1;\s*deferredSectionTimerId = clearTimer\(deferredSectionTimerId\);\s*worshipBootState\.pendingSecondaryWork = null;\s*clearInFlightSectionRender\(\);\s*\}/, "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"],
           [/const waitForBootHydration\s*=\s*\(\)\s*=>\s*\{[\s\S]*?postHeroBootCtx\?\.catalogTask[\s\S]*?postHeroHydrationPromise/, "armWorshipBootBarrier must join started catalogTask and post-hero modules into the unified boot barrier"],
           [/onAfterBoot\(\)\s*\{[\s\S]*?schedulePostPaintIdleWork\(\(\)\s*=>\s*initStickyClockObserver\(\)/, "times.js must defer initStickyClockObserver() into post-paint idle work in onAfterBoot()"]
         ]
@@ -4942,6 +4942,7 @@ async function validatePerfBudgets() {
           ["const DEFERRED_CARD_BATCH_SIZE = 4;", "times-sections.js must define DEFERRED_CARD_BATCH_SIZE and times.js must define generation-guarded cancelDeferredSectionMount"],
           ["const deferSecondary = Boolean(allowDeferSecondary && !worshipBootState.sectionsBarrierActive && canDeferSecondaryRender());", "times-sections.js must apply deferSecondary on catalog hydration updates as well as cold swaps"],
           ["renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()", "times-sections.js must guard deferred section batches and pendingSecondaryWork with deferredSectionRenderGen"],
+          ["function commitInFlightRender(", "times-sections.js must commit sectionsFastGuard and sectionsSignature atomically via commitInFlightRender"],
           ["primaryDeferredEntries", "times-sections.js must enqueue primary active-section overflow units into the deferred batch queue"]
         ]
       },

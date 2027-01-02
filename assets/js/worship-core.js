@@ -305,11 +305,16 @@ function resolveStationWindows({
 
 const NOCTURNAL_COMPLETION_STATION_IDS = new Set(["eve_deeds", "layl", "sahar"]);
 
-function resolveStationCompletionDayKey(stationId, { civilDayKey = "", nightDayKey = "", isOngoingEveningBeforeLegalMidnight = false } = {}) {
+function resolveStationCompletionDayKey(stationId, {
+  civilDayKey = "",
+  nightDayKey = "",
+  isOngoingEveningBeforeLegalMidnight = false,
+  isBeforePrevSunset = false
+} = {}) {
   if (NOCTURNAL_COMPLETION_STATION_IDS.has(stationId)) {
     return nightDayKey || civilDayKey || "";
   }
-  if (isOngoingEveningBeforeLegalMidnight && CARRIED_EVENING_COMPLETION_STATION_IDS.has(stationId)) {
+  if (isBeforePrevSunset || (isOngoingEveningBeforeLegalMidnight && CARRIED_EVENING_COMPLETION_STATION_IDS.has(stationId))) {
     return (civilDayKey ? addHijriDateKeyDays(civilDayKey, -1) : "") || civilDayKey || "";
   }
   return civilDayKey || "";
@@ -327,7 +332,8 @@ function buildCoreWorshipStations(opts = {}) {
     showIshaOpt = false,
     civilDayKey: civilDayKeyArg = "",
     nightDayKey: nightDayKeyArg = "",
-    isOngoingEveningBeforeLegalMidnight: ongoingEveningArg
+    isOngoingEveningBeforeLegalMidnight: ongoingEveningArg,
+    isBeforePrevSunset: beforePrevSunsetArg
   } = opts;
   const {
     ctx,
@@ -344,6 +350,9 @@ function buildCoreWorshipStations(opts = {}) {
   const isOngoingEvening = typeof ongoingEveningArg === "boolean"
     ? ongoingEveningArg
     : Boolean(ctx && ctx.isOngoingEveningBeforeLegalMidnight);
+  const isBeforePrevSunset = typeof beforePrevSunsetArg === "boolean"
+    ? beforePrevSunsetArg
+    : Boolean(ctx && ctx.isBeforePrevSunset);
   const civilDayKey = civilDayKeyArg || getCivilWorshipDayKey(opts.now || (ctx && ctx.now) || new Date());
   const nightDayKey = nightDayKeyArg || civilDayKey;
 
@@ -385,7 +394,8 @@ function buildCoreWorshipStations(opts = {}) {
     completionDayKey: resolveStationCompletionDayKey(id, {
       civilDayKey,
       nightDayKey,
-      isOngoingEveningBeforeLegalMidnight: isOngoingEvening
+      isOngoingEveningBeforeLegalMidnight: isOngoingEvening,
+      isBeforePrevSunset
     }),
     ...extra
   });

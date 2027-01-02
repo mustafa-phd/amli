@@ -1564,29 +1564,32 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   // محطتا الإمساك والإفطار (يوم صيام واجب/مستحب) تُضافان بعد ربط الأعمال حتى لا تُستقبل أعمالاً في أدراجها
   let fastingStations = [];
   if (activeOccHijri) {
+    let fastingDayKey = "";
     if (phaseCtx.inIftarGrace) {
       // بين الغروب والمغرب بدأ اليوم الإسلامي الجديد لكن صيام اليوم المنصرم لم ينتهِ بعد: يبقى إفطاره معروضاً
       const prevHijri = addHijriDays(activeOccHijri, -1);
       if (prevHijri) {
-        const prevDayKey = getHijriDateKey(prevHijri);
+        fastingDayKey = getHijriDateKey(prevHijri);
         fastingStations = WorshipSchedule.buildFastingStations(
           phaseCtx.eveningPt,
           prevHijri,
           (dayCtx.islamicDow + 6) % 7,
           monthLen(prevHijri.year, prevHijri.month)
-        )
-          .filter(st => st.id === "iftar")
-          .map(st => (prevDayKey ? { ...st, completionDayKey: prevDayKey } : st));
+        ).filter(st => st.id === "iftar");
       }
     } else {
       const effFastingHijri = dayHijri || activeOccHijri;
       const effFastingMLen = dayHijri ? dayMonthLen : monthLen(effFastingHijri.year, effFastingHijri.month);
+      fastingDayKey = getHijriDateKey(effFastingHijri);
       fastingStations = WorshipSchedule.buildFastingStations(
         scheduleCtx.dayPt,
         effFastingHijri,
         civilDow,
         effFastingMLen
       );
+    }
+    if (fastingDayKey && fastingStations.length) {
+      fastingStations = fastingStations.map(st => ({ ...st, completionDayKey: fastingDayKey }));
     }
   }
 
@@ -1757,20 +1760,18 @@ function buildWorshipStations(now = new Date(), options = null) {
   const mafatihTimed = [];
   let extraUntimed = null;
 
+  const stationCompletionKeyCtx = {
+    civilDayKey,
+    nightDayKey,
+    isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight,
+    isBeforePrevSunset: scheduleCtx.isBeforePrevSunset
+  };
   const resolveTimedEntryCompletionDayKey = (spec, stationId, effectiveAnchor) => {
     if (spec.matchedAsEve) {
-      return resolveStationCompletionDayKey("eve_deeds", {
-        civilDayKey,
-        nightDayKey,
-        isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
-      });
+      return resolveStationCompletionDayKey("eve_deeds", stationCompletionKeyCtx);
     }
     if (stationId === "standalone_timed") {
-      return resolveStationCompletionDayKey(effectiveAnchor, {
-        civilDayKey,
-        nightDayKey,
-        isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight
-      });
+      return resolveStationCompletionDayKey(effectiveAnchor, stationCompletionKeyCtx);
     }
     return coreDayKeyById.get(stationId) || civilDayKey;
   };
