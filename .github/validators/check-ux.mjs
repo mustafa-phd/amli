@@ -2739,6 +2739,19 @@ async function validateCalendarUx() {
           assert(markFirstPaintReadyCalls >= 1, `Cold-boot race: markFirstPaintReady must run at least once (got ${markFirstPaintReadyCalls})`);
           assert(syncSwAlertCalls >= 1, `Cold-boot race: foreground alert sync (syncSw) must run at least once (got ${syncSwAlertCalls})`);
 
+          const getMountedModes = () => [...sectionsEl.querySelectorAll(".two-col-grid[data-section-mode]")].map(n => n.dataset?.sectionMode);
+          const baselineModes = getMountedModes();
+          const baselineCardCount = sectionsEl.querySelectorAll(".w-card-wrap").length;
+          const resetSectionsDom = () => {
+            sectionsEl.innerHTML = "";
+            summaryBarEl.innerHTML = "";
+            summaryBarEl._lastSummaryKey = "";
+            summaryBarEl.removeAttribute("aria-label");
+            progressCountEl.textContent = "";
+            untimedWrapEl.innerHTML = "";
+            untimedWrapEl.hidden = true;
+          };
+
           // 0b. Round 87 warm-render race regression: after firstCardPaintDone=true, tickWorshipClock during warm renderWorshipTimes must yield so syncSw alert sync & refreshMonthlyTimetableIfOpen survive
           const modalRootEl = byId.get("modalRoot");
           const prevActiveModal = state.activeModal;
@@ -2760,6 +2773,60 @@ async function validateCalendarUx() {
               if (modalRootEl) modalRootEl.hidden = prevModalHidden;
             }
           });
+
+          // 0c. Round 93 pagehide -> bfcache pageshow interruption after batch 1 must recover all sections, summary, anytime shelf, first-paint hook, and syncSw alert sync
+          {
+            let bfFirstPaintCalls = 0, bfSyncSwCalls = 0;
+            coreHooks.markFirstPaintReady = () => { bfFirstPaintCalls++; };
+            lazyHooks.runForegroundAlertCycle = (_now, _stations, opts = {}) => { if (opts?.syncSw) bfSyncSwCalls++; };
+            resetSectionsDom();
+            coreHooks.renderWorshipTimes();
+            timerScheduler.flushUpTo(0);
+            globalThis.window.dispatch("pagehide", { persisted: true });
+            globalThis.window.dispatch("pageshow", { persisted: true });
+            for (let pass = 0; pass < 16 && timerScheduler.timers.size > 0; pass++) timerScheduler.flushUpTo(0);
+            const bfModes = getMountedModes();
+            assert(JSON.stringify(bfModes) === JSON.stringify(baselineModes), `bfcache recovery: mounted sections must match baseline ${JSON.stringify(baselineModes)} (got ${JSON.stringify(bfModes)})`);
+            assert(sectionsEl.querySelectorAll(".w-card-wrap").length === baselineCardCount, `bfcache recovery: all ${baselineCardCount} cards must mount (got ${sectionsEl.querySelectorAll(".w-card-wrap").length})`);
+            assert(Boolean((progressCountEl.textContent || "").trim()), "bfcache recovery: #dailyProgressCount must be populated");
+            assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "bfcache recovery: .anytime-shelf must be populated");
+            assert(bfFirstPaintCalls >= 1, `bfcache recovery: markFirstPaintReady must run at least once (got ${bfFirstPaintCalls})`);
+            assert(bfSyncSwCalls >= 1, `bfcache recovery: runForegroundAlertCycle(syncSw: true) must run at least once (got ${bfSyncSwCalls})`);
+          }
+
+          // 0d. Round 93 overlapping renderWorshipTimes after batch 1 must mount all sections and invoke markFirstPaintReady
+          {
+            let overlapFirstPaintCalls = 0;
+            coreHooks.markFirstPaintReady = () => { overlapFirstPaintCalls++; };
+            resetSectionsDom();
+            coreHooks.renderWorshipTimes();
+            timerScheduler.flushUpTo(0);
+            coreHooks.renderWorshipTimes();
+            for (let pass = 0; pass < 16 && timerScheduler.timers.size > 0; pass++) timerScheduler.flushUpTo(0);
+            const overlapModes = getMountedModes();
+            assert(JSON.stringify(overlapModes) === JSON.stringify(baselineModes), `Overlapping render: mounted sections must match baseline ${JSON.stringify(baselineModes)} (got ${JSON.stringify(overlapModes)})`);
+            assert(sectionsEl.querySelectorAll(".w-card-wrap").length === baselineCardCount, `Overlapping render: all ${baselineCardCount} cards must mount (got ${sectionsEl.querySelectorAll(".w-card-wrap").length})`);
+            assert(Boolean((progressCountEl.textContent || "").trim()), "Overlapping render: #dailyProgressCount must be populated");
+            assert(!untimedWrapEl.hidden && Boolean(untimedWrapEl.querySelector(".anytime-shelf")), "Overlapping render: .anytime-shelf must be populated");
+            assert(overlapFirstPaintCalls >= 1, `Overlapping render: markFirstPaintReady must run at least once (got ${overlapFirstPaintCalls})`);
+          }
+
+          // 0e. Round 93 steady-state tickWorshipClock fast-path after full completion must skip DOM re-rendering
+          {
+            let domMutated = false;
+            const origReplace = sectionsEl.replaceChildren;
+            const origAppend = sectionsEl.appendChild;
+            sectionsEl.replaceChildren = function (...args) { domMutated = true; return origReplace.apply(this, args); };
+            sectionsEl.appendChild = function (...args) { domMutated = true; return origAppend.apply(this, args); };
+            try {
+              const timersBefore = timerScheduler.timers.size;
+              coreHooks.tickWorshipClock();
+              assert(!domMutated && timerScheduler.timers.size === timersBefore, `Steady-state tickWorshipClock must hit sectionsFastGuard without DOM re-render (domMutated=${domMutated}, timers=${timerScheduler.timers.size})`);
+            } finally {
+              sectionsEl.replaceChildren = origReplace;
+              sectionsEl.appendChild = origAppend;
+            }
+          }
         })
       )
     );

@@ -27,6 +27,21 @@ let worshipRenderState = null;
 let worshipBootState = null;
 let timesInteractionsLoader = null;
 let worshipOptionsDisclosureEl = null;
+let inFlightRender = null;
+
+export function clearInFlightSectionRender() {
+  inFlightRender = null;
+}
+
+function commitInFlightRender(expected) {
+  if (!expected || inFlightRender !== expected) return false;
+  if (expected.renderGen !== _ctx.getDeferredSectionRenderGen()) return false;
+  if (!expected.batchesDone || !expected.secondaryDone) return false;
+  worshipRenderState.sectionsSignature = expected.signature;
+  worshipRenderState.sectionsFastGuard = expected.fastGuard;
+  inFlightRender = null;
+  return true;
+}
 
 export function initTimesSections(ctx) {
   _ctx = ctx;
@@ -983,7 +998,7 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
   );
   const stationNextBoundaryMs = computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih).nextBoundaryMs;
   const cacheNextTransitionMs = Number.isFinite(worshipCache.nextTransitionMs) ? worshipCache.nextTransitionMs : Infinity;
-  worshipRenderState.sectionsFastGuard = {
+  const nextFastGuard = {
     container, stationsRef: stations, worshipKey: worshipCache.key, worshipRevision: worshipCache.revision,
     timerFilters: state.timerFilters, hijriRef: state.hijri, hijriOffset: state.hijriOffset, coordsRef: state.coords,
     filterSig, dateKey, dataLoaded: dataLoadedFlag, coreRef: rawCoreStations, standaloneRef: rawStandaloneTimed,
@@ -991,6 +1006,7 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
     nextBoundaryMs: Math.min(stationNextBoundaryMs, cacheNextTransitionMs)
   };
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
+    worshipRenderState.sectionsFastGuard = nextFastGuard;
     if (_ctx.getPendingOccasionFocus()) focusDailyDeedsShelfIfReady();
     return;
   }
@@ -1000,6 +1016,8 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
 
   if (worshipBootState.sectionsBarrierActive) {
     cancelDeferredSectionMount();
+    worshipRenderState.sectionsFastGuard = null;
+    worshipRenderState.sectionsSignature = null;
     renderDailySummary(coreStations, now);
     renderDailyUntimedSidebar(anytimeDeeds);
     renderWorshipBootSkeleton(container);
@@ -1007,7 +1025,17 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
   }
 
   cancelDeferredSectionMount();
+  worshipRenderState.sectionsFastGuard = null;
+  worshipRenderState.sectionsSignature = null;
   const renderGenAtSchedule = _ctx.getDeferredSectionRenderGen();
+  const currentRender = {
+    renderGen: renderGenAtSchedule,
+    signature: nextSignature,
+    fastGuard: nextFastGuard,
+    batchesDone: false,
+    secondaryDone: !deferSecondary
+  };
+  inFlightRender = currentRender;
   if (!deferSecondary) renderDailySummary(coreStations, now);
 
   const existingWraps = isColdAtomicSwap ? new Map() : collectSectionNodes(container, ".w-card-wrap[data-station-id]", "stationId");
@@ -1183,11 +1211,10 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
     deferredGroupEntries.map(entry => ({ entry, units: collectSectionUnits(entry.g), unitIdx: 0 }))
   );
   if (queuedEntries.length) {
-    const sigAtSchedule = nextSignature;
     let entryIdx = 0;
     const flushNextDeferredBatch = () => {
       _ctx.setDeferredSectionTimerId(null);
-      if (renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen() || worshipRenderState.sectionsSignature !== sigAtSchedule) return;
+      if (inFlightRender !== currentRender || renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()) return;
       const current = queuedEntries[entryIdx];
       if (!current) return;
       const { entry, units } = current;
@@ -1212,26 +1239,33 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
         _ctx.setDeferredSectionTimerId(setTimeout(flushNextDeferredBatch, 0));
       } else {
         removeStaleNodes();
+        currentRender.batchesDone = true;
+        commitInFlightRender(currentRender);
       }
     };
     _ctx.setDeferredSectionTimerId(setTimeout(flushNextDeferredBatch, 0));
   } else {
     removeStaleNodes();
+    currentRender.batchesDone = true;
   }
   if (container.dataset) delete container.dataset.snapRestored;
 
   worshipBootState.firstCardPaintDone = true;
-  worshipRenderState.sectionsSignature = nextSignature;
   worshipBootState.pendingSecondaryWork = deferSecondary
     ? () => {
-      if (renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen() || worshipRenderState.sectionsSignature !== nextSignature) return;
+      if (inFlightRender !== currentRender || renderGenAtSchedule !== _ctx.getDeferredSectionRenderGen()) return;
       const deferredAnytime = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
       renderDailySummary(coreStations, now);
       renderDailyUntimedSidebar(deferredAnytime);
       finalizeWorshipPaint();
+      currentRender.secondaryDone = true;
+      commitInFlightRender(currentRender);
     }
     : null;
-  if (!deferSecondary) finalizeWorshipPaint();
+  if (!deferSecondary) {
+    finalizeWorshipPaint();
+    commitInFlightRender(currentRender);
+  }
 
   if (focusInsideSections) {
     const target = activeEl && container.contains(activeEl) ? activeEl : container.querySelector(".w-card");
@@ -1241,6 +1275,7 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
 
 lazyHooks._timesSections = {
   initTimesSections,
+  clearInFlightSectionRender,
   setDrawerOpenState,
   renderDailySummary,
   reconcileChildOrder,

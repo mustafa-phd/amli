@@ -241,12 +241,20 @@ let deferredCatalogWarmTimerId = null;
 function canDeferSecondaryRender() {
   return Boolean(typeof process === "undefined" && typeof setTimeout === "function");
 }
+function clearInFlightSectionRender() {
+  const sections = timesSectionsLoader.get() || lazyHooks._timesSections || null;
+  sections?.clearInFlightSectionRender?.();
+}
 function cancelDeferredSecondaryPass() {
   deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
+  worshipBootState.pendingSecondaryWork = null;
+  clearInFlightSectionRender();
 }
 function cancelDeferredSectionMount() {
   deferredSectionRenderGen += 1;
   deferredSectionTimerId = clearTimer(deferredSectionTimerId);
+  worshipBootState.pendingSecondaryWork = null;
+  clearInFlightSectionRender();
 }
 function cancelPendingColdBootWork() {
   cancelDeferredSectionMount();
@@ -1523,6 +1531,15 @@ bootPage({
   onVisible({ persisted } = {}) {
     if (worshipBootState.pendingDeferredLocationReflow) {
       flushDeferredLocationReflow();
+    } else if (
+      hasResolvedLocation() &&
+      !worshipBootState.locationGateActive &&
+      !worshipBootState.sectionsBarrierActive &&
+      !worshipRenderState.sectionsFastGuard &&
+      deferredSectionTimerId === null &&
+      deferredSecondaryPassTimerId === null
+    ) {
+      renderWorshipTimes();
     } else {
       tickWorshipClock();
     }
