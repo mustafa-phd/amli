@@ -391,8 +391,10 @@ function computeItemSearchFields(it) {
     _normMain: normMain,
     _sTitle: sTitle,
     _sType: sType,
+    _sTypeBase: sType ? stripDefiniteArticle(sType) : "",
     _isCompoundType: isCompoundType,
     _sShelf: sShelf,
+    _sShelfBase: sShelf ? stripDefiniteArticle(sShelf) : "",
     _sTags: sTags,
     _sAbout: sAbout,
     _sSafeMain: sSafeMain,
@@ -545,7 +547,13 @@ const SEARCH_SYNONYM_GROUPS = [
   [["الفزع", "الهلع"], ["الخوف", "الهول", "الاضطراب", "الفزع", "الهلع"]],
   ["فطور", ["الإفطار"]],
   ["الذكاء", ["الفهم", "الحافظة", "النسيان", "العلم"]],
-  ["الانتباه من النوم", ["الاستيقاظ", "النوم"]]
+  ["الانتباه من النوم", ["الاستيقاظ", "النوم"]],
+  [["رقيه", "الرقيه", "رقيه شرعيه"], ["عوذة", "حرز"]],
+  ["قيام الليل", ["صلاة الليل"]],
+  ["الباقيات الصالحات", ["التسبيحات الأربع"]],
+  ["توسعه الرزق", ["سعة الرزق", "الرزق"]],
+  ["تسهيل الامور", ["التيسير", "قضاء الحوائج"]],
+  ["الوقايه من البلاء", ["دفع البلاء"]]
 ];
 
 const MORPHOLOGICAL_EQUIV_GROUPS = [
@@ -971,6 +979,7 @@ function buildExpandedQueryGroups(rawQuery) {
   const rawStr = typeof rawQuery === "string" ? rawQuery : "";
   const q = normArSearch(rawStr);
   if (!q) return null;
+  const queryNormBase = stripDefiniteArticle(q);
   const tokens = q.split(" ").filter(Boolean);
   if (!tokens.length) return null;
   const rawTokens = tokenizeRawArabicQuery(rawStr);
@@ -993,7 +1002,7 @@ function buildExpandedQueryGroups(rawQuery) {
       phraseStrings.push(q);
       phraseAlts.push(tokens);
     }
-    return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null, ...specFlags };
+    return { queryNorm: q, queryNormBase, tokens, phraseStrings, phraseAlts, tokenGroups: null, ...specFlags };
   }
 
   const isStopwordAt = idx => {
@@ -1060,7 +1069,7 @@ function buildExpandedQueryGroups(rawQuery) {
     }
     i++;
   }
-  return { queryNorm: q, tokens, isSoftLeadingForm, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null, ...specFlags };
+  return { queryNorm: q, queryNormBase, tokens, isSoftLeadingForm, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null, ...specFlags };
 }
 
 function matchesTokenGroupAlt(text, alt) {
@@ -1122,6 +1131,17 @@ const IMAM_ASKARI_TAG_RE = /(?:الامام الحسن العسكري|الاما
 const FUNERAL_CARRYING_RE = /حمل الجنازه/;
 const ARABIC_WEEKDAY_PREFIX_RE = /^يوم (?:الاحد|الاثنين|الثلاثا|الاربعا|الخميس|الجمعه|السبت)\s+/;
 
+function isExactFacetMatch(sf, querySpec) {
+  const qNorm = querySpec && typeof querySpec.queryNorm === "string" ? querySpec.queryNorm : "";
+  if (!sf || !qNorm) return false;
+  if (sf._sType === qNorm || sf._sShelf === qNorm) return true;
+  const qBase = typeof querySpec.queryNormBase === "string" ? querySpec.queryNormBase : stripDefiniteArticle(qNorm);
+  if (!qBase) return false;
+  const typeBase = typeof sf._sTypeBase === "string" ? sf._sTypeBase : (sf._sType ? stripDefiniteArticle(sf._sType) : "");
+  const shelfBase = typeof sf._sShelfBase === "string" ? sf._sShelfBase : (sf._sShelf ? stripDefiniteArticle(sf._sShelf) : "");
+  return typeBase === qBase || shelfBase === qBase;
+}
+
 function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
@@ -1131,7 +1151,7 @@ function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
     if (querySpec.excludeImamAskari && IMAM_ASKARI_TAG_RE.test(fullHay)) return false;
     if (querySpec.excludeFuneralCarrying && FUNERAL_CARRYING_RE.test(fullHay)) return false;
   }
-  if (querySpec.queryNorm && (searchFields._sType === querySpec.queryNorm || searchFields._sShelf === querySpec.queryNorm)) {
+  if (isExactFacetMatch(searchFields, querySpec)) {
     return true;
   }
   const wantSpecific = typeof querySpec.useSpecificGlobal === "boolean"
@@ -1258,8 +1278,7 @@ function metadataFieldMatchScore(fieldText, querySpec) {
 
 function computeMetadataMatchTier(sf, querySpec) {
   if (!sf || !querySpec) return 0;
-  const isExactFacet = Boolean(querySpec.queryNorm && (sf._sType === querySpec.queryNorm || sf._sShelf === querySpec.queryNorm));
-  if (isExactFacet) return 8;
+  if (isExactFacetMatch(sf, querySpec)) return 8;
   const typeScore = sf._isCompoundType ? 0 : metadataFieldMatchScore(sf._sType, querySpec);
   if (typeScore === 2) return 7;
   const tagsScore = metadataFieldMatchScore(sf._sTags, querySpec);
@@ -1302,7 +1321,7 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
     const effectiveTier = isUnmatchedSoftRef
       ? tier * 0.25
       : (kindRank === 1 && tier < 4 ? Math.max(0, tier - 0.35) : tier);
-    const isExactFacet = Boolean(sf && querySpec.queryNorm && (sf._sType === querySpec.queryNorm || sf._sShelf === querySpec.queryNorm));
+    const isExactFacet = isExactFacetMatch(sf, querySpec);
     const exactRank = effectiveTier === 4 ? 2 : (isExactFacet ? 1 : 0);
     const metaTier = effectiveTier < 2 ? computeMetadataMatchTier(sf, querySpec) : 0;
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;

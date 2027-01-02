@@ -26,6 +26,7 @@ import { CORE_STATION_GUIDES, TIMER_FILTER_DEFS, openStationModal } from "../../
 import { MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, buildAlertStations, buildSwSchedulePayload } from "../../assets/js/alert-sync.js";
 import { TASBIH_PRESETS, TASBIH_PRESET_ORDER, TASBIH_PRESET_GROUPS, TASBIH_GROUP_DEFS, DEED_TASBIH_PRESETS, TASBIH_PRESET_GUIDE, getTasbihPresetGuide } from "../../assets/js/tasbih-state.js";
 import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
+import { filterHomeDeedsWithQuery, syncShelfDeedButtonsCompletion } from "../../assets/js/shell-dom.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
 
@@ -4730,20 +4731,54 @@ function validateDynamicStationAttachment(datasets) {
               state.hijri = null;
               state.hijriDayBuckets = prevBuckets;
               state.calendarSchedule = prevSchedule;
-              const getDayKeys = iso => {
+              const getSnapshot = iso => {
                 coreHooks.invalidateWorshipCache();
                 const list = buildWorshipStations(new Date(iso));
-                return Object.fromEntries(["imsak", "iftar", "dhuhr", "maghrib", "eve_deeds"].map(id => [id, list.find(s => s.id === id)?.completionDayKey || null]));
+                return {
+                  keys: Object.fromEntries(["imsak", "iftar", "dhuhr", "maghrib", "eve_deeds"].map(id => [id, list.find(s => s.id === id)?.completionDayKey || null])),
+                  anytimeDeeds: Array.isArray(worshipCache.anytimeDeeds) ? worshipCache.anytimeDeeds.slice() : []
+                };
               };
-              const k2355 = getDayKeys("2026-06-22T23:55:00Z");
-              const k0001 = getDayKeys("2026-06-23T00:01:00Z");
-              const k0005 = getDayKeys("2026-06-23T00:05:00Z");
+              const s2355 = getSnapshot("2026-06-22T23:55:00Z");
+              const s0001 = getSnapshot("2026-06-23T00:01:00Z");
+              const s0005 = getSnapshot("2026-06-23T00:05:00Z");
+              const { keys: k2355, anytimeDeeds: anytime2355 } = s2355;
+              const { keys: k0001, anytimeDeeds: anytime0001 } = s0001;
+              const { keys: k0005, anytimeDeeds: anytime0005 } = s0005;
               for (const id of ["imsak", "iftar", "dhuhr", "maghrib"]) {
                 assert(Boolean(k2355[id]) && k0001[id] === k2355[id], `Reykjavik isBeforePrevSunset: ${id} completionDayKey must stay ${k2355[id]} at 00:01Z (got ${k0001[id]})`);
               }
               assert(Boolean(k2355.eve_deeds) && k0001.eve_deeds === k2355.eve_deeds && k0005.eve_deeds === k2355.eve_deeds, `Reykjavik nocturnal eve_deeds completionDayKey must stay ${k2355.eve_deeds} across 23:55Z->00:01Z->00:05Z (got ${k0001.eve_deeds}, ${k0005.eve_deeds})`);
               assert(k0005.iftar === k2355.iftar && k0005.maghrib === k2355.maghrib, `Reykjavik post-sunset twilight: iftar & maghrib completionDayKey must stay ${k2355.iftar} at 00:05Z without flipping (got iftar=${k0005.iftar}, maghrib=${k0005.maghrib})`);
               assert(k0005.dhuhr === k2355.eve_deeds && k0005.dhuhr !== k2355.dhuhr, `Reykjavik post-sunset 00:05Z: dhuhr must advance to next day ${k2355.eve_deeds} (got ${k0005.dhuhr})`);
+
+              assert(anytime2355.length > 0 && anytime0001.length > 0 && anytime0005.length > 0, "Reykjavik solstice: anytimeDeeds must be populated across 23:55Z->00:01Z->00:05Z");
+              assert(anytime2355.every(d => d.completionDayKey === k2355.dhuhr), `Reykjavik 23:55Z: all anytimeDeeds must carry completionDayKey ${k2355.dhuhr}`);
+              assert(anytime0001.every(d => d.completionDayKey === k2355.dhuhr), `Reykjavik isBeforePrevSunset 00:01Z: all anytimeDeeds must carry previous dayKey ${k2355.dhuhr}`);
+              assert(anytime0005.every(d => d.completionDayKey === k0005.dhuhr), `Reykjavik post-sunset 00:05Z: all anytimeDeeds must advance to ${k0005.dhuhr}`);
+
+              const carriedDeed = anytime0001[0];
+              const mockProgress = (dk, id) => ({ done: dk === k2355.dhuhr && id === carriedDeed.id });
+              const filtered = filterHomeDeedsWithQuery(anytime0001, {
+                remainingOnly: true,
+                dateKey: k0005.dhuhr,
+                getItemProgress: mockProgress
+              });
+              assert(!filtered.visibleDeeds.some(d => d.id === carriedDeed.id) && filtered.visibleDeeds.length === anytime0001.length - 1, `Reykjavik isBeforePrevSunset: remainingOnly must hide completed carried-over anytime deed ${carriedDeed.id}`);
+
+              const shelfEnv = createMockDocument();
+              const shelfBtn = shelfEnv.doc.createElement("button");
+              shelfBtn.className = "shelf-deed-btn";
+              shelfBtn.dataset.itemId = carriedDeed.id;
+              shelfBtn._refs = { deed: carriedDeed };
+              const shelfRoot = { querySelectorAll: sel => (sel === ".shelf-deed-btn[data-item-id]" ? [shelfBtn] : []) };
+              withMockEnv({ dom: shelfEnv }, () => {
+                syncShelfDeedButtonsCompletion(shelfRoot, k0005.dhuhr, mockProgress);
+                assert(shelfBtn.classList.contains("is-done"), `syncShelfDeedButtonsCompletion must set .is-done using btn._refs.deed.completionDayKey (${carriedDeed.completionDayKey})`);
+                shelfBtn._refs.deed = { ...carriedDeed, completionDayKey: k0005.dhuhr };
+                syncShelfDeedButtonsCompletion(shelfRoot, k0005.dhuhr, mockProgress);
+                assert(!shelfBtn.classList.contains("is-done"), "syncShelfDeedButtonsCompletion must clear .is-done once deed.completionDayKey advances");
+              });
             }
 
             // Reykjavik post-midnight twilight Day D occasion deed lookup (synthetic sunset->maghrib item on 9 Dhu al-Hijjah)

@@ -749,7 +749,7 @@ function buildDeedEntry(it, isWeekly, isOccasion, extra) {
   };
 }
 
-function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
+function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch, completionDayKey = "") {
   return buildDeedEntry(it, isWeeklyMatch, isOccasionMatch, {
     parentStationId: "anytime_daily",
     scheduleMode: "anytime",
@@ -757,7 +757,8 @@ function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
     heroEligible: false,
     untimed: true,
     time: null,
-    endTime: null
+    endTime: null,
+    ...(completionDayKey ? { completionDayKey } : {})
   });
 }
 
@@ -1766,6 +1767,7 @@ function buildWorshipStations(now = new Date(), options = null) {
     isOngoingEveningBeforeLegalMidnight: scheduleCtx.isOngoingEveningBeforeLegalMidnight,
     isBeforePrevSunset: scheduleCtx.isBeforePrevSunset
   };
+  const anytimeCompletionDayKey = resolveStationCompletionDayKey("anytime_daily", stationCompletionKeyCtx);
   const resolveTimedEntryCompletionDayKey = (spec, stationId, effectiveAnchor) => {
     if (spec.matchedAsEve) {
       return resolveStationCompletionDayKey("eve_deeds", stationCompletionKeyCtx);
@@ -1773,7 +1775,7 @@ function buildWorshipStations(now = new Date(), options = null) {
     if (stationId === "standalone_timed") {
       return resolveStationCompletionDayKey(effectiveAnchor, stationCompletionKeyCtx);
     }
-    return coreDayKeyById.get(stationId) || civilDayKey;
+    return coreDayKeyById.get(stationId) || resolveStationCompletionDayKey(stationId, stationCompletionKeyCtx);
   };
 
   function attachTimedEntryToDrawers(spec, effectiveAnchor, timedEntry, fanOutCandidates) {
@@ -1844,7 +1846,7 @@ function buildWorshipStations(now = new Date(), options = null) {
         effectiveAnchor = subAnchor || spec.baseEffectiveAnchor || (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
         if ((spec.classified.isTalisman || spec.classified.isAntiSihr) && effectiveAnchor === "sahar") {
           if (!extraUntimed) extraUntimed = [];
-          extraUntimed.push(buildUntimedDeedEntry(it, spec.isWeeklyMatch, spec.isOccasionMatch));
+          extraUntimed.push(buildUntimedDeedEntry(it, spec.isWeeklyMatch, spec.isOccasionMatch, anytimeCompletionDayKey));
           continue;
         }
       }
@@ -1862,7 +1864,7 @@ function buildWorshipStations(now = new Date(), options = null) {
       }
       if (!resolvedWindow) {
         if (!extraUntimed) extraUntimed = [];
-        extraUntimed.push(buildUntimedDeedEntry(it, spec.isWeeklyMatch, spec.isOccasionMatch));
+        extraUntimed.push(buildUntimedDeedEntry(it, spec.isWeeklyMatch, spec.isOccasionMatch, anytimeCompletionDayKey));
         continue;
       }
       winStartMs = getValidTimeMs(resolvedWindow.start);
@@ -1928,11 +1930,18 @@ function buildWorshipStations(now = new Date(), options = null) {
   }
   const sortedMafatihTimed = deferHiddenSorts ? mafatihTimed : WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
   const sortedStandaloneTimed = WorshipSchedule.sortDrawerDeeds(now, standaloneTimedDeeds);
+  const stampedAnytimeDeeds = anytimeCompletionDayKey
+    ? dailyBase.anytimeDeeds.map(deed => (
+      deed.completionDayKey === anytimeCompletionDayKey
+        ? deed
+        : { ...deed, completionDayKey: anytimeCompletionDayKey }
+    ))
+    : dailyBase.anytimeDeeds;
   const mafatihUntimed = extraUntimed
     ? (deferHiddenSorts
-      ? [...dailyBase.anytimeDeeds, ...extraUntimed]
-      : [...dailyBase.anytimeDeeds, ...extraUntimed].sort(WorshipSchedule.compareDeedsBySpecificity))
-    : dailyBase.anytimeDeeds;
+      ? [...stampedAnytimeDeeds, ...extraUntimed]
+      : [...stampedAnytimeDeeds, ...extraUntimed].sort(WorshipSchedule.compareDeedsBySpecificity))
+    : stampedAnytimeDeeds;
 
   const fastingStations = dailyBase.fastingStations.map(st => (
     (typeof st.completionDayKey === "string" && st.completionDayKey) || st.completionDayKey === civilDayKey

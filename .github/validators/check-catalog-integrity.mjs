@@ -2916,7 +2916,7 @@ export function validateShelfConsistency(datasets) {
     { ids: [684], mustInclude: ["الذرية"], ctx: "آداب الختان" },
     { ids: [8, 9, 404, 425, 426, 441, 446], mustInclude: ["الصباح والمساء"], ctx: "صلاة الصبح / طلوع الشمس / طلوع الفجر / غروب الشمس" },
     // Round 41: devotional tagger precision (positional prayer clauses, تعلم ethics) & recall (#390, #220, #282, #95, #410, #373, #434)
-    { ids: [4, 5, 6, 7, 8, 132, 133, 150, 264, 305, 365, 381, 408, 412, 415, 416, 417, 422, 425, 426, 430, 431, 434, 552, 561, 571, 573, 578], mustExclude: ["الصلاة"], ctx: "positional prayer clause guard" },
+    { ids: [4, 5, 6, 7, 8, 132, 133, 150, 264, 305, 381, 415, 416, 417, 426, 430, 431, 434, 552, 561, 573], mustExclude: ["الصلاة"], ctx: "positional prayer clause guard" },
     { ids: [390], category: "الأدعية المأثورة", type: "أدعية", mustInclude: ["النبي محمد", "أمير المؤمنين", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين", "الدعاء"], mustExclude: ["القرآن", "السور والآيات"], maxTags: MAX_TAGS, ctx: "حديث الكساء الشريف" },
     { ids: [373], category: "أعمال ومناسك", type: "أعمال ومناسك", maxTags: MAX_TAGS, ctx: "خطبة يوم عيد الفطر" },
     { ids: [220], mustInclude: ["الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق", "البقيع", "المدينة المنورة"], maxTags: MAX_TAGS, ctx: "زيارة أئمة البقيع" },
@@ -3373,14 +3373,30 @@ export function validateShelfConsistency(datasets) {
     { q: "مناجيات", sorted: true, exactCount: 30 },
     { q: "فطور", sorted: true, mustInclude: [135] },
     { q: "الذكاء", sorted: true, mustInclude: [366, 501] },
-    { q: "الانتباه من النوم", sorted: true, mustInclude: [561, 562] }
+    { q: "الانتباه من النوم", sorted: true, mustInclude: [561, 562] },
+    // Round 94: devotional phrase synonym recall with bleed guards
+    { queries: ["رقية", "الرقية", "رقية شرعية"], sorted: true, minCount: 30, mustInclude: [548, 604, 545, 633], mustExclude: [351, 352, 600, 605] },
+    { q: "قيام الليل", sorted: true, exactCount: 5, mustInclude: [445, 365, 561, 578, 364], mustExclude: [140, 141, 142, 143, 144, 145] },
+    { q: "الباقيات الصالحات", sorted: true, exactIds: [419] },
+    { q: "توسعة الرزق", sorted: true, minCount: 9, mustInclude: [646, 485, 486, 623, 576], mustExclude: [575] },
+    { q: "تسهيل الأمور", sorted: true, minCount: 4, mustInclude: [591, 681, 524, 377] },
+    { q: "الوقاية من البلاء", sorted: true, minCount: 6, mustInclude: [197, 73, 584, 464], mustExclude: [338, 680] }
   ];
   // Round 82: Deed-type recall, exact facet queries, prayer etiquette ranking, and adhkar/ahraz top-10 composition
   {
-    const prayerTypeIds = discIndex.filter(it => it.type === "صلاة").map(it => it.id);
+    const prayerTypeEntries = discIndex.filter(it => it.type === "صلاة");
+    const prayerTypeIds = prayerTypeEntries.map(it => it.id);
     const salahHits = runSearchIds("صلاة");
     const missingPrayerTypeIds = prayerTypeIds.filter(id => !salahHits.includes(id));
     assert(prayerTypeIds.length === 23 && missingPrayerTypeIds.length === 0, `Round 83: query "صلاة" must recall all 23/23 type="صلاة" entries (missing ${JSON.stringify(missingPrayerTypeIds)})`);
+
+    // Round 94: All 23 discoverable prayer entries carry "الصلاة" tag and "صلاة" vs "الصلاة" have identical ranking parity (#439 at rank 7)
+    const untaggedPrayerIds = prayerTypeEntries.filter(it => !Array.isArray(it.tags) || !it.tags.includes("الصلاة")).map(it => it.id);
+    assert(untaggedPrayerIds.length === 0, `Round 94: all 23 discoverable type="صلاة" entries must carry "الصلاة" tag (missing ${JSON.stringify(untaggedPrayerIds)})`);
+    const salahSorted = runSortedSearchIds("صلاة");
+    const alSalahSorted = runSortedSearchIds("الصلاة");
+    jsonEq(alSalahSorted, salahSorted, `Round 94: "الصلاة" and "صلاة" must produce identical sorted rankings`);
+    assert(salahSorted.indexOf(439) === 6 && alSalahSorted.indexOf(439) === 6, `Round 94: #439 must rank 7th (index 6) for both "صلاة" (${salahSorted.indexOf(439) + 1}) and "الصلاة" (${alSalahSorted.indexOf(439) + 1})`);
 
     for (const facetType of ["صلوات ركعتية", "زيارات وإذن دخول ووداع", "تسبيحات وتهليلات واستغفار", "سور وآيات ومرويات ومقدمات", "استخارة وتفاؤل"]) {
       const expectedFacetIds = discIndex.filter(it => it.type === facetType).map(it => it.id);
