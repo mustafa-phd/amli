@@ -676,14 +676,11 @@ export function subscribeDesktopViewport(onChange) {
 }
 
 function getCssDefaultChromeHeights() {
-  const isDesktop = isDesktopViewport();
-  const hasMm = typeof window !== "undefined" && typeof window.matchMedia === "function";
-  const w = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
-  const isTiny = !isDesktop && (hasMm ? window.matchMedia("(max-width: 400px)").matches : (w > 0 && w <= 400));
-  const isCompact = !isDesktop && !isTiny && (hasMm ? window.matchMedia("(max-width: 639px)").matches : (w > 0 && w <= 639));
-  const hasBottomNav = hasMm
-    ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
-    : !(w > BOTTOM_NAV_DOCK_MAX_WIDTH);
+  const w = typeof window !== "undefined" && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
+  const isDesktop = w >= 1024;
+  const isTiny = !isDesktop && w > 0 && w <= 400;
+  const isCompact = !isDesktop && !isTiny && w > 0 && w <= 639;
+  const hasBottomNav = !(w > BOTTOM_NAV_DOCK_MAX_WIDTH);
   const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 56 : 60));
   const bottomNavH = hasBottomNav ? (isTiny ? 57 : 69) : 0;
   return { appBarH, stickyClockH: 0, bottomNavH };

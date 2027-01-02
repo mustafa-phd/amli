@@ -28,7 +28,8 @@ const {
   scheduleDeferredAlertSync,
   clearDeferredAlertTriggers,
   triggerPassiveAlertBoundaryLoad,
-  getDeferredAlertBoundaryMs
+  getDeferredAlertBoundaryMs,
+  schedulePostPaintIdleWork
 } = CoreAppMod;
 
 import WorshipSchedule, {
@@ -510,7 +511,6 @@ function mountHeroClock(heroWrap) {
   worshipRenderState.smallKey = null;
   worshipRenderState.heroFastGuard = null;
   syncLocationUI();
-  initStickyClockObserver();
 }
 
 const stickyClockState = {
@@ -953,7 +953,6 @@ function runWorshipClockTickTail(now, nowMs, syncSections = false) {
 
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
-  const directPrimaryMount = Boolean(arguments[0] && arguments[0].directPrimaryMount);
   if (!hasResolvedLocation()) {
     cancelDeferredSectionMount();
     const refs = ensureHeroClockMounted();
@@ -1015,13 +1014,12 @@ function renderWorshipTimes() {
       worshipBootState.initialHydrationPending = false;
       bindAnytimeShelfLayoutSync();
       if (renderGen !== deferredSectionRenderGen || worshipBootState.sectionsBarrierActive || !hasResolvedLocation()) return;
-      renderWorshipTimes({ skipAlertSync, directPrimaryMount: true });
+      renderWorshipTimes({ skipAlertSync });
     }).catch(() => {
       worshipBootState.initialHydrationPending = false;
     });
     return;
   }
-  const heroAlreadyPainted = Boolean(worshipBootState.firstCardPaintDone && worshipRenderState.heroRefs && worshipRenderState.bigKey !== null);
   state.stationsDayKey = getTimesStationsDayKey(now);
   state.stations = buildWorshipStations(now, { deferHiddenSorts: canDeferSecondaryRender() });
   const coreStations = getCoreStations();
@@ -1047,8 +1045,7 @@ function renderWorshipTimes() {
     }, 0);
   };
   if (!state.renderedTabs.tracker) state.dirtyTabs.tracker = true;
-  const deferPrimaryMount = canDeferSecondaryRender() && !directPrimaryMount && !heroAlreadyPainted;
-  if (deferPrimaryMount) {
+  if (canDeferSecondaryRender()) {
     const renderGen = deferredSectionRenderGen;
     const stationsSnapshot = state.stations;
     deferredSectionTimerId = setTimeout(() => {
@@ -1060,11 +1057,7 @@ function renderWorshipTimes() {
     return;
   }
   renderWorshipSections(now, state.stations, { deferSecondary: true });
-  if (canDeferSecondaryRender()) {
-    schedulePostRenderSecondary();
-  } else {
-    runPostRenderSecondary();
-  }
+  runPostRenderSecondary();
 }
 
 function tickWorshipClock() {
@@ -1492,7 +1485,7 @@ function armWorshipBootBarrier(bootCtx) {
     worshipBootState.heroCoreStations = null;
     worshipBootState.heroCoreDayKey = "";
     invalidateWorshipSections();
-    renderWorshipTimes({ directPrimaryMount: true });
+    renderWorshipTimes();
   });
 }
 
@@ -1516,11 +1509,16 @@ bootPage({
     }
     if (!getLoadedPostHeroModules() || worshipBootState.initialHydrationPending) return;
     invalidateWorshipSections();
-    renderWorshipTimes({ directPrimaryMount: true });
+    renderWorshipTimes();
   },
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();
     startWorshipClockInterval();
+    if (canDeferSecondaryRender()) {
+      schedulePostPaintIdleWork(() => initStickyClockObserver(), 1500, 100);
+    } else {
+      initStickyClockObserver();
+    }
   },
   onVisible({ persisted } = {}) {
     if (worshipBootState.pendingDeferredLocationReflow) {

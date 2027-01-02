@@ -19,6 +19,7 @@ import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
 import { openStationModal } from "../../assets/js/pages/times-interactions.js";
 import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
 import { toggleItemInCollection } from "../../assets/js/collections-prefs.js";
+import { buildCalendarPrerenderData } from "./build-min-assets.mjs";
 
 function extractCssRules(css, { skipMedia } = {}) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -3384,6 +3385,42 @@ async function validateCalendarUx() {
   }]);
   const desktopPageSizeMatch = calendarJs.match(/const\s+GLOBAL_SEARCH_DESKTOP_PAGE_SIZE\s*=\s*(\d+)/);
   assert(Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 32, "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال");
+
+  // 4c. Pre-rendered initial search cards in calendar.html & in-place hydration in calendar.js
+  {
+    const expectedPrerender = buildCalendarPrerenderData();
+    assert(expectedPrerender.shownCount === 16, `calendar.html pre-render must target 16 discoverable deeds (got ${expectedPrerender.shownCount})`);
+    const gridMatch = calendarHtml.match(/<div class="two-col-grid gs-grid" id="globalSearchGrid">([\s\S]*?)<\/div>\s*<div class="gs-more-wrap">/);
+    assert(Boolean(gridMatch), "calendar.html must contain pre-rendered #globalSearchGrid before .gs-more-wrap");
+    const gridInner = gridMatch ? gridMatch[1] : "";
+    const cardBtnMatches = [...gridInner.matchAll(/<button\b([^>]*class="[^"]*\bgs-card\b[^"]*"[^>]*)>/g)];
+    assert(cardBtnMatches.length === 16, `calendar.html #globalSearchGrid must pre-render 16 .gs-card items (got ${cardBtnMatches.length})`);
+    const htmlCardIds = cardBtnMatches.map(m => (m[1].match(/data-deed-id="([^"]+)"/) || [])[1] || "");
+    assert(
+      htmlCardIds.length === expectedPrerender.initialIds.length && htmlCardIds.every((id, i) => id === expectedPrerender.initialIds[i]),
+      "calendar.html pre-rendered .gs-card IDs must match the first 16 discoverable deeds in data/mafatih_index.json"
+    );
+    assert(!/\bstyle\s*=/i.test(gridInner), "calendar.html pre-rendered search cards must contain zero inline style attributes");
+    assert(!/(?:freq-badge|frequency-badge|gs-freq|lib-freq)/i.test(gridInner), "calendar.html pre-rendered search cards must contain zero frequency badges");
+    assert(calendarHtml.includes(expectedPrerender.countHtml), "calendar.html #globalSearchCount must match pre-rendered count");
+    assert(calendarHtml.includes(expectedPrerender.loadMoreHtml), "calendar.html #globalSearchLoadMoreBtn must match pre-rendered remaining count");
+
+    runSourceChecks(assert, { calendarJs }, [{
+      file: "calendarJs",
+      mustInclude: [
+        ["function bindGlobalSearchGridClick(", "calendar.js must use a delegated click listener on #globalSearchGrid"],
+        ["pendingPreHydrationDeedClick", "calendar.js must queue pre-hydration card clicks until catalog data loads"],
+        ["function getPrerenderedSearchCardIds(", "calendar.js must detect pre-rendered .gs-card nodes for in-place hydration"]
+      ],
+      mustMatch: [
+        [/if \(!state\.dataLoaded\)\s*\{\s*bindGlobalSearchGridClick\(grid\);\s*if \(!getPrerenderedSearchCardIds\(grid\)\)/, "calendar.js must skip renderDataPending(grid) when pre-rendered cards are present"],
+        [/if \(!hasAnyFilter && gsCachedCombined === null && focusIndexOnLoadMoreEnd < 0 && combined\.length > 0\)\s*\{\s*const existingIds = getPrerenderedSearchCardIds\(grid\);/, "calendar.js must hydrate matching pre-rendered .gs-card nodes in place on initial unfiltered render"]
+      ],
+      mustNotMatch: [
+        [/function createGlobalSearchCard\(it\)[\s\S]*?btn\.onclick\s*=/, "calendar.js createGlobalSearchCard must not attach per-card btn.onclick handlers"]
+      ]
+    }]);
+  }
 
   // 5. Runtime accordion & categories dropdown checks
   const buildAccordionDoc = () => createMockDocument({
