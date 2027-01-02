@@ -1118,13 +1118,26 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
     return units;
   };
 
-  const populateSectionGrid = ({ g, grid }, sortedMap = sortedGroupedMafatih) => {
+  const populateSectionGrid = ({ g, grid }, sortedMap = sortedGroupedMafatih, maxBatchSize = 0) => {
     const units = collectSectionUnits(g);
-    const desiredGridChildren = new Array(units.length);
-    for (let i = 0; i < units.length; i++) {
+    let syncUnitCount = units.length;
+    if (maxBatchSize > 0 && units.length > 1) {
+      syncUnitCount = 0;
+      let cardsInBatch = 0;
+      while (
+        syncUnitCount < units.length &&
+        (cardsInBatch === 0 || cardsInBatch + units[syncUnitCount].weight <= maxBatchSize)
+      ) {
+        cardsInBatch += units[syncUnitCount].weight;
+        syncUnitCount += 1;
+      }
+    }
+    const desiredGridChildren = new Array(syncUnitCount);
+    for (let i = 0; i < syncUnitCount; i++) {
       desiredGridChildren[i] = buildUnitNode(g.mode, units[i], sortedMap);
     }
     reconcileChildOrder(grid, desiredGridChildren);
+    return syncUnitCount < units.length ? { units, unitIdx: syncUnitCount } : null;
   };
 
   const forEachSectionNode = (entry, fn) => {
@@ -1139,14 +1152,19 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
   };
 
   const desiredTopLevel = [];
+  const primaryDeferredEntries = [];
   const deferredGroupEntries = [];
-  const shouldDeferSecondaryGroups = Boolean(canDeferSecondaryRender() && activeGroupEntries.length > 1);
+  const canDefer = canDeferSecondaryRender();
+  const shouldDeferSecondaryGroups = Boolean(canDefer && activeGroupEntries.length > 1);
   activeGroupEntries.forEach((entry, i) => {
     if (shouldDeferSecondaryGroups && i > 0 && (entry.g.mode === "upcoming" || entry.g.mode === "ended")) {
       deferredGroupEntries.push(entry);
     } else {
       forEachSectionNode(entry, node => desiredTopLevel.push(node));
-      populateSectionGrid(entry);
+      const overflow = populateSectionGrid(entry, sortedGroupedMafatih, canDefer ? DEFERRED_CARD_BATCH_SIZE : 0);
+      if (overflow) {
+        primaryDeferredEntries.push({ entry, units: overflow.units, unitIdx: overflow.unitIdx });
+      }
     }
   });
 
@@ -1161,9 +1179,11 @@ export function renderWorshipSections(now, stations, { deferSecondary: allowDefe
     syncWorshipOptionsState();
   }
 
-  if (deferredGroupEntries.length) {
+  const queuedEntries = primaryDeferredEntries.concat(
+    deferredGroupEntries.map(entry => ({ entry, units: collectSectionUnits(entry.g), unitIdx: 0 }))
+  );
+  if (queuedEntries.length) {
     const sigAtSchedule = nextSignature;
-    const queuedEntries = deferredGroupEntries.map(entry => ({ entry, units: collectSectionUnits(entry.g), unitIdx: 0 }));
     let entryIdx = 0;
     const flushNextDeferredBatch = () => {
       _ctx.setDeferredSectionTimerId(null);

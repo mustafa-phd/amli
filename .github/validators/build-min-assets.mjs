@@ -11,6 +11,17 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
+  AR_DEED_FORMS,
+  AR_REMAINING_FORMS,
+  formatArCount,
+  normalizeUiDigits
+} from "../../assets/js/state.js";
+import {
+  isDiscoverableEntry,
+  getCanonicalShelf,
+  formatDeedMetaSubtitle
+} from "../../assets/js/search-helpers.js";
+import {
   CONTROL_PAREN_KEYWORDS,
   HTML_PAGES,
   findMatchingDelim,
@@ -1260,6 +1271,66 @@ function syncHtmlChrome(html, cfg, spriteVer) {
   return { html: out, missingSlots };
 }
 
+const CALENDAR_PRERENDER_CARD_COUNT = 16;
+
+function escapeHtmlText(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function buildCalendarPrerenderData() {
+  const indexAbs = repoPath("data/mafatih_index.json");
+  const raw = JSON.parse(readFileSync(indexAbs, "utf8"));
+  const items = Array.isArray(raw) ? raw : [];
+  const discoverable = items.filter(isDiscoverableEntry);
+  const totalCount = discoverable.length;
+  const initialItems = discoverable.slice(0, CALENDAR_PRERENDER_CARD_COUNT);
+  const shownCount = initialItems.length;
+  const remaining = Math.max(0, totalCount - shownCount);
+  const cardsHtml = initialItems.map(it => {
+    const idAttr = escapeHtmlText(String(it.id));
+    const shelf = getCanonicalShelf(it);
+    const itemType = typeof it.type === "string" ? it.type.trim() : "";
+    const title = escapeHtmlText(normalizeUiDigits(it.title || ""));
+    const meta = escapeHtmlText(normalizeUiDigits(formatDeedMetaSubtitle(shelf, itemType)));
+    return `<div class="lib-card-wrap gs-card-wrap"><button type="button" class="lib-card gs-card sl focus-inset" data-item-id="${idAttr}" data-deed-id="${idAttr}"><div class="gs-card-head"><div class="lib-title">${title}</div></div><div class="lib-card-foot"><div class="lib-meta">${meta}</div></div></button></div>`;
+  }).join("");
+  const countText = shownCount < totalCount
+    ? `عرض ${shownCount} من ${formatArCount(totalCount, AR_DEED_FORMS.oblique)}`
+    : formatArCount(totalCount, AR_DEED_FORMS.nominative);
+  const loadMoreHtml = remaining > 0
+    ? `<button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn">عرض المزيد (${escapeHtmlText(formatArCount(remaining, AR_REMAINING_FORMS))})</button>`
+    : `<button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn" hidden>عرض المزيد</button>`;
+  return {
+    totalCount,
+    shownCount,
+    initialIds: initialItems.map(it => String(it.id)),
+    cardsHtml,
+    countHtml: `<span class="mfb-count" id="globalSearchCount">${escapeHtmlText(countText)}</span>`,
+    gridHtml: `<div class="two-col-grid gs-grid" id="globalSearchGrid">${cardsHtml}</div>`,
+    loadMoreHtml
+  };
+}
+
+function syncCalendarSearchGrid(html) {
+  const data = buildCalendarPrerenderData();
+  const countRe = /<span class="mfb-count" id="globalSearchCount">[\s\S]*?<\/span>/;
+  const gridRe = /<div class="two-col-grid gs-grid" id="globalSearchGrid">[\s\S]*?<\/div>(?=\s*<div class="gs-more-wrap">)/;
+  const loadMoreRe = /<button type="button" class="btn outlined sl" id="globalSearchLoadMoreBtn"[^>]*>[\s\S]*?<\/button>/;
+  const missingSlots = [];
+  let out = html;
+  if (!countRe.test(out)) missingSlots.push("#globalSearchCount");
+  else out = out.replace(countRe, () => data.countHtml);
+  if (!gridRe.test(out)) missingSlots.push("#globalSearchGrid");
+  else out = out.replace(gridRe, () => data.gridHtml);
+  if (!loadMoreRe.test(out)) missingSlots.push("#globalSearchLoadMoreBtn");
+  else out = out.replace(loadMoreRe, () => data.loadMoreHtml);
+  return { html: out, missingSlots };
+}
+
 export function buildInlineBoot() {
   const src = readFileSync(repoPath(INLINE_BOOT_SOURCE), "utf8");
   const code = minifyJs(src);
@@ -1398,6 +1469,8 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const inlineBootStale = [];
   const htmlChromeMissing = [];
   const htmlChromeStale = [];
+  const calendarSearchGridMissing = [];
+  const calendarSearchGridStale = [];
   const assetHashStale = [];
   let headersHashStale = false;
   let swPrecacheHashesStale = false;
@@ -1503,6 +1576,16 @@ export function buildMinAssets({ checkOnly = false } = {}) {
       }
     }
 
+    if (htmlRel === "calendar.html") {
+      const { html: afterSearchGrid, missingSlots } = syncCalendarSearchGrid(workingHtml);
+      if (missingSlots.length) {
+        calendarSearchGridMissing.push(`${htmlRel} (${missingSlots.join(", ")})`);
+      } else {
+        if (afterSearchGrid !== workingHtml) calendarSearchGridStale.push(htmlRel);
+        workingHtml = afterSearchGrid;
+      }
+    }
+
     const afterHashes = rewriteVersionedAssetRefs(workingHtml, HTML_VERSIONED_REF_RE, getHash8);
     if (afterHashes !== workingHtml) {
       assetHashStale.push(htmlRel);
@@ -1583,6 +1666,8 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     inlineBootStale,
     htmlChromeMissing,
     htmlChromeStale,
+    calendarSearchGridMissing,
+    calendarSearchGridStale,
     assetHashStale,
     headersHashStale,
     swPrecacheHashesStale,
@@ -1605,6 +1690,8 @@ if (isDirectExecution(import.meta.url)) {
       [res.inlineBootStale, "Stale inline boot script in:"],
       [res.htmlChromeMissing, "Missing shared HTML chrome slot in:"],
       [res.htmlChromeStale, "Stale shared HTML chrome in:"],
+      [res.calendarSearchGridMissing, "Missing calendar search grid slot in:"],
+      [res.calendarSearchGridStale, "Stale pre-rendered calendar search grid in:"],
       [res.assetHashStale, "Stale per-asset ?v=<8-hex> hashes in:"],
       [res.headersHashStale, `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`],
       [res.swPrecacheHashesStale, "Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)"]

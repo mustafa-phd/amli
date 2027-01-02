@@ -824,11 +824,63 @@ function createGlobalSearchCard(it) {
   btn.dataset.deedId = String(it.id);
   titleEl.textContent = display.title;
   metaEl.textContent = display.meta;
-  btn.onclick = () => {
-    if (normArSearch(state.globalSearch)) addRecentSearch(state.globalSearch);
-    openItemReader(it, { dateObj: state.hijri, triggerEl: btn });
-  };
   return wrap;
+}
+
+function findGlobalSearchItemById(rawId) {
+  if (rawId == null || rawId === "") return null;
+  const strId = String(rawId);
+  const numId = /^\d+$/.test(strId) ? Number(strId) : rawId;
+  if (state.dataById && typeof state.dataById.get === "function") {
+    const found = state.dataById.get(numId) ?? state.dataById.get(strId);
+    if (found) return found;
+  }
+  const items = Array.isArray(state.data) ? state.data : [];
+  for (let i = 0; i < items.length; i++) {
+    if (items[i] && String(items[i].id) === strId) return items[i];
+  }
+  return null;
+}
+
+function openGlobalSearchCardById(rawId, triggerEl = null) {
+  const it = findGlobalSearchItemById(rawId);
+  if (!it) return false;
+  if (normArSearch(state.globalSearch)) addRecentSearch(state.globalSearch);
+  openItemReader(it, { dateObj: state.hijri, triggerEl });
+  return true;
+}
+
+let pendingPreHydrationDeedClick = null;
+
+function bindGlobalSearchGridClick(grid) {
+  if (!grid || grid._gsClickBound || typeof grid.addEventListener !== "function") return;
+  grid._gsClickBound = true;
+  grid.addEventListener("click", e => {
+    const target = e && e.target;
+    const btn = target && typeof target.closest === "function" ? target.closest(".gs-card") : null;
+    if (!btn || (typeof grid.contains === "function" && !grid.contains(btn))) return;
+    const rawId = btn.dataset?.deedId || btn.dataset?.itemId;
+    if (!rawId) return;
+    if (!state.dataLoaded) {
+      pendingPreHydrationDeedClick = { deedId: rawId, triggerEl: btn };
+      return;
+    }
+    openGlobalSearchCardById(rawId, btn);
+  });
+}
+
+function getPrerenderedSearchCardIds(grid) {
+  if (!grid || !grid.childElementCount) return null;
+  const children = grid.children;
+  if (!children || !children.length) return null;
+  const ids = [];
+  for (let i = 0; i < children.length; i++) {
+    const btn = children[i]?.firstElementChild;
+    const id = btn?.dataset?.deedId || btn?.dataset?.itemId;
+    if (!id || !btn.classList?.contains?.("gs-card")) return null;
+    ids.push(String(id));
+  }
+  return ids.length ? ids : null;
 }
 
 function hasAnySavedDeed() {
@@ -1021,6 +1073,40 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   }
   const combined = metaMatches;
   const visible = combined.slice(0, getGlobalSearchLimit());
+  bindGlobalSearchGridClick(grid);
+
+  if (!hasAnyFilter && gsCachedCombined === null && focusIndexOnLoadMoreEnd < 0 && combined.length > 0) {
+    const existingIds = getPrerenderedSearchCardIds(grid);
+    if (
+      existingIds &&
+      existingIds.length <= visible.length &&
+      existingIds.every((id, idx) => String(visible[idx].id) === id)
+    ) {
+      const remainingVisible = visible.slice(existingIds.length);
+      if (remainingVisible.length) {
+        gsCancelBatch = appendNodesInFrames(grid, remainingVisible, {
+          initialCount: GLOBAL_SEARCH_DESKTOP_SYNC_COUNT,
+          chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+          frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
+          renderNode: createGlobalSearchCard,
+          onComplete: () => {
+            gsCancelBatch = null;
+            scheduleIdleSearchResume();
+          }
+        });
+      } else {
+        scheduleIdleSearchResume();
+      }
+      gsCachedCombined = combined;
+      gsCachedQNorm = qNorm;
+      gsCachedRenderedCount = visible.length;
+      syncGlobalSearchFooterUi(countEl, loadMoreBtn, visible.length, combined.length, $("#globalSearchInput"));
+      if (announce) {
+        announceStatus(`تم العثور على ${formatArCount(combined.length, { one: "نتيجة واحدة", two: "نتيجتين", few: "نتائج", many: "نتيجة", other: "نتيجة" })} في البحث الشامل، يُعرض منها ${visible.length}`);
+      }
+      return;
+    }
+  }
 
   let focusInGrid = false;
   let resetBtn = null;
@@ -1119,9 +1205,12 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
   cancelGlobalSearchBatch();
 
   if (!state.dataLoaded) {
-    if (countEl) countEl.textContent = "جارٍ التحميل...";
-    if (loadMoreBtn) loadMoreBtn.hidden = true;
-    renderDataPending(grid);
+    bindGlobalSearchGridClick(grid);
+    if (!getPrerenderedSearchCardIds(grid)) {
+      if (countEl) countEl.textContent = "جارٍ التحميل...";
+      if (loadMoreBtn) loadMoreBtn.hidden = true;
+      renderDataPending(grid);
+    }
     return;
   }
 
@@ -1335,6 +1424,11 @@ bootPage({
   },
   onCatalogHydrated(items) {
     scheduleIdleSearchPrecomputation(items);
+    if (pendingPreHydrationDeedClick) {
+      const { deedId, triggerEl } = pendingPreHydrationDeedClick;
+      pendingPreHydrationDeedClick = null;
+      openGlobalSearchCardById(deedId, triggerEl);
+    }
   },
   onVisible({ persisted } = {}) {
     if (persisted && $("#globalSearchGrid")) {
