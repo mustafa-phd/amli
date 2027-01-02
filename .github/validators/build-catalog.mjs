@@ -1545,7 +1545,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     .replace(/(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g, " ");
   const rawTitleAbout = normArSearch(`${item?.title || ""} ${cleanedAbout}`);
   pushRules([
-    [cat !== "الصلوات على المعصومين" && (cat === "الصلوات المستحبة" || cat === "الصلوات اليومية" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
+    [cat !== "الصلوات على المعصومين" && (item?.type === "صلاة" || cat === "الصلوات المستحبة" || cat === "الصلوات اليومية" || hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") || (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))), ["الصلاة"]],
     [hasArWord(titleAbout, "وضوء|الوضوء"), ["الوضوء"]],
     [item?.type === "آداب وأحكام" || hasArWord(rawTitleAbout, "احكام|الاحكام") || /اداب واحكام/.test(rawTitleAbout), ["الآداب والأحكام"]],
     [cat === "تعلم" && item?.type === "فضائل وثواب وخواص", ["الفضائل"]],

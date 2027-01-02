@@ -723,7 +723,7 @@ export function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell =
         },
         renderItem: spec => {
           const { deed, dId } = spec;
-          const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+          const dDone = Boolean(dId && getItemProgress(deed.completionDayKey || dateKey, dId).done);
           const titleStr = deed.name || "";
           const kindStr = deed.kind || "";
           let btn = spec.existing;

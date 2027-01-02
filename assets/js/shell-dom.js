@@ -1203,7 +1203,8 @@ export function syncShelfDeedButtonsCompletion(root, dateKey, getProgressFn) {
   if (!root || typeof getProgressFn !== "function") return;
   root.querySelectorAll(".shelf-deed-btn[data-item-id]").forEach(btn => {
     const dId = btn.dataset.itemId;
-    const dDone = Boolean(dId && getProgressFn(dateKey, dId).done);
+    const itemDateKey = (btn._refs && btn._refs.deed && btn._refs.deed.completionDayKey) || dateKey;
+    const dDone = Boolean(dId && getProgressFn(itemDateKey, dId).done);
     btn.classList.toggle("is-done", dDone);
     syncDeedCompletionStatus(btn, dDone);
   });
